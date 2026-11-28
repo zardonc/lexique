@@ -33,6 +33,9 @@ tauri-plugin-dialog = "=2.8.4"
 csv = "=1.4.0"
 unicode-normalization = "0.1"
 
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 xcap = { version = "=0.9.9", default-features = false }
 

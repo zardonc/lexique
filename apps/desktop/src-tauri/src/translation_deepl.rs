@@ -20,11 +20,19 @@ mod tests {
         use std::io::{Read, Write};
         for (first_delay, expected_requests) in [(TOTAL_TIMEOUT * 3 / 4, 2), (TOTAL_TIMEOUT * 2, 1)]
         {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .start_paused(true)
+                .build()
+                .unwrap();
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
             let endpoint = format!("http://{}/translate", listener.local_addr().unwrap());
-            let worker = std::thread::spawn(move || {
-                let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            let (observed, mut requests) = tokio::sync::mpsc::unbounded_channel();
+            let (resume, responses) = std::sync::mpsc::channel();
+            // Blocking I/O keeps Tokio's paused clock from advancing automatically.
+            let worker = runtime.spawn_blocking(move || {
+                let deadline = std::time::Instant::now() + Duration::from_secs(5);
                 for index in 0..2 {
                     let (mut socket, _) = loop {
                         match listener.accept() {
@@ -40,18 +48,15 @@ mod tests {
                     };
                     socket.set_nonblocking(false).unwrap();
                     socket
-                        .set_read_timeout(Some(Duration::from_secs(2)))
+                        .set_read_timeout(Some(Duration::from_secs(5)))
                         .unwrap();
                     socket
-                        .set_write_timeout(Some(Duration::from_secs(2)))
+                        .set_write_timeout(Some(Duration::from_secs(5)))
                         .unwrap();
                     let mut request = [0; 4096];
                     socket.read(&mut request).unwrap();
-                    std::thread::sleep(if index == 0 {
-                        first_delay
-                    } else {
-                        TOTAL_TIMEOUT * 3 / 4
-                    });
+                    observed.send(()).unwrap();
+                    responses.recv_timeout(Duration::from_secs(5)).unwrap();
                     let body =
                         r#"{"translations":[{"text":"你好","detected_source_language":"ZH"}]}"#;
                     let _ = write!(
@@ -62,16 +67,36 @@ mod tests {
                 }
                 2
             });
-            let runtime = tokio::runtime::Runtime::new().unwrap();
             let result = runtime.block_on(async {
-                tokio::time::timeout(
-                    TOTAL_TIMEOUT * 2,
-                    translate(&endpoint, "fixture", "你好", "auto", "zh-CN"),
-                )
-                .await
+                let operation = tokio::spawn(async move {
+                    translate(&endpoint, "fixture", "你好", "auto", "zh-CN").await
+                });
+                for index in 0..expected_requests {
+                    requests.recv().await.expect("mock did not receive request");
+                    tokio::time::advance(if index == 0 {
+                        first_delay
+                    } else {
+                        TOTAL_TIMEOUT * 3 / 4
+                    })
+                    .await;
+                    if index + 1 < expected_requests {
+                        resume.send(()).unwrap();
+                    }
+                }
+                let deadline = std::time::Instant::now() + Duration::from_secs(2);
+                while !operation.is_finished() {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "translation did not expire at its shared deadline"
+                    );
+                    tokio::task::yield_now().await;
+                }
+                let result = operation.await.unwrap();
+                resume.send(()).unwrap();
+                result
             });
-            let requests = worker.join().unwrap();
-            assert_eq!(result.unwrap().unwrap_err(), "network_or_timeout");
+            let requests = runtime.block_on(worker).unwrap();
+            assert_eq!(result.unwrap_err(), "network_or_timeout");
             assert_eq!(requests, expected_requests);
         }
     }
