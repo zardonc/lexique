@@ -18,32 +18,62 @@ mod tests {
     #[test]
     fn total_deadline_includes_french_fallback() {
         use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint = format!("http://{}/translate", listener.local_addr().unwrap());
-        let worker = std::thread::spawn(move || {
-            for _ in 0..2 {
-                let (mut socket, _) = listener.accept().unwrap();
-                let mut request = [0; 4096];
-                socket.read(&mut request).unwrap();
-                std::thread::sleep(TOTAL_TIMEOUT * 3 / 4);
-                let body = r#"{"translations":[{"text":"你好","detected_source_language":"ZH"}]}"#;
-                let _ = write!(
-                    socket,
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-            }
-        });
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let result = runtime.block_on(async {
-            tokio::time::timeout(
-                TOTAL_TIMEOUT * 2,
-                translate(&endpoint, "fixture", "你好", "auto", "zh-CN"),
-            )
-            .await
-        });
-        worker.join().unwrap();
-        assert_eq!(result.unwrap().unwrap_err(), "network_or_timeout");
+        for (first_delay, expected_requests) in [(TOTAL_TIMEOUT * 3 / 4, 2), (TOTAL_TIMEOUT * 2, 1)]
+        {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let endpoint = format!("http://{}/translate", listener.local_addr().unwrap());
+            let worker = std::thread::spawn(move || {
+                let deadline = std::time::Instant::now() + Duration::from_secs(2);
+                for index in 0..2 {
+                    let (mut socket, _) = loop {
+                        match listener.accept() {
+                            Ok(connection) => break connection,
+                            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                                if std::time::Instant::now() >= deadline {
+                                    return index;
+                                }
+                                std::thread::sleep(Duration::from_millis(10));
+                            }
+                            Err(error) => panic!("mock server accept failed: {error}"),
+                        }
+                    };
+                    socket.set_nonblocking(false).unwrap();
+                    socket
+                        .set_read_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    socket
+                        .set_write_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    let mut request = [0; 4096];
+                    socket.read(&mut request).unwrap();
+                    std::thread::sleep(if index == 0 {
+                        first_delay
+                    } else {
+                        TOTAL_TIMEOUT * 3 / 4
+                    });
+                    let body =
+                        r#"{"translations":[{"text":"你好","detected_source_language":"ZH"}]}"#;
+                    let _ = write!(
+                        socket,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                }
+                2
+            });
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let result = runtime.block_on(async {
+                tokio::time::timeout(
+                    TOTAL_TIMEOUT * 2,
+                    translate(&endpoint, "fixture", "你好", "auto", "zh-CN"),
+                )
+                .await
+            });
+            let requests = worker.join().unwrap();
+            assert_eq!(result.unwrap().unwrap_err(), "network_or_timeout");
+            assert_eq!(requests, expected_requests);
+        }
     }
 
     #[test]
