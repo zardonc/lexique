@@ -107,9 +107,9 @@ The scheduling/IPC host (#236) consumes:
   `sync_local_id` resolves canonical identities and aliases to actual local IDs.
 
 The conflict UI (#237) consumes `sync_conflicts` and `sync_card_history`. Content
-resolution uses `resolve_sync_conflict(db, conflict_id, ConflictValue)`. Card history
+resolution uses `resolve_sync_conflict(db, conflict_id, ConflictValue)`.
 Category rename resolution accepts only one of the two saved category values.
-selection uses `resolve_sync_conflict_branch(db, conflict_id, selected_op_id)` where
+Card history selection uses `resolve_sync_conflict_branch(db, conflict_id, selected_op_id)` where
 `selected_op_id` is the selected branch's **first operation ID**, never a display
 position. Unknown IDs fail before any write. The selected saved schedule and its
 ancestry become active without rerunning FSRS; every unchosen history remains
