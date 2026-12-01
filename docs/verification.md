@@ -1,5 +1,17 @@
 # 骨架验证记录
 
+## Windows x64 D2 便携候选验收（2026-11-29）
+
+候选源码 `c8905bc8c800d09102a3a18effc4361d2c6e57a9`、资源 `core-162-v1+gender-2`（格式 2）
+在 Windows 11 x64 `10.0.26300`／WebView2 `158.0.4370.45` 完成 79 项原生验证断言。
+整机断网下的查询、保存、正常重启、完整目录搬移及 CEFR 叠层通过；核心目录缺失、
+SQLite 损坏及恢复均显示真实状态并保留学习数据。44 个选定义项的应用字段与审核包一致。
+详情、逐项记录及本机证据见[验收记录](evidence/d2-closeout/verification-2026-11-29.md)。
+用户补充手动测试结果：真实学习者语义验收完成，Windows 选择器选文件与取消通过，
+官方 FLELex 经官方路径下载并导入，CEFR 信息显示正常。本包未包含语音模型，发音验收跳过；
+用户反馈语音已在前期验收通过。旧版升级按用户要求跳过，其他平台和正式发布未验收。
+工单 #163／#164 及父项 #78 已关闭；[收尾记录](evidence/d2-closeout/closeout.md)保留工单结果与验证环境归档。
+
 ## 在线翻译、查词与本地语音（#223–#226）
 
 验证源码为 `3fc12e6aa0688b68b05f5823d7f1af03cb32655c`，平台为 Windows x64、真实 WebView2 与隔离合成学习数据。证据根目录为 `C:/Users/inthe/.t3/worktrees/lexique/codex-online-translatio-65ba996360d3899f/target/`；原生批次的 `run-metadata.json` 记录源码快照、平台、二进制与命令。
@@ -1130,3 +1142,13 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 实际 SQLite 为 **18,894,848 字节**，现有 20,000,000 字节上限保持；原始输入 188,037,047 字节，随包材料 188,097,945 字节，不含报告的核心安装贡献 206,992,793 字节，完整核心目录 207,619,409 字节，便携包总安装体积 277,304,673 字节，ZIP 50,515,415 字节。二进制／数据库／ZIP 摘要、命令、截图、检查与原始证据位置见[综合记录](evidence/issues-160-162/README.md)、[验证收据](evidence/issues-160-162/verification.json)及[当前交付收据](evidence/issues-160-162/delivery-verification.json)。
 
 学习者验收、其他平台原生、干净机器／整机离线与正式发行未运行；CEFR 未知。#78 保持开放，这些 Windows 开发构件检查不替代剩余发行门槛。
+
+2026-11-30：独立分支将应用法语语音切换为 KittenTTS 2 Pico，原速生成、播放时变速，旧音频与学习数据保留。前端检查、Rust 格式／预编译／60 秒硬限测试、Windows release 构建、独立断网运行时及 10 项原生实播通过；八组合 Demo 和含语音便携测试包已提供，见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。人工听感、其他平台、干净机器与公开发行许可门槛仍待验收。
+
+同日人工复核发现大量错音；真实三线程调用复现了共享 eSpeak 前端音素串扰。前端加锁后 600 次转换一致、24 次实际生成的音素／声线输入正确；缓存身份已更新，旧选定音频和学习数据保留。修复版 Rust、Windows 构建、离线运行时、ZIP 和 10 项原生播放回归通过，见[并发修复与新版测试包](evidence/tts-generation/pico-concurrency-fix-2026-11-30.md)。听感与发音仍需复核。
+
+后续用户确认孤立单词仍读错，而句内发音正确，WAV 与 Ogg 结果一致。该反馈保留孤立词发音未通过的状态；新增原词、句号、句子长度声线向量和完整句子四项对照，24 条 WAV 参数与数值检查通过，见[短词条件复核](evidence/tts-generation/pico-shortword-review-2026-11-30.md)。候选未接入，尚无新增应用包。
+
+用户确认原词、句号和声线长度候选均无改善；句内截词虽正确完整，但保留句内读法，不满足独立词音要求。截词方案不接入，Pico 全面替换保持未通过人工验收；句子朗读获认可不代表词典单词朗读合格，详见[短词验收结论](evidence/tts-generation/pico-shortword-review-2026-11-30.md)。
+
+2026-12-01：用户确认 Pico FP32 原始孤立词仍读错，排除仅 INT8 量化或封装后处理因素；暂不考虑 KittenTTS 与 Supertonic 3 混用。补充使用 KittenTTS 2 Mini（ONNX int8 CPU，快照 `8e89ae2a718e`）生成 12 条独立词（Camille／Louis）与 24 条女声声线及句号对照（Camille／Chloe／Manon × 裸词／加句号），数值、回读与压缩包校验通过。人工听审确认 Mini 读音正确、男声基本通过，但女声中 `Chloe` 略有上扬（相对另两个较好），`Camille` 与 `Manon` 始终声调上扬且与句号无关。用户决定暂时不替换语音模型，保留本分支验证结论与文档，见[Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
