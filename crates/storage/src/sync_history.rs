@@ -45,7 +45,7 @@ pub(crate) fn rating_payload(
     ))
 }
 
-fn store(
+pub(crate) fn store(
     connection: &Connection,
     local: &str,
     record: &SnapshotRecord,

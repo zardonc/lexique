@@ -138,7 +138,7 @@ impl QueueCache {
             );
             self.cards.clear();
             let condition = crate::review::SCOPE_CONDITION;
-            let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id WHERE {condition} AND NOT EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id) ORDER BY c.id"))?;
+            let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND NOT EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id) ORDER BY c.id"))?;
             for row in query.query_map([&encoded_scope], card_row)? {
                 let (card, revision, state) = row?;
                 metrics.loaded_rows += 1;
@@ -191,7 +191,7 @@ impl QueueCache {
                 }
                 let placeholders = vec!["?"; chunk.len()].join(",");
                 let condition = crate::review::SCOPE_CONDITION;
-                let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id WHERE {condition} AND c.id IN ({placeholders})"))?;
+                let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND c.id IN ({placeholders})"))?;
                 let parameters =
                     std::iter::once(rusqlite::types::Value::Text(encoded_scope.clone()))
                         .chain(chunk.iter().map(|id| rusqlite::types::Value::Integer(*id)));

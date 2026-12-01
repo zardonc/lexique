@@ -7,9 +7,16 @@ mod vocabulary;
 pub use vocabulary::*;
 mod sync;
 pub use sync::*;
+mod sync_apply;
 mod sync_checkpoint;
+mod sync_connect;
+mod sync_engine;
 mod sync_history;
+mod sync_remote;
 pub use sync_checkpoint::*;
+pub use sync_connect::*;
+pub use sync_engine::*;
+pub use sync_remote::*;
 mod note_interchange;
 mod sync_checkpoint_import;
 pub use note_interchange::*;
@@ -245,6 +252,9 @@ fn migrate(connection: &Connection, version: u32) -> Result<u32, StorageError> {
     if version < 22 {
         transaction.execute_batch(include_str!("../migrations/0022_sync.sql"))?;
         sync::seed_review_history(&transaction)?;
+    }
+    if version < 23 {
+        transaction.execute_batch(include_str!("../migrations/0023_sync_engine.sql"))?;
     }
     if transaction
         .prepare("PRAGMA foreign_key_check")?

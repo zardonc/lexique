@@ -4,7 +4,10 @@ use rusqlite::Connection;
 #[test]
 fn initialized_database_has_durable_sync_schema() {
     let db = Connection::open_in_memory().unwrap();
-    assert_eq!(initialize(&db).unwrap(), 22);
+    assert_eq!(
+        initialize(&db).unwrap(),
+        lexique_core::DATABASE_SCHEMA_VERSION
+    );
     assert_eq!(
         db.pragma_query_value(None, "foreign_keys", |r| r.get::<_, i32>(0))
             .unwrap(),

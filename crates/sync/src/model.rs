@@ -503,6 +503,8 @@ pub struct ResolveConflict {
     pub branch_a_op_ids: Vec<String>,
     pub branch_b_op_ids: Vec<String>,
     pub result: ConflictValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_branch: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -657,6 +659,20 @@ impl ProtocolRecord for OplogRecord {
             }
             Operation::CardEnsure(card) => card.validate()?,
             Operation::SettingsSetScheduling(setting) => setting.validate()?,
+            Operation::ConflictResolve(resolution)
+                if resolution.branch_a_op_ids.is_empty()
+                    || resolution.branch_b_op_ids.is_empty()
+                    || resolution.selected_branch.as_ref().is_some_and(|id| {
+                        resolution.branch_a_op_ids.first() != Some(id)
+                            && resolution.branch_b_op_ids.first() != Some(id)
+                    })
+                    || (resolution.selected_branch.is_some()
+                        && !matches!(resolution.result, ConflictValue::CardProgress(_))) =>
+            {
+                return Err(ProtocolError::Invalid(
+                    "Selected history must name a target card branch head operation".into(),
+                ));
+            }
             _ => {}
         }
         Ok(())

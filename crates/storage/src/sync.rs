@@ -37,18 +37,16 @@ pub struct SyncState {
 }
 
 pub fn sync_state(connection: &Connection) -> Result<SyncState, StorageError> {
-    Ok(connection.query_row(
-        "SELECT dataset_id,replica_id,epoch,next_seq FROM sync_state WHERE id=1",
-        [],
-        |r| {
+    Ok(connection
+        .prepare_cached("SELECT dataset_id,replica_id,epoch,next_seq FROM sync_state WHERE id=1")?
+        .query_row([], |r| {
             Ok(SyncState {
                 dataset_id: r.get(0)?,
                 replica_id: r.get(1)?,
                 epoch: r.get(2)?,
                 next_seq: r.get::<_, i64>(3)? as u64,
             })
-        },
-    )?)
+        })?)
 }
 
 pub(crate) fn kind_key(kind: EntityKind) -> &'static str {
@@ -65,7 +63,7 @@ pub fn sync_identity(
     kind: EntityKind,
     id: i64,
 ) -> Result<EntityIdentity, StorageError> {
-    Ok(connection.query_row("SELECT sync_id,generation,parent_op_id FROM sync_entity_identities WHERE entity_kind=?1 AND local_id=?2", params![kind_key(kind), id], |r| Ok(EntityIdentity {
+    Ok(connection.prepare_cached("SELECT sync_id,generation,parent_op_id FROM sync_entity_identities WHERE entity_kind=?1 AND local_id=?2")?.query_row(params![kind_key(kind), id], |r| Ok(EntityIdentity {
         entity_kind:kind, sync_id:r.get(0)?, generation:Counter(r.get::<_,i64>(1)? as u64), parent_op_id:r.get(2)?,
     }))?)
 }
@@ -75,7 +73,7 @@ pub(crate) fn ensure_identity(
     kind: EntityKind,
     id: i64,
 ) -> Result<EntityIdentity, StorageError> {
-    connection.execute("INSERT INTO sync_entity_identities(entity_kind,local_id,sync_id) VALUES(?1,?2,CASE WHEN ?1='grammar' THEN (SELECT exchange_id FROM grammar_exchange_identities WHERE record_id=?2) ELSE lower(hex(randomblob(16))) END) ON CONFLICT(entity_kind,local_id) DO NOTHING", params![kind_key(kind),id])?;
+    connection.prepare_cached("INSERT INTO sync_entity_identities(entity_kind,local_id,sync_id) VALUES(?1,?2,CASE WHEN ?1='grammar' THEN (SELECT exchange_id FROM grammar_exchange_identities WHERE record_id=?2) ELSE lower(hex(randomblob(16))) END) ON CONFLICT(entity_kind,local_id) DO NOTHING")?.execute(params![kind_key(kind),id])?;
     sync_identity(connection, kind, id)
 }
 
@@ -97,13 +95,26 @@ pub(crate) fn enqueue(
             "Sync operation requires a business transaction".into(),
         ));
     }
-    let state = sync_state(connection)?;
     let entity = operation
         .entity_kind()
         .zip(id)
         .map(|(kind, id)| ensure_identity(connection, kind, id))
         .transpose()?;
-    let (op_id, group, at): (String, String, String) = connection.query_row("SELECT lower(hex(randomblob(16))),write_group_id,strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM sync_state WHERE id=1", [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    enqueue_identified(connection, entity, operation)
+}
+
+pub(crate) fn enqueue_identified(
+    connection: &Connection,
+    entity: Option<EntityIdentity>,
+    operation: Operation,
+) -> Result<OplogRecord, StorageError> {
+    if connection.is_autocommit() {
+        return Err(StorageError::Invalid(
+            "Sync operation requires a business transaction".into(),
+        ));
+    }
+    let state = sync_state(connection)?;
+    let (op_id, group, at): (String, String, String) = connection.prepare_cached("SELECT lower(hex(randomblob(16))),write_group_id,strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM sync_state WHERE id=1")?.query_row([], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
     let record = OplogRecord {
         protocol_version: 1,
         dataset_id: state.dataset_id,
@@ -118,11 +129,11 @@ pub(crate) fn enqueue(
     };
     let encoded = wire::encode_json(&record).map_err(protocol_error)?;
     let tag = serde_json::to_value(&record.operation)?;
-    connection.execute("INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![sql_counter(state.next_seq)?,record.replica_id,record.op_id,record.tx_group_id,tag["op_type"].as_str(),record.entity.as_ref().map(|e|kind_key(e.entity_kind)),record.entity.as_ref().map(|e|&e.sync_id),std::str::from_utf8(&encoded).expect("JSON is UTF-8"),record.created_at])?;
-    connection.execute("UPDATE sync_state SET next_seq=next_seq+1,ops_since_checkpoint=ops_since_checkpoint+1 WHERE id=1", [])?;
+    connection.prepare_cached("INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?.execute(params![sql_counter(state.next_seq)?,record.replica_id,record.op_id,record.tx_group_id,tag["op_type"].as_str(),record.entity.as_ref().map(|e|kind_key(e.entity_kind)),record.entity.as_ref().map(|e|&e.sync_id),std::str::from_utf8(&encoded).expect("JSON is UTF-8"),record.created_at])?;
+    connection.prepare_cached("UPDATE sync_state SET next_seq=next_seq+1,ops_since_checkpoint=ops_since_checkpoint+1 WHERE id=1")?.execute([])?;
     if let Some(entity) = &record.entity {
-        connection.execute(
-            "UPDATE sync_entity_identities SET parent_op_id=?1 WHERE entity_kind=?2 AND sync_id=?3",
+        connection.prepare_cached(
+            "UPDATE sync_entity_identities SET parent_op_id=?1 WHERE entity_kind=?2 AND sync_id=?3")?.execute(
             params![record.op_id, kind_key(entity.entity_kind), entity.sync_id],
         )?;
     }
@@ -278,20 +289,18 @@ pub(crate) fn card_record(
     connection: &Connection,
     id: i64,
 ) -> Result<wire::EnsureCard, StorageError> {
-    let (record_id, card_kind): (i64, String) = connection.query_row(
-        "SELECT vocabulary_id,kind FROM review_cards WHERE id=?1",
+    let (record_kind,record_sync_id,card_kind): (String,String,String) = connection.prepare_cached(
+        "SELECT v.record_kind,i.sync_id,c.kind FROM review_cards c JOIN vocabulary v ON v.id=c.vocabulary_id JOIN sync_entity_identities i ON i.entity_kind=v.record_kind AND i.local_id=v.id WHERE c.id=?1")?.query_row(
         [id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((r.get(0)?, r.get(1)?,r.get(2)?)),
     )?;
-    let kind = record_kind(connection, record_id)?;
-    let record = sync_identity(connection, kind, record_id)?;
     Ok(wire::EnsureCard {
-        record_kind: if kind == EntityKind::Grammar {
+        record_kind: if record_kind == "grammar" {
             wire::RecordKind::Grammar
         } else {
             wire::RecordKind::Vocabulary
         },
-        record_sync_id: record.sync_id,
+        record_sync_id,
         card_kind: match card_kind.as_str() {
             "recognition" => wire::CardKind::Recognition,
             "listening" => wire::CardKind::Listening,

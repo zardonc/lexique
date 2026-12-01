@@ -43,7 +43,7 @@ pub(crate) fn local_card(card: &wire::CardState) -> Result<Card, StorageError> {
     Ok(card)
 }
 
-fn local_scheduled(result: &wire::Scheduled) -> Result<Scheduled, StorageError> {
+pub(crate) fn local_scheduled(result: &wire::Scheduled) -> Result<Scheduled, StorageError> {
     Ok(Scheduled {
         card: local_card(&result.card)?,
         elapsed_days: result.elapsed_days,
@@ -55,11 +55,9 @@ fn local_scheduled(result: &wire::Scheduled) -> Result<Scheduled, StorageError> 
     })
 }
 
-fn insert_vocabulary(
-    connection: &Connection,
-    record: &wire::LearningRecord<wire::VocabularyContent>,
-) -> Result<(), StorageError> {
-    let content = &record.content;
+pub(crate) fn validate_vocabulary(
+    content: &wire::VocabularyContent,
+) -> Result<crate::vocabulary::StoredSnapshot, StorageError> {
     let stored = crate::vocabulary::StoredSnapshot {
         reference: sync::convert(&content.reference)?,
         digest: sync::convert(&content.digest)?,
@@ -103,13 +101,23 @@ fn insert_vocabulary(
         return Err(invalid("Checkpoint example sense is outside its digest"));
     }
     validate_record_time(content.created_at.0, content.updated_at.0)?;
+    Ok(stored)
+}
+
+fn insert_vocabulary(
+    connection: &Connection,
+    record: &wire::LearningRecord<wire::VocabularyContent>,
+) -> Result<(), StorageError> {
+    let content = &record.content;
+    let stored = validate_vocabulary(content)?;
+    let headword = crate::normalize_headword(&content.headword);
     connection.execute("INSERT INTO vocabulary(headword,snapshot,notes,example_fr,example_zh,example_source,example_sense,more_examples,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",params![headword,serde_json::to_string(&stored)?,content.notes,content.example_fr,content.example_zh,content.example_source.as_ref().map(|r|sync::convert::<crate::Reference>(r)).transpose()?.as_ref().map(serde_json::to_string).transpose()?,content.example_sense,serde_json::to_string(&sync::convert::<Vec<crate::Example>>(&content.more_examples)?)?,content.created_at.0,content.updated_at.0])?;
     let id = connection.last_insert_rowid();
     identity(connection, id, &record.entity)?;
     pause(connection, id, record.review_paused)
 }
 
-fn validate_record_time(created: i64, updated: i64) -> Result<(), StorageError> {
+pub(crate) fn validate_record_time(created: i64, updated: i64) -> Result<(), StorageError> {
     if !(0..=9_007_199_254_740_991).contains(&created)
         || !(created..=9_007_199_254_740_991).contains(&updated)
     {
@@ -271,10 +279,14 @@ pub(crate) fn install_records(
     }
     connection.execute("UPDATE sync_state SET dataset_id=?1,epoch=?2,last_checkpoint_id=?3,created_at=?4,created_by_replica=?5 WHERE id=1",params![header.metadata.dataset_id,header.metadata.epoch,header.checkpoint_id,header.metadata.created_at,header.metadata.created_by_replica])?;
     crate::validate_learning_database(connection)?;
+    crate::sync_engine::seed_baselines(connection, records)?;
     Ok(())
 }
 
-fn install_setting(connection: &Connection, row: &wire::SetScheduling) -> Result<(), StorageError> {
+pub(crate) fn install_setting(
+    connection: &Connection,
+    row: &wire::SetScheduling,
+) -> Result<(), StorageError> {
     use wire::SchedulingSetting::*;
     match row.setting {
         RetentionPercent(value) => {

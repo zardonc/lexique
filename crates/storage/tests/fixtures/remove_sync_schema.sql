@@ -1,3 +1,14 @@
+DROP TRIGGER sync_note_lock;
+DROP TRIGGER sync_note_delete_lock;
+DROP TRIGGER sync_grammar_card_lock;
+DROP TRIGGER sync_progress_lock;
+DROP TRIGGER sync_progress_insert_lock;
+DROP TRIGGER sync_category_lock;
+DROP TRIGGER sync_conflict_queue_insert;
+DROP TRIGGER sync_conflict_queue_update;
+DROP VIEW sync_locked_cards;
+DROP TABLE sync_operation_records;
+DROP TABLE sync_verified_commits;
 DROP TRIGGER sync_vocabulary_identity;
 DROP TRIGGER sync_grammar_identity;
 DROP TRIGGER sync_grammar_exchange_update;

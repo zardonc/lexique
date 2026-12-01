@@ -43,6 +43,15 @@ pub fn export_learning_snapshot(
     captured_at: i64,
 ) -> Result<LearningSnapshot, StorageError> {
     let tx = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+    let snapshot = capture_learning_snapshot(&tx, captured_at)?;
+    tx.commit()?;
+    Ok(snapshot)
+}
+
+pub(crate) fn capture_learning_snapshot(
+    tx: &Connection,
+    captured_at: i64,
+) -> Result<LearningSnapshot, StorageError> {
     let ids = rows(
         &tx,
         "SELECT id FROM vocabulary WHERE record_kind = 'vocabulary' ORDER BY id",
@@ -363,7 +372,6 @@ pub fn export_learning_snapshot(
     }
     retain_confirmed_speech(&mut snapshot);
     classify_snapshot_audio(&mut snapshot, captured_at);
-    tx.commit()?;
     Ok(snapshot)
 }
 

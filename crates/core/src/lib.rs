@@ -1,4 +1,4 @@
-pub const DATABASE_SCHEMA_VERSION: u32 = 22;
+pub const DATABASE_SCHEMA_VERSION: u32 = 23;
 
 pub mod dictionary;
 pub mod scheduling;

@@ -70,6 +70,19 @@ immutable writes. An existing identical object is a successful retry; an existin
 different object is an error. Provider IDs/cursors remain opaque. The adapter owns
 authorization, transport, uncertainty recovery and provider-specific durability.
 
+## Conflict resolution wire value
+
+`ResolveConflict` carries `conflict_id`, canonical `branch_a_op_ids` and
+`branch_b_op_ids`, and typed `result`. Card resolutions additionally carry optional
+`selected_branch`, a string naming the selected branch's first stable operation ID.
+For example, `"selected_branch":"rating-op-b"` selects the history headed by
+`rating-op-b`, independently of delivery or display order. The ID must be one of
+the target conflict's two head IDs and its saved CardState must match `result`.
+Identical CardState values from different ratings still require explicit history
+selection. Content-only resolutions omit the field; existing fixtures are unchanged.
+Storage resolves histories and unlocks the actual entity in the same transaction
+that enqueues this operation; it never reruns FSRS to select a schedule.
+
 ## Verification
 
 ```text

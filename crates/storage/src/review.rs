@@ -279,7 +279,7 @@ pub fn queue_audio_metadata(
     };
     let condition = SCOPE_CONDITION;
     let scope = serde_json::to_string(&crate::review_scope(connection)?)?;
-    let mut query=connection.prepare(&format!("SELECT c.id,c.vocabulary_id,json_extract(p.state,'$.due_at'),COALESCE(v.sealed=1 AND v.gc_state='live' AND v.verification IN ('unverified','verified'),0) FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id LEFT JOIN word_audio_selections s USING(vocabulary_id) LEFT JOIN speech_versions v ON v.locator=s.current_version WHERE {condition} AND c.kind='listening' AND NOT EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id) ORDER BY c.id"))?;
+    let mut query=connection.prepare(&format!("SELECT c.id,c.vocabulary_id,json_extract(p.state,'$.due_at'),COALESCE(v.sealed=1 AND v.gc_state='live' AND v.verification IN ('unverified','verified'),0) FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id LEFT JOIN word_audio_selections s USING(vocabulary_id) LEFT JOIN speech_versions v ON v.locator=s.current_version WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND c.kind='listening' AND NOT EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id) ORDER BY c.id"))?;
     for row in query.query_map([scope], |r| {
         Ok((
             r.get::<_, i64>(0)?,
@@ -318,7 +318,7 @@ pub fn review_card_inventory(connection: &Connection) -> Result<Vec<QueueCard>, 
     let condition = SCOPE_CONDITION;
     let scope = serde_json::to_string(&crate::review_scope(connection)?)?;
     let mut statement =
-        connection.prepare(&format!("SELECT c.id, c.vocabulary_id, c.kind FROM review_cards c WHERE {condition} AND c.vocabulary_id NOT IN (SELECT vocabulary_id FROM review_paused) ORDER BY c.id"))?;
+        connection.prepare(&format!("SELECT c.id, c.vocabulary_id, c.kind FROM review_cards c WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND c.vocabulary_id NOT IN (SELECT vocabulary_id FROM review_paused) ORDER BY c.id"))?;
     let rows = statement.query_map([scope], |row| {
         Ok(QueueCard {
             id: row.get(0)?,
@@ -820,6 +820,12 @@ fn eligibility(
         "SELECT EXISTS(SELECT 1 FROM review_cards c JOIN review_paused p ON p.vocabulary_id = c.vocabulary_id WHERE c.id = ?1)",
         [card_id], |row| row.get(0),
     )?;
+    if connection
+        .prepare("SELECT 1 FROM sync_locked_cards WHERE card_id=?1")?
+        .exists([card_id])?
+    {
+        return Ok((Some("sync_conflict".into()), None));
+    }
     if paused {
         return Ok((Some("paused".into()), None));
     }
@@ -1331,10 +1337,7 @@ pub(crate) fn review_undo_blocked(connection: &Connection) -> Result<bool, Stora
     }
 }
 
-pub(crate) fn delete_grammar_learning(
-    tx: &rusqlite::Transaction<'_>,
-    id: i64,
-) -> Result<(), StorageError> {
+pub(crate) fn delete_grammar_learning(tx: &Connection, id: i64) -> Result<(), StorageError> {
     let latest_record = tx.query_row("SELECT c.vocabulary_id FROM review_ratings r JOIN review_cards c ON c.id = r.card_id ORDER BY r.rowid DESC LIMIT 1", [], |row| row.get::<_, i64>(0)).optional()?;
     if latest_record == Some(id) {
         tx.execute("INSERT INTO app_metadata(key, value) VALUES ('review-undo-blocked', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'", [])?;

@@ -47,7 +47,7 @@ the original review timestamp because older databases did not record an undo tim
   Existing learning, tombstones/history or pending local operations return
   `CheckpointActivation::ReconciliationRequired { checkpoint, local_outbox }`.
   No active rows are removed, and local operations committed during staging remain
-  intact. S2 must reconcile or use the explicit backed-up replacement flow before
+  intact. Call S2 reconciliation or the explicit backed-up replacement flow before
   activation; this API does not silently replace an active database.
 
 Portable `LearningSnapshot` remains v5 and still reads earlier versions. It is
@@ -56,7 +56,69 @@ replica with sequence 1, rebuilds mappings (retaining grammar exchange identitie
 and seeds initial history/clocks without emitting local outbox operations. Cloud
 entity identities and frontiers travel in sync checkpoints. Returning to an older
 application requires its supported pre-upgrade backup and a separate data directory;
-schema 22 cannot be opened by a schema-21 reader.
+schema 23 cannot be opened by a schema-22 reader.
+
+## SQLite synchronization engine (#234)
+
+Schema 23 is additive. `sync_applied_ops` remains the operation digest receipt and
+`sync_batches` remains the durable upload state. Two additional tables are used:
+`sync_operation_records` stores received operations and checkpoint common bases
+because digest receipts cannot reconstruct content ancestry or unchosen branches.
+Checkpoint baselines retain the selected history IDs when the checkpoint's head
+is a resolution whose operation body is absent, preserving later branch selection.
+Local operations reuse the existing durable outbox without a duplicate journal write;
+`sync_verified_commits` stores immutable manifests because operation receipts cannot
+detect later deletion or mutation of a checkpoint or its media. Frozen manifests
+and checkpoint bytes live in the existing batch table. Upgrades preserve learning,
+outbox, provider IDs, frozen bytes, histories, preferences and audio; schema-22
+frozen oplogs are reconstructed and hash checked before upload.
+
+The scheduling/IPC host (#236) consumes:
+
+- `synchronize(&mut Connection, &impl RemoteSyncStore)` for one bounded cycle.
+  It verifies complete objects before applying a batch in one IMMEDIATE transaction;
+  applied operations, frontier and verified manifest receipt commit together.
+  Remote application bypasses local outbox generation. It uploads frozen objects,
+  verifies readback, then uploads and verifies their immutable manifest. A cycle
+  freezes only operations committed before its upload phase, so concurrent learning
+  stays pending for the next cycle. No SQLite transaction crosses a network await.
+- `SyncReport { status, applied, published, pending, conflicts, detail }` and
+  `SyncStatus::{UpToDate, PendingUpload, WaitingForCompleteBatch, NeedsFirstConnect,
+  Quarantined}`. Integrity errors quarantine without clearing learning/outbox.
+  `SyncError::{Storage, Protocol, Remote}` retains the concrete failure; the host
+  maps provider authorization, offline, rate-limit and immutable-write errors into
+  its UI/retry policy. Cancellation leaves frozen/uploading batches retryable.
+- `freeze_sync_batch` exposes durable `FrozenSyncBatch { batch_id, manifest,
+  objects }`. Transaction groups stay intact at the 2,000-operation/4-MiB threshold;
+  the protocol's 16-MiB hard bound rejects an oversized group before persistence.
+  Initial publication includes a checkpoint. Later checkpoints require catch-up,
+  no open conflicts, and 2,000 operations or 50 segments since the latest fully
+  covered checkpoint. Snapshot chunks split only between records at 64 MiB.
+- `connect_sync_dataset(..., FirstConnectChoice, retain_backup)` implements Merge,
+  ReplaceLocal and NewDataset. Merge reconciles the validated isolated checkpoint
+  transactionally, retaining local operations. ReplaceLocal calls the host's trusted
+  complete-backup callback with the captured portable snapshot before replacing the
+  database using SQLite backup. The host must pause learning/audio workers and retain
+  the existing complete backup, including local audio files; a successful callback
+  means the backup is durable. NewDataset requires a newly created empty provider
+  folder and leaves the old remote dataset intact.
+- `reconcile_sync_checkpoint` and `replace_sync_checkpoint` consume S1's staged
+  checkpoint directly. `bind_sync_dataset` binds an unpublished local library;
+  `sync_local_id` resolves canonical identities and aliases to actual local IDs.
+
+The conflict UI (#237) consumes `sync_conflicts` and `sync_card_history`. Content
+resolution uses `resolve_sync_conflict(db, conflict_id, ConflictValue)`. Card history
+Category rename resolution accepts only one of the two saved category values.
+selection uses `resolve_sync_conflict_branch(db, conflict_id, selected_op_id)` where
+`selected_op_id` is the selected branch's **first operation ID**, never a display
+position. Unknown IDs fail before any write. The selected saved schedule and its
+ancestry become active without rerunning FSRS; every unchosen history remains
+stored and inactive. Identical schedules with distinct ratings require explicit
+selection. The resulting `conflict.resolve` operation enters the ordinary outbox.
+Open conflicts lock actual notes/cards and invalidate existing queue projections;
+other notes/cards remain available. Multiple concurrent writers produce canonical
+conflict pairs, and superseded branch heads do not leave stale locks. Independent
+offline resolutions of the same conflict become a new explicit conflict.
 
 ## Verification
 
@@ -67,7 +129,21 @@ cargo fmt --all --check
 cargo check --locked -p lexique-desktop
 ```
 
+For the controlled Windows S2 gate, after executable precompilation prepare
+doctest compilation separately with `cargo test --locked -p lexique-core
+-p lexique-storage -p lexique-dictionary -p lexique-sync --doc`, then set
+`$env:RUST_TEST_THREADS='4'` in PowerShell before `pnpm test:rust`. All tests and
+explicit concurrency workloads remain included, with the default database path
+and the same hard 60-second limit. Default-worker failures are recorded separately
+in [verification](../../docs/verification.md).
+`pnpm rust:test:build` also lists the exact Cargo test artifacts to prepare measured
+executable startup separately; this runs no assertions. The focused preparation
+self-check is `node --test scripts/test-rust.test.mjs`.
+
 `sync_storage` and `sync_recovery` cover migration, transaction failures, idempotency,
 settings/local exclusions, checkpoint staging/activation and actual subprocess exits
-on both sides of commit. Tests use synthetic data. Network synchronization, merge
-decisions and platform cloud acceptance belong to S2 and the desktop slices.
+on both sides of commit. `sync_engine` and `sync_remote` exercise actual SQLite
+replicas with fake immutable stores, offline concurrency, conflict resolution,
+quota/history projection, interrupted uploads, incomplete batches, sequence gaps
+and media mutation/deletion. Real provider authorization and native desktop
+acceptance remain separate gates. All fixtures contain synthetic learning data.

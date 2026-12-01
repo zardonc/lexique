@@ -109,6 +109,75 @@ fn schema21_upgrade_preserves_learning_progress_quota_audio_and_portable_snapsho
 }
 
 #[test]
+fn schema22_upgrade_preserves_outbox_frozen_bytes_identities_histories_preferences_and_audio() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    let note = save_grammar(&db, &request("schema22-note"), 100)
+        .unwrap()
+        .record;
+    let note = save_grammar_card(
+        &db,
+        &GrammarCardRequest {
+            operation: "schema22-card".into(),
+            id: note.id,
+            revision: note.revision,
+            question: "Question".into(),
+            answer: "Answer".into(),
+        },
+        101,
+    )
+    .unwrap()
+    .record;
+    rate_card(
+        &mut db,
+        &RatingRequest {
+            operation: "schema22-rating".into(),
+            card_id: note.card.unwrap().id,
+            expected_revision: 0,
+            rating: Rating::Good,
+            now: 1_800_000_100,
+            timezone: "UTC".into(),
+        },
+    )
+    .unwrap();
+    set_sort_preference(&db, "headword-asc").unwrap();
+    let speech = register_speech(&db, &SpeechSpec::word("école", SpeechVoice::Female)).unwrap();
+    let audio =
+        prepare_source_audio(&db, &speech, &content_hash(b"OggSsynthetic"), 13, 1000).unwrap();
+    verify_audio_content(&db, &audio.locator, 13).unwrap();
+    complete_source_audio(&db, &audio.locator).unwrap();
+    let snapshot =
+        serde_json::to_value(export_learning_snapshot(&mut db, 1_800_000_100).unwrap()).unwrap();
+    let outbox = sync_outbox(&db).unwrap();
+    let identity = sync_identity(&db, lexique_sync::EntityKind::Grammar, note.id).unwrap();
+    let frozen = freeze_sync_batch(&mut db).unwrap().unwrap();
+    db.execute_batch(include_str!("fixtures/remove_sync_engine.sql"))
+        .unwrap();
+    db.pragma_update(None, "user_version", 22).unwrap();
+    initialize(&db).unwrap();
+    assert_eq!(sync_outbox(&db).unwrap(), outbox);
+    assert_eq!(
+        sync_identity(&db, lexique_sync::EntityKind::Grammar, note.id).unwrap(),
+        identity
+    );
+    let recovered = freeze_sync_batch(&mut db).unwrap().unwrap();
+    assert_eq!(recovered.batch_id, frozen.batch_id);
+    assert_eq!(recovered.objects, frozen.objects);
+    assert_eq!(recovered.manifest.objects, frozen.manifest.objects);
+    assert_eq!(
+        serde_json::to_value(export_learning_snapshot(&mut db, 1_800_000_100).unwrap()).unwrap(),
+        snapshot
+    );
+    assert_eq!(sort_preference(&db).unwrap(), "headword-asc");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM sync_operation_records", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
 fn read_only_reopens_apply_the_same_connection_pragmas() {
     let fixture = Fixture::new();
     let path = fixture.0.join("learning.sqlite3");

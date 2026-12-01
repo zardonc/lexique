@@ -1,0 +1,811 @@
+use lexique_storage::*;
+use lexique_sync as wire;
+use rusqlite::Connection;
+use std::{
+    collections::BTreeMap,
+    future::Future,
+    pin::pin,
+    sync::{Arc, Mutex},
+    task::{Context, Poll, Wake, Waker},
+};
+#[derive(Default)]
+struct MemoryStore {
+    files: Mutex<BTreeMap<String, Vec<u8>>>,
+}
+impl wire::RemoteSyncStore for MemoryStore {
+    type Error = std::io::Error;
+    async fn list(
+        &self,
+        prefix: &str,
+        _cursor: Option<&str>,
+    ) -> Result<wire::RemotePage, Self::Error> {
+        Ok(wire::RemotePage {
+            objects: self
+                .files
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(p, _)| p.starts_with(prefix))
+                .map(|(p, b)| wire::RemoteObject {
+                    path: p.clone(),
+                    object_id: p.clone(),
+                    bytes: wire::Counter(b.len() as u64),
+                })
+                .rev()
+                .collect(),
+            next_cursor: None,
+        })
+    }
+    async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
+        let b = self
+            .files
+            .lock()
+            .unwrap()
+            .get(path)
+            .cloned()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
+        if b.len() > max {
+            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
+        }
+        Ok(b)
+    }
+    async fn put_immutable(
+        &self,
+        path: &str,
+        bytes: &[u8],
+    ) -> Result<wire::PutOutcome, Self::Error> {
+        let mut files = self.files.lock().unwrap();
+        if let Some(old) = files.get(path) {
+            if old != bytes {
+                return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+            }
+            return Ok(wire::PutOutcome::AlreadyPresent);
+        }
+        files.insert(path.into(), bytes.to_vec());
+        Ok(wire::PutOutcome::Created)
+    }
+}
+struct ThreadWake(std::thread::Thread);
+impl Wake for ThreadWake {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
+}
+fn run<T>(f: impl Future<Output = T>) -> T {
+    let w = Waker::from(Arc::new(ThreadWake(std::thread::current())));
+    let mut c = Context::from_waker(&w);
+    let mut f = pin!(f);
+    loop {
+        match f.as_mut().poll(&mut c) {
+            Poll::Ready(v) => return v,
+            Poll::Pending => std::thread::park(),
+        }
+    }
+}
+fn replica() -> Connection {
+    let db = Connection::open_in_memory().unwrap();
+    initialize(&db).unwrap();
+    db
+}
+
+#[test]
+fn interrupted_metadata_only_initialization_publishes_checkpoint_before_oplogs() {
+    let remote = MemoryStore::default();
+    let mut db = replica();
+    note(&db, "seed", "Interrupted initialization");
+    run(synchronize(&mut db, &remote)).unwrap();
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .retain(|p, _| p == "dataset.json");
+    db.execute("DELETE FROM sync_verified_commits", []).unwrap();
+    db.execute("DELETE FROM sync_batches", []).unwrap();
+    db.execute("UPDATE sync_outbox SET published_at=NULL,batch_id=NULL", [])
+        .unwrap();
+    db.execute("UPDATE sync_state SET last_checkpoint_id=NULL", [])
+        .unwrap();
+    run(synchronize(&mut db, &remote)).unwrap();
+    let files = remote.files.lock().unwrap();
+    let manifests = files
+        .iter()
+        .filter(|(p, _)| p.starts_with("commits/"))
+        .map(|(_, b)| wire::decode_json::<wire::CommitManifest>(b.as_slice()).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(manifests.len(), 1);
+    assert_eq!(manifests[0].commit_type, wire::CommitType::Checkpoint);
+}
+
+#[test]
+fn incomplete_new_manifest_waits_but_mutated_verified_manifest_quarantines() {
+    let remote = MemoryStore::default();
+    let mut db = replica();
+    note(&db, "seed", "Partial manifest");
+    run(synchronize(&mut db, &remote)).unwrap();
+    let path = "commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json";
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert(path.into(), b"{\"protocol_version\":1,".to_vec());
+    assert_eq!(
+        run(synchronize(&mut db, &remote)).unwrap().status,
+        SyncStatus::WaitingForCompleteBatch
+    );
+    remote.files.lock().unwrap().remove(path);
+    let known = remote
+        .files
+        .lock()
+        .unwrap()
+        .keys()
+        .find(|p| p.starts_with("commits/"))
+        .unwrap()
+        .clone();
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert(known, b"{\"protocol_version\":1,".to_vec());
+    assert_eq!(
+        run(synchronize(&mut db, &remote)).unwrap().status,
+        SyncStatus::Quarantined
+    );
+    assert_eq!(list_grammar(&db, "", "created-asc").unwrap().len(), 1);
+}
+
+#[test]
+fn checkpoint_accounting_counts_each_segment_in_multi_object_commit() {
+    let remote = MemoryStore::default();
+    let mut a = replica();
+    let mut b = replica();
+    run(synchronize(&mut a, &remote)).unwrap();
+    run(synchronize(&mut b, &remote)).unwrap();
+    create_category(&a, "First segment").unwrap();
+    create_category(&a, "Second segment").unwrap();
+    let mut batch = freeze_sync_batch(&mut a).unwrap().unwrap();
+    let ops = sync_outbox(&a).unwrap();
+    batch.manifest.objects.clear();
+    for op in ops {
+        let bytes = wire::encode_jsonl(std::slice::from_ref(&op), wire::ObjectRole::Oplog).unwrap();
+        let path = format!(
+            "oplogs/{}/{}-{}-{}.jsonl",
+            op.replica_id,
+            op.seq.0,
+            op.seq.0,
+            &wire::sha256(&bytes)[..16]
+        );
+        batch.manifest.objects.push(wire::ObjectDescriptor {
+            role: wire::ObjectRole::Oplog,
+            path: path.clone(),
+            sha256: wire::sha256(&bytes),
+            bytes: bytes.len() as u32,
+            record_count: 1,
+            start_seq: Some(op.seq),
+            end_seq: Some(op.seq),
+        });
+        remote.files.lock().unwrap().insert(path, bytes);
+    }
+    remote.files.lock().unwrap().insert(
+        format!("commits/{}.json", batch.manifest.commit_id),
+        wire::encode_json(&batch.manifest).unwrap(),
+    );
+    run(synchronize(&mut b, &remote)).unwrap();
+    assert_eq!(
+        b.query_row(
+            "SELECT segments_since_checkpoint FROM sync_state WHERE id=1",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
+}
+
+#[test]
+fn first_connect_uses_latest_complete_checkpoint_while_new_checkpoint_is_partial() {
+    let remote = MemoryStore::default();
+    let mut a = replica();
+    let mut b = replica();
+    note(&a, "cloud", "Complete cloud note");
+    note(&b, "local", "Local note");
+    run(synchronize(&mut a, &remote)).unwrap();
+    let mut manifest = remote
+        .files
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(p, _)| p.starts_with("commits/"))
+        .map(|(_, b)| wire::decode_json::<wire::CommitManifest>(b.as_slice()).unwrap())
+        .unwrap();
+    manifest.commit_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into();
+    manifest.objects[0].path = "snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-0.jsonl".into();
+    remote.files.lock().unwrap().insert(
+        format!("commits/{}.json", manifest.commit_id),
+        wire::encode_json(&manifest).unwrap(),
+    );
+    remote.files.lock().unwrap().insert(
+        "commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json".into(),
+        b"{\"protocol_version\":1,".to_vec(),
+    );
+    let result = run(connect_sync_dataset(
+        &mut b,
+        &remote,
+        FirstConnectChoice::Merge,
+        |_| Ok(()),
+    ))
+    .unwrap();
+    assert_eq!(result.status, SyncStatus::WaitingForCompleteBatch);
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 2);
+    assert_eq!(sync_outbox(&b).unwrap().len(), 1);
+}
+fn note(db: &Connection, op: &str, title: &str) -> GrammarRecord {
+    save_grammar(
+        db,
+        &GrammarSaveRequest {
+            operation: op.into(),
+            id: None,
+            revision: None,
+            title: title.into(),
+            body: "Body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap()
+    .record
+}
+#[test]
+fn cloud_independent_cycle_initializes_checkpoint_and_three_replicas_converge() {
+    let remote = MemoryStore::default();
+    let mut a = replica();
+    let mut b = replica();
+    let mut c = replica();
+    let initial = note(&a, "initial", "Initial note");
+    assert_eq!(
+        run(synchronize(&mut a, &remote)).unwrap().status,
+        SyncStatus::UpToDate
+    );
+    assert!(
+        remote
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .any(|p| p.starts_with("snapshots/"))
+    );
+    run(synchronize(&mut b, &remote)).unwrap();
+    run(synchronize(&mut c, &remote)).unwrap();
+    let sid = sync_identity(&a, wire::EntityKind::Grammar, initial.id)
+        .unwrap()
+        .sync_id;
+    assert!(
+        sync_local_id(&b, wire::EntityKind::Grammar, &sid)
+            .unwrap()
+            .is_some()
+    );
+    note(&a, "a-offline", "A note");
+    note(&b, "b-offline", "B note");
+    note(&c, "c-offline", "C note");
+    for _ in 0..2 {
+        for db in [&mut a, &mut b, &mut c] {
+            run(synchronize(db, &remote)).unwrap();
+        }
+    }
+    for db in [&a, &b, &c] {
+        assert_eq!(list_grammar(db, "", "created-asc").unwrap().len(), 4);
+    }
+}
+#[test]
+fn first_connect_merges_nonempty_databases_and_replacement_requires_retained_backup() {
+    let remote = MemoryStore::default();
+    let mut a = replica();
+    let mut b = replica();
+    note(&a, "remote-note", "Remote note");
+    note(&b, "local-note", "Local note");
+    run(synchronize(&mut a, &remote)).unwrap();
+    assert_eq!(
+        run(synchronize(&mut b, &remote)).unwrap().status,
+        SyncStatus::NeedsFirstConnect
+    );
+    run(connect_sync_dataset(
+        &mut b,
+        &remote,
+        FirstConnectChoice::Merge,
+        |_| Ok(()),
+    ))
+    .unwrap();
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 2);
+    let mut c = replica();
+    note(&c, "c-local", "Must back up");
+    set_sort_preference(&c, "headword-asc").unwrap();
+    c.execute(
+        "UPDATE sync_state SET auto_sync_interval_min=30 WHERE id=1",
+        [],
+    )
+    .unwrap();
+    let failure = run(connect_sync_dataset(
+        &mut c,
+        &remote,
+        FirstConnectChoice::ReplaceLocal,
+        |_| Err(StorageError::Invalid("backup failure".into())),
+    ));
+    assert!(failure.is_err());
+    assert_eq!(
+        list_grammar(&c, "", "created-asc").unwrap()[0].title,
+        "Must back up"
+    );
+    let mut retained = false;
+    run(connect_sync_dataset(
+        &mut c,
+        &remote,
+        FirstConnectChoice::ReplaceLocal,
+        |snapshot| {
+            assert_eq!(snapshot.grammar_records[0].title, "Must back up");
+            retained = true;
+            Ok(())
+        },
+    ))
+    .unwrap();
+    assert!(retained);
+    assert!(
+        list_grammar(&c, "", "created-asc")
+            .unwrap()
+            .iter()
+            .any(|n| n.title == "Remote note")
+    );
+    assert_eq!(sort_preference(&c).unwrap(), "headword-asc");
+    assert_eq!(
+        c.query_row(
+            "SELECT auto_sync_interval_min FROM sync_state WHERE id=1",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        30
+    );
+}
+#[test]
+fn partial_files_manifest_before_object_and_sequence_gaps_never_partially_apply() {
+    let remote = MemoryStore::default();
+    let mut a = replica();
+    let mut b = replica();
+    note(&a, "initial", "Initial");
+    run(synchronize(&mut a, &remote)).unwrap();
+    run(synchronize(&mut b, &remote)).unwrap();
+    note(&a, "one", "One");
+    run(synchronize(&mut a, &remote)).unwrap();
+    let first = remote
+        .files
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(p, _)| p.starts_with("oplogs/"))
+        .map(|(p, b)| (p.clone(), b.clone()))
+        .unwrap();
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert(first.0.clone(), first.1[..first.1.len() / 2].to_vec());
+    assert_eq!(
+        run(synchronize(&mut b, &remote)).unwrap().status,
+        SyncStatus::WaitingForCompleteBatch
+    );
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 1);
+    remote.files.lock().unwrap().remove(&first.0);
+    assert_eq!(
+        run(synchronize(&mut b, &remote)).unwrap().status,
+        SyncStatus::WaitingForCompleteBatch
+    );
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert(first.0.clone(), first.1.clone());
+    let commit = remote
+        .files
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(p, bytes)| {
+            p.starts_with("commits/")
+                && wire::decode_json::<wire::CommitManifest>(bytes.as_slice())
+                    .unwrap()
+                    .commit_type
+                    == wire::CommitType::OplogBatch
+        })
+        .map(|(p, b)| (p.clone(), b.clone()))
+        .unwrap();
+    remote.files.lock().unwrap().remove(&commit.0);
+    note(&a, "two", "Two");
+    // Publish on an independent endpoint view so the writer's verified receipt remains present.
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert(commit.0.clone(), commit.1.clone());
+    run(synchronize(&mut a, &remote)).unwrap();
+    remote.files.lock().unwrap().remove(&commit.0);
+    assert_eq!(
+        run(synchronize(&mut b, &remote)).unwrap().status,
+        SyncStatus::WaitingForCompleteBatch
+    );
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 1);
+    remote.files.lock().unwrap().insert(commit.0, commit.1);
+    assert_eq!(
+        run(synchronize(&mut b, &remote)).unwrap().status,
+        SyncStatus::UpToDate
+    );
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 3);
+}
+#[test]
+fn external_remote_object_mutation_or_deletion_quarantines_without_clearing_learning() {
+    for deletion in [false, true] {
+        let remote = MemoryStore::default();
+        let mut a = replica();
+        let mut b = replica();
+        note(&a, "initial", "Initial");
+        run(synchronize(&mut a, &remote)).unwrap();
+        run(synchronize(&mut b, &remote)).unwrap();
+        note(&b, "pending", "Pending local");
+        let outbox = sync_outbox(&b).unwrap();
+        let path = remote
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .find(|p| p.starts_with("snapshots/"))
+            .unwrap()
+            .clone();
+        if deletion {
+            remote.files.lock().unwrap().remove(&path);
+        } else {
+            let mut files = remote.files.lock().unwrap();
+            let bytes = files.get_mut(&path).unwrap();
+            bytes[10] ^= 1;
+        }
+        assert_eq!(
+            run(synchronize(&mut b, &remote)).unwrap().status,
+            SyncStatus::Quarantined
+        );
+        assert_eq!(sync_outbox(&b).unwrap(), outbox);
+        assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 2);
+    }
+}
+struct UncertainStore {
+    inner: MemoryStore,
+    fail: std::sync::atomic::AtomicBool,
+}
+impl wire::RemoteSyncStore for UncertainStore {
+    type Error = std::io::Error;
+    async fn list(&self, p: &str, c: Option<&str>) -> Result<wire::RemotePage, Self::Error> {
+        self.inner.list(p, c).await
+    }
+    async fn get(&self, p: &str, m: usize) -> Result<Vec<u8>, Self::Error> {
+        self.inner.get(p, m).await
+    }
+    async fn put_immutable(&self, p: &str, b: &[u8]) -> Result<wire::PutOutcome, Self::Error> {
+        let result = self.inner.put_immutable(p, b).await?;
+        if p.starts_with("commits/") && self.fail.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(std::io::Error::from(std::io::ErrorKind::TimedOut));
+        }
+        Ok(result)
+    }
+}
+#[test]
+fn uncertain_commit_retry_recovers_identical_object_and_preserves_durable_batch() {
+    let remote = UncertainStore {
+        inner: MemoryStore::default(),
+        fail: std::sync::atomic::AtomicBool::new(true),
+    };
+    let mut a = replica();
+    note(&a, "initial", "Initial");
+    assert!(run(synchronize(&mut a, &remote)).is_err());
+    let frozen = freeze_sync_batch(&mut a).unwrap().unwrap();
+    let before = sync_outbox(&a).unwrap();
+    note(&a, "continued", "Learned while offline");
+    assert_eq!(
+        freeze_sync_batch(&mut a).unwrap().unwrap().manifest,
+        frozen.manifest
+    );
+    assert_eq!(
+        run(synchronize(&mut a, &remote)).unwrap().status,
+        SyncStatus::UpToDate
+    );
+    let mut b = replica();
+    run(synchronize(&mut b, &remote)).unwrap();
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 2);
+    assert_eq!(before[0], sync_outbox(&a).unwrap()[0]);
+}
+#[test]
+fn explicit_new_dataset_preserves_local_learning_and_does_not_modify_old_cloud() {
+    let old = MemoryStore::default();
+    let new = MemoryStore::default();
+    let mut a = replica();
+    note(&a, "initial", "Initial");
+    run(synchronize(&mut a, &old)).unwrap();
+    let files = old.files.lock().unwrap().clone();
+    let dataset = sync_state(&a).unwrap().dataset_id;
+    run(connect_sync_dataset(
+        &mut a,
+        &new,
+        FirstConnectChoice::NewDataset,
+        |_| Ok(()),
+    ))
+    .unwrap();
+    assert_ne!(sync_state(&a).unwrap().dataset_id, dataset);
+    assert_eq!(*old.files.lock().unwrap(), files);
+    assert_eq!(list_grammar(&a, "", "created-asc").unwrap().len(), 1);
+    let mut b = replica();
+    run(synchronize(&mut b, &new)).unwrap();
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 1);
+}
+struct LearningDuringUpload {
+    inner: MemoryStore,
+    hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+impl wire::RemoteSyncStore for LearningDuringUpload {
+    type Error = std::io::Error;
+    async fn list(&self, p: &str, c: Option<&str>) -> Result<wire::RemotePage, Self::Error> {
+        self.inner.list(p, c).await
+    }
+    async fn get(&self, p: &str, m: usize) -> Result<Vec<u8>, Self::Error> {
+        self.inner.get(p, m).await
+    }
+    async fn put_immutable(&self, p: &str, b: &[u8]) -> Result<wire::PutOutcome, Self::Error> {
+        let result = self.inner.put_immutable(p, b).await?;
+        if p.starts_with("oplogs/") {
+            let hook = { self.hook.lock().unwrap().take() };
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        Ok(result)
+    }
+}
+#[test]
+fn learning_committed_during_upload_survives_reopen_and_next_cycle() {
+    let path = std::env::temp_dir().join(format!(
+        "lexique-sync-upload-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let mut a = Connection::open(&path).unwrap();
+    initialize(&a).unwrap();
+    let remote = LearningDuringUpload {
+        inner: MemoryStore::default(),
+        hook: Mutex::new(None),
+    };
+    note(&a, "initial", "Initial");
+    run(synchronize(&mut a, &remote)).unwrap();
+    note(&a, "pending", "Before upload");
+    let hook_path = path.clone();
+    *remote.hook.lock().unwrap() = Some(Box::new(move || {
+        let db = Connection::open(&hook_path).unwrap();
+        initialize(&db).unwrap();
+        note(&db, "during-upload", "Saved during upload");
+    }));
+    let frozen = freeze_sync_batch(&mut a).unwrap().unwrap();
+    assert_eq!(frozen.manifest.objects[0].record_count, 1);
+    let result = run(synchronize(&mut a, &remote)).unwrap();
+    assert_eq!(result.pending, 1);
+    drop(a);
+    let mut a = Connection::open(&path).unwrap();
+    initialize(&a).unwrap();
+    run(synchronize(&mut a, &remote)).unwrap();
+    let mut b = replica();
+    run(synchronize(&mut b, &remote)).unwrap();
+    assert_eq!(list_grammar(&b, "", "created-asc").unwrap().len(), 3);
+    drop(a);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn checkpoint_threshold_counts_remote_segments_and_resets_after_publication() {
+    let remote = MemoryStore::default();
+    let mut a = replica();
+    let mut b = replica();
+    run(synchronize(&mut a, &remote)).unwrap();
+    run(synchronize(&mut b, &remote)).unwrap();
+    for i in 0..49 {
+        create_category(&a, &format!("Category {i}")).unwrap();
+        run(synchronize(&mut a, &remote)).unwrap();
+    }
+    let checkpoints = || {
+        remote
+            .files
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|bytes| {
+                wire::decode_json::<wire::CommitManifest>(bytes.as_slice())
+                    .is_ok_and(|m| m.commit_type == wire::CommitType::Checkpoint)
+            })
+            .count()
+    };
+    assert_eq!(checkpoints(), 1);
+    run(synchronize(&mut b, &remote)).unwrap();
+    let segments: i64 = b
+        .query_row(
+            "SELECT segments_since_checkpoint FROM sync_state",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(segments, 49);
+    create_category(&b, "Fiftieth segment").unwrap();
+    run(synchronize(&mut b, &remote)).unwrap();
+    assert_eq!(checkpoints(), 2);
+    assert_eq!(
+        b.query_row(
+            "SELECT ops_since_checkpoint+segments_since_checkpoint FROM sync_state",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn frozen_batches_preserve_complete_transaction_groups_at_operation_threshold() {
+    let mut a = replica();
+    for i in 0..1999 {
+        create_category(&a, &format!("Category {i}")).unwrap();
+    }
+    let category = create_category(&a, "Compound").unwrap();
+    let saved = save_grammar(
+        &a,
+        &GrammarSaveRequest {
+            operation: "compound".into(),
+            id: None,
+            revision: None,
+            title: "Compound note".into(),
+            body: "Body".into(),
+            category_ids: vec![category.id],
+        },
+        100,
+    )
+    .unwrap();
+    let batch = freeze_sync_batch(&mut a).unwrap().unwrap();
+    assert_eq!(batch.manifest.objects[0].record_count, 2000);
+    a.execute("UPDATE sync_batches SET state='published'", [])
+        .unwrap();
+    let next = freeze_sync_batch(&mut a).unwrap().unwrap();
+    let records = wire::decode_jsonl::<wire::OplogRecord>(
+        next.objects[0].as_slice(),
+        wire::ObjectRole::Oplog,
+    )
+    .unwrap();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].tx_group_id, records[1].tx_group_id);
+    assert_eq!(saved.record.title, "Compound note");
+}
+
+#[test]
+fn unsupported_protocol_encryption_and_changed_dataset_metadata_preserve_pending_learning() {
+    for mutation in ["protocol_version", "encryption", "created_at"] {
+        let remote = MemoryStore::default();
+        let mut a = replica();
+        note(&a, "seed", "Seed");
+        run(synchronize(&mut a, &remote)).unwrap();
+        note(&a, "pending", "Pending");
+        let outbox = sync_outbox(&a).unwrap();
+        let mut files = remote.files.lock().unwrap();
+        let mut metadata: serde_json::Value =
+            serde_json::from_slice(&files["dataset.json"]).unwrap();
+        metadata[mutation] = match mutation {
+            "protocol_version" => 2.into(),
+            "encryption" => "future".into(),
+            _ => "2026-12-02T00:00:00Z".into(),
+        };
+        files.insert(
+            "dataset.json".into(),
+            serde_json::to_vec(&metadata).unwrap(),
+        );
+        drop(files);
+        let result = run(synchronize(&mut a, &remote));
+        if mutation == "created_at" {
+            assert_eq!(result.unwrap().status, SyncStatus::Quarantined);
+        } else {
+            assert!(result.is_err());
+        }
+        assert_eq!(sync_outbox(&a).unwrap(), outbox);
+        assert_eq!(list_grammar(&a, "", "created-asc").unwrap().len(), 2);
+        assert_eq!(
+            a.query_row("SELECT status FROM sync_state", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "quarantined"
+        );
+    }
+}
+
+#[test]
+fn operation_threshold_publishes_checkpoint_and_keeps_later_changes_counted() {
+    let remote = MemoryStore::default();
+    let mut a = replica();
+    run(synchronize(&mut a, &remote)).unwrap();
+    for _ in 0..2000 {
+        let mut settings = review_settings(&a).unwrap();
+        settings.retention_percent = if settings.retention_percent == 90 {
+            91
+        } else {
+            90
+        };
+        set_review_settings(&a, &settings).unwrap();
+    }
+    let report = run(synchronize(&mut a, &remote)).unwrap();
+    assert_eq!(report.published, 2);
+    assert_eq!(
+        remote
+            .files
+            .lock()
+            .unwrap()
+            .values()
+            .filter(
+                |bytes| wire::decode_json::<wire::CommitManifest>(bytes.as_slice())
+                    .is_ok_and(|m| m.commit_type == wire::CommitType::Checkpoint)
+            )
+            .count(),
+        2
+    );
+    create_category(&a, "After checkpoint").unwrap();
+    run(synchronize(&mut a, &remote)).unwrap();
+    assert_eq!(
+        a.query_row("SELECT ops_since_checkpoint FROM sync_state", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn byte_threshold_and_oversized_group_preserve_durable_outbox() {
+    let mut a = replica();
+    let body = "x".repeat(20_000);
+    save_grammar(
+        &a,
+        &GrammarSaveRequest {
+            operation: "large-seed".into(),
+            id: None,
+            revision: None,
+            title: "Large seed".into(),
+            body: body.clone(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    let tx = a.transaction().unwrap();
+    tx.execute("WITH RECURSIVE fixture(n) AS (VALUES(2) UNION ALL SELECT n+1 FROM fixture WHERE n<850) INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) SELECT n,o.replica_id,printf('%032x',n),o.tx_group_id,o.op_type,o.entity_kind,o.entity_sync_id,json_set(o.payload_json,'$.seq',CAST(n AS TEXT),'$.op_id',printf('%032x',n),'$.entity.parent_op_id',CASE WHEN n=2 THEN o.op_id ELSE printf('%032x',n-1) END),o.created_at FROM fixture CROSS JOIN sync_outbox o WHERE o.seq=1",[]).unwrap();
+    tx.execute("UPDATE sync_state SET next_seq=851 WHERE id=1", [])
+        .unwrap();
+    tx.commit().unwrap();
+    // Synthetic whole-group fixture exercises the protocol hard bound without giant user imports.
+    a.execute("UPDATE sync_outbox SET tx_group_id='whole-group',payload_json=json_set(payload_json,'$.tx_group_id','whole-group')",[]).unwrap();
+    assert!(freeze_sync_batch(&mut a).is_err());
+    assert_eq!(
+        a.query_row("SELECT count(*) FROM sync_batches", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        a.query_row(
+            "SELECT count(*) FROM sync_outbox WHERE batch_id IS NULL",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        850
+    );
+    a.execute("UPDATE sync_outbox SET tx_group_id=op_id,payload_json=json_set(payload_json,'$.tx_group_id',op_id)",[]).unwrap();
+    let batch = freeze_sync_batch(&mut a).unwrap().unwrap();
+    assert!(batch.objects[0].len() >= 4 * 1024 * 1024);
+    assert!(batch.objects[0].len() < 4 * 1024 * 1024 + 30_000);
+    assert!(batch.manifest.objects[0].record_count < 850);
+}
