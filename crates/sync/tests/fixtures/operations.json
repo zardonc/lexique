@@ -1,0 +1,18 @@
+[
+  {"op_type":"vocab.upsert","payload":{"headword":"école","notes":"note\n中文","reference":null,"digest":[],"import_source":{"filename":"notes.csv","format":"csv"},"example_fr":"Une école.","example_zh":"一所学校。","example_source":null,"example_sense":null,"more_examples":[],"created_at":"1796126400000","updated_at":"1796126400000"}},
+  {"op_type":"vocab.set_paused","payload":{"paused":true}},
+  {"op_type":"vocab.delete","payload":{"deleted_at":"1796126400","retained_review_usage":[],"deleted_grammar_operations":[]}},
+  {"op_type":"grammar.upsert","payload":{"title":"Le présent","body":"Texte","created_at":"1796126400000","updated_at":"1796126400000"}},
+  {"op_type":"grammar.upsert_card","payload":{"card_sync_id":"cccccccccccccccccccccccccccccccc","question":"Question ?","answer":"Réponse."}},
+  {"op_type":"grammar.set_paused","payload":{"paused":false}},
+  {"op_type":"grammar.delete","payload":{"deleted_at":"1796126400","retained_review_usage":[{"usage_id":"usage-a","learning_day":"2026-12-01","reviewed_at":"1796126400","new_cards":"1","review_cards":"0","source_op_id":"rate-a"}],"deleted_grammar_operations":["save-a"]}},
+  {"op_type":"category.create","payload":{"name":"Classe","name_key":"classe"}},
+  {"op_type":"category.rename","payload":{"name":"Cours","name_key":"cours"}},
+  {"op_type":"category.delete","payload":{"deleted_at":"1796126400"}},
+  {"op_type":"category.set_membership","payload":{"record_kind":"vocabulary","record_sync_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","category_sync_id":"dddddddddddddddddddddddddddddddd","present":true}},
+  {"op_type":"card.ensure","payload":{"record_kind":"vocabulary","record_sync_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","card_kind":"recognition"}},
+  {"op_type":"card.rate","payload":{"rating":"good","reviewed_at":"1796126400","timezone":"Europe/Paris","learning_day":"2026-12-01","quota":"new","before_state":{"phase":"new","memory":null,"last_review_at":null,"due_at":null},"result":{"card":{"phase":"learning_first","memory":{"stability":1.1234567,"difficulty":4.25},"last_review_at":"1796126400","due_at":"1796126460"},"elapsed_days":0,"step_seconds":60,"interval_days":null,"model":{"version":"fsrs-rs/6.6.2+libm-0.2.16","parameters":[0.212,1.2931]},"retention_percent":90,"timezone_database":"2026b"}}},
+  {"op_type":"card.undo","payload":{"rating_op_id":"rate-a","restored_state":{"phase":"new","memory":null,"last_review_at":null,"due_at":null},"undone_at":"1796126461"}},
+  {"op_type":"conflict.resolve","payload":{"conflict_id":"conflict-a","branch_a_op_ids":["edit-a"],"branch_b_op_ids":["edit-b"],"result":{"kind":"category","value":{"name":"Classe","name_key":"classe"}}}},
+  {"op_type":"settings.set_scheduling","payload":{"setting":{"key":"retention_percent","value":90},"clock":{"hlc_ms":"1796126400000","hlc_counter":"2","replica_id":"11111111111111111111111111111111"}}}
+]
