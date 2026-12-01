@@ -1,5 +1,16 @@
 # 骨架验证记录
 
+## 原生 Google OAuth／Drive 适配器 S3a（#235，2026-12-01）
+
+原生模块复用 `CredentialStore` 和 `RemoteSyncStore`，覆盖 PKCE S256、本机回调校验、
+刷新／撤销、`drive.file`、数据集发现、预生成 ID 幂等上传、changes 游标及分页重扫。
+按用户要求，桌面客户端配置仅从原生运行期环境变量指定的外部 JSON 读取；不嵌入构建。
+33 项 OAuth／HTTP 模拟测试、四项 Windows 凭据测试、280 项后端测试及 226 项桌面库测试通过；
+三项既有子进程入口忽略。locked release 预编译、Rust 格式检查通过，执行保留每批 60 秒硬限。
+真实配置只做本机读取验证，实际客户端 ID／secret 未出现在 169 项源码、测试 EXE 与日志审计中。
+接口、命令与限制见[证据说明](evidence/issue-235/README.md)。未执行真实授权或 Drive 写入；
+真实云端、多设备、macOS 与 UI 验收仍由 #238 承接。
+
 ## 跨云文件协议 S0（#232，2026-12-01）
 
 新增纯 Rust `lexique-sync`，覆盖 v1 类型化操作、完整检查点、确定性 JSON/JSONL、SHA-256、

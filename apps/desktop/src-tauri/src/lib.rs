@@ -7,6 +7,7 @@ mod conjugation;
 use cefr::{cefr_import, cefr_lookup, cefr_remove, cefr_settings};
 mod dictionaries;
 mod dictionary_links;
+pub(crate) mod google_drive;
 mod interface;
 mod translation_commands;
 #[cfg(windows)]

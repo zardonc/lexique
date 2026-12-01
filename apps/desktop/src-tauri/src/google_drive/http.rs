@@ -1,0 +1,120 @@
+use std::time::{Duration, SystemTime};
+
+use reqwest::{Client, RequestBuilder, Response, StatusCode};
+use serde::de::DeserializeOwned;
+
+use super::DriveError;
+
+pub(super) struct Http {
+    pub client: Client,
+}
+
+impl Http {
+    pub fn new() -> Result<Self, DriveError> {
+        Ok(Self {
+            client: Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(30))
+                .build()
+                .map_err(|_| DriveError::Transport)?,
+        })
+    }
+
+    pub async fn send(&self, request: RequestBuilder, retry: bool) -> Result<Response, DriveError> {
+        let request = request.build().map_err(|_| DriveError::InvalidInput)?;
+        for attempt in 0..4 {
+            let result = self
+                .client
+                .execute(request.try_clone().ok_or(DriveError::InvalidInput)?)
+                .await;
+            match result {
+                Ok(response) => {
+                    if response.status() == StatusCode::UNAUTHORIZED {
+                        return Err(DriveError::ReauthorizationNeeded);
+                    }
+                    if retry
+                        && attempt < 3
+                        && (response.status() == StatusCode::TOO_MANY_REQUESTS
+                            || response.status().is_server_error())
+                    {
+                        let delay = backoff(
+                            attempt,
+                            response
+                                .headers()
+                                .get("retry-after")
+                                .and_then(|value| value.to_str().ok()),
+                        )?;
+                        tokio::time::sleep(delay).await;
+                        continue;
+                    }
+                    return Ok(response);
+                }
+                Err(error) if retry && attempt < 3 => {
+                    let _ = error;
+                    tokio::time::sleep(backoff(attempt, None)?).await;
+                }
+                Err(error) => {
+                    return Err(if error.is_timeout() {
+                        DriveError::Timeout
+                    } else {
+                        DriveError::Transport
+                    });
+                }
+            }
+        }
+        Err(DriveError::Transport)
+    }
+}
+
+pub(super) fn backoff(attempt: u32, retry_after: Option<&str>) -> Result<Duration, DriveError> {
+    let mut random = [0; 4];
+    getrandom::fill(&mut random).map_err(|_| DriveError::Transport)?;
+    let base = 500 * (1_u64 << attempt);
+    let jitter = u32::from_le_bytes(random) as u64 % (base + 1);
+    let delay = Duration::from_millis(base + jitter);
+    let minimum = retry_after
+        .and_then(|value| {
+            value
+                .parse::<u64>()
+                .ok()
+                .map(Duration::from_secs)
+                .or_else(|| {
+                    let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+                    let now = SystemTime::now()
+                        .duration_since(SystemTime::UNIX_EPOCH)
+                        .ok()?
+                        .as_secs();
+                    Some(Duration::from_secs(
+                        (date.timestamp().max(0) as u64).saturating_sub(now),
+                    ))
+                })
+        })
+        .unwrap_or_default();
+    Ok(delay.max(minimum))
+}
+
+pub(super) async fn bytes(mut response: Response, max: usize) -> Result<Vec<u8>, DriveError> {
+    if response
+        .content_length()
+        .is_some_and(|size| size > max as u64)
+    {
+        return Err(DriveError::LimitExceeded);
+    }
+    let mut result = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| DriveError::Transport)? {
+        if chunk.len() > max.saturating_sub(result.len()) {
+            return Err(DriveError::LimitExceeded);
+        }
+        result.extend_from_slice(&chunk);
+    }
+    Ok(result)
+}
+
+pub(super) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, DriveError> {
+    if !response.status().is_success() {
+        return Err(DriveError::Http(response.status().as_u16()));
+    }
+    serde_json::from_slice(&bytes(response, 1024 * 1024).await?)
+        .map_err(|_| DriveError::InvalidResponse)
+}
