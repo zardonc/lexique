@@ -89,3 +89,5 @@ Q1–Q10、[正式规格](issue-24-spec.md)及[十子票依赖图](issue-24-tick
 自动间隔、分段大小和压缩阈值为待压测参数；五分钟限频与 4 MiB / 2,000 操作仅是设计起点。单设备快照可作为先行备份，但不能据此宣布多设备同步完成。可选音频共享另遵循 [#24 研究](evidence/issue-24/concurrency-batch-web-research.md)，不混入文本 outbox，也不提前宣称浏览器音频已可用。
 
 2026-11-30：KittenTTS 2 Pico 替换已完成独立分支 Windows x64 开发集成与测试包；模型始终原速生成，仅播放器调整速度。八组合 Demo、自动检查和余下人工／发行门槛见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。
+
+2026-12-01：Pico FP32 原始孤立词仍读错，Mini 读音正确但女声普遍存在语调上扬（Chloe 略轻、Camille／Manon 始终上扬且与句号无关）；用户决定暂不替换语音模型、暂不混用 KittenTTS 与 Supertonic 3，仅保留本分支验证结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。

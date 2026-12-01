@@ -1150,3 +1150,5 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 后续用户确认孤立单词仍读错，而句内发音正确，WAV 与 Ogg 结果一致。该反馈保留孤立词发音未通过的状态；新增原词、句号、句子长度声线向量和完整句子四项对照，24 条 WAV 参数与数值检查通过，见[短词条件复核](evidence/tts-generation/pico-shortword-review-2026-11-30.md)。候选未接入，尚无新增应用包。
 
 用户确认原词、句号和声线长度候选均无改善；句内截词虽正确完整，但保留句内读法，不满足独立词音要求。截词方案不接入，Pico 全面替换保持未通过人工验收；句子朗读获认可不代表词典单词朗读合格，详见[短词验收结论](evidence/tts-generation/pico-shortword-review-2026-11-30.md)。
+
+2026-12-01：用户确认 Pico FP32 原始孤立词仍读错，排除仅 INT8 量化或封装后处理因素；暂不考虑 KittenTTS 与 Supertonic 3 混用。补充使用 KittenTTS 2 Mini（ONNX int8 CPU，快照 `8e89ae2a718e`）生成 12 条独立词（Camille／Louis）与 24 条女声声线及句号对照（Camille／Chloe／Manon × 裸词／加句号），数值、回读与压缩包校验通过。人工听审确认 Mini 读音正确、男声基本通过，但女声中 `Chloe` 略有上扬（相对另两个较好），`Camille` 与 `Manon` 始终声调上扬且与句号无关。用户决定暂时不替换语音模型，保留本分支验证结论与文档，见[Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。

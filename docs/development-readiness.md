@@ -183,3 +183,5 @@ FreeDict French-English 0.4.1 的官方源归档、发布 SHA-512、完整 AUTHO
 2026-11-11，例句朗读及逐句出处摘录已完成 Windows x64 原生合成／缓存播放与真实保存重启检查，见[#65](evidence/issue-65/README.md)和[#66](evidence/issue-66/README.md)。其他平台实机、缺少 WebView2 的首装禁网环境、完整默认词典／分级模块及 M5 四目标完整版／Lite 发行继续分别验收；M4 同步和 M6 浏览器持久化门槛保持不变。
 
 2026-11-30：Pico 已在独立分支完成 Windows x64 开发测试集成与便携打包。法语原速合成和播放变速、旧内容保持、独立运行时离线与原生实播已有证据。公开发行仍需核对 eSpeak 对应源码及 GPL 组合边界；本次测试包不代表 M5 发行准入，见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。
+
+2026-12-01：因 Pico（含 FP32 原始输出）孤立词发音未通过，且 Mini 女声存在孤立词语调上扬、暂不与 Supertonic 3 混用，用户决定暂时不替换语音模型，仅保留本轮评估结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。

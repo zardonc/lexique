@@ -74,6 +74,8 @@ Tauri 2 / TypeScript / Rust / SQLite 为已接受的暂定方案 A。这里选�
 
 2026-11-30 用户确认：模型始终以 1.0 倍速生成，快慢仅在播放时调整，不要求精确 WPM。独立分支内置法语模型改为 KittenTTS 2 Pico，Amelie 女声／Theo 男声；现有音频和学习数据保留，48 kbit/s Ogg Opus 不变。英语 Eleanor／Otis 用于试听 Demo。Windows x64 测试包及验证范围见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。
 
+2026-12-01 补充结论：Pico 的 INT8 与 FP32 原始波形孤立词发音均未通过人工验收；暂不采用 KittenTTS 与 Supertonic 3 混用方案。KittenTTS 2 Mini 孤立词读音正确、男声基本通过，但女声（Camille／Manon 始终上扬、Chloe 略有上扬，加句号无改善）听感仍不理想。用户决定暂时不替换语音模型，继续保留现有方案并归档本轮验证记录，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
+
 语音文件保存在 portable 应用目录内，清理不得删除模型、词典或用户学习数据，也不得重置卡片进度。选定内容永久保留、旧版和临时内容限期保留的现行规则由下述 #24 与 ADR 0008 确定，并已接入 Windows x64。
 
 2026-10-29 #15 交付：单个生词加入双卡、卡面、失败重试与 Windows x64 原生重启恢复已接入。语音开发包使用 Supertonic 3 及 48 kbit/s Ogg Opus，慢速对同一音频使用 0.6 倍速；机器合成标识、缓存、安全清理和持久错误日志已实现，实播与缓存回归通过，见 [#15 证据](evidence/issue-15/README.md)。后续评分、队列及音频保留已分别完成 #22／#24 的 Windows 验收；其他目标及正式完整版 / Lite 发行仍待后续。
