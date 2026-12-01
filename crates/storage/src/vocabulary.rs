@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
@@ -451,7 +451,7 @@ fn save_with_import_source(
     import_source: Option<ImportSource>,
 ) -> Result<SaveResult, StorageError> {
     validate(request)?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let transaction = crate::sync::begin_write(connection)?;
     let result = save_in_transaction(&transaction, request, snapshot, import_source)?;
     transaction.commit()?;
     Ok(result)
@@ -468,6 +468,11 @@ pub(crate) fn save_in_transaction(
     if let Some(result) = replay(transaction, request)? {
         return Ok(result);
     }
+    let before_categories = request
+        .id
+        .map(|id| crate::categories::record_category_ids(transaction, id))
+        .transpose()?
+        .unwrap_or_default();
     let headword = normalize_headword(&request.headword);
     let has_examples = !request.example_fr.trim().is_empty()
         || !request.example_zh.trim().is_empty()
@@ -581,9 +586,6 @@ pub(crate) fn save_in_transaction(
         )?;
         let id = transaction.last_insert_rowid();
         crate::categories::save_record_categories(transaction, id, &request.category_ids)?;
-        if snapshot.import_source.is_none() && crate::auto_enroll(transaction)? {
-            crate::review::ensure_review_cards(transaction, id)?;
-        }
         ("created", get(transaction, id)?)
     };
     transaction.execute(
@@ -604,6 +606,18 @@ pub(crate) fn save_in_transaction(
             crate::speech_preferences(transaction)?.voice,
         );
         crate::demand_speech(transaction, &spec, 1, audio_now, false)?;
+    }
+    if matches!(outcome, "created" | "updated") {
+        crate::sync::record_upsert(transaction, record.id)?;
+        crate::sync::membership_changes(
+            transaction,
+            record.id,
+            &before_categories,
+            &record.category_ids,
+        )?;
+    }
+    if !importing && outcome == "created" && crate::auto_enroll(transaction)? {
+        crate::review::ensure_review_cards(transaction, record.id)?;
     }
     Ok(SaveResult { outcome, record })
 }

@@ -7,9 +7,18 @@ use std::{
 
 use candidate as review;
 pub use candidate::{QueueAudioMetadata, QueueCard, ReviewProgress};
-pub use lexique_storage::{ReviewScope, StorageError, review_scope};
+pub use lexique_storage::{
+    RatingRequest, ReviewScope, StorageError, VocabularyRecord, auto_enroll, get, get_grammar,
+    review_cards, review_progress, review_scope, review_settings,
+};
 #[path = "../src/queue_cache.rs"]
 mod queue_cache;
+#[allow(dead_code)]
+#[path = "../src/sync.rs"]
+mod sync;
+#[allow(dead_code)]
+#[path = "../src/sync_history.rs"]
+mod sync_history;
 pub use queue_cache::*;
 use rusqlite::{Connection, TransactionBehavior, params};
 
@@ -31,6 +40,10 @@ mod candidate {
         tx: rusqlite::Transaction<'_>,
         ids: &[i64],
     ) -> Result<Vec<BatchOutcome>, StorageError> {
+        tx.execute(
+            "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
+            [],
+        )?;
         let mut outcomes = vec![];
         for &id in ids {
             tx.execute_batch("SAVEPOINT word")?;

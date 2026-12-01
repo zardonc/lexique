@@ -1,4 +1,4 @@
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -40,7 +40,7 @@ pub fn create_category(
     name: &str,
 ) -> Result<LearningCategory, StorageError> {
     validate_name(name)?;
-    let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let key = category_name_key(name);
     if tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM learning_categories WHERE name_key = ?1)",
@@ -57,6 +57,7 @@ pub fn create_category(
         id: tx.last_insert_rowid(),
         name: name.trim().into(),
     };
+    crate::sync::category_upsert(&tx, category.id, true)?;
     tx.commit()?;
     Ok(category)
 }
@@ -68,7 +69,7 @@ pub fn rename_category(
 ) -> Result<LearningCategory, StorageError> {
     validate_category_ids(&[id])?;
     validate_name(name)?;
-    let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let key = category_name_key(name);
     if tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM learning_categories WHERE name_key = ?1 AND id <> ?2)",
@@ -84,6 +85,7 @@ pub fn rename_category(
     {
         return Err(StorageError::Invalid("Category no longer exists".into()));
     }
+    crate::sync::category_upsert(&tx, id, false)?;
     tx.commit()?;
     Ok(LearningCategory {
         id,
@@ -93,7 +95,7 @@ pub fn rename_category(
 
 pub fn delete_category(connection: &Connection, id: i64) -> Result<(), StorageError> {
     validate_category_ids(&[id])?;
-    let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     if !tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM learning_categories WHERE id = ?1)",
         [id],
@@ -102,6 +104,7 @@ pub fn delete_category(connection: &Connection, id: i64) -> Result<(), StorageEr
         return Ok(());
     }
     tx.execute("UPDATE vocabulary SET revision = revision + 1, updated_at = MAX(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) WHERE id IN (SELECT record_id FROM record_categories WHERE category_id = ?1)", [id])?;
+    crate::sync::tombstone_category(&tx, id)?;
     tx.execute("DELETE FROM learning_categories WHERE id = ?1", [id])?;
     crate::review_scope::review_scope(&tx)?;
     tx.commit()?;
@@ -212,7 +215,7 @@ fn classify_record(
     id: i64,
     request: &CategoryBulkRequest,
 ) -> Result<(), StorageError> {
-    let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     if !tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM vocabulary WHERE id = ?1 AND record_kind = ?2)",
         params![id, request.record_kind],
@@ -239,6 +242,7 @@ fn classify_record(
     };
     if changed > 0 {
         tx.execute("UPDATE vocabulary SET revision = revision + 1, updated_at = MAX(updated_at + 1, CAST(unixepoch('subsec') * 1000 AS INTEGER)) WHERE id = ?1", [id])?;
+        crate::sync::membership(&tx, id, request.category_id, request.action == "add")?;
     }
     tx.commit()?;
     Ok(())

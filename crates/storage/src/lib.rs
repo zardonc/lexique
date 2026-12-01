@@ -5,7 +5,13 @@ use rusqlite::Connection;
 
 mod vocabulary;
 pub use vocabulary::*;
+mod sync;
+pub use sync::*;
+mod sync_checkpoint;
+mod sync_history;
+pub use sync_checkpoint::*;
 mod note_interchange;
+mod sync_checkpoint_import;
 pub use note_interchange::*;
 mod note_export;
 pub use note_export::*;
@@ -140,8 +146,16 @@ impl From<rusqlite::Error> for StorageError {
     }
 }
 
-pub fn initialize(connection: &Connection) -> Result<u32, StorageError> {
+/// Applies the same durability baseline to writable and read-only learning connections.
+pub fn configure_learning_connection(connection: &Connection) -> Result<(), StorageError> {
     connection.pragma_update(None, "foreign_keys", true)?;
+    connection.busy_timeout(std::time::Duration::from_secs(5))?;
+    connection.pragma_update(None, "synchronous", "FULL")?;
+    Ok(())
+}
+
+pub fn initialize(connection: &Connection) -> Result<u32, StorageError> {
+    configure_learning_connection(connection)?;
     let version =
         connection.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
     if version > DATABASE_SCHEMA_VERSION {
@@ -227,6 +241,10 @@ fn migrate(connection: &Connection, version: u32) -> Result<u32, StorageError> {
     }
     if version < 21 {
         transaction.execute_batch(include_str!("../migrations/0021_grammar_exchange.sql"))?;
+    }
+    if version < 22 {
+        transaction.execute_batch(include_str!("../migrations/0022_sync.sql"))?;
+        sync::seed_review_history(&transaction)?;
     }
     if transaction
         .prepare("PRAGMA foreign_key_check")?

@@ -115,6 +115,9 @@ fn schema_20_upgrade_and_legacy_snapshot_restore_preserve_all_learning_state() {
         .as_object_mut()
         .unwrap()
         .remove("grammar_exchange_identities");
+    connection
+        .execute_batch(include_str!("fixtures/remove_sync_schema.sql"))
+        .unwrap();
     connection.execute_batch("DROP TRIGGER grammar_exchange_identity_insert; DROP TABLE grammar_exchange_identities; PRAGMA user_version=20;").unwrap();
     drop(connection);
     let mut connection = Connection::open(&path).unwrap();

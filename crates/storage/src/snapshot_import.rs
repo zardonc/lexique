@@ -80,6 +80,7 @@ pub fn import_learning_snapshot(
     sort_preference(&tx)?;
     grammar_sort_preference(&tx)?;
     read_dictionary_catalog(&tx)?;
+    crate::sync::restored_replica(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -193,7 +194,10 @@ fn insert_preferences(
         "INSERT INTO app_metadata(key,value) VALUES('new-cards-ignore-review-limit',?1)",
         [preferences.review.new_cards_ignore_review_limit.to_string()],
     )?;
-    set_auto_enroll(connection, preferences.auto_enroll)?;
+    connection.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('review-auto-enroll',?1)",
+        [preferences.auto_enroll.to_string()],
+    )?;
     connection.execute(
         "INSERT INTO app_metadata(key,value) VALUES('review-scope',?1)",
         [serde_json::to_string(&preferences.review_scope)?],

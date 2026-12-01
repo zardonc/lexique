@@ -2323,6 +2323,7 @@ name = "lexique-storage"
 version = "0.1.0"
 dependencies = [
  "lexique-core",
+ "lexique-sync",
  "rusqlite",
  "serde",
  "serde_json",

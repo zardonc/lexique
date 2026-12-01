@@ -35,7 +35,16 @@ pub fn auto_enroll(connection: &Connection) -> Result<bool, StorageError> {
 }
 
 pub fn set_auto_enroll(connection: &Connection, enabled: bool) -> Result<(), StorageError> {
-    connection.execute("INSERT INTO app_metadata (key, value) VALUES ('review-auto-enroll', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [enabled.to_string()])?;
+    let tx = crate::sync::begin_write(connection)?;
+    if auto_enroll(&tx)? == enabled {
+        return Ok(());
+    }
+    tx.execute("INSERT INTO app_metadata (key, value) VALUES ('review-auto-enroll', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [enabled.to_string()])?;
+    crate::sync::scheduling_change(
+        &tx,
+        lexique_sync::SchedulingSetting::ReviewAutoEnroll(enabled),
+    )?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -98,9 +107,33 @@ pub fn set_review_settings(
     {
         return Err(StorageError::Invalid("Invalid review settings".into()));
     }
-    let tx = connection.unchecked_transaction()?;
+    let tx = crate::sync::begin_write(connection)?;
+    let before = review_settings(&tx)?;
     tx.execute("UPDATE review_settings SET retention_percent = ?1, new_limit = ?2, review_limit = ?3 WHERE id = 1", params![settings.retention_percent, settings.new_limit, settings.review_limit])?;
     tx.execute("INSERT INTO app_metadata (key, value) VALUES ('new-cards-ignore-review-limit', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [settings.new_cards_ignore_review_limit.to_string()])?;
+    use lexique_sync::SchedulingSetting;
+    for (changed, setting) in [
+        (
+            before.retention_percent != settings.retention_percent,
+            SchedulingSetting::RetentionPercent(settings.retention_percent),
+        ),
+        (
+            before.new_limit != settings.new_limit,
+            SchedulingSetting::NewLimit(settings.new_limit),
+        ),
+        (
+            before.review_limit != settings.review_limit,
+            SchedulingSetting::ReviewLimit(settings.review_limit),
+        ),
+        (
+            before.new_cards_ignore_review_limit != settings.new_cards_ignore_review_limit,
+            SchedulingSetting::NewCardsIgnoreReviewLimit(settings.new_cards_ignore_review_limit),
+        ),
+    ] {
+        if changed {
+            crate::sync::scheduling_change(&tx, setting)?;
+        }
+    }
     tx.commit()?;
     Ok(())
 }
@@ -154,7 +187,7 @@ fn daily_usage(connection: &Connection, day: &str, now: i64) -> Result<(u32, u32
     Ok((new, review))
 }
 
-fn rating_usage(
+pub(crate) fn rating_usage(
     quota: &str,
     before: &str,
     request: &str,
@@ -904,7 +937,7 @@ pub fn rate_presented_card(
         return Err(StorageError::Invalid("Invalid rating request".into()));
     }
     let encoded = serde_json::to_string(request)?;
-    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let previous: Option<(String, String, Option<String>)> = tx
         .query_row(
             "SELECT request, result, undo_operation FROM review_ratings WHERE operation = ?1",
@@ -1013,6 +1046,7 @@ pub fn rate_presented_card(
         "DELETE FROM app_metadata WHERE key = 'review-undo-blocked'",
         [],
     )?;
+    crate::sync_history::rate(&tx, &request.operation)?;
     tx.commit()?;
     Ok(serde_json::from_str(&result)?)
 }
@@ -1053,7 +1087,7 @@ pub fn undo_rating(
     {
         return Err(StorageError::Invalid("Invalid undo request".into()));
     }
-    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let retry: Option<(String, bool)> = tx
         .query_row(
             "SELECT operation, undo_queue_rebuilt FROM review_ratings WHERE undo_operation = ?1",
@@ -1119,6 +1153,8 @@ pub fn undo_rating(
                 tx.execute("DELETE FROM review_queue_entries", [])?;
             }
             tx.execute("UPDATE review_ratings SET undo_operation = ?1, undo_queue_rebuilt = 1 WHERE operation = ?2", params![operation, rating_operation])?;
+            let at = tx.query_row("SELECT unixepoch()", [], |r| r.get(0))?;
+            crate::sync_history::undo(&tx, operation, rating_operation, card_id, at)?;
             tx.commit()?;
             return Ok(true);
         }
@@ -1164,6 +1200,8 @@ pub fn undo_rating(
         "UPDATE review_ratings SET undo_operation = ?1 WHERE operation = ?2",
         params![operation, rating_operation],
     )?;
+    let at = tx.query_row("SELECT unixepoch()", [], |r| r.get(0))?;
+    crate::sync_history::undo(&tx, operation, rating_operation, card_id, at)?;
     tx.commit()?;
     Ok(false)
 }
@@ -1214,7 +1252,7 @@ pub fn add_review(
     connection: &mut Connection,
     vocabulary_id: i64,
 ) -> Result<Vec<ReviewCard>, StorageError> {
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let transaction = crate::sync::begin_write(connection)?;
     ensure_review_cards(&transaction, vocabulary_id)?;
     let cards = review_cards(&transaction, vocabulary_id)?;
     transaction.commit()?;
@@ -1233,10 +1271,14 @@ pub(crate) fn ensure_review_cards(
         return Err(StorageError::Invalid("Vocabulary record not found".into()));
     }
     for kind in ["recognition", "listening"] {
-        transaction.execute(
+        let created=transaction.execute(
             "INSERT INTO review_cards (vocabulary_id, kind) VALUES (?1, ?2) ON CONFLICT (vocabulary_id, kind) DO NOTHING",
             params![vocabulary_id, kind],
         )?;
+        if created > 0 {
+            let id = transaction.last_insert_rowid();
+            crate::sync::card_ensure(transaction, id)?;
+        }
     }
     Ok(())
 }
@@ -1246,7 +1288,7 @@ pub fn set_review_paused(
     vocabulary_id: i64,
     paused: bool,
 ) -> Result<(), StorageError> {
-    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let exists: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM review_cards WHERE vocabulary_id = ?1)",
         [vocabulary_id],
@@ -1255,6 +1297,7 @@ pub fn set_review_paused(
     if !exists {
         return Err(StorageError::Invalid("Review cards not found".into()));
     }
+    let before = review_paused(&tx, vocabulary_id)?;
     if paused {
         tx.execute(
             "INSERT INTO review_paused (vocabulary_id) VALUES (?1) ON CONFLICT DO NOTHING",
@@ -1265,6 +1308,9 @@ pub fn set_review_paused(
             "DELETE FROM review_paused WHERE vocabulary_id = ?1",
             [vocabulary_id],
         )?;
+    }
+    if before != paused {
+        crate::sync::record_pause(&tx, vocabulary_id, paused)?;
     }
     tx.commit()?;
     Ok(())

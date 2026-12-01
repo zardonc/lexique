@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{GrammarCardRequest, GrammarRecord, GrammarSaveRequest, StorageError};
@@ -159,7 +159,7 @@ pub fn save_grammar_import_batch(
     }
     let request = serde_json::to_string(&(items, skipped))?;
     let key = format!("grammar-import-batch-{operation}");
-    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     if let Some(receipt) = tx
         .query_row(
             "SELECT value FROM app_metadata WHERE key = ?1",
@@ -223,6 +223,7 @@ pub fn save_grammar_import_batch(
             result.created += 1;
             id
         };
+        crate::sync::record_upsert(&tx, id)?;
         if let Some((question, answer)) = item.content.pair()? {
             let existing_card = crate::get_grammar(&tx, id)?.card;
             let card_id = if let Some(card) = &existing_card {
@@ -241,7 +242,10 @@ pub fn save_grammar_import_batch(
                     [id],
                 )?;
                 result.new_card_ids.push(id);
+                crate::sync::card_ensure(&tx, card_id)?;
+                crate::sync::record_pause(&tx, id, true)?;
             }
+            crate::sync::grammar_card_upsert(&tx, id)?;
         }
         result.records.push(crate::get_grammar(&tx, id)?);
     }

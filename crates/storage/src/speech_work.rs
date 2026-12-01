@@ -408,7 +408,7 @@ pub fn add_review_batch_observed(
         }
     }
     for (index, chunk) in ids.chunks(100).enumerate() {
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = crate::sync::begin_write(connection)?;
         tx.execute("INSERT OR IGNORE INTO review_batches(operation,request,voice,created_at) VALUES(?1,?2,?3,?4)",params![operation,request,voice,now])?;
         let (saved_request, saved_voice, cancelled): (String, String, bool) = tx.query_row(
             "SELECT request,voice,cancelled FROM review_batches WHERE operation=?1",

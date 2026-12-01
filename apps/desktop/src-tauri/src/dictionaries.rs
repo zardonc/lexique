@@ -245,6 +245,8 @@ pub(crate) fn preview_restored_bindings(
 ) -> Result<BTreeMap<String, u32>, DictionaryError> {
     let connection = Connection::open_with_flags(&path.0, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| failure("query_failed", error))?;
+    lexique_storage::configure_learning_connection(&connection)
+        .map_err(|error| failure("query_failed", error))?;
     let (_, files) = read_device_catalog(path, &connection)?;
     restored_bindings(path, catalog, &files)
 }
