@@ -28,7 +28,9 @@ use tokio::sync::{Notify, mpsc, oneshot};
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum SyncAction {
     Manual {},
+    #[serde(rename = "oauth_start")]
     OAuthStart {},
+    #[serde(rename = "oauth_cancel")]
     OAuthCancel {},
     Disconnect {},
     Datasets {},

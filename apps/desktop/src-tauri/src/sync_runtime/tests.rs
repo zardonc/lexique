@@ -5,6 +5,18 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct PendingRemote(AtomicUsize);
 
 #[test]
+fn ipc_accepts_renderer_oauth_actions() {
+    assert!(matches!(
+        serde_json::from_str::<SyncAction>(r#"{"action":"oauth_start"}"#).unwrap(),
+        SyncAction::OAuthStart {}
+    ));
+    assert!(matches!(
+        serde_json::from_str::<SyncAction>(r#"{"action":"oauth_cancel"}"#).unwrap(),
+        SyncAction::OAuthCancel {}
+    ));
+}
+
+#[test]
 fn ipc_rejects_unknown_fields_invalid_intervals_and_unstable_branch_names() {
     assert!(serde_json::from_str::<SyncAction>(r#"{"action":"manual","path":"private"}"#).is_err());
     let invalid: SyncAction = serde_json::from_str(r#"{"action":"interval","minutes":1}"#).unwrap();
