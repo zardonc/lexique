@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+
+<html lang="fr"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans,+Noto+Sans+SC,+sans-serif:wght@100..900&family=Noto+Serif,+Noto+Serif+SC,+serif:wght@100..900&display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"app-bg":"#FDFDFB","on-secondary-container":"#496976","tertiary":"#000000","error":"#ba1a1a","secondary":"#43636f","background":"#fdf8f7","surface-container-highest":"#e5e2e1","accent-moss":"#2E523A","outline":"#777871","surface-sub":"#F1F1ED","on-secondary-fixed":"#001f28","on-surface-variant":"#464742","on-tertiary-fixed":"#1c1b1b","surface-container-high":"#ebe7e6","surface-dim":"#ddd9d8","on-tertiary-fixed-variant":"#484646","nav-bg":"#F4F4F1","surface-tint":"#5f5e5d","secondary-fixed-dim":"#aaccda","on-primary-container":"#858382","secondary-fixed":"#c6e8f7","on-primary-fixed":"#1c1c1a","text-main":"#111110","surface-main":"#FFFFFF","on-surface":"#1c1b1b","inverse-on-surface":"#f4f0ef","on-primary":"#ffffff","inverse-surface":"#313030","tertiary-container":"#1c1b1b","error-container":"#ffdad6","surface-variant":"#e5e2e1","on-secondary":"#ffffff","primary-fixed":"#e5e2e0","tertiary-fixed":"#e6e1e1","on-tertiary-container":"#868383","on-background":"#1c1b1b","surface-container":"#f1edec","on-error-container":"#93000a","secondary-container":"#c6e8f7","primary-fixed-dim":"#c9c6c4","outline-variant":"#c7c7c0","surface-container-low":"#f7f3f2","on-secondary-fixed-variant":"#2b4b57","surface-container-lowest":"#ffffff","primary":"#000000","on-primary-fixed-variant":"#474745","surface":"#fdf8f7","on-tertiary":"#ffffff","on-error":"#ffffff","accent-rust":"#A34A3E","inverse-primary":"#c9c6c4","surface-bright":"#fdf8f7","tertiary-fixed-dim":"#cac5c5","text-sub":"#3D3D3A","primary-container":"#1c1c1a"},borderRadius:{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},spacing:{"space-lg":"1.5rem","space-xl":"2rem","margin":"1rem","space-md":"1rem","space-sm":"0.5rem","space-xs":"0.25rem","gutter":"1rem"},fontFamily:{"body-lg":["\"Noto Sans, Noto Sans SC, sans-serif\""],"label-md":["\"Noto Sans, Noto Sans SC, sans-serif\""],"headline-sm":["\"Noto Sans, Noto Sans SC, sans-serif\""],"body-sm":["\"Noto Sans, Noto Sans SC, sans-serif\""],"headline-lg":["\"Noto Serif, Noto Serif SC, serif\""],"mono-data":["monospace"],"headline-md":["\"Noto Serif, Noto Serif SC, serif\""]},fontSize:{"body-lg":["16px",{"lineHeight":"1.65","fontWeight":"400"}],"label-md":["13px",{"lineHeight":"1.4","fontWeight":"500"}],"headline-sm":["18px",{"lineHeight":"1.4","fontWeight":"500"}],"body-sm":["14px",{"lineHeight":"1.5","fontWeight":"400"}],"headline-lg":["36px",{"lineHeight":"1.3","fontWeight":"600"}],"mono-data":["13px",{"lineHeight":"1.4","fontWeight":"400"}],"headline-md":["24px",{"lineHeight":"1.35","fontWeight":"600"}]}}}};</script></head><body class="bg-app-bg text-text-main font-body-sm text-body-sm"><aside class="fixed left-0 top-0 h-full w-[224px] bg-nav-bg z-50 flex flex-col justify-between p-space-md select-none"><div class="flex flex-col gap-space-md"><div class="flex items-center justify-between px-space-xs py-space-xs"><span class="font-headline-md text-headline-md tracking-tight text-text-main">Lexique</span><span class="font-mono-data text-mono-data text-on-surface-variant">v1.4</span></div><div class="flex flex-col gap-space-xs"><span class="px-space-xs text-[11px] font-label-md text-on-surface-variant uppercase tracking-wider">查词与解析</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-main text-text-main font-label-md shadow-[0_1px_4px_rgba(0,0,0,0.03)]"><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-text-sub hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="dictionary" href="#"><span class="material-symbols-outlined text-[18px]">menu_book</span><span class="font-label-md text-label-md">词典</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-text-sub hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="verb-conjugation" href="#"><span class="material-symbols-outlined text-[18px]">swap_horiz</span><span class="font-label-md text-label-md">动词变位</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-text-sub hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="translation-and-ocr" href="#"><span class="material-symbols-outlined text-[18px]">document_scanner</span><span class="font-label-md text-label-md">翻译与 OCR</span></a></nav></div><div class="flex flex-col gap-space-xs"><span class="px-space-xs text-[11px] font-label-md text-on-surface-variant uppercase tracking-wider">学习</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-main text-text-main font-label-md shadow-[0_1px_4px_rgba(0,0,0,0.03)]"><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-text-sub hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="study-notes" href="#"><span class="material-symbols-outlined text-[18px]">edit_note</span><span class="font-label-md text-label-md">笔记</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-text-sub hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="flashcard-review" href="#"><span class="material-symbols-outlined text-[18px]">style</span><span class="font-label-md text-label-md">闪卡复习</span></a><div class="flex items-center justify-between px-space-sm py-space-xs rounded-lg text-outline-variant cursor-not-allowed opacity-75"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">category</span><span class="font-label-md text-label-md">主题词汇</span></div><span class="text-[10px] px-1 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-mono-data">未接入</span></div><div class="flex items-center justify-between px-space-sm py-space-xs rounded-lg text-outline-variant cursor-not-allowed opacity-75"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[18px]">quiz</span><span class="font-label-md text-label-md">练习</span></div><span class="text-[10px] px-1 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-mono-data">未接入</span></div></nav></div></div><div class="flex flex-col gap-space-sm pt-space-md"><div class="flex items-center justify-between bg-surface-sub p-space-xs rounded-lg text-text-sub"><button class="flex-1 text-center py-0.5 rounded bg-surface-main text-text-main font-mono-data text-mono-data shadow-[0_1px_2px_rgba(0,0,0,0.04)]" type="button">e-ink</button><button class="flex-1 text-center py-0.5 rounded hover:text-on-surface font-mono-data text-mono-data" type="button">neo</button><button class="flex-1 text-center py-0.5 rounded hover:text-on-surface font-mono-data text-mono-data" type="button">gray</button></div><nav class="flex flex-col" data-active-classes="bg-surface-main text-text-main font-label-md shadow-[0_1px_4px_rgba(0,0,0,0.03)]"><a aria-current="page" class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg transition-colors bg-surface-main text-text-main font-label-md shadow-[0_1px_4px_rgba(0,0,0,0.03)]" data-path="settings-shortcuts-and-ocr" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span class="font-label-md text-label-md">设置</span></a></nav></div></aside><div class="pl-[224px]"><header class="fixed top-0 left-[224px] right-0 h-14 bg-app-bg/90 backdrop-blur-md z-40 flex items-center justify-between px-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.02)]"><nav aria-label="Breadcrumb" class="flex items-center gap-space-sm text-text-sub font-label-md text-label-md"><span class="text-on-surface-variant">设置</span><span class="text-outline-variant">/</span><span class="text-text-main font-label-md">快捷键与 OCR</span></nav><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs bg-surface-sub px-space-sm py-1 rounded-full text-text-sub"><span class="material-symbols-outlined text-[16px]">keyboard</span><span class="font-mono-data text-mono-data text-on-surface-variant">⌘ + K</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-14 bg-app-bg min-h-screen"><div class="flex flex-col w-full">
+<div class="flex w-full min-h-[calc(100vh-3.5rem)] bg-app-bg text-text-main font-body-sm text-body-sm">
+<!-- Secondary Settings Directory Sidebar -->
+<nav aria-label="设置导航子目录" class="w-[208px] shrink-0 bg-nav-bg p-space-md flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="px-space-xs pb-space-xs">
+<span class="font-mono-data text-mono-data text-on-surface-variant uppercase tracking-wider text-[11px]">设置目录</span>
+</div>
+<ul class="flex flex-col gap-space-xs list-none p-0 m-0">
+<li>
+<a class="flex items-center justify-between px-space-sm py-2 rounded-xl text-text-sub hover:bg-surface-sub hover:text-text-main transition-colors" href="#">
+<span class="font-label-md text-label-md">界面</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant opacity-60">chevron_right</span>
+</a>
+</li>
+<li>
+<a class="flex items-center justify-between px-space-sm py-2 rounded-xl text-text-sub hover:bg-surface-sub hover:text-text-main transition-colors" href="#">
+<span class="font-label-md text-label-md">词典与资源</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant opacity-60">chevron_right</span>
+</a>
+</li>
+<li>
+<a class="flex items-center justify-between px-space-sm py-2 rounded-xl text-text-sub hover:bg-surface-sub hover:text-text-main transition-colors" href="#">
+<span class="font-label-md text-label-md">语音</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant opacity-60">chevron_right</span>
+</a>
+</li>
+<li>
+<a class="flex items-center justify-between px-space-sm py-2 rounded-xl text-text-sub hover:bg-surface-sub hover:text-text-main transition-colors" href="#">
+<span class="font-label-md text-label-md">复习</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant opacity-60">chevron_right</span>
+</a>
+</li>
+<li>
+<a aria-current="page" class="flex items-center justify-between px-space-sm py-2 rounded-xl bg-primary text-on-primary font-label-md text-label-md" href="#">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">keyboard_command_key</span>
+<span>快捷键与 OCR</span>
+</div>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</a>
+</li>
+<li>
+<a class="flex items-center justify-between px-space-sm py-2 rounded-xl text-text-sub hover:bg-surface-sub hover:text-text-main transition-colors" href="#">
+<span class="font-label-md text-label-md">服务</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant opacity-60">chevron_right</span>
+</a>
+</li>
+<li>
+<a class="flex items-center justify-between px-space-sm py-2 rounded-xl text-text-sub hover:bg-surface-sub hover:text-text-main transition-colors" href="#">
+<span class="font-label-md text-label-md">备份与恢复</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant opacity-60">chevron_right</span>
+</a>
+</li>
+</ul>
+</div>
+<div class="p-space-sm bg-surface-sub rounded-xl flex flex-col gap-1">
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px]">terminal</span>
+<span class="font-mono-data text-[11px]">Engine v3.1.2</span>
+</div>
+<span class="text-[11px] text-on-surface-variant">本地离线 Tesseract 核心</span>
+</div>
+</nav>
+<!-- Main Settings Panel Content -->
+<main class="flex-1 flex flex-col min-w-0 bg-app-bg">
+<div class="flex-1 p-space-xl overflow-y-auto max-w-4xl mx-auto w-full flex flex-col gap-space-xl">
+<!-- Header area -->
+<header class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-mono-data text-mono-data text-on-surface-variant uppercase tracking-wider text-[12px]">Preferences / Shortcuts & OCR</span>
+<div class="px-space-sm py-1 bg-surface-sub rounded-full text-on-surface-variant font-mono-data text-[12px] flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[14px]">save</span>
+<span>偏好设置储存于本地设备</span>
+</div>
+</div>
+<div class="flex flex-col gap-1 mt-1">
+<h1 class="font-headline-md text-headline-md text-text-main font-semibold">快捷键与 OCR</h1>
+<p class="font-body-sm text-body-sm text-text-sub">全局划词、截图识别与 OCR 本地引擎调用配置。</p>
+</div>
+</header>
+<!-- Section 1: 全局快捷键 -->
+<section aria-labelledby="section-shortcuts-title" class="flex flex-col gap-space-md">
+<div class="flex items-baseline justify-between">
+<div class="flex flex-col gap-0.5">
+<h2 class="font-headline-sm text-headline-sm text-text-main font-medium" id="section-shortcuts-title">全局快捷键</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">在系统其他应用程序中直接触发 Lexique 查词与 OCR 解析。</p>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant text-[12px]">2 项系统绑定</span>
+</div>
+<div class="flex flex-col gap-space-md">
+<!-- Item 1: 划词取词快捷键 -->
+<article class="p-space-lg bg-surface-main rounded-xl flex flex-col gap-space-md">
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex flex-col gap-1 min-w-0">
+<div class="flex items-center gap-space-sm flex-wrap">
+<span class="font-label-md text-label-md text-text-main font-semibold">划词取词快捷键</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-sub text-text-main font-label-md text-[11px]">
+<span class="material-symbols-outlined text-[13px] text-accent-moss">check_circle</span>
+<span>已注册生效</span>
+</span>
+</div>
+<p class="font-body-sm text-body-sm text-text-sub">选中任意应用文本后按下快捷键，自动将文本传入「翻译与 OCR」并联动词典查询。</p>
+</div>
+<button class="shrink-0 h-10 px-space-md rounded-xl bg-surface-sub text-text-main font-label-md text-label-md hover:bg-surface-container-high transition-colors flex items-center gap-1.5" title="修改划词取词快捷键" type="button">
+<span class="material-symbols-outlined text-[16px]">edit</span>
+<span>修改快捷键</span>
+</button>
+</div>
+<!-- Shortcut Keys Bar -->
+<div class="flex items-center justify-between p-space-md bg-surface-sub rounded-xl">
+<div class="flex items-center gap-1.5 flex-wrap">
+<kbd class="px-2.5 py-1 bg-surface-main text-text-main font-mono-data text-[13px] rounded-lg shadow-sm">Ctrl</kbd>
+<span class="text-on-surface-variant font-mono-data text-sm">+</span>
+<kbd class="px-2.5 py-1 bg-surface-main text-text-main font-mono-data text-[13px] rounded-lg shadow-sm">Alt</kbd>
+<span class="text-on-surface-variant font-mono-data text-sm">+</span>
+<kbd class="px-2.5 py-1 bg-surface-main text-text-main font-mono-data text-[13px] rounded-lg shadow-sm">Shift</kbd>
+<span class="text-on-surface-variant font-mono-data text-sm">+</span>
+<kbd class="px-2.5 py-1 bg-surface-main text-text-main font-mono-data text-[13px] rounded-lg shadow-sm">D</kbd>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant text-[12px]">全局监听 Hook: Active</span>
+</div>
+</article>
+<!-- Item 2: 屏幕截图取词快捷键 -->
+<article class="p-space-lg bg-surface-main rounded-xl flex flex-col gap-space-md">
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex flex-col gap-1 min-w-0">
+<div class="flex items-center gap-space-sm flex-wrap">
+<span class="font-label-md text-label-md text-text-main font-semibold">屏幕截图取词快捷键</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-error-container text-error font-label-md text-[11px]">
+<span class="material-symbols-outlined text-[13px]">warning</span>
+<span>快捷键已存在冲突</span>
+</span>
+</div>
+<p class="font-body-sm text-body-sm text-text-sub">框选屏幕任意区域截取图像，使用本地 OCR 引擎离线解析法汉词汇与变位。</p>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<button class="h-10 px-space-md rounded-xl bg-surface-sub text-text-main font-label-md text-label-md hover:bg-surface-container-high transition-colors" title="重置为此功能默认按键" type="button">恢复默认</button>
+<button class="h-10 px-space-md rounded-xl bg-primary text-on-primary font-label-md text-label-md hover:bg-text-sub transition-colors flex items-center gap-1" title="开始键盘监听录制" type="button">
+<span class="material-symbols-outlined text-[16px]">fiber_manual_record</span>
+<span>重新录入快捷键</span>
+</button>
+</div>
+</div>
+<!-- Shortcut Interactive / Conflict Box -->
+<div class="p-space-md bg-surface-sub rounded-xl flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-mono-data text-mono-data text-on-surface-variant text-[12px]">当前录入状态:</span>
+<div class="flex items-center gap-1.5">
+<kbd class="px-2.5 py-1 bg-surface-main text-error font-mono-data text-[13px] rounded-lg shadow-sm">Command</kbd>
+<span class="text-on-surface-variant font-mono-data text-sm">+</span>
+<kbd class="px-2.5 py-1 bg-surface-main text-error font-mono-data text-[13px] rounded-lg shadow-sm">Shift</kbd>
+<span class="text-on-surface-variant font-mono-data text-sm">+</span>
+<kbd class="px-2.5 py-1 bg-surface-main text-error font-mono-data text-[13px] rounded-lg shadow-sm">4</kbd>
+</div>
+</div>
+<button class="text-on-surface-variant hover:text-text-main font-label-md text-[12px] flex items-center gap-1" title="清除已分配快捷键" type="button">
+<span class="material-symbols-outlined text-[14px]">backspace</span>
+<span>清除</span>
+</button>
+</div>
+<!-- Warning Notice -->
+<div class="p-space-sm bg-error-container text-on-error-container rounded-lg flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-[18px] shrink-0 text-error">error</span>
+<div class="flex flex-col gap-0.5">
+<span class="font-label-md text-label-md font-semibold text-error">与系统默认截图按键冲突</span>
+<span class="font-body-sm text-[12px] leading-tight text-on-error-container">此快捷键已被 macOS 系统「保存选定区域的屏幕图片」注册，Lexique 无法拦截全局系统事件。建议更改为 <code class="font-mono-data bg-surface-main/60 px-1 py-0.5 rounded">Ctrl + Shift + X</code> 或其他未占用组合。</span>
+</div>
+</div>
+<!-- Live capture input simulation state -->
+<div class="p-space-sm bg-surface-main rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] animate-pulse text-text-sub">radio_button_checked</span>
+<span class="font-mono-data text-mono-data text-text-sub">录音棚模式：请在键盘上按下新快捷键组合...</span>
+</div>
+<span class="text-[11px] font-mono-data text-on-surface-variant">Esc 退出录制</span>
+</div>
+</div>
+</article>
+</div>
+</section>
+<!-- Section 2: OCR 离线识别配置 -->
+<section aria-labelledby="section-ocr-title" class="flex flex-col gap-space-md">
+<div class="flex items-baseline justify-between">
+<div class="flex flex-col gap-0.5">
+<h2 class="font-headline-sm text-headline-sm text-text-main font-medium" id="section-ocr-title">OCR 离线识别配置</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">本地 OCR 图像文字识别语言与分词规则，零网络通信以保障文本隐私。</p>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant text-[12px]">Tesseract 5.3 + HanLP</span>
+</div>
+<div class="p-space-lg bg-surface-main rounded-xl flex flex-col gap-space-lg">
+<!-- Languages List -->
+<fieldset class="flex flex-col gap-space-sm border-0 p-0 m-0">
+<legend class="font-label-md text-label-md text-text-main font-semibold mb-1">OCR 识别语言模型</legend>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-sm">
+<!-- French -->
+<label class="p-space-md bg-surface-sub rounded-xl flex flex-col gap-space-xs cursor-pointer select-none hover:bg-surface-container-high transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<input checked="" class="w-4 h-4 accent-primary rounded cursor-not-allowed" disabled="" type="checkbox"/>
+<span class="font-label-md text-label-md text-text-main font-semibold">法语 (Français)</span>
+</div>
+<span class="text-[10px] px-1.5 py-0.5 bg-primary text-on-primary rounded font-mono-data">核心必备</span>
+</div>
+<span class="text-[12px] text-on-surface-variant leading-tight">含特殊字符、重音符与拉丁分词规则 (fra.traineddata)</span>
+</label>
+<!-- English -->
+<label class="p-space-md bg-surface-sub rounded-xl flex flex-col gap-space-xs cursor-pointer select-none hover:bg-surface-container-high transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<input checked="" class="w-4 h-4 accent-primary rounded cursor-pointer" type="checkbox"/>
+<span class="font-label-md text-label-md text-text-main font-semibold">英语 (English)</span>
+</div>
+<span class="text-[10px] px-1.5 py-0.5 bg-surface-main text-on-surface-variant rounded font-mono-data">已安装 24MB</span>
+</div>
+<span class="text-[12px] text-on-surface-variant leading-tight">标准现代英语词库与衍生词形规则 (eng.traineddata)</span>
+</label>
+<!-- Chinese -->
+<label class="p-space-md bg-surface-sub rounded-xl flex flex-col gap-space-xs cursor-pointer select-none hover:bg-surface-container-high transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<input checked="" class="w-4 h-4 accent-primary rounded cursor-pointer" type="checkbox"/>
+<span class="font-label-md text-label-md text-text-main font-semibold">中文 (简 / 繁)</span>
+</div>
+<span class="text-[10px] px-1.5 py-0.5 bg-surface-main text-on-surface-variant rounded font-mono-data">已安装 42MB</span>
+</div>
+<span class="text-[12px] text-on-surface-variant leading-tight">多字形排版优化模型 (chi_sim / chi_tra)</span>
+</label>
+</div>
+</fieldset>
+<!-- Behaviors Checklist -->
+<fieldset class="flex flex-col gap-space-sm border-0 p-0 m-0 pt-space-xs">
+<legend class="font-label-md text-label-md text-text-main font-semibold mb-1">OCR 识别行为控制</legend>
+<div class="flex flex-col gap-2">
+<label class="flex items-center justify-between p-space-sm bg-surface-sub rounded-xl cursor-pointer hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-space-sm">
+<input checked="" class="w-4 h-4 accent-primary rounded cursor-pointer" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-text-main">截图后自动复制识别纯文本到系统剪贴板</span>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant text-[11px]">CLIPBOARD_AUTO_SYNC</span>
+</label>
+<label class="flex items-center justify-between p-space-sm bg-surface-sub rounded-xl cursor-pointer hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-space-sm">
+<input checked="" class="w-4 h-4 accent-primary rounded cursor-pointer" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-text-main">识别完成后直接在浮窗联动展示划词释义与原型动词变位</span>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant text-[11px]">LOOKUP_OVERLAY</span>
+</label>
+<label class="flex items-center justify-between p-space-sm bg-surface-sub rounded-xl cursor-pointer hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-space-sm">
+<input class="w-4 h-4 accent-primary rounded cursor-pointer" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-text-main">保留识别原图至本地缓存目录备查（保留周期 7 天）</span>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant text-[11px]">SAVE_CACHE_IMAGE</span>
+</label>
+</div>
+</fieldset>
+</div>
+</section>
+<!-- Section 3: 系统屏幕录制权限提示 -->
+<section aria-labelledby="section-permissions-title" class="flex flex-col gap-space-md">
+<div class="flex items-baseline justify-between">
+<div class="flex flex-col gap-0.5">
+<h2 class="font-headline-sm text-headline-sm text-text-main font-medium" id="section-permissions-title">系统屏幕录制与辅助权限</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">macOS / Windows 安全沙盒取词必要前置授权。</p>
+</div>
+<span class="font-mono-data text-mono-data text-error text-[12px] flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">cancel</span>
+<span>2 项受限</span>
+</span>
+</div>
+<article class="p-space-lg bg-surface-main rounded-xl flex flex-col gap-space-md">
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex items-start gap-space-md">
+<div class="w-10 h-10 rounded-xl bg-surface-sub flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-text-main text-[22px]">screen_search_desktop</span>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-space-sm">
+<span class="font-label-md text-label-md text-text-main font-semibold">屏幕捕捉与辅助取词权限状态</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-sub text-on-surface-variant font-label-md text-[11px]">
+<span class="material-symbols-outlined text-[13px] text-error">priority_high</span>
+<span>权限受限 / 未授权</span>
+</span>
+</div>
+<p class="font-body-sm text-body-sm text-text-sub max-w-2xl leading-relaxed">
+                    截图 OCR 与全局选中文字传递依赖操作系统的「屏幕录制」及「辅助功能」权限。根据系统安全规范，应用无法自动静默提权，需前往系统设置手动开启。
+                  </p>
+</div>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<button class="h-10 px-space-md rounded-xl bg-surface-sub text-text-main font-label-md text-label-md hover:bg-surface-container-high transition-colors flex items-center gap-1.5" title="重新检查系统授权状态" type="button">
+<span class="material-symbols-outlined text-[16px]">refresh</span>
+<span>重新检测权限</span>
+</button>
+<button class="h-10 px-space-md rounded-xl bg-primary text-on-primary font-label-md text-label-md hover:bg-text-sub transition-colors flex items-center gap-1.5" title="在新窗口打开系统隐私设置" type="button">
+<span>打开系统设置...</span>
+<span class="material-symbols-outlined text-[16px]">open_in_new</span>
+</button>
+</div>
+</div>
+<!-- Permission step instruction box -->
+<div class="p-space-md bg-surface-sub rounded-xl flex flex-col gap-space-xs">
+<span class="font-mono-data text-mono-data text-text-main text-[12px] font-semibold">手动授权指引路径：</span>
+<ol class="flex items-center gap-space-sm font-mono-data text-[12px] text-on-surface-variant flex-wrap list-none p-0 m-0">
+<li class="flex items-center gap-1">
+<span class="px-1.5 py-0.5 bg-surface-main text-text-main rounded">系统设置</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</li>
+<li class="flex items-center gap-1">
+<span class="px-1.5 py-0.5 bg-surface-main text-text-main rounded">隐私与安全性</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</li>
+<li class="flex items-center gap-1">
+<span class="px-1.5 py-0.5 bg-surface-main text-text-main rounded">屏幕录制</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</li>
+<li class="flex items-center gap-1">
+<span class="px-1.5 py-0.5 bg-primary text-on-primary rounded">勾选 Lexique</span>
+</li>
+</ol>
+</div>
+</article>
+</section>
+<!-- Bottom spacer to avoid action bar overlap -->
+<div class="h-16"></div>
+</div>
+<!-- Section 4: 底部操作栏 (Fixed / bottom pinned action bar) -->
+<footer class="sticky bottom-0 w-full bg-surface-main/95 backdrop-blur px-space-xl py-space-sm flex items-center justify-between shadow-[0_-1px_4px_rgba(0,0,0,0.03)] z-30">
+<div class="flex items-center gap-space-sm">
+<span class="w-2 h-2 rounded-full bg-accent-rust"></span>
+<span class="font-body-sm text-body-sm text-text-sub">修改已暂存本地，需点击保存生效</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="h-10 px-space-md rounded-xl bg-surface-sub text-text-main font-label-md text-label-md hover:bg-surface-container-high transition-colors" title="恢复所有项至初始安装状态" type="button">
+            重置为默认
+          </button>
+<button class="h-10 px-space-lg rounded-xl bg-primary text-on-primary font-label-md text-label-md hover:bg-text-sub transition-colors flex items-center gap-1.5" title="将改动写入本地偏好配置文件" type="button">
+<span class="material-symbols-outlined text-[18px]">check</span>
+<span>保存配置</span>
+</button>
+</div>
+</footer>
+</main>
+</div>
+</div></main></div></body></html>

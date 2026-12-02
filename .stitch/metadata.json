@@ -1,0 +1,279 @@
+{
+  "projectId": "3296665186005106228",
+  "projectName": "projects/3296665186005106228",
+  "title": "Lexique · M3E UI 重构原型 · 三主题共享布局",
+  "url": "https://stitch.withgoogle.com/projects/3296665186005106228",
+  "visibility": "PUBLIC",
+  "branch": "docs/ui-rebuild-planning",
+  "baseCommit": "c8905bc8c800d09102a3a18effc4361d2c6e57a9",
+  "screens": [
+    {
+      "name": "projects/3296665186005106228/screens/0e6d89cd0cd9478b83c24cabcd497d91",
+      "title": "01 词典 — 电子墨水基准",
+      "theme": "shared",
+      "htmlCode": "projects/3296665186005106228/files/16191256425701238565",
+      "screenshot": "projects/3296665186005106228/files/16191256425701237379",
+      "localHtml": ".stitch/designs/dictionary-eink.html",
+      "localPreview": ".stitch/designs/dictionary-eink.preview.png",
+      "status": "synced-needs-user-review",
+      "previousScreen": "projects/3296665186005106228/screens/0e6d89cd0cd9478b83c24cabcd497d91",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ]
+    },
+    {
+      "name": "projects/3296665186005106228/screens/905ea58fc204485ca0efaee20645af96",
+      "title": "01B 词典 — 新式水墨（淡墨背景）",
+      "theme": "neo-ink",
+      "htmlCode": "projects/3296665186005106228/files/5904803366986226727",
+      "screenshot": "projects/3296665186005106228/files/5904803366986226973",
+      "localHtml": ".stitch/designs/dictionary-neoink.html",
+      "localPreview": ".stitch/designs/dictionary-neoink.preview.png",
+      "status": "synced-needs-user-review",
+      "previousScreen": "projects/3296665186005106228/screens/05bbbfb8ac43430a850f30522ea1165a",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ]
+    },
+    {
+      "name": "projects/3296665186005106228/screens/b64e147ae3414a4f9a65d7aa0cb7704c",
+      "title": "01C 词典 — 灰阶电子墨水",
+      "theme": "gray-eink",
+      "htmlCode": "projects/3296665186005106228/files/183714071888635208",
+      "screenshot": "projects/3296665186005106228/files/183714071888634298",
+      "localHtml": ".stitch/designs/dictionary-gray-eink.html",
+      "localPreview": ".stitch/designs/dictionary-gray-eink.preview.png",
+      "status": "synced-needs-user-review",
+      "previousScreen": "projects/3296665186005106228/screens/b64e147ae3414a4f9a65d7aa0cb7704c",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ]
+    },
+    {
+      "name": "projects/3296665186005106228/screens/d8cb2dacccc04957937defbb0f77f550",
+      "title": "02 笔记 — 列表与详情（精简稿）",
+      "theme": "shared",
+      "htmlCode": "projects/3296665186005106228/files/4589530774186524209",
+      "screenshot": "projects/3296665186005106228/files/4589530774186521175",
+      "localHtml": ".stitch/designs/notebook.html",
+      "localPreview": ".stitch/designs/notebook.preview.png",
+      "status": "synced-needs-user-review",
+      "previousScreen": "projects/3296665186005106228/screens/d8cb2dacccc04957937defbb0f77f550",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ]
+    },
+    {
+      "name": "projects/3296665186005106228/screens/0f05b5f0cb6a4271a4f25deab5b88b9d",
+      "title": "03 闪卡复习 — 听音题面（答案隐藏）",
+      "theme": "shared",
+      "htmlCode": "projects/3296665186005106228/files/12828486315850580213",
+      "screenshot": "projects/3296665186005106228/files/12828486315850582475",
+      "localHtml": ".stitch/designs/review-question.html",
+      "localPreview": ".stitch/designs/review-question.preview.png",
+      "status": "synced-needs-user-review",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ]
+    },
+    {
+      "name": "projects/3296665186005106228/screens/df5b278f36bf4740a86a4b2b3bdd4267",
+      "title": "04 设置 — 语音偏好",
+      "theme": "shared",
+      "htmlCode": "projects/3296665186005106228/files/11775339606033955493",
+      "screenshot": "projects/3296665186005106228/files/11775339606033953549",
+      "localHtml": ".stitch/designs/settings-speech.html",
+      "localPreview": ".stitch/designs/settings-speech.preview.png",
+      "status": "synced-needs-user-review",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ]
+    },
+    {
+      "name": "projects/3296665186005106228/screens/183a3f874d2a494db93ecf5baef78982",
+      "title": "05 动词变位 — 电子墨水基准",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/15601275802632881102",
+      "screenshot": "projects/3296665186005106228/files/15601275802632882428",
+      "localHtml": ".stitch/designs/conjugation.html",
+      "localPreview": ".stitch/designs/conjugation.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/13b7e39052e747f9879233768b210f42",
+      "title": "06 翻译与 OCR — 电子墨水基准",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/4988349693452782443",
+      "screenshot": "projects/3296665186005106228/files/4988349693452779685",
+      "localHtml": ".stitch/designs/translation-ocr.html",
+      "localPreview": ".stitch/designs/translation-ocr.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/b9e6e8ba054c43d787ebd53178ba3b55",
+      "title": "02 笔记 — 语法列表与详情",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/3319716380988579984",
+      "screenshot": "projects/3296665186005106228/files/3319716380988581400",
+      "localHtml": ".stitch/designs/grammar-notebook.html",
+      "localPreview": ".stitch/designs/grammar-notebook.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/dda4b61ad7004182be13598c7e69eabc",
+      "title": "03 闪卡复习 — 听音题面（答案揭示态）",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/7140692523156044718",
+      "screenshot": "projects/3296665186005106228/files/7140692523156042566",
+      "localHtml": ".stitch/designs/review-answer.html",
+      "localPreview": ".stitch/designs/review-answer.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/15abb66c469e4b23b1c0e8814c03f83e",
+      "title": "04 设置 — 界面",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/16290659798548268014",
+      "screenshot": "projects/3296665186005106228/files/16290659798548269062",
+      "localHtml": ".stitch/designs/settings-interface.html",
+      "localPreview": ".stitch/designs/settings-interface.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/63aacb9443794f27b84e5140966fb8d9",
+      "title": "04 设置 — 词典与资源",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/12779622695851786587",
+      "screenshot": "projects/3296665186005106228/files/12779622695851786851",
+      "localHtml": ".stitch/designs/settings-resources.html",
+      "localPreview": ".stitch/designs/settings-resources.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/0b6c472b71fa41f99974e9849db74280",
+      "title": "04 设置 — 复习偏好",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/13705135734320943854",
+      "screenshot": "projects/3296665186005106228/files/13705135734320943446",
+      "localHtml": ".stitch/designs/settings-review.html",
+      "localPreview": ".stitch/designs/settings-review.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/e558159149ab42fc8ccbd7c30459da20",
+      "title": "04 设置 — 快捷键与 OCR",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/15334299076288589753",
+      "screenshot": "projects/3296665186005106228/files/15334299076288586465",
+      "localHtml": ".stitch/designs/settings-shortcuts.html",
+      "localPreview": ".stitch/designs/settings-shortcuts.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/84f6439daae24b17b9b135aeaef783fd",
+      "title": "04 设置 — 服务配置",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/3924508078530014785",
+      "screenshot": "projects/3296665186005106228/files/3924508078530011625",
+      "localHtml": ".stitch/designs/settings-services.html",
+      "localPreview": ".stitch/designs/settings-services.preview.png",
+      "status": "synced-needs-user-review"
+    },
+    {
+      "name": "projects/3296665186005106228/screens/50bbf339b6594ee1a2983251872f7d80",
+      "title": "04 设置 — 备份与恢复",
+      "theme": "shared",
+      "supportedThemes": [
+        "e-ink",
+        "neo-ink",
+        "gray-eink"
+      ],
+      "htmlCode": "projects/3296665186005106228/files/9398818474352678801",
+      "screenshot": "projects/3296665186005106228/files/9398818474352677673",
+      "localHtml": ".stitch/designs/settings-backup.html",
+      "localPreview": ".stitch/designs/settings-backup.preview.png",
+      "status": "synced-needs-user-review"
+    }
+  ],
+  "designSystems": [
+    {
+      "name": "assets/0d60f897b9ee4dc9b226bdb5e5487750",
+      "source": "approved DESIGN.md",
+      "role": "shared-layout-baseline"
+    }
+  ],
+  "themes": [
+    "e-ink",
+    "neo-ink",
+    "gray-eink"
+  ],
+  "sharedLayout": true,
+  "status": "synced-needs-user-review",
+  "designDocumentScreen": "projects/3296665186005106228/screens/17726811595025151654",
+  "updatedDate": "2026-12-01",
+  "prototypeIndex": ".stitch/designs/index.html",
+  "stateSheet": {
+    "localHtml": ".stitch/designs/workflow-states.html",
+    "states": 15,
+    "status": "local-companion"
+  },
+  "verificationDocument": "docs/ui-prototype-verification.md",
+  "coverageDocument": "docs/ui-prototype-coverage.md"
+}
