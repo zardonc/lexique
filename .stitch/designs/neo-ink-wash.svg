@@ -1,0 +1,29 @@
+<svg class="lx-ink" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" fill="none">
+<defs>
+<filter id="ink-paper" x="-10%" y="-15%" width="120%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".045 .12" numOctaves="3" seed="18" result="grain"/><feDisplacementMap in="SourceGraphic" in2="grain" scale="3.5"/><feGaussianBlur stdDeviation=".35"/></filter>
+<linearGradient id="ink-mist" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5B6256" stop-opacity=".28"/><stop offset="1" stop-color="#767869" stop-opacity=".02"/></linearGradient>
+<linearGradient id="ink-cliff" x1="0" y1="0" x2="1" y2=".6"><stop stop-color="#454D42" stop-opacity=".08"/><stop offset="1" stop-color="#374135" stop-opacity=".52"/></linearGradient>
+<linearGradient id="ink-fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".32" stop-color="white" stop-opacity=".55"/><stop offset="1" stop-color="white"/></linearGradient>
+<mask id="ink-fade-mask"><rect width="800" height="400" fill="url(#ink-fade)"/></mask>
+<g id="ink-needles" stroke="#3B4537" stroke-linecap="round" fill="#4B5544"><path d="m0 0-19-8m19 8-24-2m24 2-22 5m22-5-15 11m15-11-8-13m8 13 4-12m-4 12 13-9m-13 9 21-3m-21 3 22 4m-22-4 14 10" stroke-width="1.3"/><path d="m-23-1 7-7 11-3 14 1 15 7-13 6-14 2-17-2Z" opacity=".28"/></g>
+<g id="ink-pine"><path d="M-5 100C4 79-9 63-3 47S-10 16 0 0M-1 70Q-19 53-37 57M-2 51Q17 37 37 40M-3 33Q-20 22-31 28M-2 14Q11 6 22 10" stroke="#414839" stroke-width="3" stroke-linecap="round"/><use href="#ink-needles" x="-37" y="56"/><use href="#ink-needles" x="36" y="39"/><use href="#ink-needles" x="-29" y="27"/><use href="#ink-needles" x="21" y="10"/><use href="#ink-needles" transform="translate(0 0) scale(.8)"/></g>
+</defs>
+<g mask="url(#ink-fade-mask)">
+<g filter="url(#ink-paper)">
+<path d="M0 247Q41 225 72 230T130 199Q158 177 178 188Q201 153 217 160Q236 121 251 146Q268 102 286 116Q307 153 317 162Q337 137 353 161Q378 179 395 170Q424 132 439 148Q463 96 482 118Q503 60 519 93Q536 79 549 111Q565 146 582 142Q602 162 617 149Q636 114 652 137Q674 108 692 128Q720 158 746 166L800 190V315H0Z" fill="url(#ink-mist)"/>
+<path d="M185 288Q219 264 243 268Q260 236 277 248Q300 203 316 223Q331 183 347 199Q360 143 373 162Q385 136 397 158Q411 195 429 194Q445 228 467 217Q487 202 508 231Q526 199 544 219Q560 195 575 222Q592 237 612 224Q639 192 655 211Q673 176 691 193Q708 165 723 187Q738 218 761 215L800 245V340H185Z" fill="#656D59" opacity=".17"/>
+<path d="M440 352Q456 324 477 319Q492 281 506 292Q522 249 536 256Q550 203 565 215Q576 164 588 184Q600 145 614 177Q628 200 635 235Q650 226 661 254Q673 245 687 265Q706 251 719 277L800 317V400H440Z" fill="url(#ink-cliff)"/>
+<path d="M565 215Q579 211 586 187Q592 204 589 233Q582 253 579 281M604 188Q612 214 610 238T624 280M540 268Q550 285 543 311M632 254Q639 271 637 289" stroke="#414B3B" stroke-width="2.3" opacity=".33"/>
+<path d="m554 239 10-8m-15 24 13-10m13 2 10-14m17 16 13-9m-10 23 17-11m-87 51 14-10m79 2 14-8" stroke="#4E5546" stroke-width="1.5" opacity=".36"/>
+<path d="M0 343Q84 332 157 344T292 341Q333 327 369 333M126 367Q220 351 297 361T430 353M212 384Q286 374 371 382" stroke="#717565" stroke-width="1.1" opacity=".26"/>
+<path d="M363 357q21-6 42-2l-10 7h-23Z" fill="#434A3B" opacity=".65"/><path d="m389 353-1-23m-5 5 14 18" stroke="#414838" stroke-width="1.3"/><circle cx="387" cy="334" r="2" fill="#414838"/>
+<path d="M650 400Q675 374 710 378Q725 349 754 355Q777 331 800 346V400Z" fill="#3E4937" opacity=".48"/>
+<use href="#ink-pine" transform="translate(752 241) scale(1.05) rotate(-9)"/>
+<use href="#ink-pine" transform="translate(700 285) scale(.64) rotate(-13)"/>
+<use href="#ink-pine" transform="translate(591 185) scale(.35)"/>
+<use href="#ink-pine" transform="translate(662 307) scale(.31) rotate(14)"/>
+<path d="M774 391Q750 364 757 330Q765 306 753 276M757 327Q728 318 710 328M756 309Q785 285 800 290" stroke="#3A4433" stroke-width="4.2" stroke-linecap="round" opacity=".8"/>
+<use href="#ink-needles" transform="translate(711 326) scale(1.3)"/><use href="#ink-needles" transform="translate(787 289) scale(1.6)"/>
+</g>
+<g stroke="#5A6052" stroke-width="1.2" opacity=".5"><path d="m475 151 5-3 6 2m12-14 5-3 5 1m-45 27 4-2 4 1"/></g>
+</g></svg>
