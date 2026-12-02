@@ -505,7 +505,9 @@ pub fn resolve_sync_conflict_branch(
     } else {
         return Err(invalid("Selected operation is outside the target conflict"));
     };
-    resolve(db, conflict_id, value, Some(selected_op_id.into()))
+    let selected_branch =
+        matches!(value, wire::ConflictValue::CardProgress(_)).then(|| selected_op_id.into());
+    resolve(db, conflict_id, value, selected_branch)
 }
 
 fn resolve(

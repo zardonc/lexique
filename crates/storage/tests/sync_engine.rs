@@ -115,10 +115,10 @@ fn concurrent_notes_lock_only_the_affected_record_and_resolution_syncs() {
         .is_err()
     );
     note(&a, "independent", "Other note");
-    resolve_sync_conflict(
+    resolve_sync_conflict_branch(
         &mut a,
         &conflicts[0].conflict_id,
-        conflicts[0].branch_a.value.clone(),
+        &conflicts[0].branch_a.op_ids[0],
     )
     .unwrap();
     apply_sync_operations(
@@ -401,7 +401,8 @@ fn category_aliases_edges_deletion_and_field_clocks_merge() {
     name.name = "Outside branch".into();
     name.name_key = "outside branch".into();
     assert!(resolve_sync_conflict(&mut a, &conflict.conflict_id, outside).is_err());
-    resolve_sync_conflict(&mut a, &conflict.conflict_id, conflict.branch_a.value).unwrap();
+    resolve_sync_conflict_branch(&mut a, &conflict.conflict_id, &conflict.branch_a.op_ids[0])
+        .unwrap();
     assert!(sync_conflicts(&a).unwrap().is_empty());
     delete_category(&b, cb.id).unwrap();
     apply_sync_operations(
@@ -946,7 +947,7 @@ fn nfc_duplicate_headwords_merge_identities_and_cards_without_losing_branches() 
     );
     assert_eq!(review_cards(&a, va.id).unwrap().len(), 2);
     assert_eq!(review_cards(&b, vb.id).unwrap().len(), 2);
-    resolve_sync_conflict(&mut a, &ca[0].conflict_id, ca[0].branch_b.value.clone()).unwrap();
+    resolve_sync_conflict_branch(&mut a, &ca[0].conflict_id, &ca[0].branch_b.op_ids[0]).unwrap();
     apply_sync_operations(
         &mut b,
         &sync_outbox(&a).unwrap(),

@@ -36,12 +36,32 @@ The incomplete root belongs to this synthetic dataset and is retained.
 
 ## Provider scenarios
 
+Runtime `692b7a8` created a complete new dataset and published its initial batch.
+Empty B completed real authorization, validated a remote preview containing one
+vocabulary record, one grammar record and one category, and initialized by
+applying 14 operations. Native readback matched content, examples, dictionary
+source, grammar card, categories, scheduling settings and rating/undo state.
+
+Process-local proxy failure produced native `offline` status. A committed an
+edit and rating, then was forcibly stopped. Restart preserved records, progress
+and all three pending outbox records exactly. Copied C rotated its replica while
+retaining those original operation identities; its new operation started at
+sequence one. After normal network access was restored, A/B/C automatically
+published their pending batches without manual triggers.
+
+Concurrent offline note edits produced the same conflict on A/B. Saved-branch
+selection now reserves `selected_branch` metadata for card progress; note and
+category selections retain the selected saved value and existing branch checks.
+Existing vocabulary, grammar and category regressions reproduced the rejection
+before the fix. All 20 sync-engine tests passed in 1.45 seconds afterward,
+including the card-history cases; native retry remains pending.
+
 | Scenario | Verified status |
 | --- | --- |
-| A OAuth/root/checkpoint and B initialization | Real authorization/account confirmation and own-root creation passed; complete checkpoint and B remain pending |
-| Offline vocabulary/examples/grammar/categories/cards/settings/conflicts/quotas | Pending authenticated two-device convergence |
-| Offline commit, force-close/restart, automatic upload resume | Synthetic note preserved; authenticated upload resume pending |
-| Copied C replica rotation and publication | Pending real cloud convergence |
+| A OAuth/root/checkpoint and B initialization | Passed real publication, validated remote preview and native initialization |
+| Offline vocabulary/examples/grammar/categories/cards/settings/conflicts/quotas | Native content/settings and initial rating/undo convergence passed; conflict detected; resolution retry, later deletion/quota checks and listening remain pending |
+| Offline commit, force-close/restart, automatic upload resume | Passed with exact records/progress/outbox preservation and automatic authenticated upload |
+| Copied C replica rotation and publication | Rotation, original pending provenance, new sequence one and automatic publication passed; final convergence pending |
 | Own test-object damage, quarantine and repair | Pending |
 | Network-in-flight shutdown and credential audit | Actual credential audit and normal authenticated close passed; in-flight shutdown pending |
 
