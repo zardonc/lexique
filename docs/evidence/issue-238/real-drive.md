@@ -54,7 +54,25 @@ selection now reserves `selected_branch` metadata for card progress; note and
 category selections retain the selected saved value and existing branch checks.
 Existing vocabulary, grammar and category regressions reproduced the rejection
 before the fix. All 20 sync-engine tests passed in 1.45 seconds afterward,
-including the card-history cases; native retry remains pending.
+including the card-history cases. Rebuilt runtime `8030428` accepted the saved
+note branch; A/B/C converged with no open content conflict. Independent changes
+produced the same vocabulary, examples, source references, grammar/card data,
+category names/membership and scheduling settings on all three devices.
+
+Daily quota readback counted one active new-card rating on all replicas and
+excluded undone recognition/grammar ratings. A new grammar rating was shared
+until all three counted two. A then deleted that record offline while B saved an
+undo and a late content edit. C received deletion first and retained the quota;
+after the late undo/edit arrived, the record stayed deleted and all three counted
+one. The concurrent deletion branches remain available for explicit confirmation.
+
+Only the verified test root's `dataset.json` was corrupted through Drive API;
+its original bytes were saved beforehand. Native learning and the pending outbox
+were unchanged. Protocol-error classification now preserves quarantine for
+invalid JSON/protocol, unsupported versions/encryption, limits, input errors and
+hash mismatches. The native regression reproduced the offline misclassification;
+all nine runtime tests passed in 0.66 seconds after correction. Real quarantine,
+restoration/recheck, trash recovery and in-flight shutdown retry remain pending.
 
 | Scenario | Verified status |
 | --- | --- |

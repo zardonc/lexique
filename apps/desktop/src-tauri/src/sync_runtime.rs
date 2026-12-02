@@ -1037,7 +1037,14 @@ fn failure_state(error: &str) -> &'static str {
         "reauthorization_needed"
     } else if error.contains("OAuth configuration is needed") {
         "configuration_needed"
-    } else if error.contains("immutable object differs") || error.contains("object is missing") {
+    } else if error.contains("immutable object differs")
+        || error.contains("object is missing")
+        || error.contains("Invalid sync ")
+        || error.contains("Unsupported sync ")
+        || error.contains("Sync input exceeds ")
+        || error.contains("Sync input failed: ")
+        || error.contains("Sync object SHA-256 mismatch")
+    {
         "quarantined"
     } else if error == "sync_cancelled" {
         "cancelled"

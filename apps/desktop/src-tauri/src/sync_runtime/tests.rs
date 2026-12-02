@@ -266,6 +266,60 @@ impl wire::RemoteSyncStore for BatchRemote {
 }
 
 #[tokio::test]
+async fn native_cycle_preserves_protocol_quarantine_and_pending_learning() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let remote = BatchRemote::default();
+    storage::synchronize(&mut db, &remote).await.unwrap();
+    storage::save_grammar(
+        &db,
+        &storage::GrammarSaveRequest {
+            operation: "quarantine-pending".into(),
+            id: None,
+            revision: None,
+            title: "Preserve pending learning".into(),
+            body: "Exact body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    let pending = storage::sync_outbox(&db).unwrap();
+    let uploads = remote.uploads.load(Ordering::SeqCst);
+    let original = remote.files.lock().unwrap()["dataset.json"].clone();
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    for mutation in ["truncated", "protocol_version", "encryption"] {
+        let mut metadata: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        let bytes = match mutation {
+            "truncated" => b"{".to_vec(),
+            "protocol_version" => {
+                metadata[mutation] = 2.into();
+                serde_json::to_vec(&metadata).unwrap()
+            }
+            _ => {
+                metadata[mutation] = "future".into();
+                serde_json::to_vec(&metadata).unwrap()
+            }
+        };
+        remote
+            .files
+            .lock()
+            .unwrap()
+            .insert("dataset.json".into(), bytes);
+        let error = native_cycle(&mut db, &remote, true, &mut cancellation)
+            .await
+            .unwrap_err();
+        assert_eq!(failure_state(&error), "quarantined", "{error}");
+        assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+        assert_eq!(
+            storage::list_grammar(&db, "", "created-asc").unwrap().len(),
+            1
+        );
+        assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+    }
+}
+
+#[tokio::test]
 async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_nonempty_replacement()
  {
     let remote = BatchRemote::default();
