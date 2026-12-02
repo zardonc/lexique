@@ -66,11 +66,11 @@ pub fn export_sync_checkpoint(
                 },
             }));
         } else {
-            records.push(SnapshotRecord::Vocabulary(wire::LearningRecord {
+            records.push(SnapshotRecord::Vocabulary(Box::new(wire::LearningRecord {
                 entity,
                 review_paused: paused,
                 content: sync::vocabulary_content(&crate::get(&tx, id)?)?,
-            }));
+            })));
         }
     }
     for category in crate::learning_categories(&tx)? {
@@ -215,7 +215,7 @@ impl StagedSyncCheckpoint {
 pub enum CheckpointActivation {
     Installed,
     ReconciliationRequired {
-        checkpoint: StagedSyncCheckpoint,
+        checkpoint: Box<StagedSyncCheckpoint>,
         local_outbox: Vec<wire::OplogRecord>,
     },
 }
@@ -243,7 +243,7 @@ pub fn activate_sync_checkpoint(
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let local_outbox = sync::sync_outbox(&tx)?;
     if !local_outbox.is_empty() || tx.prepare("SELECT 1 FROM vocabulary UNION ALL SELECT 1 FROM learning_categories UNION ALL SELECT 1 FROM review_cards UNION ALL SELECT 1 FROM retained_review_usage UNION ALL SELECT 1 FROM deleted_grammar_operations UNION ALL SELECT 1 FROM sync_tombstones UNION ALL SELECT 1 FROM sync_review_history LIMIT 1")?.exists([])? {
-        return Ok(CheckpointActivation::ReconciliationRequired {checkpoint,local_outbox});
+        return Ok(CheckpointActivation::ReconciliationRequired {checkpoint: Box::new(checkpoint),local_outbox});
     }
     crate::sync_checkpoint_import::install_records(&tx, &checkpoint.records)?;
     tx.commit()?;

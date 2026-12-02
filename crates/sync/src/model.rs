@@ -476,7 +476,7 @@ pub struct UndoCard {
     deny_unknown_fields
 )]
 pub enum ConflictValue {
-    Vocabulary(VocabularyContent),
+    Vocabulary(Box<VocabularyContent>),
     Grammar(GrammarContent),
     GrammarCard(GrammarCardContent),
     CardProgress(CardState),
@@ -566,7 +566,7 @@ impl SetScheduling {
 #[serde(tag = "op_type", content = "payload", deny_unknown_fields)]
 pub enum Operation {
     #[serde(rename = "vocab.upsert")]
-    VocabUpsert(VocabularyContent),
+    VocabUpsert(Box<VocabularyContent>),
     #[serde(rename = "vocab.set_paused")]
     VocabSetPaused(Paused),
     #[serde(rename = "vocab.delete")]

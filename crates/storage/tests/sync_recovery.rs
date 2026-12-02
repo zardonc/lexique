@@ -299,3 +299,52 @@ fn checkpoint_view_excludes_a_writer_committing_mid_export() {
     );
     assert_eq!(sync_outbox(&db).unwrap().len(), 2);
 }
+
+#[test]
+fn oversized_local_import_survives_restart_and_rotation_but_cannot_publish() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("large.sqlite3");
+    let mut db = Connection::open(&path).unwrap();
+    initialize(&db).unwrap();
+    let content = NoteImportContent {
+        headword: "grand exemple".into(),
+        notes: Some("A complete local import".into()),
+        examples: Some(
+            (0..31)
+                .map(|i| NoteExample {
+                    fr: format!("{i:02}{}", "f".repeat(19_998)),
+                    zh: "z".repeat(20_000),
+                })
+                .collect(),
+        ),
+    };
+    let request = content.create_request("large-local").unwrap();
+    let saved = save_imported_note(
+        &mut db,
+        &request,
+        None,
+        ImportSource {
+            format: NoteFormat::Csv,
+            filename: "large.csv".into(),
+        },
+    )
+    .unwrap()
+    .record;
+    let pending = sync_outbox(&db).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert!(lexique_sync::encode_json(&pending[0]).is_err());
+    drop(db);
+    let mut db = Connection::open(&path).unwrap();
+    initialize(&db).unwrap();
+    assert!(content.matches(&get(&db, saved.id).unwrap()));
+    assert_eq!(sync_outbox(&db).unwrap(), pending);
+    bind_sync_dataset(&mut db, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 1).unwrap();
+    let rebound = sync_outbox(&db).unwrap();
+    rotate_sync_replica(&mut db).unwrap();
+    assert_eq!(sync_outbox(&db).unwrap(), rebound);
+    assert_eq!(sync_state(&db).unwrap().next_seq, 1);
+    let error = freeze_sync_batch(&mut db).unwrap_err();
+    assert!(error.to_string().contains("1 MiB JSON line"), "{error}");
+    assert_eq!(sync_outbox(&db).unwrap(), rebound);
+    assert!(content.matches(&get(&db, saved.id).unwrap()));
+}

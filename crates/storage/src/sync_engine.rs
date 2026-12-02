@@ -53,12 +53,11 @@ pub(crate) fn bind_dataset_in_transaction(
     {
         return Err(invalid("A published dataset cannot be rebound"));
     }
-    let mut records = sync::sync_outbox(&tx)?;
+    let mut records = sync::sync_outbox(tx)?;
     for op in &mut records {
         op.dataset_id = dataset_id.into();
         op.epoch = epoch;
-        let json = String::from_utf8(wire::encode_json(op).map_err(sync::protocol_error)?)
-            .expect("JSON is UTF-8");
+        let json = sync::encode_local_operation(op)?;
         tx.execute(
             "UPDATE sync_outbox SET payload_json=?1 WHERE op_id=?2",
             params![json, op.op_id],
@@ -255,8 +254,7 @@ fn journal(db: &Connection, op_id: &str) -> Result<Option<OplogRecord>, StorageE
         )
         .optional()?
         .flatten();
-    json.map(|j| wire::decode_json(j.as_bytes()).map_err(sync::protocol_error))
-        .transpose()
+    json.map(|j| sync::decode_local_operation(&j)).transpose()
 }
 
 fn value(op: &Operation) -> Option<wire::ConflictValue> {
@@ -309,17 +307,14 @@ fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool, StorageErr
     let rows=db.prepare("SELECT record_json FROM (SELECT record_json FROM sync_operation_records WHERE record_json IS NOT NULL UNION ALL SELECT payload_json AS record_json FROM sync_outbox) WHERE json_extract(record_json,'$.entity.entity_kind')=?1 AND (json_extract(record_json,'$.entity.sync_id')=?2 OR json_extract(record_json,'$.entity.sync_id') IN (SELECT alias_sync_id FROM sync_identity_aliases WHERE entity_kind=?1 AND canonical_sync_id=?2))")?.query_map(params![sync::kind_key(e.entity_kind),local.sync_id],|r|r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
     let mut candidates = Vec::new();
     for json in rows {
-        let candidate: OplogRecord =
-            wire::decode_json(json.as_bytes()).map_err(sync::protocol_error)?;
-        if let Some(identity) = &candidate.entity {
-            if identity.entity_kind == e.entity_kind
-                && canonical_sync_id(db, e.entity_kind, &identity.sync_id)? == local.sync_id
-                && value(&candidate.operation).is_some_and(|v| {
-                    std::mem::discriminant(&v) == std::mem::discriminant(&incoming)
-                })
-            {
-                candidates.push(candidate);
-            }
+        let candidate: OplogRecord = sync::decode_local_operation(&json)?;
+        if let Some(identity) = &candidate.entity
+            && identity.entity_kind == e.entity_kind
+            && canonical_sync_id(db, e.entity_kind, &identity.sync_id)? == local.sync_id
+            && value(&candidate.operation)
+                .is_some_and(|v| std::mem::discriminant(&v) == std::mem::discriminant(&incoming))
+        {
+            candidates.push(candidate);
         }
     }
     let mut ancestors = std::collections::HashSet::new();
@@ -833,7 +828,7 @@ pub(crate) fn seed_baselines(
         let (e, v) = match row {
             wire::SnapshotRecord::Vocabulary(r) => (
                 &r.entity,
-                wire::ConflictValue::Vocabulary(r.content.clone()),
+                wire::ConflictValue::Vocabulary(Box::new(r.content.clone())),
             ),
             wire::SnapshotRecord::Grammar(r) => {
                 (&r.entity, wire::ConflictValue::Grammar(r.content.clone()))

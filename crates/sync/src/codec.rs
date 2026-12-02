@@ -61,15 +61,15 @@ fn check_supported_header(value: &Value) -> Result<(), ProtocolError> {
     } else {
         value
     };
-    if let Some(version) = header.get("protocol_version").and_then(Value::as_u64) {
-        if version > 1 {
-            return Err(ProtocolError::UnsupportedVersion(version));
-        }
+    if let Some(version) = header.get("protocol_version").and_then(Value::as_u64)
+        && version > 1
+    {
+        return Err(ProtocolError::UnsupportedVersion(version));
     }
-    if let Some(encryption) = header.get("encryption").and_then(Value::as_str) {
-        if encryption != "none" {
-            return Err(ProtocolError::UnsupportedEncryption(encryption.into()));
-        }
+    if let Some(encryption) = header.get("encryption").and_then(Value::as_str)
+        && encryption != "none"
+    {
+        return Err(ProtocolError::UnsupportedEncryption(encryption.into()));
     }
     Ok(())
 }

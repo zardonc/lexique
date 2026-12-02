@@ -13,6 +13,11 @@ and FULL synchronous durability to writable and read-only user-library opens.
 All synchronized local actions use the existing IMMEDIATE business transaction.
 The same transaction allocates a sequence, writes a typed `lexique_sync::OplogRecord`
 to `sync_outbox.payload_json`, and advances entity parents and setting clocks.
+Local outbox encoding preserves complete supported imports, including records larger
+than the 1-MiB wire-line limit. Reads and unpublished dataset rebinding retain the
+complete typed value and original operation provenance. Freezing/publication still
+applies strict wire limits: an oversized operation returns a visible error and
+remains pending with its local learning data intact.
 Compound actions share `tx_group_id`; rollback also rolls back sequence allocation.
 Replayed save/rating/undo requests emit no duplicate operations. Device preferences,
 queue changes, resource catalogs, credentials and audio work emit no operations.

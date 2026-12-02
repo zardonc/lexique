@@ -1,7 +1,9 @@
 use lexique_sync as wire;
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use wire::{Counter, EntityIdentity, EntityKind, Operation, OplogRecord, Timestamp};
+use wire::{
+    Counter, EntityIdentity, EntityKind, Operation, OplogRecord, ProtocolRecord, Timestamp,
+};
 
 use crate::StorageError;
 
@@ -95,6 +97,20 @@ pub(crate) fn convert<T: DeserializeOwned>(value: &impl Serialize) -> Result<T, 
     Ok(serde_json::from_value(serde_json::to_value(value)?)?)
 }
 
+// Local saves retain complete supported content; transport limits apply when publishing.
+pub(crate) fn encode_local_operation(record: &OplogRecord) -> Result<String, StorageError> {
+    record.validate().map_err(protocol_error)?;
+    let mut value = serde_json::to_value(record)?;
+    value.sort_all_objects();
+    Ok(serde_json::to_string(&value)? + "\n")
+}
+
+pub(crate) fn decode_local_operation(json: &str) -> Result<OplogRecord, StorageError> {
+    let record: OplogRecord = serde_json::from_str(json)?;
+    record.validate().map_err(protocol_error)?;
+    Ok(record)
+}
+
 pub(crate) fn enqueue(
     connection: &Connection,
     id: Option<i64>,
@@ -137,9 +153,9 @@ pub(crate) fn enqueue_identified(
         created_at: at,
         operation,
     };
-    let encoded = wire::encode_json(&record).map_err(protocol_error)?;
+    let encoded = encode_local_operation(&record)?;
     let tag = serde_json::to_value(&record.operation)?;
-    connection.prepare_cached("INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?.execute(params![sql_counter(state.next_seq)?,record.replica_id,record.op_id,record.tx_group_id,tag["op_type"].as_str(),record.entity.as_ref().map(|e|kind_key(e.entity_kind)),record.entity.as_ref().map(|e|&e.sync_id),std::str::from_utf8(&encoded).expect("JSON is UTF-8"),record.created_at])?;
+    connection.prepare_cached("INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?.execute(params![sql_counter(state.next_seq)?,record.replica_id,record.op_id,record.tx_group_id,tag["op_type"].as_str(),record.entity.as_ref().map(|e|kind_key(e.entity_kind)),record.entity.as_ref().map(|e|&e.sync_id),encoded,record.created_at])?;
     connection.prepare_cached("UPDATE sync_state SET next_seq=next_seq+1,ops_since_checkpoint=ops_since_checkpoint+1 WHERE id=1")?.execute([])?;
     if let Some(entity) = &record.entity {
         connection.prepare_cached(
@@ -155,9 +171,7 @@ pub fn sync_outbox(connection: &Connection) -> Result<Vec<OplogRecord>, StorageE
         .prepare("SELECT payload_json FROM sync_outbox ORDER BY rowid")?
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<Result<Vec<_>, _>>()?;
-    json.iter()
-        .map(|s| wire::decode_json(s.as_bytes()).map_err(protocol_error))
-        .collect()
+    json.iter().map(|s| decode_local_operation(s)).collect()
 }
 
 pub(crate) fn vocabulary_content(
@@ -202,7 +216,7 @@ pub(crate) fn record_upsert(connection: &Connection, id: i64) -> Result<(), Stor
             updated_at: Timestamp(record.updated_at),
         })
     } else {
-        Operation::VocabUpsert(vocabulary_content(&crate::get(connection, id)?)?)
+        Operation::VocabUpsert(Box::new(vocabulary_content(&crate::get(connection, id)?)?))
     };
     enqueue(connection, Some(id), operation)?;
     Ok(())

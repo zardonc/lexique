@@ -92,7 +92,11 @@ pub fn reconcile_sync_checkpoint(
             SnapshotRecord::Vocabulary(r) => {
                 sync_engine::apply_operation(
                     &tx,
-                    &checkpoint_op(header, &r.entity, Operation::VocabUpsert(r.content.clone())),
+                    &checkpoint_op(
+                        header,
+                        &r.entity,
+                        Operation::VocabUpsert(Box::new(r.content.clone())),
+                    ),
                 )?;
                 pause(&tx, &r.entity, r.review_paused)?;
             }
@@ -322,13 +326,11 @@ pub fn reconcile_sync_checkpoint(
 }
 
 fn pause(db: &Connection, e: &EntityIdentity, paused: bool) -> Result<(), StorageError> {
-    if paused {
-        if let Some(id) = sync_engine::sync_local_id(db, e.entity_kind, &e.sync_id)? {
-            db.execute(
-                "INSERT INTO review_paused(vocabulary_id) VALUES(?1) ON CONFLICT DO NOTHING",
-                [id],
-            )?;
-        }
+    if paused && let Some(id) = sync_engine::sync_local_id(db, e.entity_kind, &e.sync_id)? {
+        db.execute(
+            "INSERT INTO review_paused(vocabulary_id) VALUES(?1) ON CONFLICT DO NOTHING",
+            [id],
+        )?;
     }
     Ok(())
 }

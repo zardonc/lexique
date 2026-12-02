@@ -111,7 +111,7 @@ fn insert_vocabulary(
     let content = &record.content;
     let stored = validate_vocabulary(content)?;
     let headword = crate::normalize_headword(&content.headword);
-    connection.execute("INSERT INTO vocabulary(headword,snapshot,notes,example_fr,example_zh,example_source,example_sense,more_examples,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",params![headword,serde_json::to_string(&stored)?,content.notes,content.example_fr,content.example_zh,content.example_source.as_ref().map(|r|sync::convert::<crate::Reference>(r)).transpose()?.as_ref().map(serde_json::to_string).transpose()?,content.example_sense,serde_json::to_string(&sync::convert::<Vec<crate::Example>>(&content.more_examples)?)?,content.created_at.0,content.updated_at.0])?;
+    connection.execute("INSERT INTO vocabulary(headword,snapshot,notes,example_fr,example_zh,example_source,example_sense,more_examples,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",params![headword,serde_json::to_string(&stored)?,content.notes,content.example_fr,content.example_zh,content.example_source.as_ref().map(sync::convert::<crate::Reference>).transpose()?.as_ref().map(serde_json::to_string).transpose()?,content.example_sense,serde_json::to_string(&sync::convert::<Vec<crate::Example>>(&content.more_examples)?)?,content.created_at.0,content.updated_at.0])?;
     let id = connection.last_insert_rowid();
     identity(connection, id, &record.entity)?;
     pause(connection, id, record.review_paused)

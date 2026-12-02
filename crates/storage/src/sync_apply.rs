@@ -241,8 +241,9 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             let stored = crate::sync_checkpoint_import::validate_vocabulary(c)?;
             let headword = crate::normalize_headword(&c.headword);
             let same = crate::find(db, &headword)?.map(|r| r.id);
-            if local.is_none() && same.is_some() {
-                let id = same.unwrap();
+            if let Some(id) = same
+                && local.is_none()
+            {
                 let existing = sync::sync_identity(db, EntityKind::Vocabulary, id)?;
                 let current = sync::vocabulary_content(&crate::get(db, id)?)?;
                 let canonical = merge_identity(db, id, e)?;
@@ -261,7 +262,7 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
                                 .parent_op_id
                                 .unwrap_or_else(|| format!("baseline-{}", existing.sync_id)),
                         ],
-                        value: wire::ConflictValue::Vocabulary(current),
+                        value: wire::ConflictValue::Vocabulary(Box::new(current)),
                     },
                     wire::ConflictBranch {
                         op_ids: vec![op.op_id.clone()],
@@ -274,7 +275,7 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             let source = c
                 .example_source
                 .as_ref()
-                .map(|r| sync::convert::<crate::Reference>(r))
+                .map(sync::convert::<crate::Reference>)
                 .transpose()?
                 .as_ref()
                 .map(serde_json::to_string)
@@ -381,43 +382,43 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
                 for card in &cards {
                     let identity = sync::sync_identity(db, EntityKind::Card, card.id)?;
                     for row in sync_engine::sync_card_history(db, &identity.sync_id)? {
-                        if let SnapshotRecord::Rating(r) = row {
-                            if r.active {
-                                let request = crate::RatingRequest {
-                                    operation: r.op_id.clone(),
-                                    card_id: card.id,
-                                    expected_revision: 0,
-                                    rating: sync::convert(&r.rating.rating)?,
-                                    now: r.rating.reviewed_at.0,
-                                    timezone: r.rating.timezone.clone(),
-                                };
-                                let quota = if r.rating.quota == wire::Quota::New {
-                                    "new"
-                                } else {
-                                    "review"
-                                };
-                                let (new, review) = crate::review::rating_usage(
-                                    quota,
-                                    &serde_json::to_string(
-                                        &crate::sync_checkpoint_import::local_card(
-                                            &r.rating.before_state,
-                                        )?,
+                        if let SnapshotRecord::Rating(r) = row
+                            && r.active
+                        {
+                            let request = crate::RatingRequest {
+                                operation: r.op_id.clone(),
+                                card_id: card.id,
+                                expected_revision: 0,
+                                rating: sync::convert(&r.rating.rating)?,
+                                now: r.rating.reviewed_at.0,
+                                timezone: r.rating.timezone.clone(),
+                            };
+                            let quota = if r.rating.quota == wire::Quota::New {
+                                "new"
+                            } else {
+                                "review"
+                            };
+                            let (new, review) = crate::review::rating_usage(
+                                quota,
+                                &serde_json::to_string(
+                                    &crate::sync_checkpoint_import::local_card(
+                                        &r.rating.before_state,
                                     )?,
-                                    &serde_json::to_string(&request)?,
-                                    &r.rating.learning_day,
-                                )?;
-                                crate::sync_history::store_usage(
-                                    db,
-                                    &wire::RetainedReviewUsage {
-                                        usage_id: format!("usage-{}", r.op_id),
-                                        source_op_id: r.op_id,
-                                        learning_day: r.rating.learning_day,
-                                        reviewed_at: r.rating.reviewed_at,
-                                        new_cards: wire::Counter(new as u64),
-                                        review_cards: wire::Counter(review as u64),
-                                    },
-                                )?;
-                            }
+                                )?,
+                                &serde_json::to_string(&request)?,
+                                &r.rating.learning_day,
+                            )?;
+                            crate::sync_history::store_usage(
+                                db,
+                                &wire::RetainedReviewUsage {
+                                    usage_id: format!("usage-{}", r.op_id),
+                                    source_op_id: r.op_id,
+                                    learning_day: r.rating.learning_day,
+                                    reviewed_at: r.rating.reviewed_at,
+                                    new_cards: wire::Counter(new as u64),
+                                    review_cards: wire::Counter(review as u64),
+                                },
+                            )?;
                         }
                     }
                     tombstone(db, &identity, &op.op_id, c.deleted_at.0)?;

@@ -127,7 +127,7 @@ pub struct IdentityAlias {
 )]
 pub enum SnapshotRecord {
     Header(SnapshotHeader),
-    Vocabulary(LearningRecord<VocabularyContent>),
+    Vocabulary(Box<LearningRecord<VocabularyContent>>),
     Grammar(LearningRecord<GrammarContent>),
     Category(CategoryRecord),
     Membership(Membership),
@@ -252,14 +252,13 @@ impl ObjectDescriptor {
                     "snapshot descriptor has an invalid path or sequence range".into(),
                 ));
             }
-            ObjectRole::Oplog => {
-                if !self.path.starts_with("oplogs/")
-                    || !matches!((self.start_seq, self.end_seq), (Some(start), Some(end)) if start.0 > 0 && end >= start && end.0 - start.0 == self.record_count.saturating_sub(1) as u64)
-                {
-                    return Err(ProtocolError::Invalid(
-                        "oplog descriptor has an invalid path or sequence range".into(),
-                    ));
-                }
+            ObjectRole::Oplog
+                if (!self.path.starts_with("oplogs/")
+                    || !matches!((self.start_seq, self.end_seq), (Some(start), Some(end)) if start.0 > 0 && end >= start && end.0 - start.0 == self.record_count.saturating_sub(1) as u64)) =>
+            {
+                return Err(ProtocolError::Invalid(
+                    "oplog descriptor has an invalid path or sequence range".into(),
+                ));
             }
             _ => {}
         }
@@ -406,12 +405,10 @@ pub fn verify_checkpoint(
             SnapshotRecord::Header(_) => {
                 return Err(ProtocolError::Invalid("duplicate checkpoint header".into()));
             }
-            SnapshotRecord::Settings(setting) => {
-                if !settings.insert(setting.setting.key()) {
-                    return Err(ProtocolError::Invalid(
-                        "duplicate checkpoint setting".into(),
-                    ));
-                }
+            SnapshotRecord::Settings(setting) if !settings.insert(setting.setting.key()) => {
+                return Err(ProtocolError::Invalid(
+                    "duplicate checkpoint setting".into(),
+                ));
             }
             _ => {}
         }
@@ -451,12 +448,12 @@ pub fn select_checkpoint<'a>(
                 "checkpoint candidates belong to different datasets".into(),
             ));
         }
-        if let Some(previous) = ids.insert(&checkpoint.manifest.commit_id, &checkpoint.manifest) {
-            if previous != &checkpoint.manifest {
-                return Err(ProtocolError::Invalid(
-                    "checkpoint ID has conflicting manifests".into(),
-                ));
-            }
+        if let Some(previous) = ids.insert(&checkpoint.manifest.commit_id, &checkpoint.manifest)
+            && previous != &checkpoint.manifest
+        {
+            return Err(ProtocolError::Invalid(
+                "checkpoint ID has conflicting manifests".into(),
+            ));
         }
     }
     let epoch = candidates
