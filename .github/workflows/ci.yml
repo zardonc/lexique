@@ -126,8 +126,8 @@ jobs:
       CARGO_BUILD_TARGET: ${{ matrix.target }}
       # Resource-heavy tests must fit the existing 60-second execution limit.
       CARGO_PROFILE_TEST_OPT_LEVEL: '3'
-      # Keep unrelated fixture writes out of the SQLite timing measurement.
-      RUST_TEST_THREADS: '1'
+      # V03 serializes its database fixtures; independent checks can run concurrently.
+      RUST_TEST_THREADS: '4'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
