@@ -749,6 +749,56 @@ fn offline_undo_after_grammar_deletion_does_not_retain_the_undone_quota() {
 }
 
 #[test]
+fn shared_rating_undo_and_grammar_deletion_release_quota_in_both_orders() {
+    let mut a = replica();
+    let mut b = replica();
+    let mut c = replica();
+    let mut d = replica();
+    let n = card_note(&a, "initial", "Shared rating deletion");
+    let dataset = sync_state(&a).unwrap().dataset_id;
+    for db in [&mut b, &mut c, &mut d] {
+        bind_sync_dataset(db, &dataset, 1).unwrap();
+        apply_sync_operations(db, &sync_outbox(&a).unwrap(), "initial").unwrap();
+    }
+    rate(
+        &mut b,
+        n.card.unwrap().id,
+        "rating",
+        Rating::Good,
+        1_800_000_100,
+    );
+    let rating = sync_outbox(&b).unwrap();
+    for db in [&mut a, &mut c, &mut d] {
+        apply_sync_operations(db, &rating, "shared-rating").unwrap();
+    }
+    delete_grammar(&a, n.id, n.revision).unwrap();
+    undo_rating(&mut b, "undo", "rating").unwrap();
+    let deletion = sync_outbox(&a).unwrap();
+    let undo = sync_outbox(&b).unwrap();
+    apply_sync_operations(&mut a, &undo, "undo").unwrap();
+    apply_sync_operations(&mut b, &deletion, "deletion").unwrap();
+    apply_sync_operations(&mut c, &deletion, "deletion-first").unwrap();
+    apply_sync_operations(&mut c, &undo, "undo-second").unwrap();
+    apply_sync_operations(&mut d, &undo, "undo-first").unwrap();
+    apply_sync_operations(&mut d, &deletion, "deletion-second").unwrap();
+    for db in [&mut a, &mut b, &mut c, &mut d] {
+        apply_sync_operations(db, &deletion, "deletion-replay").unwrap();
+        apply_sync_operations(db, &undo, "undo-replay").unwrap();
+        assert!(get_grammar(db, n.id).is_err());
+        let rows = export_sync_checkpoint(db, "11111111111111111111111111111111").unwrap();
+        assert!(
+            !rows.iter().any(|row| matches!(row,
+                wire::SnapshotRecord::RetainedReviewUsage(usage)
+                    if usage.new_cards.0 + usage.review_cards.0 > 0
+            )),
+            "An undone shared rating must not consume deleted-card quota"
+        );
+    }
+    assert!(sync_outbox(&c).unwrap().is_empty());
+    assert!(sync_outbox(&d).unwrap().is_empty());
+}
+
+#[test]
 fn complete_snapshot_preserves_committed_conflict_text_history_and_selected_schedule() {
     let mut a = replica();
     let mut b = replica();

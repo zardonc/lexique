@@ -244,7 +244,8 @@ pub(crate) fn store_usage(
     connection: &Connection,
     usage: &wire::RetainedReviewUsage,
 ) -> Result<(), StorageError> {
-    connection.execute("INSERT INTO sync_retained_usage(usage_id,record_json) VALUES(?1,?2) ON CONFLICT DO NOTHING",params![usage.usage_id,serde_json::to_string(usage)?])?;
+    // A deletion received after a selected undo must not restore its consumed quota.
+    connection.execute("INSERT INTO sync_retained_usage(usage_id,record_json) SELECT ?1,?2 WHERE NOT EXISTS (SELECT 1 FROM sync_review_history WHERE local_kind='undo' AND json_extract(record_json,'$.payload.active')=1 AND json_extract(record_json,'$.payload.undo.rating_op_id')=?3) ON CONFLICT DO NOTHING",params![usage.usage_id,serde_json::to_string(usage)?,usage.source_op_id])?;
     Ok(())
 }
 
