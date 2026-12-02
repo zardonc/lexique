@@ -561,10 +561,31 @@ fn apply_resolution(
     op: &OplogRecord,
     result: &wire::ResolveConflict,
 ) -> Result<(), StorageError> {
-    let c = conflicts(db, true)?
+    let mut conflict = conflicts(db, true)?
         .into_iter()
-        .find(|c| c.conflict_id == result.conflict_id)
-        .ok_or_else(|| invalid("Waiting for conflict branches before resolution"))?;
+        .find(|c| c.conflict_id == result.conflict_id);
+    // Undo-before-deletion can leave no local conflict row for a remote confirmation.
+    if conflict.is_none()
+        && let Some(entity) = &op.entity
+        && result.result == wire::ConflictValue::Deleted(entity.entity_kind)
+        && crate::sync_apply::is_deleted(db, entity)?
+    {
+        for id in [&result.branch_a_op_ids[0], &result.branch_b_op_ids[0]] {
+            if let Some(branch) = journal(db, id)?
+                && let Some(target) = &branch.entity
+                && target.entity_kind == entity.entity_kind
+                && target.generation == entity.generation
+                && canonical_sync_id(db, target.entity_kind, &target.sync_id)?
+                    == canonical_sync_id(db, entity.entity_kind, &entity.sync_id)?
+            {
+                deleted_conflict(db, &branch)?;
+            }
+        }
+        conflict = conflicts(db, true)?
+            .into_iter()
+            .find(|c| c.conflict_id == result.conflict_id);
+    }
+    let c = conflict.ok_or_else(|| invalid("Waiting for conflict branches before resolution"))?;
     if result.branch_a_op_ids != c.branch_a.op_ids
         || result.branch_b_op_ids != c.branch_b.op_ids
         || result.result.entity_kind() != c.entity.entity_kind

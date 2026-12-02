@@ -71,8 +71,20 @@ its original bytes were saved beforehand. Native learning and the pending outbox
 were unchanged. Protocol-error classification now preserves quarantine for
 invalid JSON/protocol, unsupported versions/encryption, limits, input errors and
 hash mismatches. The native regression reproduced the offline misclassification;
-all nine runtime tests passed in 0.66 seconds after correction. Real quarantine,
-restoration/recheck, trash recovery and in-flight shutdown retry remain pending.
+all nine runtime tests passed in 0.66 seconds after correction. Runtime `2efd532`
+reported real quarantine on A/B/C; A's complete learning/outbox readback remained
+exact. Original bytes were restored and explicitly rechecked. Trashing the same
+verified object produced `Remote dataset metadata was deleted`, again preserving
+learning and the pending outbox exactly. The object was untrashed and rechecked.
+
+Deletion confirmation replay now reconstructs an absent conflict from validated
+local branch history and the matching tombstone before applying existing branch
+and entity checks. This covers undo-before-deletion receivers that did not create
+the card-conflict row seen by deletion-before-undo receivers. The existing
+four-replica regression reproduced the real replay rejection, verifies rejection
+of an altered branch ID and confirms deletion under both delivery orders. All 20
+sync-engine tests passed in 1.48 seconds. Native replay and in-flight shutdown
+retry remain pending.
 
 | Scenario | Verified status |
 | --- | --- |

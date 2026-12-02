@@ -797,6 +797,25 @@ fn shared_rating_undo_and_grammar_deletion_release_quota_in_both_orders() {
     }
     assert!(sync_outbox(&c).unwrap().is_empty());
     assert!(sync_outbox(&d).unwrap().is_empty());
+    let conflict = sync_conflicts(&a).unwrap().remove(0);
+    let selected = [&conflict.branch_a, &conflict.branch_b]
+        .into_iter()
+        .find(|branch| matches!(branch.value, wire::ConflictValue::Deleted(_)))
+        .unwrap();
+    let resolution =
+        resolve_sync_conflict_branch(&mut a, &conflict.conflict_id, &selected.op_ids[0]).unwrap();
+    let mut invalid = resolution.clone();
+    let wire::Operation::ConflictResolve(ref mut decision) = invalid.operation else {
+        panic!("resolution")
+    };
+    decision.branch_a_op_ids[0] = "outside-branch".into();
+    assert!(apply_sync_operations(&mut b, &[invalid], "invalid-resolution").is_err());
+    assert!(sync_conflicts(&b).unwrap().is_empty());
+    for db in [&mut b, &mut c, &mut d] {
+        apply_sync_operations(db, &[resolution.clone()], "confirmed-deletion").unwrap();
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert!(get_grammar(db, n.id).is_err());
+    }
 }
 
 #[test]
