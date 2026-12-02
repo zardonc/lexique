@@ -78,15 +78,39 @@ fn schema21_upgrade_preserves_learning_progress_quota_audio_and_portable_snapsho
     verify_audio_content(&db, &audio.locator, 13).unwrap();
     complete_source_audio(&db, &audio.locator).unwrap();
     attach_word_audio_at(&db, word, 1000).unwrap();
-    let before =
+    let mut before =
         serde_json::to_value(export_learning_snapshot(&mut db, 1_800_000_100).unwrap()).unwrap();
     let selected = selected_audio(&db, word).unwrap().unwrap().locator;
     db.execute_batch(include_str!("fixtures/remove_sync_schema.sql"))
         .unwrap();
     db.pragma_update(None, "user_version", 21).unwrap();
     initialize(&db).unwrap();
-    let after =
+    let mut after =
         serde_json::to_value(export_learning_snapshot(&mut db, 1_800_000_100).unwrap()).unwrap();
+    let old_sync = before
+        .as_object_mut()
+        .unwrap()
+        .remove("sync_learning")
+        .unwrap();
+    let migrated_sync = after
+        .as_object_mut()
+        .unwrap()
+        .remove("sync_learning")
+        .unwrap();
+    assert_eq!(migrated_sync["identities"].as_array().unwrap().len(), 4);
+    assert_eq!(migrated_sync["history"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        migrated_sync["history"][0]["local_operation"],
+        "migration-rating"
+    );
+    assert_eq!(
+        migrated_sync["history"][0]["record"]["payload"]["rating"],
+        old_sync["history"][0]["record"]["payload"]["rating"]
+    );
+    assert_eq!(
+        migrated_sync["history"][0]["record"]["payload"]["active"],
+        true
+    );
     assert_eq!(after, before);
     assert_eq!(
         selected_audio(&db, word).unwrap().unwrap().locator,
@@ -101,6 +125,10 @@ fn schema21_upgrade_preserves_learning_progress_quota_audio_and_portable_snapsho
     assert!(sync_outbox(&db).unwrap().is_empty());
     let identity = sync_identity(&db, lexique_sync::EntityKind::Grammar, saved.id).unwrap();
     initialize(&db).unwrap();
+    assert_eq!(
+        serde_json::to_value(export_learning_snapshot(&mut db, 1_800_000_100).unwrap()).unwrap()["sync_learning"],
+        migrated_sync
+    );
     assert_eq!(
         sync_identity(&db, lexique_sync::EntityKind::Grammar, saved.id).unwrap(),
         identity

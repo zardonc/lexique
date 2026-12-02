@@ -358,6 +358,11 @@ pub fn replace_sync_checkpoint(
     let backup = crate::export_learning_snapshot(db, at)?;
     retain_backup(&backup)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // Old requests can survive a crash; cloud objects must never acquire their local IDs.
+    let checkpoint = crate::sync_checkpoint::stage_sync_records(
+        checkpoint.records(),
+        crate::learning_identities(&tx)?,
+    )?;
     let interval: i64 = tx.query_row(
         "SELECT auto_sync_interval_min FROM sync_state WHERE id=1",
         [],
@@ -365,6 +370,7 @@ pub fn replace_sync_checkpoint(
     )?;
     let prefs=tx.prepare("SELECT key,value FROM app_metadata WHERE key NOT IN ('new-cards-ignore-review-limit','review-auto-enroll','review-scope','review-undo-blocked','review-last-undo')")?.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?.collect::<Result<Vec<_>,_>>()?;
     let staged = checkpoint.connection();
+    crate::preserve_deleted_grammar_operations(staged, &crate::deleted_grammar_operations(&tx)?)?;
     let binding = tx.query_row(
         "SELECT installation_id,drive_folder_id,drive_folder_name FROM sync_state WHERE id=1",
         [],
@@ -522,10 +528,24 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
         .map_err(Into::into);
     };
     let staged = crate::stage_sync_checkpoint(selected)?;
+    if choice == FirstConnectChoice::ReplaceLocal {
+        // Finish remote reads in isolation so download failure cannot displace local learning.
+        let mut cloud = staged.into_connection();
+        let report = crate::synchronize_with_upload(&mut cloud, remote, false).await?;
+        if report.status == crate::SyncStatus::UpToDate {
+            let records =
+                crate::export_sync_checkpoint(&mut cloud, &selected.manifest().commit_id)?;
+            let staged = crate::sync_checkpoint::stage_sync_records(
+                &records,
+                crate::SnapshotIdentities::default(),
+            )?;
+            replace_sync_checkpoint(db, staged, retain_backup)?;
+        }
+        return Ok(report);
+    }
     match choice {
         FirstConnectChoice::Merge => reconcile_sync_checkpoint(db, staged)?,
-        FirstConnectChoice::ReplaceLocal => replace_sync_checkpoint(db, staged, retain_backup)?,
-        FirstConnectChoice::NewDataset => unreachable!(),
+        FirstConnectChoice::ReplaceLocal | FirstConnectChoice::NewDataset => unreachable!(),
     }
     crate::synchronize(db, remote).await
 }

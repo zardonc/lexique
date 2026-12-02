@@ -10,6 +10,15 @@ test('browser preview explicitly leaves Google Drive unavailable', async ({ page
   await expect(panel.getByRole('button', { name: '连接 Google Drive', exact: true })).toBeDisabled();
 });
 
+test('an empty local library initializes the single verified dataset without a three-way choice', async ({ page }) => {
+  await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'needs_first_connect', datasets: [datasetRoots[0]] } }],
+    'sync_action:preview': [{ value: { kind: 'preview', data: { ...preview, local_empty: true, local: { vocabulary: 0, grammar: 0, categories: 0, recent_update: null } } } }],
+    'sync_action:connect': [{ value: { kind: 'status', data: syncView } }] });
+  await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'connect').map((call) => call.args?.action))).toEqual([{ action: 'connect', folder_id: 'folder-one', choice: 'merge' }]);
+  await expect(page.getByRole('radio', { name: '合并两端', exact: true })).not.toBeVisible();
+});
+
 for (const choice of ['replace_local', 'new_dataset'] as const) {
   test(`first connection explicitly submits ${choice} after real summaries`, async ({ page }) => {
     await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'needs_first_connect', datasets: [datasetRoots[0]] } }],
@@ -21,7 +30,7 @@ for (const choice of ['replace_local', 'new_dataset'] as const) {
     await dialog.getByRole('radio', { name: choice === 'replace_local' ? '备份本机后用云端替换' : '新建独立数据集', exact: true }).check();
     await dialog.getByRole('button', { name: '确认选择' }).click();
     await expect(dialog).not.toBeVisible();
-    expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'connect', folder_id: 'folder-one', choice });
+    expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'connect', folder_id: choice === 'new_dataset' ? null : 'folder-one', choice });
   });
 }
 

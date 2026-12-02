@@ -1,8 +1,47 @@
 use crate::{RatingRequest, StorageError, sync};
 use lexique_core::scheduling::{Card, Scheduled};
 use lexique_sync as wire;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use wire::{Counter, EntityKind, Operation, SnapshotRecord, Timestamp};
+
+pub(crate) fn local_card(card: &wire::CardState) -> Result<Card, StorageError> {
+    let card = Card {
+        phase: sync::convert(&card.phase)?,
+        memory: sync::convert(&card.memory)?,
+        last_review_at: card.last_review_at.map(|t| t.0),
+        due_at: card.due_at.map(|t| t.0),
+    };
+    lexique_core::scheduling::validate_card(&card).map_err(StorageError::Invalid)?;
+    Ok(card)
+}
+
+pub(crate) fn set_history_active(
+    db: &Connection,
+    id: &str,
+    active: bool,
+) -> Result<(), StorageError> {
+    let json: Option<String> = db
+        .query_row(
+            "SELECT record_json FROM sync_review_history WHERE op_id=?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(json) = json else {
+        return Ok(());
+    };
+    let mut row: SnapshotRecord = serde_json::from_str(&json)?;
+    match &mut row {
+        SnapshotRecord::Rating(r) => r.active = active,
+        SnapshotRecord::Undo(r) => r.active = active,
+        _ => return Err(StorageError::Invalid("Invalid review history".into())),
+    }
+    db.execute(
+        "UPDATE sync_review_history SET record_json=?1 WHERE op_id=?2",
+        params![serde_json::to_string(&row)?, id],
+    )?;
+    Ok(())
+}
 
 pub(crate) fn card_state(card: &Card) -> Result<wire::CardState, StorageError> {
     Ok(wire::CardState {
@@ -209,6 +248,43 @@ pub(crate) fn store_usage(
     Ok(())
 }
 
+pub(crate) fn retain_rating(
+    connection: &Connection,
+    op_id: &str,
+    rating: &wire::RateCard,
+) -> Result<(), StorageError> {
+    let quota = if rating.quota == wire::Quota::New {
+        "new"
+    } else {
+        "review"
+    };
+    let request = RatingRequest {
+        operation: op_id.into(),
+        card_id: 1,
+        expected_revision: 0,
+        rating: sync::convert(&rating.rating)?,
+        now: rating.reviewed_at.0,
+        timezone: rating.timezone.clone(),
+    };
+    let (new, review) = crate::review::rating_usage(
+        quota,
+        &serde_json::to_string(&local_card(&rating.before_state)?)?,
+        &serde_json::to_string(&request)?,
+        &rating.learning_day,
+    )?;
+    store_usage(
+        connection,
+        &wire::RetainedReviewUsage {
+            usage_id: format!("usage-{op_id}"),
+            source_op_id: op_id.into(),
+            learning_day: rating.learning_day.clone(),
+            reviewed_at: rating.reviewed_at,
+            new_cards: Counter(new as u64),
+            review_cards: Counter(review as u64),
+        },
+    )
+}
+
 pub(crate) fn delete_grammar(connection: &Connection, id: i64) -> Result<(), StorageError> {
     let rows=connection.prepare("SELECT operation,quota,before_state,request,learning_day,reviewed_at FROM review_ratings WHERE undo_operation IS NULL AND card_id IN (SELECT id FROM review_cards WHERE vocabulary_id=?1)")?.query_map([id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,i64>(5)?)))?.collect::<Result<Vec<_>,_>>()?;
     let mut usage = Vec::new();
@@ -224,6 +300,7 @@ pub(crate) fn delete_grammar(connection: &Connection, id: i64) -> Result<(), Sto
             source_op_id: source,
         };
         store_usage(connection, &row)?;
+        set_history_active(connection, &row.source_op_id, false)?;
         usage.push(row);
     }
     let operations = connection

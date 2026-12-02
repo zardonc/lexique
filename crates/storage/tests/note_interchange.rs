@@ -35,7 +35,7 @@ fn imported_notes_bypass_auto_enrollment_and_survive_portable_snapshot_restore()
     let snapshot = export_learning_snapshot(&mut connection, 1_800_000_000).unwrap();
     assert!(snapshot.speech_tasks.is_empty());
     assert!(snapshot.speech_owners.is_empty());
-    assert_eq!(snapshot.snapshot_version, 5);
+    assert_eq!(snapshot.snapshot_version, 6);
     let bytes = serde_json::to_vec(&snapshot).unwrap();
     let portable = read_learning_snapshot(bytes.as_slice(), 1_800_000_000).unwrap();
     let mut restored = Connection::open_in_memory().unwrap();
@@ -83,6 +83,7 @@ fn portable_external_records_reject_missing_source_invalid_source_and_dictionary
     }]);
     let mut old_version = original;
     old_version["snapshot_version"] = 3.into();
+    old_version.as_object_mut().unwrap().remove("sync_learning");
     for invalid in [
         missing_source,
         invalid_source,

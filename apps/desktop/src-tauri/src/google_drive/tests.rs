@@ -319,6 +319,66 @@ async fn first_dataset_creation_publishes_the_root_and_immutable_metadata() {
 }
 
 #[tokio::test]
+async fn independent_connection_creates_a_fresh_root_despite_a_selected_existing_folder() {
+    let metadata = dataset();
+    let bytes = lexique_sync::encode_json(&metadata).unwrap();
+    let mut metadata_file = file("dataset-file", "dataset.json", bytes.len());
+    metadata_file["appProperties"]["lexique_root"] = "fresh-root".into();
+    let service = mock(vec![
+        (200, "", "{\"ids\":[\"fresh-root\"]}".into()),
+        (200, "", root_file("fresh-root").to_string()),
+        (200, "", "{\"files\":[]}".into()),
+        (200, "", "{\"ids\":[\"dataset-file\"]}".into()),
+        (404, "", "{}".into()),
+        (200, "", "{\"files\":[]}".into()),
+        (200, "", "{}".into()),
+        (200, "", metadata_file.to_string()),
+        (200, "", String::from_utf8(bytes).unwrap()),
+    ])
+    .await;
+    let root = crate::sync_runtime::connection_root(
+        &drive(&service),
+        Some("existing-root".into()),
+        lexique_storage::FirstConnectChoice::NewDataset,
+        None,
+        &metadata,
+    )
+    .await
+    .unwrap();
+    assert_eq!(root.folder_id, "fresh-root");
+    let requests = service.requests.lock().unwrap();
+    assert!(requests[1].contains("POST /drive/v3/files"));
+    assert!(requests[1].contains("\"lexique_role\":\"dataset_root\""));
+    assert!(requests[1].contains("\"id\":\"fresh-root\""));
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.contains("existing-root"))
+    );
+}
+
+#[tokio::test]
+async fn independent_connection_reuses_the_root_just_created_by_discovery() {
+    let service = mock(vec![(
+        200,
+        "",
+        serde_json::json!({"files":[root_file("just-created")]}).to_string(),
+    )])
+    .await;
+    let root = crate::sync_runtime::connection_root(
+        &drive(&service),
+        Some("just-created".into()),
+        lexique_storage::FirstConnectChoice::NewDataset,
+        Some("just-created"),
+        &dataset(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(root.folder_id, "just-created");
+    assert_eq!(service.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn an_expired_changes_cursor_rescans_all_pages_with_a_fresh_cursor() {
     let service = mock(vec![
         (410, "", "{}".into()), (200, "", "{\"startPageToken\":\"fresh-cursor\"}".into()),

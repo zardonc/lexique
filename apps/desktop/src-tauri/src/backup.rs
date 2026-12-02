@@ -38,6 +38,10 @@ pub struct BackupCounts {
     pub categories: u64,
     pub cards: u64,
     pub ratings: u64,
+    #[serde(default)]
+    pub sync_conflicts: u64,
+    #[serde(default)]
+    pub sync_history: u64,
     pub batches: u64,
     pub custom_dictionaries: u64,
     pub legacy_audio: u64,
@@ -67,6 +71,14 @@ impl BackupCounts {
             categories: snapshot.categories.len() as u64,
             cards: snapshot.cards.len() as u64,
             ratings: snapshot.ratings.len() as u64,
+            sync_conflicts: snapshot
+                .sync_learning
+                .as_ref()
+                .map_or(0, |s| s.conflicts.len() as u64),
+            sync_history: snapshot
+                .sync_learning
+                .as_ref()
+                .map_or(0, |s| s.history.len() as u64),
             batches: snapshot.batches.len() as u64,
             custom_dictionaries: snapshot
                 .dictionary_catalog
@@ -531,7 +543,7 @@ pub fn validate_backup(
     .map_err(|e| format!("Invalid backup manifest: {e}"))?;
     if manifest.kind != "lexique-backup"
         || manifest.format_version != 1
-        || !matches!(manifest.snapshot_version, 1..=5)
+        || !matches!(manifest.snapshot_version, 1..=6)
         || !(0..=SAFE_INTEGER as i64).contains(&manifest.created_at)
         || manifest.application_version.trim().is_empty()
         || manifest.application_version.len() > 200
@@ -1320,10 +1332,13 @@ mod tests {
         storage::initialize(&connection).unwrap();
         let time = 1_794_564_000;
         let snapshot = storage::export_learning_snapshot(&mut connection, time).unwrap();
-        assert_eq!(snapshot.snapshot_version, 5);
-        for version in [5, 4, 3, 2, 1] {
+        assert_eq!(snapshot.snapshot_version, 6);
+        for version in [6, 5, 4, 3, 2, 1] {
             let mut value = serde_json::to_value(&snapshot).unwrap();
             value["snapshot_version"] = version.into();
+            if version < 6 {
+                value.as_object_mut().unwrap().remove("sync_learning");
+            }
             value["preferences"]
                 .as_object_mut()
                 .unwrap()
@@ -2494,7 +2509,7 @@ mod tests {
         for (field, value) in [
             ("kind", serde_json::json!("other")),
             ("format_version", serde_json::json!(2)),
-            ("snapshot_version", serde_json::json!(6)),
+            ("snapshot_version", serde_json::json!(7)),
             ("created_at", serde_json::json!(9_007_199_254_740_992_i64)),
             ("application_version", serde_json::json!("")),
             ("unknown", serde_json::json!(true)),

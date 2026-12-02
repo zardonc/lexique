@@ -101,7 +101,7 @@ fn imported_updates_preserve_dictionary_categories_progress_history_pause_and_re
         reuse_audio_version(&connection, original.id, &version.locator, 0, 1_800_000_000).unwrap()
     );
     set_auto_enroll(&connection, true).unwrap();
-    let before =
+    let mut before =
         serde_json::to_value(export_learning_snapshot(&mut connection, 1_800_000_100).unwrap())
             .unwrap();
     let path = fixture.csv(&[
@@ -127,6 +127,46 @@ fn imported_updates_preserve_dictionary_categories_progress_history_pause_and_re
     let after =
         serde_json::to_value(export_learning_snapshot(&mut connection, 1_800_000_100).unwrap())
             .unwrap();
+    let outbox = lexique_storage::sync_outbox(&connection).unwrap();
+    let identities = before["sync_learning"]["identities"]
+        .as_array_mut()
+        .unwrap();
+    for identity in identities.iter_mut() {
+        if identity["local_id"] == original.id && identity["entity"]["entity_kind"] == "vocabulary"
+        {
+            let head = outbox
+                .iter()
+                .rev()
+                .find(|op| {
+                    op.entity.as_ref().is_some_and(|e| {
+                        e.sync_id == identity["entity"]["sync_id"].as_str().unwrap()
+                    })
+                })
+                .unwrap();
+            identity["entity"]["parent_op_id"] = head.op_id.clone().into();
+        }
+    }
+    identities.push(
+        serde_json::to_value(lexique_storage::SnapshotSyncIdentity {
+            local_id: created.id,
+            entity: lexique_storage::sync_identity(
+                &connection,
+                lexique_sync::EntityKind::Vocabulary,
+                created.id,
+            )
+            .unwrap(),
+        })
+        .unwrap(),
+    );
+    identities.sort_by_key(|identity| {
+        (
+            identity["entity"]["entity_kind"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+            identity["local_id"].as_i64().unwrap(),
+        )
+    });
     for field in before
         .as_object()
         .unwrap()

@@ -59,7 +59,8 @@ pub(crate) fn capture_learning_snapshot(
     )?;
     let mut records = get_batch(tx, &ids)?;
     let mut snapshot = LearningSnapshot {
-        snapshot_version: 5,
+        snapshot_version: 6,
+        sync_learning: Some(crate::snapshot_sync::capture(tx)?),
         grammar_exchange_identities: crate::grammar_export::grammar_exchange_identities(tx)?,
         grammar_records: list_grammar(tx, "", "created-asc")?,
         grammar_save_operations: rows(

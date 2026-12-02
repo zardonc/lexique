@@ -80,7 +80,17 @@ pub fn import_learning_snapshot(
     sort_preference(&tx)?;
     grammar_sort_preference(&tx)?;
     read_dictionary_catalog(&tx)?;
+    if let Some(learning) = &snapshot.sync_learning {
+        crate::snapshot_sync::install(&tx, learning)?;
+    }
     crate::sync::restored_replica(&tx)?;
+    if snapshot.sync_learning.is_some() {
+        let records = crate::sync_checkpoint::capture_sync_checkpoint(
+            &tx,
+            "00000000000000000000000000000000",
+        )?;
+        crate::sync_engine::seed_baselines(&tx, &records)?;
+    }
     tx.commit()?;
     Ok(())
 }

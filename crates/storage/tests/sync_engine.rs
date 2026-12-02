@@ -462,6 +462,86 @@ fn grammar_delete_preserves_quota_and_blocks_late_edits_and_ratings() {
     );
     assert!(checkpoint.iter().any(|r|matches!(r,wire::SnapshotRecord::SyncTombstone(t) if t.entity_kind==wire::EntityKind::Grammar)));
 }
+#[test]
+fn offline_rating_after_grammar_deletion_retains_equal_quota_in_both_orders() {
+    let mut a = replica();
+    let mut b = replica();
+    let mut c = replica();
+    let n = card_note(&a, "initial", "Offline deletion");
+    let initial = sync_outbox(&a).unwrap();
+    let dataset = sync_state(&a).unwrap().dataset_id;
+    for db in [&mut b, &mut c] {
+        bind_sync_dataset(db, &dataset, 1).unwrap();
+        apply_sync_operations(db, &initial, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+    }
+    let card = n.card.as_ref().unwrap().id;
+    delete_grammar(&a, n.id, n.revision).unwrap();
+    rate(&mut b, card, "offline-rating", Rating::Good, 1_800_000_100);
+    let delete = sync_outbox(&a).unwrap();
+    let rating = sync_outbox(&b).unwrap();
+    apply_sync_operations(&mut a, &rating, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").unwrap();
+    apply_sync_operations(&mut b, &delete, "cccccccccccccccccccccccccccccccc").unwrap();
+    apply_sync_operations(&mut c, &delete, "dddddddddddddddddddddddddddddddd").unwrap();
+    apply_sync_operations(&mut c, &rating, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee").unwrap();
+    apply_sync_operations(&mut a, &rating, "ffffffffffffffffffffffffffffffff").unwrap();
+    for db in [&mut a, &mut b, &mut c] {
+        assert!(get_grammar(db, n.id).is_err());
+        let rows = export_sync_checkpoint(db, "11111111111111111111111111111111").unwrap();
+        let usage: Vec<_> = rows
+            .iter()
+            .filter_map(|r| match r {
+                wire::SnapshotRecord::RetainedReviewUsage(u) => Some(u),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(usage.len(), 1);
+        assert_eq!(usage[0].new_cards.0, 1);
+        assert_eq!(usage[0].review_cards.0, 0);
+        assert!(
+            rows.iter()
+                .any(|r| matches!(r, wire::SnapshotRecord::Rating(r) if !r.active))
+        );
+    }
+    assert_eq!(sync_outbox(&a).unwrap(), delete);
+    assert_eq!(sync_outbox(&b).unwrap(), rating);
+    assert!(sync_outbox(&c).unwrap().is_empty());
+    assert_eq!(sync_conflicts(&a).unwrap(), sync_conflicts(&b).unwrap());
+    assert_eq!(sync_conflicts(&a).unwrap(), sync_conflicts(&c).unwrap());
+    let conflict = sync_conflicts(&a).unwrap().remove(0);
+    resolve_sync_conflict(
+        &mut a,
+        &conflict.conflict_id,
+        wire::ConflictValue::Deleted(wire::EntityKind::Card),
+    )
+    .unwrap();
+    for db in [&mut b, &mut c] {
+        apply_sync_operations(db, &sync_outbox(&a).unwrap(), "confirm-deletion").unwrap();
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(
+            db.query_row(
+                "SELECT sum(new_cards) FROM retained_review_usage",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+    }
+    let snapshot = export_learning_snapshot(&mut a, 1_800_000_200).unwrap();
+    let mut restored = replica();
+    import_learning_snapshot(&mut restored, &snapshot, 1_800_000_200).unwrap();
+    assert!(sync_conflicts(&restored).unwrap().is_empty());
+    assert_eq!(
+        restored
+            .query_row(
+                "SELECT sum(new_cards) FROM retained_review_usage",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        1
+    );
+}
 fn vocabulary(db: &mut Connection, op: &str, headword: &str, notes: &str) -> VocabularyRecord {
     let request = SaveRequest {
         operation: op.into(),
@@ -487,6 +567,299 @@ fn vocabulary(db: &mut Connection, op: &str, headword: &str, notes: &str) -> Voc
     )
     .unwrap()
     .record
+}
+#[test]
+fn remote_memberships_protect_saved_drafts_and_merge_independent_edges() {
+    for kind in ["grammar", "vocabulary"] {
+        let mut a = replica();
+        let mut b = replica();
+        let id = if kind == "grammar" {
+            note(&a, "initial", "Draft").id
+        } else {
+            vocabulary(&mut a, "initial", "école", "Initial body").id
+        };
+        let ca = create_category(&a, "Remote category").unwrap();
+        let cb = create_category(&a, "Independent category").unwrap();
+        bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+        apply_sync_operations(
+            &mut b,
+            &sync_outbox(&a).unwrap(),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        )
+        .unwrap();
+        let mut request = CategoryBulkRequest {
+            record_kind: kind.into(),
+            ids: vec![id],
+            category_id: ca.id,
+            action: "add".into(),
+        };
+        for action in ["add", "remove"] {
+            let (revision, categories) = if kind == "grammar" {
+                let r = get_grammar(&a, id).unwrap();
+                (r.revision, r.category_ids)
+            } else {
+                let r = get(&a, id).unwrap();
+                (r.revision, r.category_ids)
+            };
+            request.action = action.into();
+            bulk_classify(&b, &request).unwrap();
+            let incoming = sync_outbox(&b).unwrap();
+            apply_sync_operations(&mut a, &incoming, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").unwrap();
+            let changed_revision = if kind == "grammar" {
+                get_grammar(&a, id).unwrap().revision
+            } else {
+                get(&a, id).unwrap().revision
+            };
+            assert_eq!(changed_revision, revision + 1);
+            apply_sync_operations(&mut a, &incoming, "cccccccccccccccccccccccccccccccc").unwrap();
+            if kind == "grammar" {
+                let result = save_grammar(
+                    &a,
+                    &GrammarSaveRequest {
+                        operation: format!("draft-{action}"),
+                        id: Some(id),
+                        revision: Some(revision),
+                        title: "Draft".into(),
+                        body: "Unsaved edit".into(),
+                        category_ids: categories,
+                    },
+                    300,
+                )
+                .unwrap();
+                assert_eq!(result.outcome, "conflict");
+                assert_eq!(result.record.body, "Initial body");
+            } else {
+                let result = save_imported_note(
+                    &mut a,
+                    &SaveRequest {
+                        operation: format!("draft-{action}"),
+                        id: Some(id),
+                        revision: Some(revision),
+                        headword: "école".into(),
+                        notes: "Unsaved edit".into(),
+                        example_fr: "Exemple.".into(),
+                        example_zh: "".into(),
+                        example_source: None,
+                        example_sense: None,
+                        more_examples: vec![],
+                        category_ids: categories,
+                    },
+                    None,
+                    ImportSource {
+                        format: NoteFormat::Csv,
+                        filename: "fixture.csv".into(),
+                    },
+                )
+                .unwrap();
+                assert_eq!(result.outcome, "conflict");
+                assert_eq!(result.record.notes, "Initial body");
+            }
+        }
+        request.action = "add".into();
+        request.category_id = cb.id;
+        bulk_classify(&a, &request).unwrap();
+        request.category_id = ca.id;
+        bulk_classify(&b, &request).unwrap();
+        request.category_id = cb.id;
+        bulk_classify(&b, &request).unwrap();
+        let revision = if kind == "grammar" {
+            get_grammar(&a, id).unwrap().revision
+        } else {
+            get(&a, id).unwrap().revision
+        };
+        apply_sync_operations(
+            &mut a,
+            &sync_outbox(&b).unwrap(),
+            "dddddddddddddddddddddddddddddddd",
+        )
+        .unwrap();
+        let after = if kind == "grammar" {
+            get_grammar(&a, id).unwrap().revision
+        } else {
+            get(&a, id).unwrap().revision
+        };
+        assert_eq!(
+            after,
+            revision + 1,
+            "Only the independent new edge changes revision; the concurrent duplicate edge does not"
+        );
+        apply_sync_operations(
+            &mut b,
+            &sync_outbox(&a).unwrap(),
+            "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        )
+        .unwrap();
+        for db in [&a, &b] {
+            let categories = if kind == "grammar" {
+                get_grammar(db, id).unwrap().category_ids
+            } else {
+                get(db, id).unwrap().category_ids
+            };
+            assert_eq!(categories, vec![ca.id, cb.id]);
+            assert!(sync_conflicts(db).unwrap().is_empty());
+        }
+        request.category_id = cb.id;
+        bulk_classify(&b, &request).unwrap();
+        let revision = if kind == "grammar" {
+            get_grammar(&a, id).unwrap().revision
+        } else {
+            get(&a, id).unwrap().revision
+        };
+        apply_sync_operations(
+            &mut a,
+            &sync_outbox(&b).unwrap(),
+            "ffffffffffffffffffffffffffffffff",
+        )
+        .unwrap();
+        let after = if kind == "grammar" {
+            get_grammar(&a, id).unwrap().revision
+        } else {
+            get(&a, id).unwrap().revision
+        };
+        assert_eq!(
+            after, revision,
+            "A distinct incoming add to an already present edge is a no-op"
+        );
+    }
+}
+
+#[test]
+fn offline_undo_after_grammar_deletion_does_not_retain_the_undone_quota() {
+    let mut a = replica();
+    let mut b = replica();
+    let n = card_note(&a, "initial", "Deleted undone rating");
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    apply_sync_operations(&mut b, &sync_outbox(&a).unwrap(), "seed").unwrap();
+    delete_grammar(&a, n.id, n.revision).unwrap();
+    rate(
+        &mut b,
+        n.card.unwrap().id,
+        "rating",
+        Rating::Good,
+        1_800_000_100,
+    );
+    undo_rating(&mut b, "undo", "rating").unwrap();
+    let deleted = sync_outbox(&a).unwrap();
+    apply_sync_operations(&mut a, &sync_outbox(&b).unwrap(), "rating-and-undo").unwrap();
+    apply_sync_operations(&mut b, &deleted, "deletion").unwrap();
+    for db in [&mut a, &mut b] {
+        let rows = export_sync_checkpoint(db, "11111111111111111111111111111111").unwrap();
+        assert!(!rows.iter().any(|r|matches!(r,wire::SnapshotRecord::RetainedReviewUsage(u) if u.new_cards.0+u.review_cards.0>0)));
+    }
+}
+
+#[test]
+fn complete_snapshot_preserves_committed_conflict_text_history_and_selected_schedule() {
+    let mut a = replica();
+    let mut b = replica();
+    let n = card_note(&a, "initial", "Backup branches");
+    let card = n.card.as_ref().unwrap().id;
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    apply_sync_operations(
+        &mut b,
+        &sync_outbox(&a).unwrap(),
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    )
+    .unwrap();
+    rate(&mut a, card, "rating-a", Rating::Good, 1_800_000_100);
+    rate(&mut b, card, "rating-b", Rating::Easy, 1_800_000_101);
+    edit(&a, n.id, "edit-a", "Exact branch A\nÉcole\u{301}");
+    edit(&b, n.id, "edit-b", "Exact branch B\n  preserved spaces  ");
+    apply_sync_operations(
+        &mut a,
+        &sync_outbox(&b).unwrap(),
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    )
+    .unwrap();
+    let conflicts = sync_conflicts(&a).unwrap();
+    let progress = conflicts
+        .iter()
+        .find(|c| c.entity.entity_kind == wire::EntityKind::Card)
+        .unwrap();
+    resolve_sync_conflict_branch(&mut a, &progress.conflict_id, &progress.branch_b.op_ids[0])
+        .unwrap();
+    let expected_history = sync_card_history(
+        &a,
+        &sync_identity(&a, wire::EntityKind::Card, card)
+            .unwrap()
+            .sync_id,
+    )
+    .unwrap();
+    let expected_conflicts = sync_conflicts(&a).unwrap();
+    let expected_schedule = serde_json::to_value(review_progress(&a, card).unwrap()).unwrap();
+    let snapshot = export_learning_snapshot(&mut a, 1_800_000_200).unwrap();
+    let expected_learning = serde_json::to_value(&snapshot.sync_learning).unwrap();
+    assert_eq!(
+        snapshot.sync_learning.as_ref().unwrap().conflicts.len(),
+        2,
+        "Both unresolved content and resolved schedule alternatives are committed learning"
+    );
+    let bytes = serde_json::to_vec(&snapshot).unwrap();
+    let mut missing_resolution = serde_json::to_value(&snapshot).unwrap();
+    for conflict in missing_resolution["sync_learning"]["conflicts"]
+        .as_array_mut()
+        .unwrap()
+    {
+        conflict.as_object_mut().unwrap().remove("resolved_by_op");
+    }
+    assert!(
+        read_learning_snapshot(
+            serde_json::to_vec(&missing_resolution).unwrap().as_slice(),
+            1_800_000_200
+        )
+        .is_err(),
+        "A missing resolution marker must not reopen a committed alternative"
+    );
+    let snapshot = read_learning_snapshot(bytes.as_slice(), 1_800_000_200).unwrap();
+    let mut restored = replica();
+    import_learning_snapshot(&mut restored, &snapshot, 1_800_000_200).unwrap();
+    assert_eq!(
+        serde_json::to_value(
+            export_learning_snapshot(&mut restored, 1_800_000_200)
+                .unwrap()
+                .sync_learning
+        )
+        .unwrap(),
+        expected_learning
+    );
+    assert_eq!(sync_conflicts(&restored).unwrap(), expected_conflicts);
+    assert_eq!(
+        sync_card_history(
+            &restored,
+            &sync_identity(&restored, wire::EntityKind::Card, card)
+                .unwrap()
+                .sync_id
+        )
+        .unwrap(),
+        expected_history
+    );
+    assert_eq!(
+        serde_json::to_value(review_progress(&restored, card).unwrap()).unwrap(),
+        expected_schedule
+    );
+    assert_eq!(
+        get_grammar(&restored, n.id).unwrap().body,
+        get_grammar(&a, n.id).unwrap().body
+    );
+    assert_eq!(
+        review_availability(&restored, card, 1_800_100_000, "Europe/Paris")
+            .unwrap()
+            .reason
+            .as_deref(),
+        Some("sync_conflict")
+    );
+    let conflict = sync_conflicts(&restored).unwrap().remove(0);
+    resolve_sync_conflict(
+        &mut restored,
+        &conflict.conflict_id,
+        conflict.branch_b.value.clone(),
+    )
+    .unwrap();
+    assert!(sync_conflicts(&restored).unwrap().is_empty());
+    assert_eq!(
+        serde_json::to_value(review_progress(&restored, card).unwrap()).unwrap(),
+        expected_schedule
+    );
 }
 #[test]
 fn nfc_duplicate_headwords_merge_identities_and_cards_without_losing_branches() {

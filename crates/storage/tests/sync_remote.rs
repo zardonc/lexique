@@ -441,6 +441,120 @@ fn first_connect_merges_nonempty_databases_and_replacement_requires_retained_bac
         30
     );
 }
+
+#[test]
+fn replacement_never_reuses_old_rating_or_batch_targets_even_after_restart() {
+    let remote = MemoryStore::default();
+    let mut source = replica();
+    let mut local = replica();
+    let prepare = |db: &mut Connection, prefix: &str| {
+        note(
+            db,
+            &format!("{prefix}-grammar"),
+            &format!("{prefix} grammar"),
+        );
+        let n = get_grammar(db, 1).unwrap();
+        save_grammar_card(
+            db,
+            &GrammarCardRequest {
+                operation: format!("{prefix}-card"),
+                id: n.id,
+                revision: n.revision,
+                question: "Question ?".into(),
+                answer: "Answer".into(),
+            },
+            101,
+        )
+        .unwrap();
+        save_imported_note(
+            db,
+            &SaveRequest {
+                operation: format!("{prefix}-word"),
+                id: None,
+                revision: None,
+                headword: prefix.into(),
+                notes: "Body".into(),
+                example_fr: "".into(),
+                example_zh: "".into(),
+                example_source: None,
+                example_sense: None,
+                more_examples: vec![],
+                category_ids: vec![],
+            },
+            None,
+            ImportSource {
+                format: NoteFormat::Csv,
+                filename: "fixture.csv".into(),
+            },
+        )
+        .unwrap();
+    };
+    prepare(&mut source, "cloud");
+    prepare(&mut local, "original");
+    run(synchronize(&mut source, &remote)).unwrap();
+    let rating = RatingRequest {
+        operation: "uncertain-rating".into(),
+        card_id: 1,
+        expected_revision: 0,
+        rating: Rating::Good,
+        now: 1_800_000_100,
+        timezone: "Europe/Paris".into(),
+    };
+    let failed = run(connect_sync_dataset(
+        &mut local,
+        &remote,
+        FirstConnectChoice::ReplaceLocal,
+        |_| Err(StorageError::Invalid("cancelled backup".into())),
+    ));
+    assert!(failed.is_err());
+    assert_eq!(get_grammar(&local, 1).unwrap().title, "original grammar");
+    assert_eq!(review_progress(&local, 1).unwrap().revision, 0);
+    run(connect_sync_dataset(
+        &mut local,
+        &remote,
+        FirstConnectChoice::ReplaceLocal,
+        |_| Ok(()),
+    ))
+    .unwrap();
+    assert!(rate_card(&mut local, &rating).is_err());
+    let batch = add_review_batch(&mut local, "uncertain-batch", &[2], 1_800_000_100).unwrap();
+    assert!(batch.items.iter().all(|item| item.error.is_some()));
+    let grammar = list_grammar(&local, "", "created-asc").unwrap().remove(0);
+    let cloud = find(&local, "cloud").unwrap().unwrap();
+    assert!(grammar.id > 2);
+    assert!(grammar.card.as_ref().unwrap().id > 1);
+    assert!(cloud.id > 2);
+    assert_eq!(
+        review_progress(&local, grammar.card.as_ref().unwrap().id)
+            .unwrap()
+            .revision,
+        0
+    );
+    assert!(review_cards(&local, cloud.id).unwrap().is_empty());
+    let path = std::env::temp_dir().join(format!(
+        "lexique-review-restart-{}.sqlite3",
+        sync_state(&local).unwrap().replica_id
+    ));
+    let mut disk = Connection::open(&path).unwrap();
+    rusqlite::backup::Backup::new(&local, &mut disk)
+        .unwrap()
+        .run_to_completion(128, std::time::Duration::ZERO, None)
+        .unwrap();
+    drop(disk);
+    let mut disk = Connection::open(&path).unwrap();
+    initialize(&disk).unwrap();
+    assert!(rate_card(&mut disk, &rating).is_err());
+    assert!(
+        add_review_batch(&mut disk, "uncertain-batch", &[2], 1_800_000_101)
+            .unwrap()
+            .items
+            .iter()
+            .all(|item| item.error.is_some())
+    );
+    assert!(review_cards(&disk, cloud.id).unwrap().is_empty());
+    drop(disk);
+    std::fs::remove_file(path).unwrap();
+}
 #[test]
 fn partial_files_manifest_before_object_and_sequence_gaps_never_partially_apply() {
     let remote = MemoryStore::default();
@@ -552,6 +666,52 @@ fn external_remote_object_mutation_or_deletion_quarantines_without_clearing_lear
 struct UncertainStore {
     inner: MemoryStore,
     fail: std::sync::atomic::AtomicBool,
+}
+
+struct UnavailableIncremental(MemoryStore);
+impl wire::RemoteSyncStore for UnavailableIncremental {
+    type Error = std::io::Error;
+    async fn list(&self, p: &str, c: Option<&str>) -> Result<wire::RemotePage, Self::Error> {
+        self.0.list(p, c).await
+    }
+    async fn get(&self, p: &str, m: usize) -> Result<Vec<u8>, Self::Error> {
+        if p.starts_with("oplogs/") {
+            return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
+        }
+        self.0.get(p, m).await
+    }
+    async fn put_immutable(&self, p: &str, b: &[u8]) -> Result<wire::PutOutcome, Self::Error> {
+        self.0.put_immutable(p, b).await
+    }
+}
+
+#[test]
+fn replacement_download_failure_keeps_original_learning_requests_and_remote_unchanged() {
+    let remote = MemoryStore::default();
+    let mut cloud = replica();
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    note(&cloud, "incremental", "Cloud incremental");
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    let remote = UnavailableIncremental(remote);
+    let files = remote.0.files.lock().unwrap().clone();
+    let mut local = replica();
+    note(&local, "original", "Original local");
+    let pending = sync_outbox(&local).unwrap();
+    assert!(
+        run(connect_sync_dataset(
+            &mut local,
+            &remote,
+            FirstConnectChoice::ReplaceLocal,
+            |_| Ok(())
+        ))
+        .is_err()
+    );
+    assert_eq!(
+        list_grammar(&local, "", "created-asc").unwrap()[0].title,
+        "Original local"
+    );
+    assert_eq!(sync_outbox(&local).unwrap(), pending);
+    assert_eq!(*remote.0.files.lock().unwrap(), files);
 }
 impl wire::RemoteSyncStore for UncertainStore {
     type Error = std::io::Error;

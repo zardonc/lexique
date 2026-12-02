@@ -254,6 +254,107 @@ impl wire::RemoteSyncStore for BatchRemote {
 }
 
 #[tokio::test]
+async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_nonempty_replacement()
+ {
+    let remote = BatchRemote::default();
+    let mut source = Connection::open_in_memory().unwrap();
+    storage::initialize(&source).unwrap();
+    storage::synchronize(&mut source, &remote).await.unwrap();
+    storage::save_grammar(
+        &source,
+        &storage::GrammarSaveRequest {
+            operation: "incremental".into(),
+            id: None,
+            revision: None,
+            title: "After complete checkpoint".into(),
+            body: "Exact incremental content".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    storage::synchronize(&mut source, &remote).await.unwrap();
+    let uploads = remote.uploads.load(Ordering::SeqCst);
+    let mut empty = Connection::open_in_memory().unwrap();
+    storage::initialize(&empty).unwrap();
+    let report = bootstrap_empty_dataset(&mut empty, &remote)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(report.status, storage::SyncStatus::UpToDate);
+    assert_eq!(
+        storage::list_grammar(&empty, "", "created-asc").unwrap()[0].body,
+        "Exact incremental content"
+    );
+    assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+    assert!(storage::sync_outbox(&empty).unwrap().is_empty());
+    let requests = remote.requests.load(Ordering::SeqCst);
+    assert!(
+        bootstrap_empty_dataset(&mut empty, &remote)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(remote.requests.load(Ordering::SeqCst), requests);
+    for corrupt in [false, true] {
+        let mut empty = Connection::open_in_memory().unwrap();
+        storage::initialize(&empty).unwrap();
+        let path = remote
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .find(|p| p.starts_with("snapshots/"))
+            .unwrap()
+            .clone();
+        let bytes = remote.files.lock().unwrap().remove(&path).unwrap();
+        if corrupt {
+            remote
+                .files
+                .lock()
+                .unwrap()
+                .insert(path.clone(), b"invalid checkpoint".to_vec());
+        }
+        let report = bootstrap_empty_dataset(&mut empty, &remote)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(report.status, storage::SyncStatus::UpToDate);
+        assert!(
+            storage::list_grammar(&empty, "", "created-asc")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(storage::sync_outbox(&empty).unwrap().is_empty());
+        remote.files.lock().unwrap().insert(path, bytes);
+    }
+    let mut deleted = Connection::open_in_memory().unwrap();
+    storage::initialize(&deleted).unwrap();
+    let note = storage::save_grammar(
+        &deleted,
+        &storage::GrammarSaveRequest {
+            operation: "deleted".into(),
+            id: None,
+            revision: None,
+            title: "Removed".into(),
+            body: "Body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap()
+    .record;
+    storage::delete_grammar(&deleted, note.id, note.revision).unwrap();
+    assert!(!storage::sync_local_is_empty(&deleted).unwrap());
+    assert!(
+        bootstrap_empty_dataset(&mut deleted, &remote)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
 async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_upload() {
     let mut db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();

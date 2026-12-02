@@ -95,33 +95,7 @@ pub(crate) fn receive_history(db: &Connection, op: &OplogRecord) -> Result<(), S
     crate::sync_history::store(db, &op.op_id, &row)
 }
 
-pub(crate) fn set_history_active(
-    db: &Connection,
-    id: &str,
-    active: bool,
-) -> Result<(), StorageError> {
-    let json: Option<String> = db
-        .query_row(
-            "SELECT record_json FROM sync_review_history WHERE op_id=?1",
-            [id],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let Some(json) = json else {
-        return Ok(());
-    };
-    let mut row: SnapshotRecord = serde_json::from_str(&json)?;
-    match &mut row {
-        SnapshotRecord::Rating(r) => r.active = active,
-        SnapshotRecord::Undo(r) => r.active = active,
-        _ => return Err(invalid("Invalid review history")),
-    }
-    db.execute(
-        "UPDATE sync_review_history SET record_json=?1 WHERE op_id=?2",
-        params![serde_json::to_string(&row)?, id],
-    )?;
-    Ok(())
-}
+pub(crate) use crate::sync_history::set_history_active;
 
 pub(crate) fn project_history(db: &Connection, card: &str) -> Result<(), StorageError> {
     let Some(id) = sync_engine::sync_local_id(db, EntityKind::Card, card)? else {
@@ -347,13 +321,16 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             let category =
                 sync_engine::sync_local_id(db, EntityKind::Category, &c.category_sync_id)?;
             if let (Some(record), Some(category)) = (record, category) {
-                if c.present {
-                    db.execute("INSERT INTO record_categories(record_id,category_id) VALUES(?1,?2) ON CONFLICT DO NOTHING",params![record,category])?;
+                let changed = if c.present {
+                    db.execute("INSERT INTO record_categories(record_id,category_id) VALUES(?1,?2) ON CONFLICT DO NOTHING",params![record,category])?
                 } else {
                     db.execute(
                         "DELETE FROM record_categories WHERE record_id=?1 AND category_id=?2",
                         params![record, category],
-                    )?;
+                    )?
+                };
+                if changed > 0 {
+                    db.execute("UPDATE vocabulary SET revision=revision+1,updated_at=MAX(updated_at+1,CAST(unixepoch('subsec')*1000 AS INTEGER)) WHERE id=?1", [record])?;
                 }
             } else if !deleted_reference(db, kind, &c.record_sync_id)?
                 && !deleted_reference(db, EntityKind::Category, &c.category_sync_id)?
@@ -364,6 +341,7 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
         Operation::CategoryDelete(c) => {
             tombstone(db, e, &op.op_id, c.deleted_at.0)?;
             if let Some(id) = local {
+                db.execute("UPDATE vocabulary SET revision=revision+1,updated_at=MAX(updated_at+1,CAST(unixepoch('subsec')*1000 AS INTEGER)) WHERE id IN (SELECT record_id FROM record_categories WHERE category_id=?1)", [id])?;
                 db.execute("DELETE FROM learning_categories WHERE id=?1", [id])?;
             }
             db.execute("UPDATE sync_conflicts SET status='resolved',resolved_by_op=?1 WHERE entity_kind='category' AND entity_sync_id=?2",params![op.op_id,sync_engine::canonical_sync_id(db,EntityKind::Category,&e.sync_id)?])?;
@@ -381,47 +359,22 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
                 let cards = crate::review_cards(db, id)?;
                 for card in &cards {
                     let identity = sync::sync_identity(db, EntityKind::Card, card.id)?;
+                    tombstone(db, &identity, &op.op_id, c.deleted_at.0)?;
                     for row in sync_engine::sync_card_history(db, &identity.sync_id)? {
                         if let SnapshotRecord::Rating(r) = row
                             && r.active
                         {
-                            let request = crate::RatingRequest {
-                                operation: r.op_id.clone(),
-                                card_id: card.id,
-                                expected_revision: 0,
-                                rating: sync::convert(&r.rating.rating)?,
-                                now: r.rating.reviewed_at.0,
-                                timezone: r.rating.timezone.clone(),
-                            };
-                            let quota = if r.rating.quota == wire::Quota::New {
-                                "new"
-                            } else {
-                                "review"
-                            };
-                            let (new, review) = crate::review::rating_usage(
-                                quota,
-                                &serde_json::to_string(
-                                    &crate::sync_checkpoint_import::local_card(
-                                        &r.rating.before_state,
-                                    )?,
-                                )?,
-                                &serde_json::to_string(&request)?,
-                                &r.rating.learning_day,
-                            )?;
-                            crate::sync_history::store_usage(
-                                db,
-                                &wire::RetainedReviewUsage {
-                                    usage_id: format!("usage-{}", r.op_id),
-                                    source_op_id: r.op_id,
-                                    learning_day: r.rating.learning_day,
-                                    reviewed_at: r.rating.reviewed_at,
-                                    new_cards: wire::Counter(new as u64),
-                                    review_cards: wire::Counter(review as u64),
-                                },
-                            )?;
+                            if !c
+                                .retained_review_usage
+                                .iter()
+                                .any(|u| u.source_op_id == r.op_id)
+                            {
+                                sync_engine::deleted_rating_conflict(db, &identity, &r)?;
+                            }
+                            crate::sync_history::retain_rating(db, &r.op_id, &r.rating)?;
+                            set_history_active(db, &r.op_id, false)?;
                         }
                     }
-                    tombstone(db, &identity, &op.op_id, c.deleted_at.0)?;
                 }
                 crate::review::delete_grammar_learning(db, id)?;
                 db.execute("INSERT INTO deleted_grammar_operations SELECT operation FROM save_operations WHERE record_id=?1 ON CONFLICT DO NOTHING",[id])?;

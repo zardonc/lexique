@@ -55,7 +55,7 @@ fn hash(value: &str) -> Result<(), StorageError> {
     )
 }
 
-fn operation(value: &str) -> Result<(), StorageError> {
+pub(crate) fn operation(value: &str) -> Result<(), StorageError> {
     require(
         !value.is_empty() && value.len() <= 128,
         "invalid operation identity",
@@ -108,10 +108,11 @@ pub fn validate_learning_snapshot(
     captured_at: i64,
 ) -> Result<(), StorageError> {
     require(
-        matches!(snapshot.snapshot_version, 1..=5),
+        matches!(snapshot.snapshot_version, 1..=6),
         "unsupported snapshot version",
     )?;
     timestamp(captured_at)?;
+    crate::snapshot_sync::validate(snapshot)?;
     validate_dictionary_catalog(&snapshot.dictionary_catalog)?;
     let mut words = HashSet::new();
     let mut headwords = HashSet::new();

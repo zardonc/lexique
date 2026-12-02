@@ -15,7 +15,7 @@ export const syncViewSchema = z.object({ state, pending: count, conflicts: count
   last_sync_at: syncIso.nullable(), replica_rotated: z.boolean(), client_mode: z.enum(['external', 'byo']), datasets: z.array(dataset).readonly(),
   created_folder_id: syncIdentifier.nullable(), report: report.nullable(), error: z.string().nullable() }).strict().readonly();
 const summary = z.object({ vocabulary: count, grammar: count, categories: count, recent_update: syncIso.nullable() }).strict().readonly();
-export const syncPreviewSchema = z.object({ local: summary, remote: z.object({ summary, ready: z.boolean(), report }).strict().readonly().nullable() }).strict().readonly();
+export const syncPreviewSchema = z.object({ local: summary, local_empty: z.boolean().default(false), remote: z.object({ summary, ready: z.boolean(), report }).strict().readonly().nullable() }).strict().readonly();
 const resolveFields = { action: z.literal('resolve'), conflict_id: syncIdentifier };
 export const syncActionSchema = z.union([
   ...(['manual', 'oauth_start', 'oauth_cancel', 'disconnect', 'datasets', 'create_dataset', 'conflicts', 'media_anomalies'] as const).map((action) => z.object({ action: z.literal(action) }).strict().readonly()),

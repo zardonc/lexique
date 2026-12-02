@@ -112,6 +112,54 @@ impl SyncAction {
     }
 }
 
+pub(crate) async fn connection_root(
+    google: &GoogleDriveStore,
+    folder: Option<String>,
+    choice: storage::FirstConnectChoice,
+    created_folder: Option<&str>,
+    metadata: &wire::DatasetMetadata,
+) -> Result<DatasetRoot, String> {
+    let folder = folder.filter(|id| {
+        choice != storage::FirstConnectChoice::NewDataset || Some(id.as_str()) == created_folder
+    });
+    if let Some(folder) = folder {
+        google
+            .discover_datasets()
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|root| root.folder_id == folder)
+            .ok_or("Dataset is no longer available".into())
+    } else {
+        google
+            .create_dataset(metadata)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+pub(crate) async fn bootstrap_empty_dataset<R: wire::RemoteSyncStore>(
+    db: &mut Connection,
+    remote: &R,
+) -> Result<Option<storage::SyncReport>, String> {
+    if !storage::sync_local_is_empty(db).map_err(|e| e.to_string())? {
+        return Ok(None);
+    }
+    let preview = storage::preview_sync_dataset(remote)
+        .await
+        .map_err(|e| e.to_string())?;
+    if !preview.ready {
+        return Ok(Some(preview.report));
+    }
+    if !storage::sync_local_is_empty(db).map_err(|e| e.to_string())? {
+        return Ok(None);
+    }
+    storage::synchronize_with_upload(db, remote, false)
+        .await
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Clone, Serialize)]
 pub(crate) struct SyncView {
     pub state: String,
@@ -164,6 +212,7 @@ pub(crate) enum SyncResponse {
     MediaAnomalies(Vec<MediaAnomaly>),
     Preview {
         local: storage::SyncDatasetSummary,
+        local_empty: bool,
         remote: Option<storage::SyncDatasetPreview>,
     },
 }
@@ -583,7 +632,7 @@ impl Backend {
         })
     }
 
-    async fn authorize(&mut self) -> Result<(), String> {
+    async fn authorize(&mut self, cancelled: &AtomicBool) -> Result<(), String> {
         self.google()?;
         let oauth = self.oauth.as_ref().ok_or("OAuth unavailable")?.clone();
         let pending = oauth.begin().await.map_err(|e| e.to_string())?;
@@ -604,13 +653,44 @@ impl Backend {
             }
             DatasetDiscovery::Choose(roots) => (roots, None),
         };
+        let automatic = datasets.len() == 1
+            && (created.is_some()
+                || storage::sync_local_is_empty(&self.db).map_err(|e| e.to_string())?);
         publish(&self.app, &self.view, |v| {
             v.account_email = Some(email);
-            v.datasets = datasets;
-            v.created_folder_id = created;
-            v.state = "needs_first_connect".into();
+            v.datasets = datasets.clone();
+            v.created_folder_id = created.clone();
+            v.state = if automatic {
+                "syncing"
+            } else {
+                "needs_first_connect"
+            }
+            .into();
             v.error = None;
         });
+        if let [root] = datasets.as_slice() {
+            if created.is_some() {
+                self.connect(
+                    Some(root.folder_id.clone()),
+                    storage::FirstConnectChoice::NewDataset,
+                    cancelled,
+                )
+                .await?;
+            } else {
+                let _admission = self.maintenance.admit()?;
+                let remote = google.bind(&root.folder_id).map_err(|e| e.to_string())?;
+                if let Some(report) = bootstrap_empty_dataset(&mut self.db, &remote).await? {
+                    if report.status == storage::SyncStatus::UpToDate {
+                        self.db.execute("UPDATE sync_state SET drive_folder_id=?1,drive_folder_name=?2 WHERE id=1",params![root.folder_id,root.name]).map_err(|e|e.to_string())?;
+                    }
+                    self.refresh()?;
+                    publish(&self.app, &self.view, |v| {
+                        v.state = status_name(report.status).into();
+                        v.report = Some(report);
+                    });
+                }
+            }
+        }
         Ok(())
     }
 
@@ -649,20 +729,20 @@ impl Backend {
         cancelled: &AtomicBool,
     ) -> Result<SyncResponse, String> {
         let google = self.google()?;
-        let root = if let Some(folder) = folder {
-            google
-                .discover_datasets()
-                .await
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .find(|r| r.folder_id == folder)
-                .ok_or("Dataset is no longer available")?
-        } else {
-            google
-                .create_dataset(&self.metadata(true)?)
-                .await
-                .map_err(|e| e.to_string())?
-        };
+        let created_folder = self
+            .view
+            .lock()
+            .map_err(|_| "Sync status unavailable")?
+            .created_folder_id
+            .clone();
+        let root = connection_root(
+            &google,
+            folder,
+            choice,
+            created_folder.as_deref(),
+            &self.metadata(true)?,
+        )
+        .await?;
         let created = self
             .view
             .lock()
@@ -823,7 +903,13 @@ impl Backend {
                 } else {
                     None
                 };
-                Ok(SyncResponse::Preview { local, remote })
+                let local_empty =
+                    storage::sync_local_is_empty(&self.db).map_err(|e| e.to_string())?;
+                Ok(SyncResponse::Preview {
+                    local,
+                    local_empty,
+                    remote,
+                })
             }
             SyncAction::CreateDataset {} => {
                 self.connect(None, storage::FirstConnectChoice::NewDataset, cancelled)
@@ -1060,7 +1146,7 @@ async fn worker(
                     let result = if matches!(action, SyncAction::OAuthStart {}) {
                         let _ = reply.send(Ok(SyncResponse::Accepted { started: true }));
                         publish(&backend.app, &backend.view, |v| { v.state = "authorizing".into(); v.error = None; });
-                        tokio::select! { biased; _ = cancellation.changed() => Err("sync_cancelled".into()), result = backend.authorize() => result }
+                        tokio::select! { biased; _ = cancellation.changed() => Err("sync_cancelled".into()), result = backend.authorize(&stopped) => result }
                     } else {
                         let result = tokio::select! { biased; _ = cancellation.changed() => Err("sync_cancelled".into()), result = backend.perform(action, &stopped) => result };
                         let failure = result.as_ref().err().cloned();

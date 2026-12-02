@@ -69,7 +69,8 @@ export function useBatchReview(runtime: RuntimeAdapter) {
     catch (cause) { setError(errorMessage(cause)); }
   }
   function confirmPending(value: BatchStatus | null) { setPending(readPendingBatch()); setError(''); if (value) setStatus(value); }
-  return { status, pending, working, error, result, run, cancel, retryAudio, confirmPending, retry: () => pending && submit(pending) };
+  return { status, pending, working, error, result, run, cancel, retryAudio, confirmPending,
+    reset: () => { setPending(readPendingBatch()); setStatus(null); setError(''); setResult(''); }, retry: () => pending && submit(pending) };
 }
 
 export type BatchReview = ReturnType<typeof useBatchReview>;

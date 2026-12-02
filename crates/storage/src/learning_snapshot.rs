@@ -47,6 +47,41 @@ pub struct LearningSnapshot {
     pub retained_review_usage: Vec<SnapshotRetainedUsage>,
     #[serde(default)]
     pub identities: Option<SnapshotIdentities>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_learning: Option<SnapshotSyncLearning>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotSyncLearning {
+    pub identities: Vec<SnapshotSyncIdentity>,
+    pub history: Vec<SnapshotSyncHistory>,
+    pub conflicts: Vec<SnapshotSyncConflict>,
+    pub aliases: Vec<lexique_sync::IdentityAlias>,
+    pub tombstones: Vec<lexique_sync::SyncTombstone>,
+    pub retained_usage: Vec<lexique_sync::RetainedReviewUsage>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotSyncConflict {
+    pub conflict: lexique_sync::SnapshotConflict,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub resolved_by_op: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotSyncIdentity {
+    pub local_id: i64,
+    pub entity: lexique_sync::EntityIdentity,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnapshotSyncHistory {
+    pub local_operation: String,
+    pub record: lexique_sync::SnapshotRecord,
 }
 
 #[derive(Deserialize, Serialize)]

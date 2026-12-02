@@ -61,6 +61,17 @@ function DatasetSelector({ sync, locale, folder, onChange }: { readonly sync: Sy
 
 function connectionAllowed(preview: SyncPreview | undefined, choice: ConnectChoice | undefined) { return !!preview && !!choice && (choice === 'new_dataset' || preview.remote?.ready === true); }
 
+function useEmptyConnection(preview: SyncPreview | undefined, folder: string, { repair, sync, onClose }: { readonly repair: boolean | undefined; readonly sync: SyncController; readonly onClose: () => void }) {
+  const automatic = !repair && preview?.local_empty === true && !!preview.remote;
+  const previous = useRef<SyncPreview | undefined>(undefined);
+  useEffect(() => {
+    if (!automatic || !folder || !preview?.remote?.ready || previous.current === preview) return;
+    previous.current = preview;
+    void sync.run({ action: 'connect', folder_id: folder, choice: 'merge' }).then((result) => { if (result) onClose(); });
+  }, [automatic, preview, folder, sync, onClose]);
+  return automatic;
+}
+
 export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
   readonly runtime: RuntimeAdapter; readonly sync: SyncController; readonly locale: Locale; readonly repair?: boolean; readonly onClose: () => void;
 }) {
@@ -68,12 +79,15 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
   const [folder, setFolder] = useState(() => initialFolder(sync, repair));
   const [choice, setChoice] = useState<ConnectChoice>();
   const previewState = useSyncPreview(runtime, folder), { preview } = previewState;
-  const allowed = connectionAllowed(preview, choice);
+  const automatic = useEmptyConnection(preview, folder, { repair, sync, onClose });
+  const effectiveChoice = automatic ? 'merge' : choice;
+  const allowed = connectionAllowed(preview, effectiveChoice);
   const title = repair ? text.newRepair : text.firstTitle;
   useEffect(() => { dialog.current?.showModal(); }, []);
   async function confirm() {
-    if (!allowed || !choice) return;
-    const result = await sync.run(repair ? { action: 'repair', choice: 'new_dataset' } : { action: 'connect', folder_id: folder || null, choice });
+    if (!allowed || !effectiveChoice) return;
+    const selectedFolder = effectiveChoice === 'new_dataset' && folder !== sync.view?.created_folder_id ? null : folder || null;
+    const result = await sync.run(repair ? { action: 'repair', choice: 'new_dataset' } : { action: 'connect', folder_id: selectedFolder, choice: effectiveChoice });
     if (result) onClose();
   }
   return <dialog className="sync-dialog" ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); if (!sync.busy) onClose(); }}>
@@ -81,7 +95,7 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
     <fieldset disabled={sync.busy}>
       {!repair && <DatasetSelector sync={sync} locale={locale} folder={folder} onChange={(next) => { setFolder(next); setChoice(undefined); }} />}
       <SyncPreviewContent state={previewState} locale={locale} />
-      <SyncConnectChoices locale={locale} repair={repair} choice={choice} ready={preview?.remote?.ready === true} loaded={!!preview} onChange={setChoice} />
+      {!automatic && <SyncConnectChoices locale={locale} repair={repair} choice={choice} ready={preview?.remote?.ready === true} loaded={!!preview} onChange={setChoice} />}
       {sync.error && <p role="alert">{sync.error}</p>}
       <div className="actions"><button disabled={!allowed} onClick={() => { void confirm(); }}>{text.confirm}</button><button onClick={onClose}>{text.close}</button></div>
     </fieldset>

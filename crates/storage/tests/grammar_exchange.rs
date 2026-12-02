@@ -111,6 +111,7 @@ fn schema_20_upgrade_and_legacy_snapshot_restore_preserve_all_learning_state() {
     let mut legacy =
         serde_json::to_value(export_learning_snapshot(&mut connection, now).unwrap()).unwrap();
     legacy["snapshot_version"] = 4.into();
+    legacy.as_object_mut().unwrap().remove("sync_learning");
     legacy
         .as_object_mut()
         .unwrap()
@@ -131,6 +132,7 @@ fn schema_20_upgrade_and_legacy_snapshot_restore_preserve_all_learning_state() {
     let mut upgraded =
         serde_json::to_value(export_learning_snapshot(&mut connection, now).unwrap()).unwrap();
     upgraded["snapshot_version"] = 4.into();
+    upgraded.as_object_mut().unwrap().remove("sync_learning");
     upgraded
         .as_object_mut()
         .unwrap()
@@ -243,7 +245,7 @@ fn snapshot_rejects_missing_duplicate_and_unknown_exchange_identities_before_res
                 value["grammar_exchange_identities"][1]["exchange_id"] = "".into();
             }
             _ => {
-                value["snapshot_version"] = 6.into();
+                value["snapshot_version"] = 7.into();
             }
         }
         assert!(

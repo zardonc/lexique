@@ -204,6 +204,15 @@ pub(crate) fn apply_operation(db: &Connection, op: &OplogRecord) -> Result<(), S
             deleted_conflict(db, op)?;
         }
         if e.entity_kind == EntityKind::Card {
+            if let Operation::CardRate(rating) = &op.operation {
+                crate::sync_history::retain_rating(db, &op.op_id, rating)?;
+                crate::sync_apply::project_usage(db)?;
+            }
+            if let Operation::CardUndo(undo) = &op.operation {
+                db.execute("DELETE FROM sync_retained_usage WHERE json_extract(record_json,'$.source_op_id')=?1",[&undo.rating_op_id])?;
+                crate::sync_apply::set_history_active(db, &undo.rating_op_id, false)?;
+                crate::sync_apply::project_usage(db)?;
+            }
             crate::sync_apply::set_history_active(db, &op.op_id, false)?;
         }
         return Ok(());
@@ -443,7 +452,7 @@ pub fn sync_conflicts(db: &Connection) -> Result<Vec<wire::SnapshotConflict>, St
     conflicts(db, false)
 }
 
-fn conflicts(
+pub(crate) fn conflicts(
     db: &Connection,
     include_resolved: bool,
 ) -> Result<Vec<wire::SnapshotConflict>, StorageError> {
@@ -713,10 +722,36 @@ fn deleted_conflict(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
         return Ok(());
     };
     let e = op.entity.as_ref().unwrap();
+    deleted_conflict_value(db, e, &op.op_id, content)
+}
+
+pub(crate) fn deleted_rating_conflict(
+    db: &Connection,
+    entity: &EntityIdentity,
+    rating: &wire::SnapshotRating,
+) -> Result<(), StorageError> {
+    let entity = EntityIdentity {
+        parent_op_id: rating.parent_op_id.clone(),
+        ..entity.clone()
+    };
+    deleted_conflict_value(
+        db,
+        &entity,
+        &rating.op_id,
+        wire::ConflictValue::CardProgress(rating.rating.result.card.clone()),
+    )
+}
+
+fn deleted_conflict_value(
+    db: &Connection,
+    e: &EntityIdentity,
+    op_id: &str,
+    content: wire::ConflictValue,
+) -> Result<(), StorageError> {
     let canonical = canonical_sync_id(db, e.entity_kind, &e.sync_id)?;
     let deletion:String=db.query_row("SELECT deleted_by_op FROM sync_tombstones WHERE entity_kind=?1 AND sync_id=?2 ORDER BY generation DESC LIMIT 1",params![sync::kind_key(e.entity_kind),canonical],|r|r.get(0))?;
     let chain = lineage(db, Some(&deletion))?;
-    if chain.iter().any(|o| o.op_id == op.op_id) {
+    if chain.iter().any(|o| o.op_id == op_id) {
         return Ok(());
     }
     create_conflict(
@@ -741,7 +776,7 @@ fn deleted_conflict(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             value: wire::ConflictValue::Deleted(e.entity_kind),
         },
         wire::ConflictBranch {
-            op_ids: vec![op.op_id.clone()],
+            op_ids: vec![op_id.into()],
             value: content,
         },
     )

@@ -1,5 +1,5 @@
 use crate::{StorageError, sync};
-use lexique_core::scheduling::{Card, Scheduled};
+use lexique_core::scheduling::Scheduled;
 use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
@@ -32,16 +32,7 @@ fn pause(connection: &Connection, id: i64, paused: bool) -> Result<(), StorageEr
     Ok(())
 }
 
-pub(crate) fn local_card(card: &wire::CardState) -> Result<Card, StorageError> {
-    let card = Card {
-        phase: sync::convert(&card.phase)?,
-        memory: sync::convert(&card.memory)?,
-        last_review_at: card.last_review_at.map(|t| t.0),
-        due_at: card.due_at.map(|t| t.0),
-    };
-    lexique_core::scheduling::validate_card(&card).map_err(StorageError::Invalid)?;
-    Ok(card)
-}
+pub(crate) use crate::sync_history::local_card;
 
 pub(crate) fn local_scheduled(result: &wire::Scheduled) -> Result<Scheduled, StorageError> {
     Ok(Scheduled {

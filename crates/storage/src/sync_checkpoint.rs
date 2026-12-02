@@ -31,7 +31,16 @@ pub fn export_sync_checkpoint(
     checkpoint_id: &str,
 ) -> Result<Vec<SnapshotRecord>, StorageError> {
     let tx = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
-    let state = sync::sync_state(&tx)?;
+    let records = capture_sync_checkpoint(&tx, checkpoint_id)?;
+    tx.commit()?;
+    Ok(records)
+}
+
+pub(crate) fn capture_sync_checkpoint(
+    tx: &Connection,
+    checkpoint_id: &str,
+) -> Result<Vec<SnapshotRecord>, StorageError> {
+    let state = sync::sync_state(tx)?;
     let (created_at, created_by_replica) = tx.query_row(
         "SELECT created_at,created_by_replica FROM sync_state WHERE id=1",
         [],
@@ -47,14 +56,14 @@ pub fn export_sync_checkpoint(
             created_by_replica,
         },
         checkpoint_id: checkpoint_id.into(),
-        covered_frontier: sync_frontier(&tx)?,
+        covered_frontier: sync_frontier(tx)?,
     })];
-    for id in ids(&tx, "SELECT id FROM vocabulary ORDER BY id")? {
-        let kind = sync::record_kind(&tx, id)?;
-        let entity = sync::sync_identity(&tx, kind, id)?;
-        let paused = crate::review_paused(&tx, id)?;
+    for id in ids(tx, "SELECT id FROM vocabulary ORDER BY id")? {
+        let kind = sync::record_kind(tx, id)?;
+        let entity = sync::sync_identity(tx, kind, id)?;
+        let paused = crate::review_paused(tx, id)?;
         if kind == EntityKind::Grammar {
-            let record = crate::get_grammar(&tx, id)?;
+            let record = crate::get_grammar(tx, id)?;
             records.push(SnapshotRecord::Grammar(wire::LearningRecord {
                 entity,
                 review_paused: paused,
@@ -69,13 +78,13 @@ pub fn export_sync_checkpoint(
             records.push(SnapshotRecord::Vocabulary(Box::new(wire::LearningRecord {
                 entity,
                 review_paused: paused,
-                content: sync::vocabulary_content(&crate::get(&tx, id)?)?,
+                content: sync::vocabulary_content(&crate::get(tx, id)?)?,
             })));
         }
     }
-    for category in crate::learning_categories(&tx)? {
+    for category in crate::learning_categories(tx)? {
         records.push(SnapshotRecord::Category(wire::CategoryRecord {
-            entity: sync::sync_identity(&tx, EntityKind::Category, category.id)?,
+            entity: sync::sync_identity(tx, EntityKind::Category, category.id)?,
             content: wire::CategoryContent {
                 name_key: crate::categories::category_name_key(&category.name),
                 name: category.name,
@@ -89,19 +98,19 @@ pub fn export_sync_checkpoint(
         .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
         .collect::<Result<Vec<_>, _>>()?;
     for (id, category) in edges {
-        let kind = sync::record_kind(&tx, id)?;
+        let kind = sync::record_kind(tx, id)?;
         records.push(SnapshotRecord::Membership(wire::Membership {
             record_kind: if kind == EntityKind::Grammar {
                 wire::RecordKind::Grammar
             } else {
                 wire::RecordKind::Vocabulary
             },
-            record_sync_id: sync::sync_identity(&tx, kind, id)?.sync_id,
-            category_sync_id: sync::sync_identity(&tx, EntityKind::Category, category)?.sync_id,
+            record_sync_id: sync::sync_identity(tx, kind, id)?.sync_id,
+            category_sync_id: sync::sync_identity(tx, EntityKind::Category, category)?.sync_id,
             present: true,
         }));
     }
-    for id in ids(&tx, "SELECT id FROM review_cards ORDER BY id")? {
+    for id in ids(tx, "SELECT id FROM review_cards ORDER BY id")? {
         let (record_id,question,answer):(i64,Option<String>,Option<String>)=tx.query_row("SELECT c.vocabulary_id,g.question,g.answer FROM review_cards c LEFT JOIN grammar_cards g ON g.card_id=c.id WHERE c.id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
         let progress = tx
             .query_row(
@@ -112,14 +121,14 @@ pub fn export_sync_checkpoint(
             .optional()?
             .map(|s| crate::sync_history::card_state(&serde_json::from_str(&s)?))
             .transpose()?;
-        let entity = sync::sync_identity(&tx, EntityKind::Card, id)?;
+        let entity = sync::sync_identity(tx, EntityKind::Card, id)?;
         let conflict_paused=tx.prepare("SELECT 1 FROM sync_conflicts WHERE status='open' AND conflict_kind='card_progress' AND entity_kind='card' AND entity_sync_id=?1")?.exists([&entity.sync_id])?;
         records.push(SnapshotRecord::Card(wire::SnapshotCard {
             entity,
-            record: sync::card_record(&tx, id)?,
+            record: sync::card_record(tx, id)?,
             question,
             answer,
-            paused: crate::review_paused(&tx, record_id)? || conflict_paused,
+            paused: crate::review_paused(tx, record_id)? || conflict_paused,
             progress,
         }));
     }
@@ -140,7 +149,7 @@ pub fn export_sync_checkpoint(
         }
     }
     records.extend(
-        crate::deleted_grammar_operations(&tx)?
+        crate::deleted_grammar_operations(tx)?
             .into_iter()
             .map(SnapshotRecord::DeletedGrammarOperation),
     );
@@ -177,7 +186,7 @@ pub fn export_sync_checkpoint(
         }));
     }
     records.extend(
-        sync::scheduling_settings(&tx)?
+        sync::scheduling_settings(tx)?
             .into_iter()
             .map(SnapshotRecord::Settings),
     );
@@ -194,7 +203,6 @@ pub fn export_sync_checkpoint(
     for record in &records {
         wire::encode_json(record).map_err(sync::protocol_error)?;
     }
-    tx.commit()?;
     Ok(records)
 }
 
@@ -204,6 +212,10 @@ pub struct StagedSyncCheckpoint {
 }
 
 impl StagedSyncCheckpoint {
+    pub(crate) fn into_connection(self) -> Connection {
+        self.database
+    }
+
     pub fn connection(&self) -> &Connection {
         &self.database
     }
@@ -224,14 +236,22 @@ pub enum CheckpointActivation {
 pub fn stage_sync_checkpoint(
     checkpoint: &wire::VerifiedCheckpoint,
 ) -> Result<StagedSyncCheckpoint, StorageError> {
+    stage_sync_records(checkpoint.records(), crate::SnapshotIdentities::default())
+}
+
+pub(crate) fn stage_sync_records(
+    records: &[SnapshotRecord],
+    identities: crate::SnapshotIdentities,
+) -> Result<StagedSyncCheckpoint, StorageError> {
     let database = Connection::open_in_memory()?;
     crate::initialize(&database)?;
     let tx = rusqlite::Transaction::new_unchecked(&database, TransactionBehavior::Immediate)?;
-    crate::sync_checkpoint_import::install_records(&tx, checkpoint.records())?;
+    crate::preserve_learning_identities(&tx, identities)?;
+    crate::sync_checkpoint_import::install_records(&tx, records)?;
     tx.commit()?;
     Ok(StagedSyncCheckpoint {
         database,
-        records: checkpoint.records().to_vec(),
+        records: records.to_vec(),
     })
 }
 
@@ -242,10 +262,17 @@ pub fn activate_sync_checkpoint(
 ) -> Result<CheckpointActivation, StorageError> {
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let local_outbox = sync::sync_outbox(&tx)?;
-    if !local_outbox.is_empty() || tx.prepare("SELECT 1 FROM vocabulary UNION ALL SELECT 1 FROM learning_categories UNION ALL SELECT 1 FROM review_cards UNION ALL SELECT 1 FROM retained_review_usage UNION ALL SELECT 1 FROM deleted_grammar_operations UNION ALL SELECT 1 FROM sync_tombstones UNION ALL SELECT 1 FROM sync_review_history LIMIT 1")?.exists([])? {
-        return Ok(CheckpointActivation::ReconciliationRequired {checkpoint: Box::new(checkpoint),local_outbox});
+    if !sync_local_is_empty(&tx)? {
+        return Ok(CheckpointActivation::ReconciliationRequired {
+            checkpoint: Box::new(checkpoint),
+            local_outbox,
+        });
     }
     crate::sync_checkpoint_import::install_records(&tx, &checkpoint.records)?;
     tx.commit()?;
     Ok(CheckpointActivation::Installed)
+}
+
+pub fn sync_local_is_empty(db: &Connection) -> Result<bool, StorageError> {
+    Ok(!db.prepare("SELECT 1 FROM vocabulary UNION ALL SELECT 1 FROM learning_categories UNION ALL SELECT 1 FROM review_cards UNION ALL SELECT 1 FROM retained_review_usage UNION ALL SELECT 1 FROM deleted_grammar_operations UNION ALL SELECT 1 FROM sync_tombstones UNION ALL SELECT 1 FROM sync_review_history UNION ALL SELECT 1 FROM sync_outbox UNION ALL SELECT 1 FROM review_batches LIMIT 1")?.exists([])?)
 }

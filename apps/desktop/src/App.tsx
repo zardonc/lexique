@@ -98,12 +98,12 @@ export function App({ runtime }: { readonly runtime: RuntimeAdapter }) {
 
 function useLearningState(runtime: RuntimeAdapter) {
   const preferences = useInterfacePreferences(runtime);
-  const sync = useSync(runtime);
+  const batch = useBatchReview(runtime);
+  const sync = useSync(runtime, batch.reset);
   const syncConflicts = useSyncConflicts(runtime, sync);
   const { locale, theme } = preferences.value;
   const [collapsed, setCollapsed] = useState(false), [backupPaused, setBackupPaused] = useState(false);
   const [notesBusy, setNotesBusy] = useState(false), [categoryVersion, setCategoryVersion] = useState(0), [mutationError, setMutationError] = useState('');
-  const batch = useBatchReview(runtime);
   const [reviewVersion, setReviewVersion] = useState(0);
   const reviewChanged = () => setReviewVersion((value) => value + 1);
   const text = messages[locale], notebookText = notebookMessages[locale];
