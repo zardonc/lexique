@@ -146,6 +146,8 @@ fn main() {
     );
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "sync_status",
+            "sync_action",
             "translation_settings",
             "translation_clear_key",
             "translation_execute",

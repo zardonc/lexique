@@ -1,0 +1,364 @@
+use super::*;
+use lexique_sync as wire;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct PendingRemote(AtomicUsize);
+
+#[test]
+fn ipc_rejects_unknown_fields_invalid_intervals_and_unstable_branch_names() {
+    assert!(serde_json::from_str::<SyncAction>(r#"{"action":"manual","path":"private"}"#).is_err());
+    let invalid: SyncAction = serde_json::from_str(r#"{"action":"interval","minutes":1}"#).unwrap();
+    assert!(invalid.validate().is_err());
+    let valid: SyncAction = serde_json::from_str(r#"{"action":"interval","minutes":15}"#).unwrap();
+    assert!(valid.validate().is_ok());
+    assert!(local_main("main", "tauri://localhost/").is_ok());
+    assert!(local_main("main", "https://example.org/").is_err());
+    assert!(local_main("ocr-1", "tauri://localhost/").is_err());
+    assert_eq!(
+        local_main("main", "http://127.0.0.1:1420/").is_ok(),
+        cfg!(debug_assertions)
+    );
+    assert!(local_main("main", "http://127.0.0.1:9000/").is_err());
+}
+#[test]
+fn ipc_validates_all_payload_boundaries_and_provider_status_is_durable() {
+    for input in [
+        r#"{"action":"oauth_start","token":"forbidden"}"#,
+        r#"{"action":"disconnect","path":"forbidden"}"#,
+        r#"{"action":"preview","folder_id":"a","path":"forbidden"}"#,
+        r#"{"action":"repair","choice":"delete"}"#,
+        r#"{"action":"resolve","conflict_id":"a","selected_op_id":"a","secret":"forbidden"}"#,
+    ] {
+        assert!(
+            serde_json::from_str::<SyncAction>(input).is_err(),
+            "{input}"
+        );
+    }
+    for input in [
+        r#"{"action":"preview","folder_id":"../../private"}"#,
+        r#"{"action":"connect","folder_id":null,"choice":"replace_local"}"#,
+        r#"{"action":"history","limit":0}"#,
+        r#"{"action":"history","limit":101}"#,
+        r#"{"action":"card_history","card_sync_id":""}"#,
+        r#"{"action":"resolve","conflict_id":"a","selected_op_id":null,"result":null}"#,
+        r#"{"action":"client","client_id":"not-a-google-client"}"#,
+    ] {
+        assert!(
+            serde_json::from_str::<SyncAction>(input)
+                .unwrap()
+                .validate()
+                .is_err(),
+            "{input}"
+        );
+    }
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('sync-account-email','provider@example.test')",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        read_view(&db, false).unwrap().account_email.as_deref(),
+        Some("provider@example.test")
+    );
+    assert_eq!(
+        failure_state("Google Drive requires signing in again"),
+        "reauthorization_needed"
+    );
+    assert_eq!(
+        failure_state("Google desktop OAuth configuration is needed"),
+        "configuration_needed"
+    );
+    assert_eq!(
+        failure_state("Google Drive immutable object differs"),
+        "quarantined"
+    );
+}
+
+impl wire::RemoteSyncStore for PendingRemote {
+    type Error = std::io::Error;
+    async fn list(&self, _: &str, _: Option<&str>) -> Result<wire::RemotePage, Self::Error> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        std::future::pending().await
+    }
+    async fn get(&self, _: &str, _: usize) -> Result<Vec<u8>, Self::Error> {
+        std::future::pending().await
+    }
+    async fn put_immutable(&self, _: &str, _: &[u8]) -> Result<wire::PutOutcome, Self::Error> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn shutdown_cancels_pending_native_network_without_losing_durable_outbox() {
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    lexique_storage::initialize(&db).unwrap();
+    lexique_storage::save_grammar(
+        &db,
+        &lexique_storage::GrammarSaveRequest {
+            operation: "cancel-fixture".into(),
+            id: None,
+            revision: None,
+            title: "Saved before upload".into(),
+            body: "Body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    let pending = lexique_storage::sync_outbox(&db).unwrap();
+    let remote = PendingRemote(AtomicUsize::new(0));
+    let (interrupt, mut cancellation) = tokio::sync::watch::channel(0_u64);
+    let work = native_cycle(&mut db, &remote, true, &mut cancellation);
+    let stop = async {
+        tokio::task::yield_now().await;
+        interrupt.send_replace(1);
+    };
+    let (result, _) = tokio::join!(work, stop);
+    assert_eq!(result.unwrap_err(), "sync_cancelled");
+    assert_eq!(remote.0.load(Ordering::SeqCst), 1);
+    assert_eq!(lexique_storage::sync_outbox(&db).unwrap(), pending);
+}
+
+#[test]
+fn copied_databases_before_first_launch_get_distinct_replicas_and_keep_pending_records() {
+    let root = std::env::temp_dir().join(format!("lexique-copy-runtime-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("first")).unwrap();
+    std::fs::create_dir_all(root.join("second")).unwrap();
+    let first = root.join("first/learning.sqlite3");
+    let second = root.join("second/learning.sqlite3");
+    let db = Connection::open(&first).unwrap();
+    storage::initialize(&db).unwrap();
+    storage::save_grammar(
+        &db,
+        &storage::GrammarSaveRequest {
+            operation: "original-copy".into(),
+            id: None,
+            revision: None,
+            title: "Original".into(),
+            body: "Body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    let original = storage::sync_outbox(&db).unwrap();
+    db.close().unwrap();
+    std::fs::copy(&first, &second).unwrap();
+    let mut a = Connection::open(&first).unwrap();
+    let mut b = Connection::open(&second).unwrap();
+    let markers = root.join("outside-portable-markers");
+    installation(&mut a, &first, &markers).unwrap();
+    installation(&mut b, &second, &markers).unwrap();
+    assert_ne!(
+        storage::sync_state(&a).unwrap().replica_id,
+        storage::sync_state(&b).unwrap().replica_id
+    );
+    assert_eq!(storage::sync_outbox(&a).unwrap(), original);
+    assert_eq!(storage::sync_outbox(&b).unwrap(), original);
+    let before = storage::sync_state(&a).unwrap();
+    assert!(!installation(&mut a, &first, &markers).unwrap());
+    assert_eq!(
+        storage::sync_state(&a).unwrap().replica_id,
+        before.replica_id
+    );
+    drop(a);
+    drop(b);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn manual_triggers_coalesce_and_shutdown_rejects_new_actions_immediately() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let (commands, _receiver) = mpsc::channel(32);
+    let (interrupt, _cancellation) = watch::channel(0);
+    let runtime = SyncRuntime {
+        view: Arc::new(Mutex::new(read_view(&db, false).unwrap())),
+        commands,
+        manual: Arc::new(AtomicBool::new(false)),
+        running: Arc::new(AtomicBool::new(false)),
+        stopped: Arc::new(AtomicBool::new(false)),
+        notify: Arc::new(Notify::new()),
+        interrupt,
+        thread: Mutex::new(None),
+    };
+    assert!(matches!(
+        runtime.action(SyncAction::Manual {}).await.unwrap(),
+        SyncResponse::Accepted { started: true }
+    ));
+    assert!(matches!(
+        runtime.action(SyncAction::Manual {}).await.unwrap(),
+        SyncResponse::Accepted { started: false }
+    ));
+    let start = Instant::now();
+    runtime.stop();
+    assert!(start.elapsed() < Duration::from_millis(100));
+    assert!(runtime.action(SyncAction::Manual {}).await.is_err());
+}
+
+#[derive(Default)]
+struct BatchRemote {
+    files: Mutex<std::collections::BTreeMap<String, Vec<u8>>>,
+    requests: AtomicUsize,
+    uploads: AtomicUsize,
+}
+impl wire::RemoteSyncStore for BatchRemote {
+    type Error = std::io::Error;
+    async fn list(&self, prefix: &str, _: Option<&str>) -> Result<wire::RemotePage, Self::Error> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        Ok(wire::RemotePage {
+            objects: self
+                .files
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(path, _)| path.starts_with(prefix))
+                .map(|(path, bytes)| wire::RemoteObject {
+                    path: path.clone(),
+                    object_id: path.clone(),
+                    bytes: wire::Counter(bytes.len() as u64),
+                })
+                .collect(),
+            next_cursor: None,
+        })
+    }
+    async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        let bytes = self
+            .files
+            .lock()
+            .unwrap()
+            .get(path)
+            .cloned()
+            .ok_or(std::io::ErrorKind::NotFound)?;
+        assert!(bytes.len() <= max);
+        Ok(bytes)
+    }
+    async fn put_immutable(
+        &self,
+        path: &str,
+        bytes: &[u8],
+    ) -> Result<wire::PutOutcome, Self::Error> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        self.uploads.fetch_add(1, Ordering::SeqCst);
+        let mut files = self.files.lock().unwrap();
+        if let Some(previous) = files.get(path) {
+            assert_eq!(previous, bytes);
+            return Ok(wire::PutOutcome::AlreadyPresent);
+        }
+        files.insert(path.into(), bytes.into());
+        Ok(wire::PutOutcome::Created)
+    }
+}
+
+#[tokio::test]
+async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_upload() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let remote = BatchRemote::default();
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    let mut cards = vec![];
+    for index in 0..3 {
+        let note = storage::save_grammar(
+            &db,
+            &storage::GrammarSaveRequest {
+                operation: format!("note-{index}"),
+                id: None,
+                revision: None,
+                title: format!("Note {index}"),
+                body: "Body".into(),
+                category_ids: vec![],
+            },
+            100,
+        )
+        .unwrap()
+        .record;
+        let note = storage::save_grammar_card(
+            &db,
+            &storage::GrammarCardRequest {
+                operation: format!("card-{index}"),
+                id: note.id,
+                revision: note.revision,
+                question: "Question".into(),
+                answer: "Answer".into(),
+            },
+            101,
+        )
+        .unwrap()
+        .record;
+        cards.push(note.card.unwrap().id);
+    }
+    native_cycle(&mut db, &remote, true, &mut cancellation)
+        .await
+        .unwrap();
+    let start = Instant::now();
+    let mut schedule = Schedule::new(start, 5);
+    assert_eq!(
+        schedule.due(start + Duration::from_secs(5), false),
+        Some(false)
+    );
+    schedule.completed(start + Duration::from_secs(5), false, true, 0);
+    let requests = remote.requests.load(Ordering::SeqCst);
+    for (index, card) in cards.into_iter().enumerate() {
+        storage::rate_card(
+            &mut db,
+            &storage::RatingRequest {
+                operation: format!("rating-{index}"),
+                card_id: card,
+                expected_revision: 0,
+                rating: storage::Rating::Good,
+                now: 1_800_000_100,
+                timezone: "UTC".into(),
+            },
+        )
+        .unwrap();
+        let pending = db
+            .query_row(
+                "SELECT max(rowid) FROM sync_outbox WHERE published_at IS NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        schedule.observe(start + Duration::from_secs(index as u64 * 10), pending);
+        assert_eq!(remote.requests.load(Ordering::SeqCst), requests);
+    }
+    assert_eq!(schedule.due(start + Duration::from_secs(49), false), None);
+    assert_eq!(
+        schedule.due(start + Duration::from_secs(50), false),
+        Some(true)
+    );
+    let report = native_cycle(&mut db, &remote, true, &mut cancellation)
+        .await
+        .unwrap();
+    assert_eq!(report.published, 1);
+    assert_eq!(report.pending, 0);
+    let batches = remote
+        .files
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(path, _)| path.starts_with("commits/"))
+        .map(|(_, bytes)| wire::decode_json::<wire::CommitManifest>(bytes.as_slice()).unwrap())
+        .filter(|manifest| manifest.commit_type == wire::CommitType::OplogBatch)
+        .collect::<Vec<_>>();
+    assert_eq!(batches.len(), 1);
+    assert_eq!(
+        batches[0]
+            .objects
+            .iter()
+            .map(|object| object.record_count)
+            .sum::<u32>(),
+        3
+    );
+    let uploads = remote.uploads.load(Ordering::SeqCst);
+    assert_eq!(
+        native_cycle(&mut db, &remote, true, &mut cancellation)
+            .await
+            .unwrap()
+            .published,
+        0
+    );
+    assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+}

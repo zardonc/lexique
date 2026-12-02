@@ -1,5 +1,16 @@
 # 骨架验证记录
 
+## 原生同步装配 S3b（#236，2026-12-01）
+
+已装配真实 SQLite、GoogleDriveStore 与受保护 CredentialStore，包含串行后台批量周期、
+防抖／最小上传间隔、持久退避、非阻塞网络取消、同机便携副本身份轮换和受限 main IPC。
+首次连接提供本地／远端只读摘要，账号邮箱来自 Drive about.get；替换复用既有完整音频备份
+及 maintenance／speech worker 暂停。locked workspace 编译、原生同步／备份／恢复与
+33 项 Drive 模拟测试及完整 337 项后端测试通过。后端精确准备 42 个 EXE，
+四 worker／默认数据库／60 秒硬限保留；已知 CSV、文档与 Clippy 基线情况见
+[证据说明](evidence/issue-236/README.md)与[IPC 交接](evidence/issue-236/ipc.md)。
+真实 Google、多设备、macOS 和前端验收仍由 #237／#238 承接。
+
 ## SQLite 双向同步引擎 S2（#234，2026-12-01）
 
 真实 SQLite 引擎复用 schema-22 outbox／批次，新增必要的操作分支与不可变清单收据，

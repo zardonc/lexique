@@ -164,6 +164,7 @@ pub fn backup_restore_start(
         let startup = app.state::<crate::startup::StartupState>();
         let result = crate::backup_operations::run_worker(|| {
             let close_learning = || {
+                crate::sync_runtime::stop_for_restore(&app)?;
                 if !raw
                     || app
                         .try_state::<crate::speech_tasks::SpeechTasks>()
@@ -204,6 +205,7 @@ pub fn backup_restore_start(
                     observe,
                 )
             } else {
+                crate::sync_runtime::interrupt_app(&app);
                 crate::restore::prepare_normal(
                     &database,
                     &app.state::<crate::speech_tasks::SpeechTasks>(),

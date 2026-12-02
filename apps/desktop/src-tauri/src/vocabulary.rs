@@ -1149,6 +1149,7 @@ pub fn finish_close(app: tauri::AppHandle) -> Result<(), String> {
         .state::<crate::backup_operations::BackupOperations>()
         .begin_close()?;
     crate::startup::report_lifecycle(&app, "[native-lifecycle] finish_close accepted");
+    crate::sync_runtime::stop_app(&app);
     let result = app.state::<CloseAuthorization>().finish(|| {
         crate::selection::selection_cancel(app.clone())?;
         if let Some(tasks) = app.try_state::<crate::speech_tasks::SpeechTasks>() {

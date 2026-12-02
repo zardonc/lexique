@@ -33,6 +33,9 @@ mod restore_tests;
 mod review_window;
 mod selection;
 mod selection_shortcut;
+mod sync_installation;
+mod sync_runtime;
+mod sync_schedule;
 use conjugation::{conjugation_block_order, conjugation_lookup, conjugation_preferences};
 use dictionaries::{
     dictionary_import, dictionary_lookup, dictionary_relink, dictionary_remove, dictionary_settings,
@@ -182,6 +185,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            sync_runtime::sync_status,
+            sync_runtime::sync_action,
             cefr_settings,
             cefr_import,
             cefr_remove,
@@ -274,6 +279,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Lexique could not start; check native initialization errors")
         .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                sync_runtime::stop_app(app);
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 if app.get_webview_window("main").is_some()
                     && !app.state::<vocabulary::CloseAuthorization>().permits_exit()
@@ -304,6 +312,7 @@ fn initialize_learning(app: &tauri::AppHandle, database: &DatabasePath) -> Resul
         app.clone(),
         database.0.clone(),
     ));
+    app.manage(sync_runtime::SyncRuntime::start(app.clone(), database)?);
     selection_shortcut::setup(app);
     app.manage(RuntimeStatus {
         version: app.package_info().version.to_string(),

@@ -147,3 +147,36 @@ replicas with fake immutable stores, offline concurrency, conflict resolution,
 quota/history projection, interrupted uploads, incomplete batches, sequence gaps
 and media mutation/deletion. Real provider authorization and native desktop
 acceptance remain separate gates. All fixtures contain synthetic learning data.
+
+
+## Native runtime support (#236)
+
+Schema 24 preserves every outbox row while changing its primary key to
+`(replica_id, seq)`. Copied installations can restart their own sequence at one
+and still publish original pending operations with their original provenance.
+`rotate_sync_replica` preserves dataset/entity identities and remote frontier;
+external native installation markers distinguish two portable copies on the
+same machine. Migration retains all learning, audio, settings and frozen batches.
+Older application versions cannot open schema 24; retain a complete backup for
+rollback rather than downgrading this database in place.
+
+`sync_upload_ids` retains provider IDs before upload; `sync_cycle_history` and
+`sync_media_anomalies` retain native diagnostics. Native retry timers and provider
+account email use device-only metadata, outside synchronization checkpoints.
+OAuth client configuration and tokens are never stored in these tables.
+
+`synchronize_with_upload(db, remote, false)` performs a validated pull without
+publishing pending operations or initializing an empty provider root.
+`sync_dataset_summary` returns vocabulary/grammar/category counts and the most
+recent saved/review/operation timestamp. `preview_sync_dataset(remote)` builds
+an isolated temporary SQLite replica, including operations after the checkpoint,
+and returns `{summary, ready, report}` without modifying local or remote data.
+The native first-connect UI must obtain both summaries before offering choices.
+A newly created provider root containing only matching `dataset.json` is also
+accepted by `NewDataset`. Replacement invokes the complete-backup callback before
+opening its SQLite write transaction so the native collector can safely open its
+own connection while maintenance and audio workers are paused. Native installation
+and folder binding, reserved IDs and diagnostic history survive the replacement
+before its next network await, retaining interruption recovery.
+
+See [native IPC contract](../../docs/evidence/issue-236/ipc.md).

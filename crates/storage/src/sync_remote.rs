@@ -145,7 +145,11 @@ fn frozen(db: &Connection, id: &str) -> Result<FrozenSyncBatch, StorageError> {
         if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err(StorageError::Invalid("Invalid frozen hash".into()));
         }
-        let replica = sync::sync_state(db)?.replica_id;
+        let replica: String = db.query_row(
+            "SELECT replica_id FROM sync_outbox WHERE batch_id=?1 LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )?;
         let descriptor = ObjectDescriptor {
             role: ObjectRole::Oplog,
             path: format!("oplogs/{replica}/{start}-{end}-{}.jsonl", &hash[..16]),
@@ -250,8 +254,8 @@ fn persist_batch(
     db.execute("INSERT INTO sync_batches(batch_id,start_seq,end_seq,record_count,byte_len,sha256,commit_id,state,manifest_json,snapshot_jsonl) VALUES(?1,?2,?3,?4,?5,?6,?1,'frozen',?7,?8)",params![id,sync::sql_counter(start)?,sync::sql_counter(end)?,sync::sql_counter(m.objects.iter().map(|o|u64::from(o.record_count)).sum::<u64>())?,bytes.len() as i64,wire::sha256(bytes),json,snapshot.then_some(bytes)])?;
     if !snapshot {
         db.execute(
-            "UPDATE sync_outbox SET batch_id=?1 WHERE seq BETWEEN ?2 AND ?3 AND batch_id IS NULL",
-            params![id, sync::sql_counter(start)?, sync::sql_counter(end)?],
+            "UPDATE sync_outbox SET batch_id=?1 WHERE seq BETWEEN ?2 AND ?3 AND batch_id IS NULL AND replica_id=?4",
+            params![id, sync::sql_counter(start)?, sync::sql_counter(end)?, m.replica_id],
         )?;
     }
     Ok(())
@@ -269,12 +273,18 @@ fn freeze_through(
     if let Some(id)=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()? {return frozen(db,&id).map(Some);}
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let ceiling = ceiling.min(i64::MAX as u64) as i64;
-    let rows=tx.prepare("SELECT payload_json FROM sync_outbox WHERE batch_id IS NULL AND published_at IS NULL AND seq<=?1 ORDER BY seq")?.query_map([ceiling],|r|r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
+    let rows=tx.prepare("SELECT payload_json FROM sync_outbox WHERE batch_id IS NULL AND published_at IS NULL AND (replica_id!=(SELECT replica_id FROM sync_state WHERE id=1) OR seq<=?1) ORDER BY rowid")?.query_map([ceiling],|r|r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
     let mut records: Vec<wire::OplogRecord> = Vec::new();
     let mut size = 0;
     for row in rows {
         let op: wire::OplogRecord =
             wire::decode_json(row.as_bytes()).map_err(sync::protocol_error)?;
+        if records
+            .first()
+            .is_some_and(|first| first.replica_id != op.replica_id)
+        {
+            break;
+        }
         if records
             .last()
             .is_some_and(|last| last.tx_group_id != op.tx_group_id)
@@ -309,14 +319,23 @@ fn freeze_through(
         end_seq: Some(end),
     };
     let mut frontier = crate::sync_frontier(&tx)?;
+    let pending = tx.prepare("SELECT replica_id,min(seq)-1 FROM sync_outbox WHERE published_at IS NULL GROUP BY replica_id")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (replica, published) in pending {
+        if let Some(sequence) = frontier.get_mut(&replica) {
+            sequence.0 = sequence.0.min(published as u64);
+        }
+    }
     frontier.insert(records[0].replica_id.clone(), end);
-    let m = manifest(
+    let mut m = manifest(
         &tx,
         id.clone(),
         CommitType::OplogBatch,
         frontier,
         vec![descriptor],
     )?;
+    m.replica_id = records[0].replica_id.clone();
     persist_batch(&tx, &id, &m, &bytes, start.0, end.0, false)?;
     tx.commit()?;
     frozen(db, &id).map(Some)
@@ -415,16 +434,9 @@ async fn publish<R: RemoteSyncStore>(
         [&batch.batch_id],
     )?;
     if batch.manifest.commit_type == CommitType::Checkpoint {
-        let end = batch
-            .manifest
-            .covered_frontier
-            .get(&batch.manifest.replica_id)
-            .copied()
-            .unwrap_or_default()
-            .0;
         tx.execute(
-            "UPDATE sync_outbox SET published_at=?1 WHERE seq<=?2",
-            params![now(&tx)?, sync::sql_counter(end)?],
+            "UPDATE sync_outbox SET published_at=?1 WHERE seq<=CAST(COALESCE(json_extract(?2,'$.covered_frontier.' || replica_id),'0') AS INTEGER)",
+            params![now(&tx)?, String::from_utf8(wire::encode_json(&batch.manifest)?).expect("JSON is UTF-8")],
         )?;
         tx.execute(
             "UPDATE sync_state SET last_checkpoint_id=?1 WHERE id=1",
@@ -519,7 +531,16 @@ pub async fn synchronize<R: RemoteSyncStore>(
     db: &mut Connection,
     remote: &R,
 ) -> Result<SyncReport, SyncError<R::Error>> {
-    let result = synchronize_inner(db, remote).await;
+    synchronize_with_upload(db, remote, true).await
+}
+
+/// Startup and debounce polling may receive remote changes without publishing local work.
+pub async fn synchronize_with_upload<R: RemoteSyncStore>(
+    db: &mut Connection,
+    remote: &R,
+    upload: bool,
+) -> Result<SyncReport, SyncError<R::Error>> {
+    let result = synchronize_inner(db, remote, upload).await;
     if matches!(&result, Err(SyncError::Protocol(_) | SyncError::Storage(_))) {
         db.execute("UPDATE sync_state SET status='quarantined' WHERE id=1", [])?;
     }
@@ -529,6 +550,7 @@ pub async fn synchronize<R: RemoteSyncStore>(
 async fn synchronize_inner<R: RemoteSyncStore>(
     db: &mut Connection,
     remote: &R,
+    upload: bool,
 ) -> Result<SyncReport, SyncError<R::Error>> {
     let all = list_all(remote, "").await?;
     if !all.iter().any(|o| o.path == "dataset.json") {
@@ -538,6 +560,9 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         {
             return quarantine(db, "Remote dataset metadata was deleted".into())
                 .map_err(Into::into);
+        }
+        if !upload {
+            return report(db, SyncStatus::NeedsFirstConnect, 0, 0, None).map_err(Into::into);
         }
         remote
             .put_immutable("dataset.json", &wire::encode_json(&metadata(db)?)?)
@@ -671,6 +696,9 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         && waiting.is_none()
         && metadata == self::metadata(db)?
     {
+        if !upload {
+            return report(db, SyncStatus::NeedsFirstConnect, 0, 0, None).map_err(Into::into);
+        }
         let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
         let batch = if let Some(id) = pending {
             frozen(db, &id)?
@@ -743,6 +771,9 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         "UPDATE sync_state SET created_at=?1,created_by_replica=?2 WHERE id=1",
         params![metadata.created_at, metadata.created_by_replica],
     )?;
+    if !upload {
+        return report(db, SyncStatus::UpToDate, applied, 0, None).map_err(Into::into);
+    }
     let mut published = 0;
     let ceiling = sync::sync_state(db)?.next_seq - 1;
     while let Some(batch) = freeze_through(db, ceiling)? {

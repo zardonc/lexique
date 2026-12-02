@@ -616,3 +616,48 @@ fn grammar_save_commits_one_durable_operation_and_retry_emits_nothing() {
     assert_eq!(save_grammar(&db, &request, 101).unwrap().record, saved);
     assert_eq!(sync_outbox(&db).unwrap(), pending);
 }
+
+#[test]
+fn replacement_preserves_native_binding_and_reserved_retry_ids_before_next_network_await() {
+    let mut live = Connection::open_in_memory().unwrap();
+    initialize(&live).unwrap();
+    live.execute("UPDATE sync_state SET installation_id='installation',drive_folder_id='selected-folder',drive_folder_name='Selected'", []).unwrap();
+    live.execute("INSERT INTO sync_upload_ids VALUES('selected-folder','commits/reserved.json','reserved-provider-id')", []).unwrap();
+    live.execute("INSERT INTO sync_cycle_history(started_at,finished_at,status,applied,published,pending) VALUES('start','end','offline',0,0,1)", []).unwrap();
+    let mut remote = Connection::open_in_memory().unwrap();
+    initialize(&remote).unwrap();
+    let records = export_sync_checkpoint(&mut remote, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+    replace_sync_checkpoint(
+        &mut live,
+        stage_sync_checkpoint(&verified_checkpoint(&records)).unwrap(),
+        |_| Ok(()),
+    )
+    .unwrap();
+    let binding: (String, String, String) = live
+        .query_row(
+            "SELECT installation_id,drive_folder_id,drive_folder_name FROM sync_state",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        binding,
+        (
+            "installation".into(),
+            "selected-folder".into(),
+            "Selected".into()
+        )
+    );
+    assert_eq!(
+        live.query_row("SELECT file_id FROM sync_upload_ids", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "reserved-provider-id"
+    );
+    assert_eq!(
+        live.query_row("SELECT count(*) FROM sync_cycle_history", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}

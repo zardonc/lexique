@@ -347,14 +347,15 @@ pub fn replace_sync_checkpoint(
     checkpoint: StagedSyncCheckpoint,
     retain_backup: impl FnOnce(&crate::LearningSnapshot) -> Result<(), StorageError>,
 ) -> Result<(), StorageError> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let at: i64 = tx.query_row(
+    let at: i64 = db.query_row(
         "SELECT MAX(unixepoch(),COALESCE((SELECT MAX(reviewed_at) FROM review_ratings),0))",
         [],
         |r| r.get(0),
     )?;
-    let backup = crate::snapshot_export::capture_learning_snapshot(&tx, at)?;
+    // The native host holds maintenance and audio pauses; backup can open its own connection.
+    let backup = crate::export_learning_snapshot(db, at)?;
     retain_backup(&backup)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let interval: i64 = tx.query_row(
         "SELECT auto_sync_interval_min FROM sync_state WHERE id=1",
         [],
@@ -362,10 +363,47 @@ pub fn replace_sync_checkpoint(
     )?;
     let prefs=tx.prepare("SELECT key,value FROM app_metadata WHERE key NOT IN ('new-cards-ignore-review-limit','review-auto-enroll','review-scope','review-undo-blocked','review-last-undo')")?.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?.collect::<Result<Vec<_>,_>>()?;
     let staged = checkpoint.connection();
-    staged.execute(
-        "UPDATE sync_state SET auto_sync_interval_min=?1 WHERE id=1",
-        [interval],
+    let binding = tx.query_row(
+        "SELECT installation_id,drive_folder_id,drive_folder_name FROM sync_state WHERE id=1",
+        [],
+        |r| {
+            Ok((
+                r.get::<_, Option<String>>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        },
     )?;
+    staged.execute(
+        "UPDATE sync_state SET auto_sync_interval_min=?1,installation_id=?2,drive_folder_id=?3,drive_folder_name=?4 WHERE id=1",
+        params![interval,binding.0,binding.1,binding.2],
+    )?;
+    // Native binding and reserved IDs must survive cancellation at the next network await.
+    for table in [
+        "sync_upload_ids",
+        "sync_cycle_history",
+        "sync_media_anomalies",
+    ] {
+        let mut statement = tx.prepare(&format!("SELECT * FROM {table}"))?;
+        let columns = statement.column_count();
+        let rows = statement
+            .query_map([], |r| {
+                (0..columns)
+                    .map(|i| r.get::<_, rusqlite::types::Value>(i))
+                    .collect::<Result<Vec<_>, _>>()
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let placeholders = (1..=columns)
+            .map(|i| format!("?{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        for row in rows {
+            staged.execute(
+                &format!("INSERT INTO {table} VALUES({placeholders})"),
+                rusqlite::params_from_iter(row),
+            )?;
+        }
+    }
     for (key, value) in prefs {
         staged.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,value])?;
     }
@@ -387,11 +425,30 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
             .list("", None)
             .await
             .map_err(crate::SyncError::Remote)?;
-        if !page.objects.is_empty() || page.next_cursor.is_some() {
+        let metadata_only = page.objects.len() == 1 && page.objects[0].path == "dataset.json";
+        if (!page.objects.is_empty() && !metadata_only) || page.next_cursor.is_some() {
             return Err(invalid("New dataset needs a newly created remote dataset folder").into());
         }
+        let metadata = if metadata_only {
+            let metadata: wire::DatasetMetadata = wire::decode_json(
+                remote
+                    .get("dataset.json", wire::MAX_LINE_BYTES + 1)
+                    .await
+                    .map_err(crate::SyncError::Remote)?
+                    .as_slice(),
+            )?;
+            if metadata.created_by_replica != sync::sync_state(db)?.replica_id {
+                return Err(invalid("New dataset must originate from this replica").into());
+            }
+            Some(metadata)
+        } else {
+            None
+        };
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute("UPDATE sync_state SET dataset_id=lower(hex(randomblob(16))),epoch=1,last_checkpoint_id=NULL,status='disconnected',created_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),created_by_replica=replica_id WHERE id=1",[])?;
+        if let Some(metadata) = metadata {
+            tx.execute("UPDATE sync_state SET dataset_id=?1,epoch=?2,created_at=?3,created_by_replica=?4 WHERE id=1", params![metadata.dataset_id,metadata.epoch,metadata.created_at,metadata.created_by_replica])?;
+        }
         tx.execute("DELETE FROM sync_verified_commits", [])?;
         tx.execute("DELETE FROM sync_applied_ops", [])?;
         tx.execute("DELETE FROM sync_remote_frontiers", [])?;
@@ -469,4 +526,53 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
         FirstConnectChoice::NewDataset => unreachable!(),
     }
     crate::synchronize(db, remote).await
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncDatasetSummary {
+    pub vocabulary: i64,
+    pub grammar: i64,
+    pub categories: i64,
+    pub recent_update: Option<String>,
+}
+
+pub fn sync_dataset_summary(db: &Connection) -> Result<SyncDatasetSummary, StorageError> {
+    Ok(db.query_row("SELECT
+        (SELECT count(*) FROM vocabulary WHERE record_kind='vocabulary'),
+        (SELECT count(*) FROM vocabulary WHERE record_kind='grammar'),
+        (SELECT count(*) FROM learning_categories),
+        (SELECT MAX(at) FROM (
+            SELECT strftime('%Y-%m-%dT%H:%M:%fZ', updated_at/1000.0,'unixepoch') AS at FROM vocabulary
+            UNION ALL SELECT strftime('%Y-%m-%dT%H:%M:%fZ', reviewed_at,'unixepoch') FROM review_ratings
+            UNION ALL SELECT created_at FROM sync_outbox
+            UNION ALL SELECT json_extract(record_json,'$.created_at') FROM sync_operation_records
+            UNION ALL SELECT json_extract(manifest_json,'$.created_at') FROM sync_verified_commits
+        ))", [], |r| Ok(SyncDatasetSummary { vocabulary:r.get(0)?,grammar:r.get(1)?,categories:r.get(2)?,recent_update:r.get(3)? }))?)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncDatasetPreview {
+    pub summary: SyncDatasetSummary,
+    pub ready: bool,
+    pub report: crate::SyncReport,
+}
+
+/// Applies verified remote data only to an isolated temporary SQLite replica; never uploads.
+pub async fn preview_sync_dataset<R: wire::RemoteSyncStore>(
+    remote: &R,
+) -> Result<SyncDatasetPreview, crate::SyncError<R::Error>> {
+    let mut staged = Connection::open_in_memory()?;
+    crate::initialize(&staged)?;
+    let report = crate::synchronize_with_upload(&mut staged, remote, false).await?;
+    let checkpoint: bool = staged.query_row(
+        "SELECT last_checkpoint_id IS NOT NULL FROM sync_state WHERE id=1",
+        [],
+        |r| r.get(0),
+    )?;
+    let ready = checkpoint && report.status == crate::SyncStatus::UpToDate;
+    Ok(SyncDatasetPreview {
+        summary: sync_dataset_summary(&staged)?,
+        ready,
+        report,
+    })
 }

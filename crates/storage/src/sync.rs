@@ -49,6 +49,16 @@ pub fn sync_state(connection: &Connection) -> Result<SyncState, StorageError> {
         })?)
 }
 
+/// A portable clone retains original operation identities and sequences.
+pub fn rotate_sync_replica(db: &mut Connection) -> Result<(), StorageError> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let state = sync_state(&tx)?;
+    tx.execute("INSERT INTO sync_remote_frontiers(replica_id,max_contiguous_seq) VALUES(?1,?2) ON CONFLICT(replica_id) DO UPDATE SET max_contiguous_seq=MAX(max_contiguous_seq,excluded.max_contiguous_seq)", params![state.replica_id, sql_counter(state.next_seq - 1)?])?;
+    tx.execute("UPDATE sync_state SET replica_id=lower(hex(randomblob(16))),next_seq=1,write_group_id=NULL WHERE id=1", [])?;
+    tx.commit()?;
+    Ok(())
+}
+
 pub(crate) fn kind_key(kind: EntityKind) -> &'static str {
     match kind {
         EntityKind::Vocabulary => "vocabulary",
@@ -142,7 +152,7 @@ pub(crate) fn enqueue_identified(
 
 pub fn sync_outbox(connection: &Connection) -> Result<Vec<OplogRecord>, StorageError> {
     let json = connection
-        .prepare("SELECT payload_json FROM sync_outbox ORDER BY seq")?
+        .prepare("SELECT payload_json FROM sync_outbox ORDER BY rowid")?
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<Result<Vec<_>, _>>()?;
     json.iter()

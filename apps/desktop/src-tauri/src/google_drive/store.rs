@@ -40,7 +40,7 @@ struct Files {
     incomplete_search: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct DatasetRoot {
     pub folder_id: String,
     pub name: String,

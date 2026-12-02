@@ -66,6 +66,83 @@ impl wire::RemoteSyncStore for MemoryStore {
     }
 }
 struct ThreadWake(std::thread::Thread);
+
+#[test]
+fn copied_replica_keeps_pending_provenance_and_can_start_at_sequence_one() {
+    let mut db = replica();
+    note(&db, "before-copy", "Pending original");
+    let before = sync_state(&db).unwrap();
+    let pending = sync_outbox(&db).unwrap();
+    rotate_sync_replica(&mut db).unwrap();
+    let after = sync_state(&db).unwrap();
+    assert_ne!(before.replica_id, after.replica_id);
+    assert_eq!(after.next_seq, 1);
+    assert_eq!(sync_outbox(&db).unwrap(), pending);
+    note(&db, "after-copy", "Pending copy");
+    let outbox = sync_outbox(&db).unwrap();
+    assert_eq!(outbox.last().unwrap().replica_id, after.replica_id);
+    assert_eq!(outbox.last().unwrap().seq.0, 1);
+    let remote = MemoryStore::default();
+    run(synchronize(&mut db, &remote)).unwrap();
+    assert_eq!(sync_state(&db).unwrap().dataset_id, before.dataset_id);
+}
+
+#[test]
+fn startup_pull_keeps_local_changes_pending_without_uploading() {
+    let remote = MemoryStore::default();
+    let mut source = replica();
+    run(synchronize(&mut source, &remote)).unwrap();
+    note(&source, "startup-note", "Pending until debounce");
+    let count = remote.files.lock().unwrap().len();
+    let report = run(synchronize_with_upload(&mut source, &remote, false)).unwrap();
+    assert_eq!(report.published, 0);
+    assert_eq!(report.pending, 1);
+    assert_eq!(remote.files.lock().unwrap().len(), count);
+}
+
+#[test]
+fn new_dataset_accepts_the_drive_roots_already_written_metadata() {
+    let remote = MemoryStore::default();
+    let mut db = replica();
+    let state = sync_state(&db).unwrap();
+    let metadata = wire::DatasetMetadata {
+        protocol_version: 1,
+        dataset_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+        epoch: 1,
+        encryption: "none".into(),
+        created_at: "2026-12-01T00:00:00Z".into(),
+        created_by_replica: state.replica_id,
+    };
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert("dataset.json".into(), wire::encode_json(&metadata).unwrap());
+    let report = run(connect_sync_dataset(
+        &mut db,
+        &remote,
+        FirstConnectChoice::NewDataset,
+        |_| panic!("New dataset must preserve local data"),
+    ))
+    .unwrap();
+    assert_eq!(sync_state(&db).unwrap().dataset_id, metadata.dataset_id);
+    assert_eq!(report.status, SyncStatus::UpToDate);
+}
+
+#[test]
+fn rotated_replica_publishes_retained_and_new_batches_without_circular_frontiers() {
+    let remote = MemoryStore::default();
+    let mut db = replica();
+    run(synchronize(&mut db, &remote)).unwrap();
+    note(&db, "before-rotation", "Retained pending");
+    rotate_sync_replica(&mut db).unwrap();
+    note(&db, "after-rotation", "New pending");
+    run(synchronize(&mut db, &remote)).unwrap();
+    let mut receiver = replica();
+    let report = run(synchronize(&mut receiver, &remote)).unwrap();
+    assert_eq!(report.status, SyncStatus::UpToDate);
+    assert_eq!(report.applied, 2);
+}
 impl Wake for ThreadWake {
     fn wake(self: Arc<Self>) {
         self.0.unpark();
@@ -808,4 +885,35 @@ fn byte_threshold_and_oversized_group_preserve_durable_outbox() {
     assert!(batch.objects[0].len() >= 4 * 1024 * 1024);
     assert!(batch.objects[0].len() < 4 * 1024 * 1024 + 30_000);
     assert!(batch.manifest.objects[0].record_count < 850);
+}
+
+#[test]
+fn first_connect_preview_counts_post_checkpoint_operations_without_writing_remote() {
+    let remote = MemoryStore::default();
+    let mut db = replica();
+    run(synchronize(&mut db, &remote)).unwrap();
+    note(&db, "preview-post-checkpoint", "Remote grammar");
+    run(synchronize(&mut db, &remote)).unwrap();
+    let files = remote.files.lock().unwrap().len();
+    let before = sync_outbox(&db).unwrap();
+    let preview = run(preview_sync_dataset(&remote)).unwrap();
+    assert_eq!(preview.summary.vocabulary, 0);
+    assert_eq!(preview.summary.grammar, 1);
+    assert_eq!(preview.summary.categories, 0);
+    assert!(preview.summary.recent_update.is_some());
+    assert!(preview.ready);
+    assert_eq!(remote.files.lock().unwrap().len(), files);
+    assert_eq!(sync_outbox(&db).unwrap(), before);
+}
+
+#[test]
+fn checkpoint_only_category_preview_has_a_recent_update() {
+    let remote = MemoryStore::default();
+    let mut db = replica();
+    create_category(&db, "Category before checkpoint").unwrap();
+    run(synchronize(&mut db, &remote)).unwrap();
+    let preview = run(preview_sync_dataset(&remote)).unwrap();
+    assert!(preview.ready);
+    assert_eq!(preview.summary.categories, 1);
+    assert!(preview.summary.recent_update.is_some());
 }

@@ -1,3 +1,6 @@
+DROP TABLE sync_upload_ids;
+DROP TABLE sync_cycle_history;
+DROP TABLE sync_media_anomalies;
 DROP TRIGGER sync_note_lock;
 DROP TRIGGER sync_note_delete_lock;
 DROP TRIGGER sync_grammar_card_lock;
