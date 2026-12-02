@@ -2,7 +2,7 @@
 
 Date: 2026-12-02. Review base and local integration: `22c942469dfa1a96335553e286442412abcf5f51`.
 The exact tested source commit and final check results are recorded in [verification.json](verification.json).
-This closes the six source findings from the standards and specification reviews; real-provider acceptance remains pending.
+This addresses the original six findings. A focused re-review found an additional shared-rating undo boundary; its reproduction and follow-up fix are recorded in [quota-undo.md](quota-undo.md). Real-provider acceptance remains pending.
 
 ## Standards findings
 
