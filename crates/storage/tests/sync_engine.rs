@@ -815,6 +815,10 @@ fn shared_rating_undo_and_grammar_deletion_release_quota_in_both_orders() {
         apply_sync_operations(db, &[resolution.clone()], "confirmed-deletion").unwrap();
         assert!(sync_conflicts(db).unwrap().is_empty());
         assert!(get_grammar(db, n.id).is_err());
+        assert_eq!(
+            sync_card_history(db, &conflict.entity.sync_id).unwrap(),
+            sync_card_history(&a, &conflict.entity.sync_id).unwrap()
+        );
     }
 }
 

@@ -673,6 +673,16 @@ fn apply_resolution(
             if !crate::sync_apply::is_deleted(db, &c.entity)? || *kind != c.entity.entity_kind {
                 return Err(invalid("Entity is not deleted"));
             }
+            if *kind == EntityKind::Card {
+                for row in sync_card_history(db, &c.entity.sync_id)? {
+                    let id = match row {
+                        wire::SnapshotRecord::Rating(r) => r.op_id,
+                        wire::SnapshotRecord::Undo(r) => r.op_id,
+                        _ => continue,
+                    };
+                    crate::sync_apply::set_history_active(db, &id, false)?;
+                }
+            }
             db.execute("UPDATE sync_conflicts SET status='resolved',resolved_by_op=?1 WHERE conflict_id=?2",params![op.op_id,result.conflict_id])?;
             return Ok(());
         }

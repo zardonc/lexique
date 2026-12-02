@@ -83,8 +83,17 @@ and entity checks. This covers undo-before-deletion receivers that did not creat
 the card-conflict row seen by deletion-before-undo receivers. The existing
 four-replica regression reproduced the real replay rejection, verifies rejection
 of an altered branch ID and confirms deletion under both delivery orders. All 20
-sync-engine tests passed in 1.48 seconds. Native replay and in-flight shutdown
-retry remain pending.
+sync-engine tests passed in 1.48 seconds. Runtime `52d9061` reconciled B without
+pending changes or conflicts. Its native WebView closed in 56 ms while a
+Google-targeted HTTPS CONNECT request awaited a stalled process-local proxy
+response. The owned native process exited, its one pending record remained exact
+and normal-network restart/publication passed. The controlled proxy was stopped.
+
+Final history readback found one active undo flag on the already deleted B card.
+Deletion confirmation now marks that card's retained ratings/undos inactive.
+The four-replica regression checks full history equality in addition to content,
+quota and branch validation; all 20 sync-engine tests passed in 3.17 seconds.
+Final native history and first-connect replacement readback remain pending.
 
 | Scenario | Verified status |
 | --- | --- |
