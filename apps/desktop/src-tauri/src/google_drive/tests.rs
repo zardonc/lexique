@@ -168,10 +168,17 @@ async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
                     }
                 }
             }
-            captured
-                .lock()
-                .unwrap()
-                .push(String::from_utf8_lossy(&request).into_owned());
+            let request = String::from_utf8_lossy(&request).into_owned();
+            let body = if status == 200 && request.starts_with("POST /drive/v3/files HTTP/") {
+                let mut file: serde_json::Value = serde_json::from_str(&body).unwrap();
+                file.as_object_mut()
+                    .unwrap()
+                    .retain(|key, _| matches!(key.as_str(), "kind" | "id" | "name" | "mimeType"));
+                file.to_string()
+            } else {
+                body
+            };
+            captured.lock().unwrap().push(request);
             if status == 0 {
                 continue;
             }

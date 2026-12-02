@@ -27,5 +27,6 @@ Logs and the native receipt are retained under
 devices; the earlier package, learning data and acceptance evidence are retained.
 The external OAuth JSON remains outside Git and application builds.
 
-Real OAuth consent and the six Drive scenarios remain pending. This regression
-does not establish authenticated synchronization or release readiness.
+Real OAuth authorization and account confirmation passed on rebuilt runtime
+`06465d7`. Provider results continue in [real-drive.md](real-drive.md); this
+command regression does not establish synchronization or release readiness.

@@ -640,7 +640,7 @@ impl GoogleDriveStore {
                 self.oauth
                     .http
                     .client
-                    .post(format!("{}/files", self.api))
+                    .post(format!("{}/files?fields={FILE_FIELDS}", self.api))
                     .bearer_auth(token)
                     .json(metadata),
                 true,

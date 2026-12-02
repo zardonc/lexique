@@ -2,8 +2,10 @@
 
 `ae10ad7` 的全部 11 项 CI 检查通过。真实 Drive 验收发现原生 OAuth 动作名与前端不匹配，
 现已明确映射 `oauth_start`／`oauth_cancel`；原生回归先复现失败，修正后八项同步运行时
-测试在 0.50 秒通过，格式检查通过。新运行时的实际授权与六项云端场景仍待完成，
-见 [OAuth 命令验收](evidence/issue-238/oauth-actions.md)。
+测试在 0.50 秒通过，格式检查通过。重建运行时 `06465d7` 已完成真实授权与账号确认，
+实际令牌／客户端原值审计零命中。首次真实根目录响应缺少校验所需字段；已明确请求完整
+元数据，35 项适配器测试在 6.49 秒通过。完整云端会合仍待验证，见
+[OAuth 命令验收](evidence/issue-238/oauth-actions.md)及[真实 Drive 验收](evidence/issue-238/real-drive.md)。
 
 当前运行时 `a01a545` 已从源码 `20b83f3` 重新构建 Windows x64 包，188 文件回读校验通过；
 实际 WebView2／SQLite 保存、识别评分、正常重启、评分幂等重试及 pending 保留通过，两个
