@@ -1,7 +1,9 @@
 # 骨架验证记录
 
 当前运行时 `a01a545` 已从源码 `20b83f3` 重新构建 Windows x64 包，188 文件回读校验通过；
-真实 Drive 和当前包本地原生验收仍未完成，见[当前包记录](evidence/issue-238/current-package.md)。
+实际 WebView2／SQLite 保存、识别评分、正常重启、评分幂等重试及 pending 保留通过，两个
+本次进程正常退出。当前包 v6 备份／恢复仍被原生文件选择器控制失败阻断，真实 Drive
+仍未验收，见[当前包记录](evidence/issue-238/current-package.md)。
 该提交的 CI 后端断言已执行通过，随后 WASM ABI 检查因旧 schema 21 预期失败；
 `scripts/check-wasm.mjs` 已改为当前 schema 24，同一编译产物的本地检查由失败转为通过。
 这项脚本修正不改变运行时或新包，远端新提交结果仍待返回。

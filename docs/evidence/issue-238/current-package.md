@@ -27,8 +27,20 @@ review rejected alternate process termination; it was not bypassed, and the proc
 later exited with code 1. The integration checkout's already installed dependencies
 allowed the build above without installing or copying another dependency tree.
 
-Packaged native save/restart and complete v6 backup/preview/restore acceptance are
-pending. Compilation and archive validation do not prove these checks. Real OAuth
+Actual packaged WebView2/SQLite save, recognition rating, normal restart and rating
+retry passed on a new isolated synthetic device. Records, saved schedule, history,
+sync tables and pending outbox data were preserved; retry returned the original
+rating outcome. All 187 manifest entries and the launched executable matched the
+ZIP. Native close exited both owned processes with code 0; final process checks
+found neither running. Exact logs, screenshots and readback are retained in the
+[native acceptance receipt](../../../target/issue-238-current/native/README.md).
+
+Packaged complete v6 backup/preview/restore remains unrun: permitted Computer Use
+could not connect its native pipe (os error 2) after retry/reset, so Windows file
+pickers could not be controlled. No alternate UI Automation workaround was used.
+The separately precompiled native-library v6 archive test remains distinct evidence.
+Crash shutdown, committed conflict-alternative restore and retained-quota restore
+were not claimed by this packaged check. Real OAuth
 and all six Drive scenarios remain unrun behind the prior Connect approval rejection;
 fresh authorization and system-browser consent are still pending. This text-resource
 package has no speech runtime/model, so listening/full-audio, other-platform,
