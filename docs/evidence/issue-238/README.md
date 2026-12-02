@@ -11,6 +11,10 @@ created, modified or deleted. #238 remains open.
 
 ## Source and fixed artifact
 
+The artifact below retains its original source attribution. The rebuilt package
+including the review and shared-rating fixes is recorded in [current-package.md](current-package.md);
+its packaged native acceptance remains pending.
+
 Base: `a8c02bc0f270b84fea61f95777ec8fae49f034f2`.
 Runtime source/build: `6b8316a89ac628791486d1c83bda6b3dd46ee2c5`.
 The latest local integration branch was merged before that commit.
