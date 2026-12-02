@@ -1212,3 +1212,26 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 用户确认原词、句号和声线长度候选均无改善；句内截词虽正确完整，但保留句内读法，不满足独立词音要求。截词方案不接入，Pico 全面替换保持未通过人工验收；句子朗读获认可不代表词典单词朗读合格，详见[短词验收结论](evidence/tts-generation/pico-shortword-review-2026-11-30.md)。
 
 2026-12-01：用户确认 Pico FP32 原始孤立词仍读错，排除仅 INT8 量化或封装后处理因素；暂不考虑 KittenTTS 与 Supertonic 3 混用。补充使用 KittenTTS 2 Mini（ONNX int8 CPU，快照 `8e89ae2a718e`）生成 12 条独立词（Camille／Louis）与 24 条女声声线及句号对照（Camille／Chloe／Manon × 裸词／加句号），数值、回读与压缩包校验通过。人工听审确认 Mini 读音正确、男声基本通过，但女声中 `Chloe` 略有上扬（相对另两个较好），`Camille` 与 `Manon` 始终声调上扬且与句号无关。用户决定暂时不替换语音模型，保留本分支验证结论与文档，见[Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
+
+
+## Google Drive v1 集成回归与 Windows x64 验收准备（#238）
+
+运行时代码 `6b8316a89ac628791486d1c83bda6b3dd46ee2c5` 保留完整大 CSV 本地导入与
+事务 outbox，发布仍执行 1 MiB JSON 行上限并保留失败的待发数据。严格 CI Clippy、
+Rust 格式／locked workspace、338 项后端、237 项原生（3 项有意忽略的辅助入口）及
+551 项浏览器检查通过；原生九分区保持每次单线程与 60 秒硬限。
+
+固定 Windows x64 ZIP 53,096,966 字节，188 个文件经打包器回读验证。真实原生 A 的
+查询／保存、强制终止后重启、独立 B 初始化、复制 C 的副本轮换与原 pending 来源保留
+通过；关闭至 WebView 退出 A／B／C 分别为 62／56／51 ms，随后确认本次进程均退出。
+实际客户端 ID／秘密的原值扫描无匹配，未打印或持久化原值。
+
+**真实 Google Drive 六场景尚未验收，#238 保持开放。** OAuth 启动被自动批准审查拦截：
+本子上下文不接受父 agent 或其他线程工具返回的授权作为可信用户批准。没有取得令牌或
+创建／修改／删除云文件；真实上传、双端会合、额度／冲突、网络在途退出、令牌原值审计
+及包含完整音频的首次连接替换仍待执行。当前包不含语音模型／运行时。
+
+完整命令、日志、原生截图／SQLite 回读、固定构建身份和恢复步骤见
+[#238 验收准备](evidence/issue-238/README.md)。macOS 实机、Google 生产 OAuth 审核、
+v1.1 GC／退役、OneDrive、M6 浏览器持久化与同步、干净机器及正式发行均仍未验；
+父任务最终独立审查和交付尚未完成。
