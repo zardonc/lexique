@@ -117,6 +117,7 @@ jobs:
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             arch: amd64_arm64
+            test_threads: 1
           - os: macos-15-intel
             target: x86_64-apple-darwin
           - os: macos-latest
@@ -126,8 +127,8 @@ jobs:
       CARGO_BUILD_TARGET: ${{ matrix.target }}
       # Resource-heavy tests must fit the existing 60-second execution limit.
       CARGO_PROFILE_TEST_OPT_LEVEL: '3'
-      # V03 serializes its database fixtures; independent checks can run concurrently.
-      RUST_TEST_THREADS: '4'
+      # Windows ARM runs serially; V03 isolates its fixtures on parallel runners.
+      RUST_TEST_THREADS: ${{ matrix.test_threads || 4 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
