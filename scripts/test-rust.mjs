@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const TIMEOUT_MS = 60_000;
@@ -20,7 +21,7 @@ function completion(child) {
   });
 }
 
-export async function prepareRustTests(spawnProcess = spawn) {
+async function discoverRustTests(spawnProcess = spawn) {
   const compiler = spawnProcess('cargo', ['test', '--locked', ...BACKEND_TARGETS, '--no-run', '--message-format=json'], {
     stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
   });
@@ -36,6 +37,11 @@ export async function prepareRustTests(spawnProcess = spawn) {
   const [code] = await Promise.all([completion(compiler), artifacts]);
   if (code !== 0) throw new Error(`Cargo Rust test preparation failed (${code}).`);
   if (executables.size === 0) throw new Error('Cargo returned no Rust test executables to prepare.');
+  return executables;
+}
+
+export async function prepareRustTests(spawnProcess = spawn) {
+  const executables = await discoverRustTests(spawnProcess);
   // Prepare measured Windows executable startup separately from the timed assertions.
   for (const executable of executables) {
     const code = await completion(spawnProcess(executable, ['--list'], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true }));
@@ -44,9 +50,62 @@ export async function prepareRustTests(spawnProcess = spawn) {
   return executables.size;
 }
 
+function terminate(child) {
+  if (!child.pid) return;
+  if (IS_WINDOWS) {
+    const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'inherit', windowsHide: true });
+    killer.on('error', (error) => { console.error(error); child.kill('SIGKILL'); });
+  } else {
+    process.kill(-child.pid, 'SIGKILL');
+  }
+}
+
+export async function runRustTests(executables, spawnProcess = spawn, timeoutMs = TIMEOUT_MS) {
+  const active = new Set();
+  let failed = false;
+  const timer = setTimeout(() => {
+    console.error(`Rust tests exceeded the hard ${timeoutMs / 1000}-second limit.`);
+    failed = true;
+    for (const child of active) terminate(child);
+  }, timeoutMs);
+  async function execute(command, args) {
+    let child;
+    try {
+      console.log(`Running Rust tests: ${command}`);
+      child = spawnProcess(command, args, { stdio: 'inherit', detached: !IS_WINDOWS, windowsHide: true });
+      active.add(child);
+      if (await completion(child) !== 0) failed = true;
+    } catch (error) {
+      console.error(error);
+      failed = true;
+    } finally {
+      active.delete(child);
+    }
+  }
+  try {
+    // V03 measures SQLite contention without competing test executable workloads.
+    const preflight = [...executables].filter((executable) => /^preflight_24-/.test(basename(executable)));
+    const queue = [...executables].filter((executable) => !preflight.includes(executable));
+    for (const executable of preflight) {
+      if (failed) break;
+      await execute(executable, []);
+    }
+    async function worker() {
+      while (!failed && queue.length) await execute(queue.shift(), []);
+    }
+    await Promise.all([worker(), worker()]);
+    if (!failed) await execute('cargo', ['test', '--locked', ...BACKEND_TARGETS, '--doc']);
+    return failed ? 1 : 0;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv.includes('--warmup')) {
     console.log(`Prepared ${await prepareRustTests()} Rust test executables; no tests executed.`);
+  } else if (targets === BACKEND_TARGETS) {
+    process.exitCode = await runRustTests(await discoverRustTests());
   } else {
     const child = spawn('cargo', ['test', '--locked', ...targets], {
       stdio: 'inherit',
@@ -56,12 +115,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const timer = setTimeout(() => {
       console.error(`Rust tests exceeded the hard ${TIMEOUT_MS / 1000}-second limit.`);
       process.exitCode = 1;
-      if (IS_WINDOWS) {
-        const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'inherit', windowsHide: true });
-        killer.on('error', (error) => { console.error(error); child.kill('SIGKILL'); });
-        return;
-      }
-      process.kill(-child.pid, 'SIGKILL');
+      terminate(child);
     }, TIMEOUT_MS);
     child.on('error', (error) => {
       clearTimeout(timer);

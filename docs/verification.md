@@ -1296,3 +1296,26 @@ Rust 格式／locked workspace、338 项后端、237 项原生（3 项有意忽�
 [#238 验收准备](evidence/issue-238/README.md)。macOS 实机、Google 生产 OAuth 审核、
 v1.1 GC／退役、OneDrive、M6 浏览器持久化与同步、干净机器及正式发行均仍未验；
 父任务最终独立审查和交付尚未完成。
+
+## Backend execution runner (#239)
+
+2026-12-02: The [backend runner](../scripts/test-rust.mjs) discovers the exact
+precompiled test artifacts for core, storage, dictionary and sync. It executes
+`preflight_24` exclusively first, then at most two executables concurrently,
+and finally Cargo doctests. One hard 60-second deadline covers all executable
+execution and doctests; compilation and warmup remain separate. Existing test
+assertions, V03 timing budgets and per-executable thread settings are preserved.
+
+Windows x64 validation with test optimization level 3, four test threads and the
+default file-backed V03 fixtures passes `pnpm rust:test:build` and the unchanged
+`pnpm test:rust` command (20.88 seconds wall time). The captured Cargo inventory
+matches all 42 executable runs exactly once; 346 tests pass with no failures,
+ignored tests or filters, and all four zero-test doctest packages complete. All
+nine V03 samples pass, with maximum transaction / writer times of 40.38 / 63.40 ms.
+Five [real-child runner regressions](../scripts/test-rust.test.mjs) cover artifact
+selection, exclusive preflight, bounded concurrency, doctests, failures, launch
+errors and shared-deadline process-tree termination. `pnpm test:tooling`,
+`pnpm test:docs`, Rust formatting and JavaScript syntax checks pass. Full logs and
+inventory checks are retained under `target/native-ci-runner/` in the validation
+worktree. Native CI recovery on macOS Intel and Windows ARM remains unverified;
+frontend and native application suites were not rerun for this runner-only change.
