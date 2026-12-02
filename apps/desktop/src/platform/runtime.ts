@@ -25,6 +25,7 @@ import { noteImportRuntime } from './note-import';
 import { noteExportRuntime } from './note-export';
 import { reviewScopeSchema, type ReviewScope } from './review-scope';
 import { applyQueueDelta, queueCursor } from './queue-delta';
+import { syncRuntime } from './sync';
 
 async function dictionaryUpload(file: File) {
   if (!/\.mdx$/i.test(file.name) || !file.size || file.size > 128 * 1024 * 1024) throw { code: 'limit', message: 'MDX: non-empty, at most 128 MiB' };
@@ -118,7 +119,7 @@ const batchSchema = z.object({ operation: z.string().min(1).max(128), cancelled:
 export type BatchRequest = z.infer<typeof batchRequestSchema>;
 export type BatchStatus = z.infer<typeof batchSchema>;
 
-export interface RuntimeAdapter extends Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime> {
+export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime> {
   readonly startRestore: (operation: string, pendingRequests?: readonly RawPendingRequest[]) => Promise<RestoreStatus>;
   readonly restoreStatus: (operation: string) => Promise<RestoreStatus>;
   readonly onRestoreProgress: (callback: (status: RestoreStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
@@ -195,6 +196,7 @@ async function readShortcut(command: string, shortcut?: string) {
 }
 
 export const runtime: RuntimeAdapter = {
+  ...syncRuntime,
   ...translationRuntime,
   ...noteImportRuntime,
   ...restoreRuntime,

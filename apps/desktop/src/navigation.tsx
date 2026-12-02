@@ -1,5 +1,6 @@
 import { BookOpen, BookMarked, Layers, Languages, Library, ListChecks, Settings, SpellCheck, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { Messages } from './content';
+import type { ReactNode } from 'react';
 
 const icons = [BookOpen, SpellCheck, BookMarked, Layers, Library, Languages, ListChecks, Settings] as const;
 
@@ -10,9 +11,10 @@ interface NavigationProps {
   readonly disabled?: boolean;
   readonly onSelect: (page: number) => void;
   readonly onToggle: () => void;
+  readonly footer?: ReactNode;
 }
 
-export function Navigation({ text, selected, collapsed, disabled, onSelect, onToggle }: NavigationProps) {
+export function Navigation({ text, selected, collapsed, disabled, onSelect, onToggle, footer }: NavigationProps) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleLabel = collapsed ? text.expand : text.collapse;
   return <aside className="sidebar">
@@ -26,7 +28,7 @@ export function Navigation({ text, selected, collapsed, disabled, onSelect, onTo
         {Icon && <Icon size={19} aria-hidden="true" />}<span className="nav-label">{label}</span>
       </button>;
     })}</nav>
-    <button className="collapse" type="button" aria-label={toggleLabel} title={toggleLabel} onClick={onToggle}>
+    {footer}<button className="collapse" type="button" aria-label={toggleLabel} title={toggleLabel} onClick={onToggle}>
       <ToggleIcon size={18} aria-hidden="true" /><span className="nav-label">{toggleLabel}</span>
     </button>
   </aside>;

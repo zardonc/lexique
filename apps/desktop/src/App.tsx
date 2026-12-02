@@ -37,6 +37,12 @@ import { GrammarEditor } from './grammar-editor';
 import { useLearningCategories } from './learning-categories';
 import type { NotebookMutation } from './learning-categories';
 import { errorMessage } from './platform/vocabulary';
+import { useSync } from './use-sync';
+import { SyncSettings } from './sync-settings';
+import { SyncSidebar } from './sync-sidebar';
+import { syncMessages } from './sync-content';
+import { useSyncConflicts } from './use-sync-conflicts';
+import { SyncConflicts } from './sync-conflicts';
 
 const themes: readonly Theme[] = ['white', 'sepia', 'dark'];
 const locales: readonly Locale[] = ['zh', 'en', 'fr'];
@@ -71,12 +77,12 @@ function Header({ text, preferences, onLocal, selectionError }: HeaderProps) {
 }
 
 function PageIntroduction({ page, text }: { readonly page: number; readonly text: Messages }) {
-  if (page === 3 || page === 1) return null;
+  if (page === 3 || page === 1 || page === 8) return null;
   return <><span className="page-index" aria-hidden="true">{String(page + 1).padStart(2, '0')}</span>
     <h2 id="page-title">{page === 7 ? text.settingsTitle : text.title}</h2><p className="intro">{page === 7 ? text.settingsIntro : text.intro}</p></>;
 }
 
-function pageTitleId(page: number) { return page === 3 || page === 1 ? 'main-page-heading' : 'page-title'; }
+function pageTitleId(page: number) { return page === 3 || page === 1 || page === 8 ? 'main-page-heading' : 'page-title'; }
 
 function SettingsPanels({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
   return <><TranslationSettingsPanel runtime={runtime} locale={locale} /><ReviewSettingsPanel runtime={runtime} locale={locale} /><SpeechSettings runtime={runtime} locale={locale} />
@@ -92,6 +98,8 @@ export function App({ runtime }: { readonly runtime: RuntimeAdapter }) {
 
 function useLearningState(runtime: RuntimeAdapter) {
   const preferences = useInterfacePreferences(runtime);
+  const sync = useSync(runtime);
+  const syncConflicts = useSyncConflicts(runtime, sync);
   const { locale, theme } = preferences.value;
   const [collapsed, setCollapsed] = useState(false), [backupPaused, setBackupPaused] = useState(false);
   const [notesBusy, setNotesBusy] = useState(false), [categoryVersion, setCategoryVersion] = useState(0), [mutationError, setMutationError] = useState('');
@@ -101,8 +109,8 @@ function useLearningState(runtime: RuntimeAdapter) {
   const text = messages[locale], notebookText = notebookMessages[locale];
   const notebook = useNotebook(runtime);
   const grammar = useGrammarNotebook(runtime), categories = useLearningCategories(runtime, categoryVersion);
-  const clearEditors = () => { notebook.clear(); grammar.clear(); };
-  const editor = { ...(grammar.editor ? grammar : notebook), busy: notebook.busy || grammar.busy, clear: clearEditors };
+  const clearEditors = () => { notebook.clear(); grammar.clear(); syncConflicts.clear(); };
+  const editor = { ...(syncConflicts.selected ? syncConflicts : grammar.editor ? grammar : notebook), busy: notebook.busy || grammar.busy || sync.busy, clear: clearEditors };
   const guard = useLeaveGuard(runtime, editor, batch.working || notesBusy);
   const scopeChange = (action: () => void) => guard.request(() => { clearEditors(); action(); });
   const navigation = useLookupNavigation(scopeChange);
@@ -118,11 +126,17 @@ function useLearningState(runtime: RuntimeAdapter) {
     });
   };
   const page = navigation.page;
+  const pageHeading = page === 8 ? syncMessages[locale].conflicts : text.modules[page];
   const selection = useSelectionInput(runtime, { page, locale }, navigation.openInput);
+  useEffect(() => {
+    if (sync.version === 0) return;
+    setCategoryVersion((value) => value + 1); reviewChanged();
+    if (!editor.dirty) void Promise.all([notebook.refresh(), grammar.refresh()]);
+  }, [sync.version]);
   useEffect(() => { document.documentElement.lang = languageTags[locale]; }, [locale]);
   return { preferences, locale, theme, collapsed, backupPaused, notesBusy, mutationError, reviewVersion, reviewChanged, text, notebookText,
     notebook, grammar, categories, editor, guard, navigation, page, selection, mutate, scopeChange, batch, setBackupPaused,
-    toggleCollapsed: () => setCollapsed((value) => !value) };
+    sync, syncConflicts, pageHeading, toggleCollapsed: () => setCollapsed((value) => !value) };
 }
 
 function LearningPage({ runtime, state }: { readonly runtime: RuntimeAdapter; readonly state: ReturnType<typeof useLearningState> }) {
@@ -137,7 +151,8 @@ function LearningPage({ runtime, state }: { readonly runtime: RuntimeAdapter; re
     onOpen={(record) => scopeChange(() => { if ('title' in record) grammar.open(record); else notebook.open(record); })} />;
   if (page === 3) return <ReviewQueuePanel runtime={runtime} locale={locale} text={notebookText} />;
   if (page === 5) return null;
-  if (page === 7) return <SettingsPanels runtime={runtime} locale={locale} />;
+  if (page === 7) return <><SyncSettings runtime={runtime} sync={state.sync} locale={locale} onConflicts={() => navigation.changePage(8)} /><SettingsPanels runtime={runtime} locale={locale} /></>;
+  if (page === 8) return <SyncConflicts runtime={runtime} editor={state.syncConflicts} sync={state.sync} locale={locale} beforeChange={guard.request} />;
   return <div className="empty-state"><p>{text.pending[page]}</p><small>{text.scaffold}</small></div>;
 }
 
@@ -149,10 +164,11 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
   useEffect(() => { if (page === 5) setInputOpened(true); }, [page]);
   return <ExampleSpeechGroup><div className="app" data-theme={theme} data-collapsed={collapsed}>
     <a className="skip-link" href="#main-content">{text.skip}</a>
-    <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} onToggle={state.toggleCollapsed} />
+    <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} onToggle={state.toggleCollapsed}
+      footer={<SyncSidebar sync={state.sync} locale={locale} disabled={backupPaused || notesBusy} onSettings={() => navigation.changePage(7)} onConflicts={() => navigation.changePage(8)} />} />
     <div className="workspace"><fieldset className="backup-controls" disabled={backupPaused}><Header text={text} preferences={preferences} onLocal={selection.local} selectionError={selection.error} /></fieldset>
       <main id="main-content" tabIndex={-1}>
-        <p className="eyebrow">{text.eyebrow}</p><h1 id="main-page-heading">{text.modules[page]}</h1><StartupFeedback runtime={runtime} status={startup} locale={locale} />
+        <p className="eyebrow">{text.eyebrow}</p><h1 id="main-page-heading">{state.pageHeading}</h1><StartupFeedback runtime={runtime} status={startup} locale={locale} />
         <section className="page-content" aria-labelledby={pageTitleId(page)}>
           <BackupSettings runtime={runtime} locale={locale} beforeStart={scopeChange} onPause={state.setBackupPaused} onResolved={batch.confirmPending} visible={page === 7} restore={restore} />
           <fieldset className="backup-controls" disabled={backupPaused || notesBusy}>

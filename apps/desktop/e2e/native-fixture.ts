@@ -40,6 +40,8 @@ class NativeFixture {
     this.defaults = { runtime_status: { version: '0.1.0', schemaVersion: 20, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } },
       startup_status: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       startup_retry: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
+      sync_status: { state: 'disconnected', pending: 0, conflicts: 0, interval_minutes: 5, dataset_id: '1'.repeat(32), replica_id: '2'.repeat(32),
+        folder_id: null, folder_name: null, account_email: null, last_sync_at: null, replica_rotated: false, client_mode: 'external', datasets: [], created_folder_id: null, report: null, error: null },
       dictionary_lookup: lookup, dictionary_settings: [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
         { id: 'builtin-fra-eng', title: 'FreeDict fra-eng 0.4.1', content_hash: null, availability: 'available' },
         { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' }],
@@ -124,9 +126,10 @@ class NativeFixture {
   private async invoke(command: string, args?: Record<string, unknown>, options?: Call['options']) {
     this.calls.push(options === undefined ? { command, args } : { command, args, options });
     if (command.startsWith('plugin:event|')) return this.event(command, args);
-    const queue = this.responses[command];
+    const key = command === 'sync_action' ? `${command}:${(args?.action as { action: string }).action}` : command;
+    const queue = this.responses[key];
     if (!queue) return this.defaultReply(command, args);
-    const index = this.indexes[command] ?? 0; this.indexes[command] = index + 1;
+    const index = this.indexes[key] ?? 0; this.indexes[key] = index + 1;
     const response = queue[Math.min(index, queue.length - 1)];
     if (response.gate) await new Promise<void>((resolve) => { this.gates.set(response.gate!, resolve); });
     else if (response.delay) await new Promise((resolve) => setTimeout(resolve, response.delay));
