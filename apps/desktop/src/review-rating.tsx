@@ -27,7 +27,7 @@ function RatingChoices({ text, disabled, onRate }: {
     document.addEventListener('keydown', rate);
     return () => document.removeEventListener('keydown', rate);
   }, [disabled, onRate]);
-  return <div className="review-rating" ref={controls}><p>{text.ratingHint}</p><p className="rating-key-hint">{text.ratingKeys}</p>
+  return <div className="review-rating" ref={controls}><p>{text.ratingHint}</p>
     <div className="rating-choices">{ratings.map((rating, index) =>
       <Button variant="outline" key={rating} data-rating={rating} aria-keyshortcuts={String(index + 1)} disabled={disabled} onClick={() => onRate(rating)}>
         <kbd aria-hidden="true">{index + 1}</kbd>{text.ratings[index]}</Button>)}</div></div>;

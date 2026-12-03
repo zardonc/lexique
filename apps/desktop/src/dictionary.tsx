@@ -205,7 +205,6 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
         onChange={(event) => setKey(event.target.value)} />
       <Button type="submit" disabled={loading || tabs.catalogLoading || !!tabs.catalogError}>{loading ? text.loading : text.search}</Button></div>
     </form>
-    <p className="dictionary-hint">{text.hint}</p>
     <DictionaryTabStatus tabs={tabs} text={text} onSelect={(id) => { const select = () => { void tabs.select(id); }; if (preserveExcerpt) select(); else beforeSearch(select); }}>
     {result && <>
       <DictionaryLemmas runtime={runtime} locale={locale} query={tabs.query} dictionaryId={tabs.selected} sourceVersion={result.sha256}

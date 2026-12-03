@@ -104,7 +104,6 @@ export function RecognitionCard({ record, text, runtime, card, onRated, onSkip }
   const [ratingBusy, setRatingBusy] = useState(false);
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={(next) => { if (!ratingBusy) { setOpen(next); setRevealed(false); } }}>
-    <p>{text.recognition}</p>
     <div className="actions"><button onClick={() => { setRevealed(false); setOpen(true); }}>{text.openRecognition}</button></div>
     <DialogContent className="review-card" aria-describedby={undefined}><DialogTitle className="sr-only">{text.recognition}</DialogTitle>
       <section aria-label={text.recognition}>

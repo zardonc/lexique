@@ -32,7 +32,7 @@ export function Navigation({ text, selected, collapsed, disabled, onSelect, onTo
   };
   return <aside className="sidebar">
     <div className="brand"><span className="brand-mark" aria-hidden="true">L.</span>
-      <div className="brand-copy"><strong>Lexique</strong><span>{text.subtitle}</span></div>
+      <div className="brand-copy"><strong>Lexique</strong></div>
     </div>
     <Button className="nav-toggle" variant="ghost" aria-label={toggleLabel} title={toggleLabel} disabled={disabled} onClick={onToggle}>
       <ToggleIcon size={18} aria-hidden="true" /><span className="nav-label">{toggleLabel}</span>

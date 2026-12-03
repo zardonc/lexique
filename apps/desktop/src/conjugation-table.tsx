@@ -102,7 +102,7 @@ export function ConjugationBlocks({ table, query, text, mode, order, runtime, lo
   const activeSpeech = useRef<(() => void) | null>(null);
   function startSpeech(cancel: () => void) { activeSpeech.current?.(); activeSpeech.current = cancel; }
   const other = table.cells.filter((cell) => cell.tense === null);
-  return <><p className="dictionary-hint">{notebookMessages[locale].machineVoice} · Supertonic 3</p>
+  return <>
     <div className="conjugation-blocks">{order.map((code) => <section className="conjugation-block"
     key={code} data-tense={code} data-priority={priority.has(code)} aria-labelledby={`tense-${code}`}>
     <header><h4 lang="fr" id={`tense-${code}`}>{conjugationTitles[code]}</h4>{priority.has(code) && <small>★ {text.priority}</small>}</header>

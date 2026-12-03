@@ -28,7 +28,6 @@
 .vocabulary-list .note-record-meta span, .note-record-meta time { color: var(--lx-muted); font-size: 11px; }
 .notebook-editor-toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
 .notebook-editor-toolbar .notebook-back, .learning-list-pane .notebook-open-detail { display: none; }
-.notebook-placeholder { padding-block: 100px; text-align: center; color: var(--lx-muted); }
 .notebook-workspace .vocabulary-editor { margin-top: 0; border-top: 0; padding-top: 0; }
 .vocabulary-editor textarea, .vocabulary-editor input:not([type='checkbox']) { border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); min-width: 0; max-width: 100%; }
 .vocabulary-editor textarea { min-height: 120px; }

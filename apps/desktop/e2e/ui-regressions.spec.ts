@@ -13,16 +13,6 @@ test('notebook list renders stored millisecond dates for vocabulary and grammar'
   await expect(page.locator('.vocabulary-list time')).toHaveAttribute('datetime', '2026-12-02T12:00:00.000Z');
 });
 
-for (const width of [390, 640]) {
-  test(`French preview fits ${width}px with wider fallback font metrics`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await nativeFixture(page, { interface_preferences: [{ value: { locale: 'fr', theme: 'neo_ink' } }] });
-    await page.goto('/');
-    await page.addStyleTag({ content: '.preview-label { font-family: Verdana, sans-serif; }' });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  });
-}
-
 test('source text and expanded example original use full narrow-window width', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 });
   await nativeFixture(page, { vocabulary_list: [{ value: [{ ...record, example_fr: 'Une école.', example_source: record.reference }] }] });

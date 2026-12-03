@@ -50,20 +50,12 @@ function Header({ text, preferences, onLocal, selectionError, navigation }: Head
   useEffect(() => { if (preferences.state === 'saved') notify(preferences.text.saved); }, [preferences.state, preferences.text.saved, notify]);
   return <header className="topbar"><CommandBar text={text} selectionLabel={lookupInputMessages[preferences.value.locale].local}
     onLocal={onLocal} onDictionary={navigation.searchDictionary} onConjugation={navigation.searchConjugation} />
-    <span className="preview-label">{text.preview}</span><div className="interface-preferences-state" id="interface-preferences-state">
+    <div className="interface-preferences-state" id="interface-preferences-state">
     <p aria-live="polite">{preferences.message}</p>
     {preferences.error && <div role="alert">{preferences.text.failed}: {preferences.error}
       <button disabled={preferences.busy} onClick={preferences.retry}>{preferences.text.retry}</button></div>}
   </div>{selectionError && <p role="alert">{selectionError}</p>}</header>;
 }
-
-function PageIntroduction({ page, text }: { readonly page: number; readonly text: Messages }) {
-  if (page === 3 || page === 1) return null;
-  return <><span className="page-index" aria-hidden="true">{String(page + 1).padStart(2, '0')}</span>
-    <h2 id="page-title">{page === 7 ? text.settingsTitle : text.title}</h2><p className="intro">{page === 7 ? text.settingsIntro : text.intro}</p></>;
-}
-
-function pageTitleId(page: number) { return page === 3 || page === 1 ? 'main-page-heading' : 'page-title'; }
 
 export function App({ runtime }: { readonly runtime: RuntimeAdapter }) {
   const startup = useStartup(runtime), restore = useFormalRestore(runtime, startup);
@@ -130,7 +122,7 @@ function LearningPage({ runtime, state, onDetail }: { readonly runtime: RuntimeA
   if (page === 3) return <ReviewQueuePanel runtime={runtime} locale={locale} text={notebookText} />;
   if (page === 5) return null;
   if (page === 7) return null;
-  return <div className="empty-state"><p>{text.pending[page]}</p><small>{text.scaffold}</small></div>;
+  return <div className="empty-state"><p>{text.pending[page]}</p></div>;
 }
 
 function EditorPanels({ runtime, state }: { readonly runtime: RuntimeAdapter; readonly state: ReturnType<typeof useLearningState> }) {
@@ -162,7 +154,6 @@ function LearningPanels({ runtime, state }: { readonly runtime: RuntimeAdapter; 
             {page === 2 && <Button className="notebook-back" variant="outline" onClick={() => setShowList(true)}>{notebookText.backToList}</Button>}
             <Button variant="ghost" disabled={state.editor.busy} onClick={() => scopeChange(() => {})}>{notebookText.notesText.cancel}</Button>
           </div>}
-          {page === 2 && !hasEditor && <p className="notebook-placeholder">{notebookText.chooseNote}</p>}
           <EditorPanels runtime={runtime} state={state} />
         </div>
       </div>;
@@ -174,8 +165,7 @@ function LearningContent({ runtime, state, restore }: {
   const { page, locale, text, preferences, backupPaused, notesBusy, scopeChange, batch, navigation, selection, notebookText } = state;
   const [inputOpened, setInputOpened] = useState(false), [settingsGroup, setSettingsGroup] = useState('interface');
   useEffect(() => { if (page === 5) setInputOpened(true); }, [page]);
-  return <section className="page-content" aria-labelledby={pageTitleId(page)}>
-    <PageIntroduction page={page} text={text} />
+  return <section className="page-content" aria-labelledby="main-page-heading">
     <SettingsShell runtime={runtime} locale={locale} text={text} preferences={preferences} visible={page === 7} disabled={backupPaused || notesBusy}
       group={settingsGroup} onGroup={setSettingsGroup} backup={<BackupSettings runtime={runtime} locale={locale} beforeStart={scopeChange} onPause={state.setBackupPaused} onResolved={batch.confirmPending} visible={page === 7 && settingsGroup === 'backup'} restore={restore} />} />
     <fieldset className="backup-controls" disabled={backupPaused || notesBusy}>
@@ -196,7 +186,7 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
     <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} onToggle={state.toggleCollapsed} />
     <div className="workspace"><fieldset className="backup-controls" disabled={backupPaused || notesBusy}><Header text={text} preferences={preferences} navigation={navigation} onLocal={selection.local} selectionError={selection.error} /></fieldset>
       <main id="main-content" tabIndex={-1}>
-        <p className="eyebrow">{text.eyebrow}</p><h1 id="main-page-heading">{text.modules[page]}</h1><StartupFeedback runtime={runtime} status={startup} locale={locale} />
+        <h1 id="main-page-heading">{text.modules[page]}</h1><StartupFeedback runtime={runtime} status={startup} locale={locale} />
         <LearningContent runtime={runtime} state={state} restore={restore} /><RuntimeStatusPanel runtime={runtime} text={text} />
       </main>
     </div>

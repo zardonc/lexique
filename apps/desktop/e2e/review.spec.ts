@@ -110,7 +110,7 @@ test('a saved word can be added to review without claiming audio is available', 
   await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.locator('.vocabulary-list button').click();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'review_add')
     .map((call) => call.args))).toEqual([{ vocabularyId: 1 }]);
@@ -125,11 +125,11 @@ test('existing cards are restored and a failed retry remains visible', async ({ 
   await page.goto('/');
   await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.locator('.vocabulary-list button').click();
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('database unavailable');
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
 });
 
 test('existing audio is restored without regenerating after reopening a saved word', async ({ page }) => {
@@ -163,7 +163,7 @@ test('missing cached audio can be regenerated for existing cards', async ({ page
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect(page.getByText('听音卡：语音已生成', { exact: true })).toBeVisible();
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'speech_generate')
     .map((call) => call.args))).toEqual([{ vocabularyId: 1, operation: expect.any(String) }]);
 });
@@ -343,7 +343,7 @@ test('speech generation failure keeps both cards and allows retry', async ({ pag
   await page.locator('.vocabulary-list button').click();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('model missing');
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'speech_generate').length)).toBe(2);

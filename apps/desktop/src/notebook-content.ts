@@ -8,7 +8,7 @@ import { noteExportMessages, grammarExportMessages } from './note-export-content
 export const notebookMessages = {
   zh: {
     draftReady: '已加入笔记草稿，尚未保存。',
-    backToList: '返回列表', chooseNote: '选择笔记查看与编辑', localSaved: '本地已保存', draftChanges: '有未保存修改', ratingKeys: '按 1–4 评分',
+    backToList: '返回列表', localSaved: '本地已保存', draftChanges: '有未保存修改',
     interchange: noteImportMessages.zh,
     grammarImport: grammarImportMessages.zh,
     exportText: noteExportMessages.zh,
@@ -27,7 +27,7 @@ export const notebookMessages = {
     batchProgress: '批量任务', cardsCreated: '已创建卡片', audioProgress: '音频完成', stopAudio: '停止剩余音频生成', audioCancelled: '已停止剩余生成；卡片与完成音频保留',
     pageSize: '每页记录数', previousPage: '上一页', nextPage: '下一页',
     exampleSense: '例句对应释义', exampleSenseUnspecified: '未指定释义', exampleSenseRequired: '请为新增或修改的例句选择释义。',
-    summary: '基本词汇信息', fallback: '收藏时的只读摘要', original: '词典原文', notes: '独立笔记', playExample: '播放例句', exampleSpeechLimit: '朗读仅支持规范化后最多 200 个字符；例句仍可完整保存。', exampleSpeechControl: '例句含有无法朗读的控制字符。', exampleFr: '法语例句', exampleZh: '例句中文译文', exampleUser: '个人例句', exampleLimit: '例句每项不能超过 20,000 个字符。',
+    summary: '基本词汇信息', original: '词典原文', notes: '独立笔记', playExample: '播放例句', exampleSpeechLimit: '朗读仅支持规范化后最多 200 个字符；例句仍可完整保存。', exampleSpeechControl: '例句含有无法朗读的控制字符。', exampleFr: '法语例句', exampleZh: '例句中文译文', exampleUser: '个人例句', exampleLimit: '例句每项不能超过 20,000 个字符。',
     pronunciation: '音标', grammar: '语法', translation: '中文译义', missing: '未提供', moreExamples: '更多例句', addExample: '添加例句', removeExample: '删除例句',
     collect: '加入生词本', existing: '已在生词本', view: '查看现有记录',
     save: '保存', saved: '已保存', saving: '正在保存…', unsaved: '尚未保存', retry: '重试',
@@ -52,7 +52,7 @@ export const notebookMessages = {
   },
   en: {
     draftReady: 'Added to a note draft. Not saved yet.',
-    backToList: 'Back to list', chooseNote: 'Choose a note to view and edit', localSaved: 'Saved locally', draftChanges: 'Unsaved changes', ratingKeys: 'Press 1–4 to rate',
+    backToList: 'Back to list', localSaved: 'Saved locally', draftChanges: 'Unsaved changes',
     interchange: noteImportMessages.en,
     grammarImport: grammarImportMessages.en,
     exportText: noteExportMessages.en,
@@ -71,7 +71,7 @@ export const notebookMessages = {
     batchProgress: 'Batch tasks', cardsCreated: 'Cards created', audioProgress: 'Audio complete', stopAudio: 'Stop remaining audio', audioCancelled: 'Remaining generation stopped; cards and completed audio kept',
     pageSize: 'Records per page', previousPage: 'Previous page', nextPage: 'Next page',
     exampleSense: 'Meaning for examples', exampleSenseUnspecified: 'Meaning not specified', exampleSenseRequired: 'Select a meaning for new or edited examples.',
-    summary: 'Word summary', fallback: 'Read-only summary saved at collection', original: 'Dictionary text', notes: 'Personal notes', playExample: 'Play example', exampleSpeechLimit: 'Speech supports at most 200 normalized characters; the complete example can still be saved.', exampleSpeechControl: 'The example contains unsupported control characters.', exampleFr: 'French example', exampleZh: 'Chinese translation of example', exampleUser: 'Personal example', exampleLimit: 'Each example field must be at most 20,000 characters.',
+    summary: 'Word summary', original: 'Dictionary text', notes: 'Personal notes', playExample: 'Play example', exampleSpeechLimit: 'Speech supports at most 200 normalized characters; the complete example can still be saved.', exampleSpeechControl: 'The example contains unsupported control characters.', exampleFr: 'French example', exampleZh: 'Chinese translation of example', exampleUser: 'Personal example', exampleLimit: 'Each example field must be at most 20,000 characters.',
     pronunciation: 'Pronunciation', grammar: 'Grammar', translation: 'Chinese translation', missing: 'Not provided', moreExamples: 'More examples', addExample: 'Add example', removeExample: 'Remove example',
     collect: 'Add to notebook', existing: 'Already in notebook', view: 'View existing record',
     save: 'Save', saved: 'Saved', saving: 'Saving…', unsaved: 'Unsaved', retry: 'Retry',
@@ -96,7 +96,7 @@ export const notebookMessages = {
   },
   fr: {
     draftReady: 'Ajouté au brouillon, pas encore enregistré.',
-    backToList: 'Retour à la liste', chooseNote: 'Choisissez une note à consulter et modifier', localSaved: 'Enregistré localement', draftChanges: 'Modifications non enregistrées', ratingKeys: 'Appuyez sur 1–4 pour évaluer',
+    backToList: 'Retour à la liste', localSaved: 'Enregistré localement', draftChanges: 'Modifications non enregistrées',
     interchange: noteImportMessages.fr,
     grammarImport: grammarImportMessages.fr,
     exportText: noteExportMessages.fr,
@@ -115,7 +115,7 @@ export const notebookMessages = {
     batchProgress: 'Tâches du lot', cardsCreated: 'Cartes créées', audioProgress: 'Audio terminé', stopAudio: 'Arrêter les audios restants', audioCancelled: 'Génération restante arrêtée ; cartes et audios terminés conservés',
     pageSize: 'Notes par page', previousPage: 'Page précédente', nextPage: 'Page suivante',
     exampleSense: 'Sens des exemples', exampleSenseUnspecified: 'Sens non précisé', exampleSenseRequired: 'Choisissez un sens pour les exemples ajoutés ou modifiés.',
-    summary: 'Résumé du mot', fallback: 'Résumé en lecture seule conservé à l’ajout', original: 'Texte du dictionnaire', notes: 'Notes personnelles', playExample: 'Écouter l’exemple', exampleSpeechLimit: 'La lecture accepte au plus 200 caractères normalisés ; l’exemple complet peut être enregistré.', exampleSpeechControl: 'L’exemple contient des caractères de contrôle non pris en charge.', exampleFr: 'Exemple en français', exampleZh: 'Traduction chinoise de l’exemple', exampleUser: 'Exemple personnel', exampleLimit: 'Chaque champ d’exemple est limité à 20 000 caractères.',
+    summary: 'Résumé du mot', original: 'Texte du dictionnaire', notes: 'Notes personnelles', playExample: 'Écouter l’exemple', exampleSpeechLimit: 'La lecture accepte au plus 200 caractères normalisés ; l’exemple complet peut être enregistré.', exampleSpeechControl: 'L’exemple contient des caractères de contrôle non pris en charge.', exampleFr: 'Exemple en français', exampleZh: 'Traduction chinoise de l’exemple', exampleUser: 'Exemple personnel', exampleLimit: 'Chaque champ d’exemple est limité à 20 000 caractères.',
     pronunciation: 'Prononciation', grammar: 'Grammaire', translation: 'Traduction chinoise', missing: 'Non fourni', moreExamples: 'Autres exemples', addExample: 'Ajouter un exemple', removeExample: 'Supprimer l’exemple',
     collect: 'Ajouter au carnet', existing: 'Déjà dans le carnet', view: 'Voir la fiche existante',
     save: 'Enregistrer', saved: 'Enregistré', saving: 'Enregistrement…', unsaved: 'Non enregistré', retry: 'Réessayer',

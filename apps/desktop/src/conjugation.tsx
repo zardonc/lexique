@@ -101,7 +101,6 @@ export function ConjugationPanel({ runtime, locale, initial, request, onChange, 
       <Input id="conjugation-key" lang="fr" value={key} maxLength={512} autoCapitalize="none" autoCorrect="off" spellCheck={false}
         disabled={loading} onChange={(event) => setKey(event.target.value)} />
       <Button type="submit" disabled={loading}>{loading ? text.loading : text.search}</Button></div></form>
-    <p className="dictionary-hint">{text.hint}</p>
     <div className="conjugation-controls"><ColoringControls runtime={runtime} text={text} mode={mode} onChange={setMode} />
       <OrderControls runtime={runtime} text={text} order={order} onChange={setOrder} /></div>
     {loading && <p role="status">{text.loading}</p>}

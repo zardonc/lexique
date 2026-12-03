@@ -43,7 +43,7 @@
 }
 
 .app h2, .app .brand-copy strong, .app .dictionary-entry h3, .app .conjugation-table h3 { font-family: var(--lx-font-serif); }
-.app .ipa, .app [lang='und'], .app .page-index, .app .runtime-cache dd { font-family: var(--lx-font-mono); }
+.app .ipa, .app [lang='und'], .app .runtime-cache dd { font-family: var(--lx-font-mono); }
 .app .frequency-badge[data-band='high'] { color: var(--lx-positive); }
 .app .frequency-badge[data-band='medium'] { color: var(--lx-primary); }
 .app .frequency-badge[data-band='low'] { color: var(--lx-warning); }

@@ -1307,3 +1307,18 @@ Dialog 运行依赖许可和 tslib 0BSD／版权通知完整；react-remove-scro
 | `pnpm test:docs`、`git diff --cached --check` | 通过；638 份文档、4,780 个本地链接；`target/ui-second-docs-final.log` |
 
 限制：本轮未改 Rust、数据库、IPC 或凭据存储，后端测试沿用既有证据。断网验收按用户要求跳过；Safari 15.4 的 CSS `@layer`／`:has()` 支持边界仍需确认，其他平台 GUI、干净机器和正式发行未验收。间接运行依赖源码归档来源限制仍见[随包通知](../apps/desktop/public/notices/ui/README.md)。
+
+## 页面非功能文案清理（2026-12-02）
+
+中英法界面保留各页功能标题，移除学习口号、重复页面介绍、装饰编号、品牌副标题、开发预览徽标、查询示例及笔记详情占位说明。
+复习按键提示由按钮内的数字与可访问快捷键表达；发音按钮保留机器语音标识，正文不重复显示引擎说明。
+翻译输入仅提示 5,000 字上限；状态、错误、评分含义、来源许可和保存／恢复影响说明保留。
+对应未使用文案、介绍组件和样式已清理，页面内容区关联到现有功能标题。
+
+| 命令／检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/ui-copy-{lint,typecheck,build}.log`；保留主 JS 块体积提示 |
+| `pnpm test:docs`、`git diff --cached --check` | 通过；638 份文档、4,780 个本地链接；`target/ui-copy-docs.log` |
+| `pnpm test:e2e --workers=4 --max-failures=3` | 全量 584 项通过（6.3 分钟）；`target/ui-copy-e2e-acceptance.log`；覆盖三主题／窄窗、三语字段、来源、保存保护、复习、设置和翻译 |
+
+限制：本轮仅改界面文案及其呈现，未重跑 Rust、Windows 原生和发行验收；既有存储与原生证据保留。断网验收继续按用户要求跳过。

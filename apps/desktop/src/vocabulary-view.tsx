@@ -130,7 +130,7 @@ export function VocabularyEditor({ notebook, text, viewExisting, runtime, onRevi
   const overLimit = characterCount(notes) > 20_000 || exampleOverLimit;
   return <section className="vocabulary-editor" aria-label={text.edit}>
     <SaveActions notebook={notebook} text={text} overLimit={overLimit} />
-    <p className="eyebrow">{text.fallback}</p>{notebook.editor.record
+    {notebook.editor.record
       ? <SavedVocabularySummary snapshot={snapshot} text={text} runtime={runtime} /> : <VocabularySummary snapshot={snapshot} text={text} runtime={runtime} />}
     <SpeechButton key={snapshot.headword} word={snapshot.headword} runtime={runtime} text={text} />
     <label htmlFor="personal-notes">{text.notes}</label>

@@ -187,7 +187,6 @@ test('expression controls retain keyboard access and machine-speech disclosure i
   for (const [locale, label, disclosure] of [['en', 'Play expression', 'Machine-generated speech'],
     ['fr', 'Écouter l’expression', 'Voix de synthèse'], ['zh', '播放表达', '机器合成语音']] as const) {
     await chooseInterface(page, 'locale', locale);
-    await expect(page.locator('.conjugation-table')).toContainText(`${disclosure} · Supertonic 3`);
     for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       await chooseInterface(page, 'theme', theme);
       const play = page.getByRole('button', { name: `${label}: nous avions lavé (${disclosure})`, exact: true });

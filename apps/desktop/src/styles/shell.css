@@ -28,10 +28,8 @@
 .command-capsule .command-lookup { border-radius: var(--lx-radius-pill); }
 .command-bar .selection-command { flex-shrink: 0; }
 .command-conjugation span { font-size: 12px; }
-.preview-label { font-size: 11px; color: var(--lx-muted); overflow-wrap: anywhere; }
 .app main { max-width: none; padding: 26px 28px 20px; background: transparent; }
 .page-content { margin-top: 22px; padding: 28px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-lg); background: var(--lx-surface); box-shadow: var(--lx-shadow); }
-.page-index { margin-bottom: 14px; }
 .settings-layout { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; }
 .settings-menu { flex-direction: column; align-self: start; background: var(--lx-surface-low); }
 .settings-menu button { width: 100%; white-space: normal; }
