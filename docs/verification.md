@@ -1362,3 +1362,10 @@ frontend and native application suites were not rerun for this runner-only chang
 100 ms 锁持有／250 ms 竞争写入预算，最大 48.78／62.77 ms。`7d193fb` 的
 macOS Intel 重跑在 126.86 ms 锁预算断言失败；新提交的远端恢复仍待 CI 确认。
 60 秒后端执行限制与各性能预算均保持不变。
+
+最终源码 `e7d01f8` 的原生 release 预编译及同步运行时 14 项通过。
+[新双设备包](evidence/issue-238/current-package.md#dual-device-package-at-e7d01f8)
+含 188 个核验文件、53,408,043 字节；打包程序的 A 保存／评分／重启／幂等重试和
+B 空库隔离通过，三个测试进程退出码均为 0 且已停止。实际旧 A/B/C 令牌审计零命中，
+外部客户端原值因配置不可用未比对。新源码的真实跨电脑 Drive、完整音频及远端 CI
+结果仍需按各自身份确认。

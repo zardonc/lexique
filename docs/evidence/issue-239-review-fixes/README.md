@@ -2,6 +2,7 @@
 
 Review base: `817d1d9386ff57f67e34b88e22395a435a1b7fba`.
 Reviewed source: `4e23be8a20b32ffd5059c6b357e3c7d8b261d61c`.
+Verified correction runtime source: `e7d01f88e175613d0e915550c36af0c83490091c`.
 
 ## Standards
 
@@ -37,10 +38,12 @@ Reviewed source: `4e23be8a20b32ffd5059c6b357e3c7d8b261d61c`.
 | `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed |
 | `pnpm --filter @lexique/desktop test:e2e sync-settings.spec.ts` | 8 passed |
 | `pnpm test:docs`, `git diff --check` | Passed |
-| `pnpm test:native:fixtures`, `pnpm desktop:build --no-bundle`, portable packaging | Passed; 188 verified files at source `6690bde` |
+| `pnpm test:native:fixtures`, `pnpm desktop:build --no-bundle`, portable packaging | Passed; 188 verified files at runtime source `e7d01f8` |
 | Packaged native save/rating/restart/retry and independent B | Passed; exact records, history and sync tables retained; all three launches exited normally |
 
 Logs are retained under [issue-239-review-fixes](../../../target/issue-239-review-fixes/reverify-backend-final.log).
+Package logs and the [native receipt](../../../target/issue-238-two-device-e7d01f8/native/local-results.json)
+are retained under `target/issue-238-two-device-e7d01f8/`.
 Focused storage regressions cover malformed checkpoint isolation, preserved frozen
 bytes and old cloud objects, exact restored card progress/history and memberships,
 and checkpoint-only note/card/Q&A branch selection. Concurrent Q&A edits from

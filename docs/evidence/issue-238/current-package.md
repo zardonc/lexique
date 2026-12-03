@@ -83,3 +83,33 @@ client values were not compared because the private configuration was unavailabl
 Cross-computer real Google Drive, full-audio, clean-machine, macOS execution,
 production OAuth and release acceptance remain open. #238 remains open and
 PR #239 remains draft; earlier provider evidence retains its own source identity.
+
+## Dual-device package at e7d01f8
+
+The [portable ZIP](../../../target/issue-238-two-device-e7d01f8/package/Lexique-0.1.0-windows-x64-portable.zip)
+uses runtime source `e7d01f88e175613d0e915550c36af0c83490091c`, including the
+[re-verification corrections](../issue-239-review-fixes/README.md). It contains
+188 verified files, 53,408,043 compressed bytes and 289,524,190 installed bytes.
+SHA256: `40378ec507f2d43490a4bb8fb4604b964a96902b0d1a2d691d24a0b05e556210`.
+Use the [Chinese dual-device steps](../../../target/issue-238-two-device-e7d01f8/双设备验收步骤.md)
+with the same Google account on A/B. They include restored pending/deleted history
+Merge, checkpoint Q&A/pause/delete/multi-operation conflicts, protected-client
+recovery and explicit/periodic Drive rescans. Earlier packages and device data remain retained.
+
+Native fixtures, the locked native build and portable packaging passed. Two fresh
+extractions passed actual WebView2/SQLite vocabulary/example save, recognition
+rating, normal restart, exact records/progress/history/sync-table preservation
+and idempotent retry. B remained empty with a distinct replica. All three owned
+launches exited normally with code 0 and no remaining processes. The
+[native receipt](../../../target/issue-238-two-device-e7d01f8/native/local-results.json)
+records the runtime source; native execution took 4,093 ms.
+
+The [credential audit](../../../target/issue-238-two-device-e7d01f8/credential-audit.json)
+found zero matches for actual prior A/B/C access and refresh tokens in 88 files
+plus one archive, 317,505,006 bytes. ZIP CRC passed and runtime learning data
+was absent. OAuth configuration was unset for the build. External client values
+were not compared because the private configuration was unavailable.
+
+Cross-computer real Google Drive, listening/full-audio, clean-machine, macOS
+execution, production OAuth and release acceptance remain open. The package has
+no speech bundle. #238 remains open and PR #239 remains draft.
