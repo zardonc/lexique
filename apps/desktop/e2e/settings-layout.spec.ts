@@ -4,7 +4,7 @@ import { openSettings } from './interface-controls';
 import { previewReady } from './backup-restore-fixture';
 
 for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const width of [1180, 360]) {
-  test(`${theme} settings fit ${width}px and keep service drafts across groups`, async ({ page }) => {
+  test(`${theme} settings fit ${width}px and keep service drafts across groups`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width === 360 ? 600 : 800 });
     await nativeFixture(page, { interface_preferences: [{ value: { locale: 'zh', theme } }] });
     await page.goto('/');
@@ -15,7 +15,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const width of [1180
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (group === 'services') await page.locator('input[type="password"]').nth(1).fill('fixture-draft-key');
       await page.evaluate(() => scrollTo(0, 0));
-      await page.screenshot({ path: `../../target/ui-batch4/${group}-${theme}-${width}.png`, fullPage: true, animations: 'disabled' });
+      await page.screenshot({ path: testInfo.outputPath(`${group}-${theme}-${width}.png`), fullPage: true, animations: 'disabled' });
     }
     await openSettings(page, 'services');
     const key = page.locator('input[type="password"]').nth(1);

@@ -16,6 +16,7 @@ import { CategoryPicker } from './learning-categories';
 import type { LearningCategories } from './learning-categories';
 import { SavedNoteExport } from './note-export';
 import { CefrRecordBadge } from './cefr';
+import { useToast } from './components/ui/toast';
 
 export function VocabularySummary({ snapshot, text, frequency, runtime }: { readonly snapshot: VocabularySnapshot; readonly text: NotebookText; readonly frequency?: ReactNode; readonly runtime?: RuntimeAdapter }) {
   return <section className="vocabulary-summary" aria-label={text.summary}>
@@ -64,9 +65,10 @@ function Conflict({ notebook, text, runtime }: { readonly notebook: Notebook; re
 function SaveActions({ notebook, text, overLimit }: {
   readonly notebook: Notebook; readonly text: NotebookText; readonly overLimit: boolean;
 }) {
+  const notify = useToast();
   return <div className="actions"><button disabled={notebook.excerptPending || overLimit || notebook.meaningRequired || notebook.busy || !notebook.dirty}
-    onClick={() => { void notebook.save(); }}>{notebook.busy ? text.saving : text.save}</button>
-    <span role="status">{notebook.saved ? text.saved : notebook.dirty ? text.unsaved : ''}</span>
+    onClick={() => { void notebook.save().then((saved) => { if (saved) notify(text.saved); }); }}>{notebook.busy ? text.saving : text.save}</button>
+    <span role="status">{notebook.dirty ? text.unsaved : ''}</span>
     {notebook.meaningRequired && <p role="alert" className="runtime-error">{text.exampleSenseRequired}</p>}</div>;
 }
 

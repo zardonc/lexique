@@ -33,6 +33,7 @@ import type { NotebookMutation } from './learning-categories';
 import { errorMessage } from './platform/vocabulary';
 import { SettingsShell } from './settings-shell';
 import { CommandBar } from './command-bar';
+import { ToastProvider, useToast } from './components/ui/toast';
 
 const languageTags = { zh: 'zh-CN', en: 'en', fr: 'fr' } as const;
 
@@ -116,10 +117,11 @@ function NotebookPage({ runtime, state, onDetail }: { readonly runtime: RuntimeA
 }
 
 function LearningPage({ runtime, state, onDetail }: { readonly runtime: RuntimeAdapter; readonly state: ReturnType<typeof useLearningState>; readonly onDetail: () => void }) {
+  const notify = useToast();
   const { page, locale, text, notebookText, notebook, grammar, navigation, scopeChange, guard } = state;
   if (page === 0) return <DictionaryPanel runtime={runtime} text={text.dictionary} notebookText={notebookText} version={notebook.version}
     preserveExcerpt={notebook.preservesExcerpt} locale={locale} initial={navigation.dictionary} request={navigation.dictionaryRequest} onConjugation={navigation.openConjugation}
-    onExcerpt={(result, record) => { const start = () => { grammar.clear(); notebook.beginExcerpt(result, record); }; if (notebook.editor?.snapshot.headword === result.entries[0]?.key && !notebook.excerpt && !notebook.busy) start(); else guard.request(start); }} onCollect={(result) => scopeChange(() => notebook.collect(result))}
+    onExcerpt={(result, record) => { const start = () => { grammar.clear(); notebook.beginExcerpt(result, record); }; if (notebook.editor?.snapshot.headword === result.entries[0]?.key && !notebook.excerpt && !notebook.busy) start(); else guard.request(start); }} onCollect={(result) => scopeChange(() => { notebook.collect(result); notify(notebookText.draftReady); })}
     onOpen={(record) => scopeChange(() => notebook.open(record))} beforeSearch={navigation.beforeSearch} />;
   if (page === 1) return <ConjugationPanel runtime={runtime} locale={locale} initial={navigation.conjugation} request={navigation.conjugationRequest} onChange={navigation.setConjugation} onDictionary={navigation.openDictionary} />;
   if (page === 2) return <NotebookPage runtime={runtime} state={state} onDetail={onDetail} />;
@@ -187,6 +189,7 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
   const state = useLearningState(runtime);
   const { preferences, locale, theme, collapsed, backupPaused, notesBusy, text, notebookText, editor, guard, navigation, page, selection } = state;
   return <ExampleSpeechGroup><div className="app" data-theme={theme} data-collapsed={collapsed}>
+    <ToastProvider locale={locale}>
     <a className="skip-link" href="#main-content">{text.skip}</a>
     <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} onToggle={state.toggleCollapsed} />
     <div className="workspace"><fieldset className="backup-controls" disabled={backupPaused || notesBusy}><Header text={text} preferences={preferences} navigation={navigation} onLocal={selection.local} selectionError={selection.error} /></fieldset>
@@ -196,5 +199,6 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
       </main>
     </div>
     <LeaveDialog guard={guard} notebook={editor} text={notebookText} />
+    </ToastProvider>
   </div></ExampleSpeechGroup>;
 }

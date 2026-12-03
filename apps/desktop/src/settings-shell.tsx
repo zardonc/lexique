@@ -34,8 +34,12 @@ export function SettingsShell({ runtime, locale, text, preferences, backup, visi
   return <Tabs className={visible ? 'settings-layout' : undefined} value={group} onValueChange={changeGroup} orientation="vertical">
     <TabsList hidden={!visible} className="settings-menu" aria-label={text.modules[7]}>{groups.map((value, index) =>
       <TabsTrigger key={value} value={value} disabled={disabled} data-settings-group={value}>{text.settingsGroups[index]}</TabsTrigger>)}</TabsList>
-    <div>{groups.map((value, index) => <TabsContent key={value} value={value} forceMount hidden={value !== 'backup' && (!visible || group !== value)} className="settings-pane lx-enter">
-      {value === 'backup' ? backup : visible && (value === group || visited.includes(value)) && <fieldset className="backup-controls" disabled={disabled}>{panels[index]}</fieldset>}
-    </TabsContent>)}</div>
+    <div>{groups.map((value, index) => {
+      const active = visible && group === value, background = value === 'backup';
+      return <TabsContent key={value} value={value} forceMount role={background && !active ? undefined : 'tabpanel'}
+        tabIndex={active ? 0 : -1} hidden={!background && !active} className="settings-pane lx-enter">
+        {background ? backup : visible && (active || visited.includes(value)) && <fieldset className="backup-controls" disabled={disabled}>{panels[index]}</fieldset>}
+      </TabsContent>;
+    })}</div>
   </Tabs>;
 }

@@ -30,7 +30,7 @@
 .lookup-reading .core-sense dd[lang='zh'] { color: var(--lx-primary); }
 .core-sources summary, .core-field-source { font-size: 12px; }
 .core-field-source dl { overflow-wrap: anywhere; }
-.dictionary-source { display: flex; align-items: center; justify-content: space-between; gap: 12px; clear: both; }
+.dictionary-source { clear: both; }
 .conjugation-link { margin-top: 22px; padding-top: 16px; border-top: var(--lx-border-width) solid var(--lx-border); font-size: 13px; }
 .conjugation-controls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: start; margin: 20px 0; }
 .conjugation-controls > section { min-width: 0; max-width: 100%; }
@@ -61,11 +61,7 @@
 .translation-pane pre { min-height: 160px; padding: 18px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 16px/1.8 var(--lx-font-ui); }
 .information-dialog { width: min(560px, calc(100vw - 28px)); max-height: 85vh; padding: 24px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-lg); background: var(--lx-surface); color: var(--lx-text); box-shadow: var(--lx-shadow); overflow-wrap: anywhere; }
 .information-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.information-dialog header h3 { margin: 0; font-size: 20px; }
-.information-dialog header form { margin: 0; }
-.information-dialog::backdrop { background: rgba(20, 20, 18, 0.4); }
-@keyframes lx-dialog-enter { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
-.information-dialog[open] { animation: lx-dialog-enter var(--lx-dur-med) var(--lx-ease); }
+.information-dialog header h2 { margin: 0; font-size: 20px; }
 .dictionary ::selection, .lookup-input ::selection, .conjugation ::selection { background: var(--lx-primary-container); color: var(--lx-on-primary-container); }
 @media (max-width: 1000px) {
   .lookup-layout, .translation-workspace { grid-template-columns: minmax(0, 1fr); }

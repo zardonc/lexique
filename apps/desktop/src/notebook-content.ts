@@ -7,6 +7,7 @@ import { noteExportMessages, grammarExportMessages } from './note-export-content
 
 export const notebookMessages = {
   zh: {
+    draftReady: '已加入笔记草稿，尚未保存。',
     backToList: '返回列表', chooseNote: '选择笔记查看与编辑', localSaved: '本地已保存', draftChanges: '有未保存修改', ratingKeys: '按 1–4 评分',
     interchange: noteImportMessages.zh,
     grammarImport: grammarImportMessages.zh,
@@ -50,6 +51,7 @@ export const notebookMessages = {
     availability: { scope: '卡片不在当前复习范围内', due: '尚未到期', quota: '今日额度已用完', deferred: '同词卡片暂缓', paused: '复习已暂停', clock: '设备时间早于最近评分，请检查时间', conflict: '卡片已被其他操作修改', invalid: '评分请求无效' },
   },
   en: {
+    draftReady: 'Added to a note draft. Not saved yet.',
     backToList: 'Back to list', chooseNote: 'Choose a note to view and edit', localSaved: 'Saved locally', draftChanges: 'Unsaved changes', ratingKeys: 'Press 1–4 to rate',
     interchange: noteImportMessages.en,
     grammarImport: grammarImportMessages.en,
@@ -93,6 +95,7 @@ export const notebookMessages = {
     availability: { scope: 'Card is outside the applied review scope', due: 'Not due yet', quota: 'Daily limit reached', deferred: 'Other card deferred', paused: 'Review paused', clock: 'Device time is before the last rating; check the clock', conflict: 'Card changed in another operation', invalid: 'Invalid rating request' },
   },
   fr: {
+    draftReady: 'Ajouté au brouillon, pas encore enregistré.',
     backToList: 'Retour à la liste', chooseNote: 'Choisissez une note à consulter et modifier', localSaved: 'Enregistré localement', draftChanges: 'Modifications non enregistrées', ratingKeys: 'Appuyez sur 1–4 pour évaluer',
     interchange: noteImportMessages.fr,
     grammarImport: grammarImportMessages.fr,

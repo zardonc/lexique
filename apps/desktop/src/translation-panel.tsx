@@ -7,6 +7,7 @@ import { ExampleSpeech } from './example-speech';
 import { notebookMessages } from './notebook-content';
 import { ArrowLeftRight, Copy } from 'lucide-react';
 import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
 
 const labels = {
   zh: { source: '原文语言', target: '目标语言', auto: '自动检测', swap: '互换语言', translate: '翻译', retry: '重试', cancel: '取消', copy: '复制译文', settings: '前往设置', disabled: '在线翻译未启用', missing: '密钥未配置', unreadable: '密钥无法读取', preview: '在线翻译仅在桌面应用中可用', error: '翻译失败', incomplete: '译文不完整，请重试。', copied: '已复制译文', result: '译文' },
@@ -63,6 +64,7 @@ function LanguageControls({ translation, locale, preferences }: { readonly trans
 }
 
 function TranslationOutput({ translation, locale, runtime, onSelection, visible }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly runtime: RuntimeAdapter; readonly onSelection: (value: string) => void; readonly visible: boolean }) {
+  const notify = useToast();
   const text = labels[locale], { result, status } = translation;
   const output = useRef<HTMLPreElement>(null);
   useEffect(() => {
@@ -74,8 +76,8 @@ function TranslationOutput({ translation, locale, runtime, onSelection, visible 
     return () => document.removeEventListener('selectionchange', update);
   }, [onSelection, translation.complete]);
   function select(node: HTMLElement) { const selection = window.getSelection(); if (translation.complete && selection && node.contains(selection.anchorNode) && node.contains(selection.focusNode)) onSelection(selection.toString()); }
-  return <>{result && <section><h3>{text.result}</h3><p>{result.source === 'auto' ? text.auto : languageNames[locale][result.source]} → {languageNames[locale][result.target]}</p><pre ref={output} lang={result.target} tabIndex={0} onMouseUp={(event) => select(event.currentTarget)} onKeyUp={(event) => select(event.currentTarget)}>{result.text}</pre>{visible && translation.complete && result.target === 'fr' && <ExampleSpeech value={result.text} runtime={runtime} text={notebookMessages[locale]} />}{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}<Button variant="ghost" size="icon" aria-label={text.copy} title={text.copy} disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => translation.setStatus('copied')).catch(() => translation.setStatus('clipboard_error'))}><Copy size={18} aria-hidden="true" /></Button></section>}
-    {status && <p role="status">{status === 'copied' ? text.copied : `${text.error}: ${translationError(locale, status)}`}</p>}</>;
+return <>{result && <section><h3>{text.result}</h3><p>{result.source === 'auto' ? text.auto : languageNames[locale][result.source]} → {languageNames[locale][result.target]}</p><pre ref={output} lang={result.target} tabIndex={0} onMouseUp={(event) => select(event.currentTarget)} onKeyUp={(event) => select(event.currentTarget)}>{result.text}</pre>{visible && translation.complete && result.target === 'fr' && <ExampleSpeech value={result.text} runtime={runtime} text={notebookMessages[locale]} />}{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}<Button variant="ghost" size="icon" aria-label={text.copy} title={text.copy} disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => { translation.setStatus(''); notify(text.copied); }).catch(() => translation.setStatus('clipboard_error'))}><Copy size={18} aria-hidden="true" /></Button></section>}
+    {status && <p role="status">{text.error}: {translationError(locale, status)}</p>}</>;
 }
 
 function openaiReadiness(preferences: TranslationPreferences, keyState: TranslationSettings['keys']['openai_compatible']) {

@@ -164,7 +164,7 @@ function NotesRecords({ records, selected, setSelected, active, dirty, text, onO
 }) {
   return <ul className="vocabulary-list">{records.map((record) => {
     const current = active?.id === record.id && ('title' in active) === ('title' in record);
-    const updated = new Date(record.updated_at * 1000);
+    const updated = new Date(record.updated_at);
     return <li key={record.id}><label><input type="checkbox" aria-label={`${text.select} ${recordTitle(record)}`} checked={selected.includes(record.id)}
       onChange={(event) => { const checked = event.target.checked; setSelected((selection) => toggleSelection(selection, record.id, checked)); }} /></label>
       <button aria-pressed={current} onClick={() => onOpen(record)}><RecordContent record={record} frequency={frequencies} text={text} cefr={cefr} />

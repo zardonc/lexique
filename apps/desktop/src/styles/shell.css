@@ -28,7 +28,7 @@
 .command-capsule .command-lookup { border-radius: var(--lx-radius-pill); }
 .command-bar .selection-command { flex-shrink: 0; }
 .command-conjugation span { font-size: 12px; }
-.preview-label { font-size: 11px; color: var(--lx-muted); }
+.preview-label { font-size: 11px; color: var(--lx-muted); overflow-wrap: anywhere; }
 .app main { max-width: none; padding: 26px 28px 20px; background: transparent; }
 .page-content { margin-top: 22px; padding: 28px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-lg); background: var(--lx-surface); box-shadow: var(--lx-shadow); }
 .page-index { margin-bottom: 14px; }
@@ -37,8 +37,10 @@
 .settings-menu button { width: 100%; white-space: normal; }
 .settings-pane > :first-child { margin-top: 0; }
 .interface-settings label { display: grid; gap: 10px; margin-bottom: 22px; font-size: 14px; }
-.interface-settings select { max-width: 100%; width: min(320px, 100%); min-height: 40px; border-radius: var(--lx-radius-sm); }
 .app [hidden] { display: none !important; }
+.app button { min-height: 40px; }
+.success-toast { position: fixed; inset: auto 20px 20px auto; margin: 0; z-index: 80; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 40px); padding: 12px 16px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); color: var(--lx-text); box-shadow: var(--lx-shadow); animation: lx-enter var(--lx-dur-fast) var(--lx-ease); }
+.success-toast p { margin: 0; overflow-wrap: anywhere; font-size: 14px; }
 @media (max-width: 820px) {
   .app, .app[data-collapsed='true'] { grid-template-columns: 64px minmax(0, 1fr); }
   .sidebar { padding-inline: 8px; }

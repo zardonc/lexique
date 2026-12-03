@@ -68,7 +68,7 @@ export function SpeechSettings({ runtime, locale }: { readonly runtime: RuntimeA
     </div></div>
     <div className="actions" role="group" aria-label={text.presets}>
       {([[100, text.slow], [180, text.normal], [240, text.fast]] as const).map(([wpm, label]) =>
-        <Button key={wpm} disabled={disabled} aria-pressed={choices.wpm === wpm} onClick={() => chooseWpm(wpm)}>{label} {wpm} WPM</Button>)}
+        <Button key={wpm} variant={choices.wpm === wpm ? 'default' : 'outline'} disabled={disabled} aria-pressed={choices.wpm === wpm} onClick={() => chooseWpm(wpm)}>{label} {wpm} WPM</Button>)}
     </div>
     <p lang="fr">{audition} <SpeechButton word={audition} runtime={runtime} preferences={choices} disabled={disabled}
       text={{ ...notebookMessages[locale], playWord: text.audition, preview: text.preview }} /></p>

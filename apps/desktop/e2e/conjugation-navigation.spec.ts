@@ -237,7 +237,7 @@ for (const direction of ['dictionary', 'conjugation'] as const) {
     await page.goto('/'); await chooseInterface(page, 'locale', 'en');
     if (direction === 'dictionary') {
       await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
-      await expect(page.locator('.dictionary-original').getByRole('alert')).toContainText('conjugation removed');
+      await expect(page.locator('.lookup-aside').getByRole('alert')).toContainText('conjugation removed');
       await expect(page.getByRole('button', { name: 'Open conjugation: laver', exact: true })).toHaveCount(0);
     } else {
       await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
@@ -256,7 +256,7 @@ for (const direction of ['dictionary', 'conjugation'] as const) {
     await page.goto('/'); await chooseInterface(page, 'locale', 'en');
     if (direction === 'dictionary') {
       await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
-      await expect(page.locator('.dictionary-original')).toContainText('Looking up…');
+      await expect(page.locator('.lookup-aside')).toContainText('Looking up…');
     } else {
       await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
       await page.getByLabel('French verb or simple form').fill('laver'); await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();

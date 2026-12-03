@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { Locale, Messages } from './content';
 import { dictionaryFailure } from './platform/dictionary';
@@ -7,7 +7,6 @@ import type { RuntimeAdapter } from './platform/runtime';
 import type { NotebookText } from './notebook-content';
 import { errorMessage, snapshotFromLookup } from './platform/vocabulary';
 import type { VocabularyRecord, VocabularySnapshot } from './platform/vocabulary';
-import { VocabularySummary } from './vocabulary-view';
 import { SpeechButton } from './speech-button';
 import { DictionaryConjugation, DictionaryLemmas, dictionaryVerb } from './conjugation-navigation';
 import type { ConjugationView, DictionaryView } from './conjugation-navigation';
@@ -19,6 +18,13 @@ import { Bookmark, TextSelect } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { InformationDialog } from './components/ui/information-dialog';
+import { FrequencyBadge, FrequencyDetails, FrequencyState, useFrequency } from './frequency';
+import { CefrRecordBadge } from './cefr';
+
+interface DictionaryNavigation {
+  readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly previous?: ConjugationView;
+  readonly onOpen: (view: ConjugationView) => void;
+}
 
 function Senses({ senses }: { readonly senses: readonly DictionarySense[] }) {
   return <ol className="dictionary-senses">{senses.map((sense, index) => <li key={index}>
@@ -34,10 +40,10 @@ function linkedVerb(entry: DictionaryLookup['entries'][number], result: Dictiona
     && (previous?.result?.tables.some((table) => table.lemma === previous.selected && expressionMatches(table.lemma, entry.key)) ?? false);
 }
 
-export function DictionaryResults({ result, text, runtime, navigation }: {
+export function DictionaryResults({ result, text, runtime, navigation, metadata = true }: {
   readonly result: DictionaryLookup; readonly text: Messages['dictionary'];
   readonly runtime?: RuntimeAdapter;
-  readonly navigation?: { readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly previous?: ConjugationView; readonly onOpen: (view: ConjugationView) => void };
+  readonly navigation?: DictionaryNavigation; readonly metadata?: boolean;
 }) {
   return <>
     <p role="status">{result.entries.length === 0 ? text.noMatch : `${text.records}: ${result.entries.length}`}</p>
@@ -46,29 +52,42 @@ export function DictionaryResults({ result, text, runtime, navigation }: {
       <p className="dictionary-grammar"><span className="ipa">{entry.pronunciations.join(' · ')}</span> {entry.grammar.join(' · ')}</p>
       {entry.core_senses?.length ? entry.core_senses.map((sense) => <CoreSenseContent key={sense.sense_id} sense={sense} text={text.core} runtime={runtime ?? navigation?.runtime} />)
         : entry.html === undefined ? <Senses senses={entry.senses} /> : <DictionaryHtml html={entry.html} title={result.source.title} />}
-      {navigation && linkedVerb(entry, result, navigation.previous) && <DictionaryConjugation runtime={navigation.runtime} locale={navigation.locale}
-        dictionaryKey={entry.key} dictionaryId={result.dictionary_id} previous={navigation.previous} posUnknown={!dictionaryVerb(entry)} onOpen={navigation.onOpen} />}
     </article>)}
-    <footer className="dictionary-source">
+    {metadata && <DictionaryMetadata result={result} text={text} navigation={navigation} />}
+  </>;
+}
+
+function DictionaryMetadata({ result, text, navigation }: {
+  readonly result: DictionaryLookup; readonly text: Messages['dictionary']; readonly navigation?: DictionaryNavigation;
+}) {
+  return <><footer className="dictionary-source">
       <p>{text.source}: {result.source.title} · {result.source.version}</p>
       <InformationDialog title={`${text.source}: ${result.source.title}`} closeLabel={text.close}>
         <p>{result.source.attribution ?? text.unknown} · {result.source.license ?? text.unknown}</p>
         <p>{result.source.source_url ?? text.unknown}</p><p>{result.source.license_url ?? text.unknown}</p>
       </InformationDialog>
     </footer>
+    {navigation && result.entries.filter((entry) => linkedVerb(entry, result, navigation.previous)).map((entry) =>
+      <section key={entry.ordinal} className="dictionary-conjugation" data-ordinal={entry.ordinal}>
+      <p lang="fr">{entry.key} · {entry.grammar.join(' · ')}</p>
+      <DictionaryConjugation runtime={navigation.runtime} locale={navigation.locale}
+        dictionaryKey={entry.key} dictionaryId={result.dictionary_id} previous={navigation.previous} posUnknown={!dictionaryVerb(entry)} onOpen={navigation.onOpen} /></section>)}
   </>;
 }
 
-function Collection({ result, runtime, text, version, onCollect, onOpen, onExcerpt, children }: {
+function Collection({ result, runtime, text, version, onCollect, onOpen, onExcerpt, children, aside }: {
   readonly result: DictionaryLookup; readonly runtime: RuntimeAdapter; readonly text: NotebookText;
   readonly version: number; readonly onCollect: (result: DictionaryLookup) => void;
   readonly onOpen: (record: VocabularyRecord) => void; readonly onExcerpt: (result: DictionaryLookup, record: VocabularyRecord | null) => void;
-  readonly children: ReactNode;
+  readonly children: ReactNode; readonly aside: ReactNode;
 }) {
   const [record, setRecord] = useState<VocabularyRecord | null>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const headword = result.entries[0]?.key;
+  const keys = useMemo(() => headword ? [headword] : [], [headword]);
+  const frequency = useFrequency(runtime, keys);
+  const frequencyEntry = frequency.lookup?.entries.find((entry) => entry.key === headword);
   useEffect(() => {
     let cancelled = false;
     setRecord(undefined); setError('');
@@ -82,10 +101,14 @@ function Collection({ result, runtime, text, version, onCollect, onOpen, onExcer
     <div className="lookup-actions"><SpeechButton key={headword} word={headword} runtime={runtime} text={text} />
       {!record && <Button variant="ghost" size="icon" aria-label={text.collect} title={text.collect} disabled={record === undefined} onClick={() => onCollect(result)}><Bookmark size={18} aria-hidden="true" /></Button>}
       <Button variant="ghost" size="icon" aria-label={text.excerpt} title={text.excerpt} disabled={record === undefined || !!error} onClick={() => onExcerpt(result, record ?? null)}><TextSelect size={18} aria-hidden="true" /></Button>
-    </div>{children}</div>
-    <aside className="lookup-aside"><VocabularySummary snapshot={snapshotFromLookup(result)} text={text} runtime={runtime} />
-    {error ? <p role="alert">{text.readError}: {error} <button onClick={() => setRetry((value) => value + 1)}>{text.retry}</button></p>
-      : record ? <p role="status">{text.existing} <button onClick={() => onOpen(record)}>{text.view}</button></p>
+      <FrequencyBadge entry={frequencyEntry} text={text.frequency} />
+      <CefrRecordBadge headword={headword} digest={snapshotFromLookup(result).digest} runtime={runtime} text={text.core} />
+    </div><FrequencyState state={frequency} text={text.frequency} />
+    {frequency.lookup && frequencyEntry && <FrequencyDetails lookup={frequency.lookup} entry={frequencyEntry} text={text.frequency} />}
+    {children}</div>
+    <aside className="lookup-aside">{aside}
+    {error ? <p role="alert">{text.readError}: {error} <Button variant="outline" onClick={() => setRetry((value) => value + 1)}>{text.retry}</Button></p>
+      : record ? <p role="status">{text.existing} <Button variant="outline" onClick={() => onOpen(record)}>{text.view}</Button></p>
         : null}</aside></div>;
 }
 
@@ -187,9 +210,10 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
       <DictionaryLemmas runtime={runtime} locale={locale} query={tabs.query} dictionaryId={tabs.selected} sourceVersion={result.sha256}
         onChoose={(headword, view) => beforeSearch(() => { setKey(headword); setPrevious(view); void tabs.search(headword, tabs.selected); })} />
       <Collection key={`${tabs.query}:${tabs.selected}`} result={result} runtime={runtime} text={notebookText} version={version}
-      onCollect={onCollect} onOpen={onOpen} onExcerpt={onExcerpt}>
+      onCollect={onCollect} onOpen={onOpen} onExcerpt={onExcerpt}
+      aside={<DictionaryMetadata result={result} text={text} navigation={{ runtime, locale, previous, onOpen: onConjugation }} />}>
       <section className="dictionary-original" aria-label={notebookText.original}>
-        <h3>{notebookText.original}</h3><DictionaryResults result={result} text={text}
+        <h3>{notebookText.original}</h3><DictionaryResults result={result} text={text} metadata={false}
           navigation={{ runtime, locale, previous, onOpen: onConjugation }} />
       </section></Collection></>}
     </DictionaryTabStatus>

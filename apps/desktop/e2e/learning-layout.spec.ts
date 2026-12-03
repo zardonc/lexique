@@ -12,7 +12,7 @@ const queue = { queue: { cards: [{ id: 1, vocabulary_id: record.id, kind: 'recog
 
 for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
   for (const width of [1180, 360]) {
-    test(`${theme} learning views fit ${width}px and preserve drafts on list return`, async ({ page }) => {
+    test(`${theme} learning views fit ${width}px and preserve drafts on list return`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: width === 360 ? 600 : 800 });
       await nativeFixture(page, { interface_preferences: [{ value: { locale: 'zh', theme } }], vocabulary_list: [{ value: [record] }],
         grammar_list: [{ value: [grammar] }], review_queue: [{ value: queue }] });
@@ -38,7 +38,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       await expect(page.locator('#personal-notes')).toHaveValue('Brouillon conservé.');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: `../../target/ui-batch3/notebook-${theme}-${width}.png`, fullPage: true, animations: 'disabled' });
+      await page.screenshot({ path: testInfo.outputPath(`notebook-${theme}-${width}.png`), fullPage: true, animations: 'disabled' });
       await page.locator('.notebook-editor-toolbar').getByRole('button', { name: '取消', exact: true }).click();
       await page.getByRole('dialog').getByRole('button', { name: '放弃修改', exact: true }).click();
       await expect(page.locator('#personal-notes')).toHaveCount(0);
@@ -46,14 +46,14 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       await page.locator('.vocabulary-list button').click();
       await expect(page.locator('#grammar-title')).toBeFocused();
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: `../../target/ui-batch3/grammar-${theme}-${width}.png`, fullPage: true, animations: 'disabled' });
+      await page.screenshot({ path: testInfo.outputPath(`grammar-${theme}-${width}.png`), fullPage: true, animations: 'disabled' });
       await page.locator('.sidebar [data-page="3"]').click();
       await expect(page.locator('.queue-review-card h3')).toHaveText(record.headword);
       await page.getByRole('button', { name: '显示答案', exact: true }).press('Enter');
       await expect(page.getByRole('button', { name: '记得', exact: true })).toBeEnabled();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: `../../target/ui-batch3/review-${theme}-${width}.png`, fullPage: true, animations: 'disabled' });
+      await page.screenshot({ path: testInfo.outputPath(`review-${theme}-${width}.png`), fullPage: true, animations: 'disabled' });
       expect(external).toEqual([]);
     });
   }

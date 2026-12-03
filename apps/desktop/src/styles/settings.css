@@ -10,6 +10,7 @@
 .settings-pane :is(input[type='checkbox'], input[type='radio']), .lx-dialog-content input[type='checkbox'] { accent-color: var(--lx-primary); width: 18px; height: 18px; flex-shrink: 0; }
 .settings-pane label:has(> input[type='checkbox']), .lx-dialog-content label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .settings-pane :is(fieldset, .speech-options) { min-width: 0; }
+.settings-pane .speech-options { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr); align-items: start; }
 .settings-pane fieldset:not(.backup-controls, .interface-choices) { border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); padding: 16px; margin-block: 22px; }
 .settings-pane legend { color: var(--lx-text); font-size: 15px; font-weight: 600; }
 .settings-pane .actions { gap: 10px; margin-block: 18px; }
@@ -40,6 +41,7 @@
 .lx-dialog-content .lx-button { white-space: normal; }
 .lx-dialog-overlay[data-state='closed'] { animation: lx-overlay-out var(--lx-dur-fast) var(--lx-ease); }
 .lx-dialog-content[data-state='closed'] { animation: lx-dialog-out var(--lx-dur-fast) var(--lx-ease); }
+.app[data-theme='e_ink'] :is(.lx-dialog-content, .lx-dialog-overlay) { animation: none; }
 .app.startup-shell main { margin-block: 40px; border-radius: var(--lx-radius-md); background: var(--lx-surface); }
 .startup-shell h1 { font-family: var(--lx-font-serif); font-size: clamp(26px, 4vw, 40px); }
 .startup-shell :is(p, dd, li) { overflow-wrap: anywhere; }

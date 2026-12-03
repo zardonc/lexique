@@ -49,7 +49,7 @@ nav button[aria-current='page'] { font-weight: 600; }
 .interface-preferences-state { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 .preview-label { color: var(--muted); font-size: 12px; }
 .preferences { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; gap: 10px; }
-select { max-width: 128px; min-height: 36px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 12px; }
+select { max-width: 128px; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 12px; }
 main { max-width: 1120px; padding: 34px 40px 24px; background: var(--paper); }
 .eyebrow { color: var(--muted); font-size: 12px; letter-spacing: 1px; margin: 0 0 8px; }
 h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -1px; }

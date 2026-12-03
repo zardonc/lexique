@@ -1170,7 +1170,7 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 | `Test-Documentation` 检查本批 6 份修改文档 | 通过，无本批断链 |
 | `git diff --check` | 通过 |
 
-浏览器检查使用本机 Edge，覆盖三主题在 `1180×800`／`360×600` 的相同几何布局、零横向溢出、本地字体和零外部 HTTP 请求，以及键盘页签、窄屏导航、减少动效和减少透明度。字体四份 WOFF2 共 72,740 字节，WebP 为 9,456 字节，均低于冻结预算；固定来源与分发许可见[资产记录](../apps/desktop/src/assets/README.md)。开发中发现的提前读取隐藏设置、离开设置后隐藏备份检查进度和旧入口测试选择器均已修正；完整过程日志保留在忽略目录 `target/ui-batch1/`。
+浏览器检查使用本机 Edge，覆盖三主题在 `1180×800`／`360×600` 的相同几何布局、零横向溢出、本地字体和零外部 HTTP 请求，以及键盘页签、窄屏导航、减少动效和减少透明度。字体四份 WOFF2 共 72,740 字节，Batch 1 当时的 WebP 为 9,456 字节；现用用户原图压缩的 171,050 字节 WebP，均低于冻结预算；固定来源与分发许可见[资产记录](../apps/desktop/src/assets/README.md)。开发中发现的提前读取隐藏设置、离开设置后隐藏备份检查进度和旧入口测试选择器均已修正；完整过程日志保留在忽略目录 `target/ui-batch1/`。
 
 文档全检的两处既有断链为 `kitten-pico-demo-2026-11-29.md` 指向 `scripts/generate_kitten_pico_demo.py`，以及 `pico-concurrency-fix-2026-11-30.md` 指向 `scripts/verify_pico_concurrency.py`。两份脚本在本轮基准提交 `8e7b501` 中均不存在；按用户要求，已改为普通路径文字并注明“验证后不可用，已废弃”，历史验收结论保留，未重建脚本。`pnpm test:docs` 后续全检通过，日志为 `target/ui-background/docs-deprecation.log`。
 
@@ -1193,7 +1193,7 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 
 [Batch 2](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 完成词典主阅读区／辅助侧栏、独立译义行、来源弹窗与多源活动指示条；朗读按钮保留完整标签及 44px 热区，微脉冲只随实际播放状态出现。变位沿用既有偏好与排序持久化，接入分段控制和响应式 23 区块网格，保留非颜色匹配标识与逐表达发音。翻译接入原文／服务与译文双栏，移除图片上传和粘贴图片入口，保留截图 OCR、原文编辑、取消／重试、选词查词与 5,000 字截断。
 
-来源弹窗复用项目已有原生 `dialog` 模式；未新增依赖。词典 iframe 沙箱、原生图片／IPC 校验、学习数据与在线翻译逻辑沿用现有实现。电子墨水主题的活动页签和朗读按钮使用容器对应前景色，黑底白字／白图标回归通过。
+来源弹窗最初复用项目已有原生 `dialog` 模式；Batch 4 已统一为共享 Radix Dialog。词典 iframe 沙箱、原生图片／IPC 校验、学习数据与在线翻译逻辑沿用现有实现。电子墨水主题的活动页签和朗读按钮使用容器对应前景色，黑底白字／白图标回归通过。
 
 | 命令／检查 | 本轮结果 |
 | --- | --- |
@@ -1206,13 +1206,13 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 
 自动化覆盖真实本地 OCR、损坏／缺失资源、错误／重试、取消与迟到响应、翻译不完整结果、词典沙箱隔离与输入截断。截图位于 `target/ui-batch2/`，已抽查桌面词典／翻译、电子墨水词典及窄窗变位；静态设计检测仅提示既有变位匹配边线，该边线作为非颜色标识保留。
 
-本批未改 Rust，未重跑后端测试或全部应用 E2E；Batch 1 的后端结果保留。真实原生窗口、整机断网、macOS、干净机器与发行验收未执行。随后完成 Batch 3，见下节；改动保留在本地工作区，尚未提交。
+本批未改 Rust，未重跑后端测试或全部应用 E2E；Batch 1 的后端结果保留。真实原生窗口、整机断网、macOS、干净机器与发行验收未执行。随后完成 Batch 3，见下节；完整重构已提交至 PR #242。
 
 ## UI 重构 Batch 3 开发验证（2026-12-02）
 
 [Batch 3](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 完成生词／语法笔记双栏与窄窗列表往返。列表保留选择框、词头／标题、词频／CEFR、本地保存状态和时间；正文保留在详情中。草稿往返保留并恢复编辑焦点，生词保存操作置于编辑器顶部；显式取消仍触发未保存保护。分类、批量操作、编辑冲突与语法笔记／问答卡独立保存沿用现有实现。
 
-导入预览与映射接入原生 `dialog`，导出沿用同一视觉和焦点循环。Tab／Shift+Tab 在弹窗内循环，Escape 调用现有取消逻辑，取消失败保留预览，成功关闭恢复格式触发器焦点；预览内保留替换文件入口。复习采用居中舞台、transform／opacity 答案揭示与评分按压反馈；1–4 快捷键忽略编辑控件、修饰键和重复键，同步提交锁防止重复评分，下一张卡恢复揭示按钮焦点。听音卡只有一个主播放按钮，词头、IPA 与释义在揭示前不挂载。
+导入预览与映射最初接入原生 `dialog`；Batch 4 已将导入、导出统一为共享 Radix Dialog 与焦点循环。Tab／Shift+Tab 在弹窗内循环，Escape 调用现有取消逻辑，取消失败保留预览，成功关闭恢复格式触发器焦点；预览内保留替换文件入口。复习采用居中舞台、transform／opacity 答案揭示与评分按压反馈；1–4 快捷键忽略编辑控件、修饰键和重复键，同步提交锁防止重复评分，下一张卡恢复揭示按钮焦点。听音卡只有一个主播放按钮，词头、IPA 与释义在揭示前不挂载。
 
 | 命令／检查 | 本轮结果 |
 | --- | --- |
@@ -1223,7 +1223,7 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 
 浏览器检查使用本机 Edge 和既有原生适配器 fixture、本地 Opus 音频；覆盖导入提交与失败、保存冲突、分类、队列额度／到期／撤销、音频恢复及学习数据保持。截图保留于 `target/ui-batch3/{notebook,grammar,review}-{theme}-{1180,360}.png`，已抽查桌面笔记、窄窗语法与电子墨水复习。布局参考 Modern Web Guidance 的响应式设计／CSS 布局指导；实现复用已有组件、浏览器弹窗与主题 token，未新增依赖、持久化或 IPC 变更。
 
-本批未改 Rust，未重跑后端测试或全部应用 E2E；真实原生窗口、整机断网、macOS、干净机器与发行验收未执行。随后完成 Batch 4，见下节；改动保留在本地工作区，尚未提交。
+本批未改 Rust，未重跑后端测试或全部应用 E2E；真实原生窗口、整机断网、macOS、干净机器与发行验收未执行。随后完成 Batch 4，见下节；完整重构已提交至 PR #242。
 
 ## UI 重构 Batch 4 综合验证（2026-12-02）
 
@@ -1265,3 +1265,43 @@ Batch 1–4 按 [UI 规格](ui-rebuild-spec.md) 完成。交付检查修正复�
 | `pnpm test:docs`、`git diff --check`、`git diff --cached --check` | 通过，638 份文档、4,768 个本地链接无问题；日志 `target/ui-wrap-docs.log` |
 
 既有 560 项全量浏览器回归、264 项后端测试与 Batch 4 原生持久化结果保留在上节。断网验证继续按用户要求暂缓。三主题使用新枚举；旧主题偏好及包含旧主题值的快照按规格拒绝，不做隐式转换。旧版本不接受新主题值，回退应用须使用与旧版本匹配的既有备份；本次未执行数据迁移。
+
+## UI 验证缺陷与 CI 修复（2026-12-02）
+
+PR #242 的 `288b60e` 在 GitHub frontend job `143908245823` 上出现两项窄窗法语溢出：
+`dictionary-resources.spec.ts:81`（640px）与 `speech.spec.ts:89`（390px）。
+开发预览标签受 64px 宽度约束，Ubuntu 回退字体使长法语标签溢出；现允许标签内部换行，
+新回归用较宽 Verdana 字体检查这两种宽度。
+
+笔记日期直接按存储的毫秒解析；来源／例句原文恢复整行布局；语音设置采用实际 Grid 并在窄窗堆叠，
+预设按钮区分当前选项。非活动备份面板不暴露 tabpanel 语义，同时保留后台检查进度，空白全局查询不提交，
+电子墨水 Dialog 不发生位移或缩放，常规按钮与 Select 提供至少 40px 热区。
+词典主阅读卡接入既有词频与 CEFR，来源和变位入口移至侧栏；重复释义移除。
+收藏、保存与复制采用共享成功通知，失败保持原错误；收藏明确标为尚未保存的草稿。
+通知不抢焦点，可手动关闭，获得焦点时暂停自动关闭，重复复制可以再次提示。
+
+`ui-regressions.spec.ts` 新增 13 项回归全部通过（13.7 秒），包含保存失败后重试、
+毫秒日期、窄窗布局、隐藏面板、焦点恢复和通知计时边界。
+`pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；构建仍保留主 JS 块体积提示。
+`pnpm test:docs` 通过：638 份文档、4,778 个本地链接；第三方通知已纳入 Git 索引。
+
+截图测试使用 Playwright `testInfo.outputPath`，便于 CI 保留产物；既有本地证据未删除。
+停用的 SVG 与原生 dialog 专属 CSS 已清理，用户 PNG 原图继续保留。
+Dialog 的非 Radix 依赖许可与 tslib 0BSD／版权通知已补齐，
+react-remove-scroll-bar 2.3.8 的源码归档来源限制见[随包通知](../apps/desktop/public/notices/ui/README.md)。
+本轮不改 Rust、存储或 IPC。断网验收按用户要求跳过；其他平台、干净机器及正式发行验收未执行。
+
+本机命令完整日志保留在 `target/ui-bugs-*.log`。首轮全量 E2E 因并行构建重新生成 OCR 文件，
+触发 Windows Vite 文件监听 `EBUSY`，随后无法连接本地服务器；该轮停止且不计为功能结果。
+全量重跑 574 项：570 通过、4 失败（6.4 分钟）。其中 3 项断言仍指向迁移前的正文入口；另 1 项发现隐藏备份面板遮住后台检查进度。已修复面板语义并更新入口定位，保持辅助词／词汇动词身份及错误断言；4 组受影响测试完整复跑 85 项全部通过（53.8 秒），日志 `target/ui-bugs-affected-final.log`。GitHub 最终提交的全量 CI 另行确认。
+
+最后对非活动面板补充 `tabIndex=-1`，避免空面板进入键盘顺序；计算一次活动状态，遵守项目复杂度限制。
+`pnpm test:e2e ui-regressions.spec.ts backup-preview.spec.ts --workers=4` 57 项通过（26.1 秒），
+日志 `target/ui-bugs-accessibility-final.log`。最终 `pnpm lint` 通过。
+
+最终源码 `pnpm desktop:build --no-bundle` 构建通过（`target/ui-bugs-native-build-final.log`）。
+从 `apps/desktop` 运行 `node e2e/native-ui-rebuild-check.mjs ../../target/acceptance-20261128/Lexique-0.1.0-windows-x64-portable ../../target/release/lexique-desktop.exe ../../target/issue-75/ui-bugs-native-20261202-final`：
+3 组真实保存／离开保护／重启检查通过，两次退出为 0；`results.json` 为 passed，
+`cleanup.json` 的 hosts／workers 为空、helpers 为 0。日志 `target/ui-bugs-native-acceptance-final.log`。
+首次原生执行已完成行为检查，但清理查询超时；新目录重试确认正常清理。
+最终文档检查通过（638 份文档、4,779 个本地链接），`git diff --cached --check` 通过。

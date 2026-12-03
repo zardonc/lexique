@@ -101,9 +101,9 @@ flowchart LR
 | Batch 1 | 样式编译与类名组合 | Tailwind CSS 3.4.19、PostCSS 8.5.34、Autoprefixer 10.7.1、clsx 2.1.1、tailwind-merge 2.6.2、class-variance-authority 0.7.1 | MIT；class-variance-authority 为 Apache-2.0 | Tailwind 语义 token 与 Button 变体；保留既有 Safari 15 构建目标 |
 | Batch 1 | 离线字体与水墨底图 | [资产来源、大小与原图](../apps/desktop/src/assets/README.md) | 字体 OFL 1.1；山水图由用户提供并声明无版权限制 | Noto Serif 法语标题、JetBrains Mono 音标／数字、neo_ink 静态背景 |
 | Batch 2 | Button／Input 与分段控制 | 复用 Batch 1 的 `components/ui/`；既有变位偏好／排序逻辑 | 沿用上述组件许可 | 查询、翻译、OCR、变位控制；不新增依赖 |
-| Batch 2 | 来源弹窗与页签／朗读动效 | `apps/desktop/src/components/ui/information-dialog.tsx` 复用项目原生 `dialog` 模式；`apps/desktop/src/styles/lookup.css`、既有主题动效 token | 项目代码 | 浏览器原生焦点约束／Esc；transform 指示条、播放状态脉冲、减少动效规则 |
+| Batch 2 | 来源弹窗与页签／朗读动效 | `apps/desktop/src/components/ui/information-dialog.tsx` 复用共享 Radix Dialog；`apps/desktop/src/styles/lookup.css`、既有主题动效 token | 项目代码 | 共享焦点约束／Esc；transform 指示条、播放状态脉冲、减少动效规则 |
 | Batch 3 | Button／Input 与笔记操作 | 复用 Batch 1 的 `components/ui/`；既有笔记编辑、保存、分类与批量操作 | 沿用上述组件许可 | 笔记列表／详情、复习揭示与评分；不新增依赖 |
-| Batch 3 | 导入导出弹窗与焦点循环 | `apps/desktop/src/components/ui/import-preview-dialog.tsx`、`dialog-focus.ts`；复用项目原生 `dialog` 模式 | 项目代码 | 导入映射／预览、导出选择；Tab 循环、Esc 取消、失败保留预览与触发器焦点恢复 |
+| Batch 3 | 导入导出弹窗与焦点循环 | `apps/desktop/src/components/ui/import-preview-dialog.tsx`；复用共享 Radix Dialog | 项目代码 | 导入映射／预览、导出选择；Tab 循环、Esc 取消、失败保留预览与触发器焦点恢复 |
 | Batch 3 | 页签、答案揭示与评分按压 | `apps/desktop/src/styles/learning.css`；既有主题与减少动效 token | 项目代码 | transform／opacity 指示条与揭示、按压反馈；听音答案仅在揭示后挂载 |
 | Batch 4 | Dialog 与 Slider | 上述 `shadcn/ui` 固定提交的 `dialog.tsx`／`slider.tsx`；本机 `components/ui/dialog.tsx`、`slider.tsx` | MIT；[随包通知](../apps/desktop/public/notices/ui/README.md) | 公共 Portal、焦点约束与返回、Escape／忙碌保护；WPM 80–240 键盘滑块，单滑块只保留一个 Thumb |
 | Batch 4 | 弹窗与滑块运行原语 | `@radix-ui/react-dialog` 1.3.1、`@radix-ui/react-slider` 1.6.1 | MIT，WorkOS；许可全文沿用 Radix 通知 | 设置、来源、导入导出、离开、恢复、词典重连、删除与复习弹窗；不改变存储或 IPC |

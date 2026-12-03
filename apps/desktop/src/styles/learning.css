@@ -71,8 +71,7 @@
 .review-card-actions { justify-content: center; margin-bottom: 0; }
 .review-card-actions button { min-height: 44px; }
 .review-workspace > .actions { justify-content: center; }
-.note-exchange-dialog, dialog.review-card { width: min(720px, calc(100vw - 28px)); max-width: calc(100vw - 28px); max-height: 85vh; overflow-y: auto; border-radius: var(--lx-radius-lg); padding: 24px; background: var(--lx-surface); color: var(--lx-text); }
-.note-exchange-dialog[open], dialog.review-card[open] { animation: lx-dialog-enter var(--lx-dur-med) var(--lx-ease); }
+.note-exchange-dialog { width: min(720px, calc(100vw - 28px)); max-width: calc(100vw - 28px); max-height: 85vh; overflow-y: auto; border-radius: var(--lx-radius-lg); padding: 24px; background: var(--lx-surface); color: var(--lx-text); }
 .note-exchange-dialog button { min-height: 40px; margin: 4px; border-radius: var(--lx-radius-sm); }
 .note-exchange-dialog select, .note-exchange-dialog fieldset { max-width: 100%; min-width: 0; }
 .note-exchange-dialog label { display: block; margin-block: 10px; }

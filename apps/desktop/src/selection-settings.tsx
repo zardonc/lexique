@@ -85,7 +85,7 @@ export function SelectionSettings({ runtime, locale, ocr = false }: { readonly r
     <form onSubmit={(event) => { event.preventDefault(); void settings.save(); }}><label>{text.shortcut}
       <Input value={shortcut} required maxLength={128} disabled={disabled} spellCheck={false} autoCapitalize="none"
         onChange={(event) => { settings.setShortcut(event.target.value); settings.setError(''); settings.setPhase('ready'); }} /></label>
-      <Button type="submit" disabled={disabled}>{text.save}</Button></form>
+      <div className="actions"><Button type="submit" disabled={disabled}>{text.save}</Button></div></form>
     <Button disabled={busy} onClick={() => settings.setAttempt((value) => value + 1)}>{text.retry}</Button>
   </section>;
 }

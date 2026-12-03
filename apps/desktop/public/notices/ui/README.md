@@ -18,3 +18,23 @@ Tailwind CSS 3.4.19、PostCSS 8.5.34、Autoprefixer 10.7.1 仅在构建期运行
 水墨背景为用户提供的 `Misty Song Dynasty Mountain Landscape.png`，用户于 2026-12-02
 声明无版权限制；保留原构图并压缩为本地 WebP，不标记为项目原创或重新授予 MIT 许可。
 项目代码修改沿用项目 MIT；第三方源码与字体保留各自许可。
+
+Dialog 的非 Radix 运行依赖：
+
+| 依赖 | 固定版本 | 随包许可 |
+| --- | --- | --- |
+| aria-hidden | 1.2.6 | [MIT](aria-hidden-MIT.txt) |
+| react-remove-scroll | 2.7.2 | [MIT](react-remove-scroll-MIT.txt) |
+| react-remove-scroll-bar | 2.3.8 | [MIT](react-remove-scroll-bar-MIT.txt) |
+| react-style-singleton | 2.2.3 | [MIT](react-style-singleton-MIT.txt) |
+| get-nonce | 1.0.1 | [MIT](get-nonce-MIT.txt) |
+| use-callback-ref | 1.3.3 | [MIT](use-callback-ref-MIT.txt) |
+| use-sidecar | 1.1.3 | [MIT](use-sidecar-MIT.txt) |
+| detect-node-es | 1.1.0 | [MIT](detect-node-es-MIT.txt) |
+| tslib | 2.9.1 | [0BSD](tslib-0BSD.txt)、[版权通知](tslib-Copyright.txt) |
+
+除 react-remove-scroll-bar 外，上表许可与版权通知直接取自固定版本 npm 包。
+react-remove-scroll-bar 2.3.8 的 npm 包声明 MIT，但未附许可文件；随包全文取自
+[作者仓库固定提交](https://github.com/theKashey/react-remove-scroll-bar/blob/8ca9ba5ea52de03308fe8ced94f7b159a44d28ff/LICENSE)。
+该提交的 package.json 为 2.3.7；2.3.8 元数据中的 gitHead 在作者仓库无法解析，
+因此此通知不声称已验证 2.3.8 的完整源码归档。此来源限制保留为正式分发准入项。

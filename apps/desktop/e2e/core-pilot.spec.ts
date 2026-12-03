@@ -92,9 +92,9 @@ test('core conjugation links keep auxiliary and lexical verb choices distinct fr
   await page.goto('/');
   await page.getByLabel('French word or phrase').fill('être');
   await page.getByLabel('French word or phrase').press('Enter');
-  const auxiliary = page.locator('.dictionary-entry[data-ordinal="1"]');
-  const noun = page.locator('.dictionary-entry[data-ordinal="2"]');
-  const verb = page.locator('.dictionary-entry[data-ordinal="3"]');
+  const auxiliary = page.locator('.lookup-aside .dictionary-conjugation[data-ordinal="1"]');
+  const noun = page.locator('.lookup-aside .dictionary-conjugation[data-ordinal="2"]');
+  const verb = page.locator('.lookup-aside .dictionary-conjugation[data-ordinal="3"]');
   await expect(auxiliary.getByRole('button', { name: 'Open conjugation: être', exact: true })).toBeEnabled();
   await expect(noun.getByRole('button', { name: /Open conjugation/ })).toHaveCount(0);
   await expect(verb.getByRole('button', { name: 'Open conjugation: être', exact: true })).toBeEnabled();

@@ -6,7 +6,7 @@ import order from './fixtures/conjugation-order.json' with { type: 'json' };
 
 for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
   for (const width of [1366, 360]) {
-    test(`${theme} lookup views fit a ${width}px viewport`, async ({ page }) => {
+    test(`${theme} lookup views fit a ${width}px viewport`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       await nativeFixture(page, {
         interface_preferences: [{ value: { locale: 'zh', theme } }],
@@ -32,20 +32,20 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       const aside = await page.locator('.lookup-aside').boundingBox();
       expect(reading && aside && (width === 360 ? aside.y > reading.y : aside.x > reading.x)).toBe(true);
       await expect(page.locator('.dictionary')).toHaveJSProperty('scrollWidth', await page.locator('.dictionary').evaluate((element) => element.clientWidth));
-      await page.screenshot({ path: `../../target/ui-batch2/dictionary-${theme}-${width}.png`, fullPage: true });
+      await page.screenshot({ path: testInfo.outputPath(`dictionary-${theme}-${width}.png`), fullPage: true });
       await page.locator('.sidebar [data-page="1"]').click();
       await page.locator('#conjugation-key').fill('sommes');
       await page.locator('#conjugation-key').press('Enter');
       await page.getByRole('button', { name: /^être ·/ }).click();
       await expect(page.locator('.conjugation-block')).toHaveCount(23);
       await expect(page.locator('.conjugation')).toHaveJSProperty('scrollWidth', await page.locator('.conjugation').evaluate((element) => element.clientWidth));
-      await page.screenshot({ path: `../../target/ui-batch2/conjugation-${theme}-${width}.png`, fullPage: true });
+      await page.screenshot({ path: testInfo.outputPath(`conjugation-${theme}-${width}.png`), fullPage: true });
       await page.getByRole('button', { name: '翻译', exact: true }).click();
       await page.getByLabel('原文', { exact: true }).fill('Où est le café ?');
       await expect(page.locator('.translation-workspace')).toBeVisible();
       await expect(page.locator('.lookup-input')).toHaveJSProperty('scrollWidth', await page.locator('.lookup-input').evaluate((element) => element.clientWidth));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: `../../target/ui-batch2/translation-${theme}-${width}.png`, fullPage: true });
+      await page.screenshot({ path: testInfo.outputPath(`translation-${theme}-${width}.png`), fullPage: true });
     });
   }
 }
