@@ -46,6 +46,8 @@ interface HeaderProps {
 }
 
 function Header({ text, preferences, onLocal, selectionError, navigation }: HeaderProps) {
+  const notify = useToast();
+  useEffect(() => { if (preferences.state === 'saved') notify(preferences.text.saved); }, [preferences.state, preferences.text.saved, notify]);
   return <header className="topbar"><CommandBar text={text} selectionLabel={lookupInputMessages[preferences.value.locale].local}
     onLocal={onLocal} onDictionary={navigation.searchDictionary} onConjugation={navigation.searchConjugation} />
     <span className="preview-label">{text.preview}</span><div className="interface-preferences-state" id="interface-preferences-state">

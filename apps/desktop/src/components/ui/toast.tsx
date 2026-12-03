@@ -15,6 +15,7 @@ export function useToast() {
 export function ToastProvider({ locale, children }: { readonly locale: Locale; readonly children: ReactNode }) {
   const [message, setMessage] = useState<{ readonly text: string } | null>(null);
   const popup = useRef<HTMLDivElement>(null), invoker = useRef<HTMLElement | null>(null);
+  const timer = useRef<number | undefined>(undefined);
   const native = 'showPopover' in HTMLElement.prototype;
   const notify = useCallback((text: string) => {
     invoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -27,15 +28,18 @@ export function ToastProvider({ locale, children }: { readonly locale: Locale; r
     }
     setMessage(null);
   }, []);
+  const pause = useCallback(() => window.clearTimeout(timer.current), []);
+  const resume = useCallback(() => { pause(); timer.current = window.setTimeout(close, 4000); }, [pause, close]);
   useEffect(() => {
     const node = popup.current;
     if (!message || !node) return;
     if (native && !node.matches(':popover-open')) node.showPopover();
-    const timer = window.setInterval(() => { if (!node.contains(document.activeElement)) close(); }, 4000);
-    return () => { window.clearInterval(timer); if (native && node.matches(':popover-open')) node.hidePopover(); };
-  }, [message, native, close]);
+    if (!node.contains(document.activeElement)) resume();
+    return () => { pause(); if (native && node.matches(':popover-open')) node.hidePopover(); };
+  }, [message, native, pause, resume]);
   return <ToastContext.Provider value={notify}>{children}
-    <div ref={popup} className="success-toast" popover={native ? 'manual' : undefined} hidden={!message} role="region" aria-label={labels[locale].title}>
+    <div ref={popup} className="success-toast" popover={native ? 'manual' : undefined} hidden={!message} role="region" aria-label={labels[locale].title}
+      onFocusCapture={pause} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) resume(); }}>
       <p role="status">{message?.text}</p>
       <Button variant="ghost" size="icon" aria-label={labels[locale].close} onClick={close}><X size={18} aria-hidden="true" /></Button>
     </div>

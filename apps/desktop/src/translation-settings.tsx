@@ -1,5 +1,6 @@
 import { Input } from './components/ui/input';
 import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
@@ -15,7 +16,7 @@ const openaiNames = { zh: 'OpenAI 兼容服务', en: 'OpenAI-compatible', fr: 'S
 const damagedStore = { zh: '若凭据文件整体损坏，清除或替换密钥将保留加密备份，另一服务可能也需重新配置。', en: 'If the credential file is damaged, clearing or replacing a key preserves an encrypted backup; the other service may also need reconfiguration.', fr: 'Si le fichier des clés est endommagé, son remplacement conserve une sauvegarde chiffrée ; l’autre service peut aussi devoir être reconfiguré.' } as const;
 
 export function TranslationSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
-  const text = labels[locale];
+  const text = labels[locale], notify = useToast();
   const [settings, setSettings] = useState<TranslationSettings | null>();
   const [keys, setKeys] = useState({ deepl: '', openai_compatible: '' });
   const [message, setMessage] = useState('');
@@ -28,7 +29,7 @@ export function TranslationSettingsPanel({ runtime, locale }: { readonly runtime
   async function save(slot?: Slot) {
     setBusy(true); setMessage('');
     const replacement = slot && keys[slot] ? { provider: slot, key: keys[slot] } : undefined;
-    try { const next = await runtime.translationSettings(locale, preferences, replacement); if (next) setSettings(next); if (slot) setKeys({ ...keys, [slot]: '' }); setMessage(text.saved); }
+    try { const next = await runtime.translationSettings(locale, preferences, replacement); if (!next) throw new Error(text.preview); setSettings(next); if (slot) setKeys({ ...keys, [slot]: '' }); notify(text.saved); }
     catch (error: unknown) { setMessage(`${text.failure}: ${translationError(locale, error)}`); }
     finally { setBusy(false); }
   }

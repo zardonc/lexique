@@ -1,4 +1,5 @@
 import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
@@ -74,23 +75,24 @@ function movedOrder(catalog: DictionaryCatalog, index: number, offset: number) {
 }
 
 export function DictionarySettings({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const notify = useToast();
   const labels = text[locale], dictionary = messages[locale].dictionary;
   const [catalog, setCatalog] = useState<DictionaryCatalog | null>();
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false);
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState<PendingRelink | null>(null);
   const disabled = busy || pending !== null;
   useEffect(() => {
     let cancelled = false;
-    setCatalog(undefined); setError(''); setSaved(false);
+    setCatalog(undefined); setError('');
     void runtime.dictionarySettings().then((value) => { if (!cancelled) setCatalog(value); }).catch((cause: unknown) => {
       if (!cancelled) { const failure = dictionaryFailure(cause); setError(`${dictionary[failure.code]} ${failure.message}`); }
     });
     return () => { cancelled = true; };
   }, [runtime, retry, dictionary]);
   async function change(operation: () => Promise<DictionaryCatalog | null | undefined>) {
-    setBusy(true); setError(''); setSaved(false);
-    try { const value = await operation(); if (value !== undefined) { setCatalog(value); setSaved(value !== null); } }
+    setBusy(true); setError('');
+    try { const value = await operation(); if (value !== undefined) { setCatalog(value); if (value !== null) notify(labels.saved); } }
     catch (cause) { const failure = dictionaryFailure(cause); setError(`${dictionary[failure.code]} ${failure.message}`); }
     finally { setBusy(false); }
   }
@@ -112,7 +114,6 @@ export function DictionarySettings({ runtime, locale }: { readonly runtime: Runt
       onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void change(() => runtime.importDictionary(file)); }} />
       <DictionaryList catalog={catalog} labels={labels} busy={disabled} onMove={(index, offset) => { void change(() => runtime.dictionarySettings(movedOrder(catalog, index, offset))); }}
         onRemove={(id) => { void change(() => runtime.removeDictionary(id)); }} onRelink={relink} /></>}
-    {saved && <p role="status">{labels.saved}</p>}
     {error && <p role="alert">{error} <Button disabled={disabled} onClick={() => setRetry((value) => value + 1)}>{dictionary.retry}</Button></p>}
     <RelinkDialog pending={pending} labels={labels} busy={busy} error={error} onConfirm={(value) => relink(value.id, value.file, value.contentHash)} onCancel={() => setPending(null)} />
   </section>;

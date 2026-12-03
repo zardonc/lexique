@@ -108,3 +108,4 @@ flowchart LR
 | Batch 4 | Dialog 与 Slider | 上述 `shadcn/ui` 固定提交的 `dialog.tsx`／`slider.tsx`；本机 `components/ui/dialog.tsx`、`slider.tsx` | MIT；[随包通知](../apps/desktop/public/notices/ui/README.md) | 公共 Portal、焦点约束与返回、Escape／忙碌保护；WPM 80–240 键盘滑块，单滑块只保留一个 Thumb |
 | Batch 4 | 弹窗与滑块运行原语 | `@radix-ui/react-dialog` 1.3.1、`@radix-ui/react-slider` 1.6.1 | MIT，WorkOS；许可全文沿用 Radix 通知 | 设置、来源、导入导出、离开、恢复、词典重连、删除与复习弹窗；不改变存储或 IPC |
 | Batch 4 | 设置表单、单选卡片与弹窗动效 | 复用 Button／Input；既有原生 Select／Checkbox；`styles/settings.css` 与主题 token | 组件沿用上述许可；其余为项目代码 | 三主题共享布局、密码输入脱敏、transform／opacity 弹窗过渡与减少动效 |
+| Batch 4 | 成功通知 Toast | 自编 `apps/desktop/src/components/ui/toast.tsx`；原生 manual Popover 与固定定位回退、ARIA 状态区 | 项目 MIT；无新增依赖 | 收藏、复制、笔记及设置保存；不抢焦点、手动关闭、焦点暂停与失焦重新计时 |

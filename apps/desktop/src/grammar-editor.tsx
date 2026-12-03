@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './components/ui/dialog';
 import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
 import type { GrammarNotebook } from './use-grammar-notebook';
 import type { RuntimeAdapter } from './platform/runtime';
 import { singleLineNameSchema } from './platform/notes';
@@ -68,10 +69,6 @@ function MakeGrammarCard({ notebook, text }: { readonly notebook: GrammarNoteboo
     {disabled && <p>{text.notesText.saveFirst}</p>}</>;
 }
 
-function grammarSaveStatus(notebook: GrammarNotebook, text: NotebookText) {
-  return notebook.dirty ? text.unsaved : '';
-}
-
 function GrammarConflict({ notebook, text }: { readonly notebook: GrammarNotebook; readonly text: NotebookText }) {
   if (!notebook.conflict) return null;
   return <section role="alert" aria-label={text.conflict}><h4>{text.conflict}</h4><p>{text.current}</p>
@@ -105,7 +102,7 @@ export function GrammarEditor({ notebook, categories, runtime, text, onChanged }
   const editor = notebook.editor, labels = text.notesText;
   const validTitle = singleLineNameSchema.safeParse(editor.title).success, validBody = characterCount(editor.body) <= 20_000;
   return <section className="vocabulary-editor grammar-editor" aria-label={labels.grammar}><h3>{labels.grammar}</h3>
-    <fieldset disabled={notebook.busy}><label htmlFor="grammar-title">{labels.title}</label><input id="grammar-title" ref={title} value={editor.title} required aria-invalid={!validTitle} spellCheck={false}
+    <fieldset disabled={notebook.busy}><label htmlFor="grammar-title">{labels.title}</label><Input id="grammar-title" ref={title} value={editor.title} required aria-invalid={!validTitle} spellCheck={false}
       onChange={(event) => notebook.change({ title: event.target.value })} /><p>{characterCount(editor.title.trim()).toLocaleString()} / 200 {text.count}</p>
       {!validTitle && <p>{labels.nameLimit}</p>}
       <label htmlFor="grammar-body">{labels.body}</label><textarea id="grammar-body" rows={8} spellCheck={false} value={editor.body} aria-invalid={!validBody}
@@ -113,7 +110,7 @@ export function GrammarEditor({ notebook, categories, runtime, text, onChanged }
       {!validBody && <p role="alert">{text.limit}</p>}
       <CategoryPicker state={categories} selected={editor.category_ids} onChange={(category_ids) => notebook.change({ category_ids })} disabled={notebook.busy} text={labels} />
       <div className="actions"><button disabled={!validTitle || !validBody || !notebook.noteDirty} onClick={() => { void notebook.saveNote().then((saved) => { if (saved) notify(text.saved); }); }}>{labels.save}</button>
-        <span role="status">{grammarSaveStatus(notebook, text)}</span></div>
+        <span role="status" hidden={!notebook.dirty}>{text.unsaved}</span></div>
     </fieldset>
     <GrammarCardEditor notebook={notebook} runtime={runtime} text={text} onChanged={onChanged} />
     {editor.record && <NoteExport key={editor.record.id} runtime={runtime} text={text.grammarExportText}

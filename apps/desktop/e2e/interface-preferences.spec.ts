@@ -44,7 +44,10 @@ test('a pending save keeps the confirmed language and blocks another choice', as
   await page.evaluate(() => window.testNative.release('interface-save'));
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.locator('input[name="interface-locale"]').first()).toBeEnabled();
-  await expect(page.getByRole('banner')).toContainText('Interface preferences saved.');
+  await expect(page.getByRole('region', { name: 'Notifications', exact: true })).toContainText('Interface preferences saved.');
+  await page.getByRole('region', { name: 'Notifications', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
+  await page.locator('.sidebar [data-page="0"]').click(); await openSettings(page);
+  await expect(page.getByRole('region', { name: 'Notifications', exact: true })).toHaveCount(0);
 });
 
 test('a failed save preserves the confirmed pair and retries the requested pair', async ({ page }) => {
@@ -58,10 +61,12 @@ test('a failed save preserves the confirmed pair and retries the requested pair'
   await expect(page.locator('input[name="interface-locale"][value="zh"]')).toBeChecked();
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'neo_ink');
   const retry = page.getByRole('button', { name: '重试界面偏好', exact: true });
+  await expect(page.getByRole('region', { name: '通知', exact: true })).toHaveCount(0);
   await retry.focus(); await retry.press('Enter');
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.locator('input[name="interface-theme"][value="neo_ink"]')).toBeChecked();
   await expect(page.getByRole('banner').getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Notifications', exact: true })).toContainText('Interface preferences saved.');
 });
 
 test('a reply that differs from the requested pair is not confirmed', async ({ page }) => {
@@ -100,6 +105,7 @@ test('browser preview explains its temporary choices and resets on reload', asyn
   await page.locator('input[name="interface-theme"][value="e_ink"]').click();
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'e_ink');
   await expect(page.getByRole('banner')).toContainText('la langue et le thème sont temporaires');
+  await expect(page.locator('.success-toast')).toBeHidden();
   await page.reload(); await openSettings(page);
   await expect(page.locator('input[name="interface-locale"][value="zh"]')).toBeChecked();
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'neo_ink');

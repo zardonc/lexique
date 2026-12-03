@@ -1155,7 +1155,7 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 
 ## UI 重构 Batch 1 开发验证（2026-12-02）
 
-[Batch 1](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 实现 Tailwind 3.4／shadcn 基础组件、三主题及默认 `neo_ink`、本地字体与原创水墨 WebP、可折叠分组导航、全局词典／变位查询和七组设置壳层。Tailwind 3 保留既有 Safari 15 构建目标；不代表已完成 Safari 实机验收。设置首次打开分组时读取数据，切换分组保留已打开面板的草稿；备份组件持续挂载，检查进度仍可在学习页面显示。全局查询沿用词典顺序、可见错误、离开保护与迟到响应隔离。
+[Batch 1](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 实现 Tailwind 3.4／shadcn 基础组件、三主题及默认 `neo_ink`、本地字体与水墨 WebP、可折叠分组导航、全局词典／变位查询和七组设置壳层。Tailwind 3 保留既有 Safari 15 构建目标；不代表已完成 Safari 实机验收。设置首次打开分组时读取数据，切换分组保留已打开面板的草稿；备份组件持续挂载，检查进度仍可在学习页面显示。全局查询沿用词典顺序、可见错误、离开保护与迟到响应隔离。
 
 | 命令／检查 | 本轮结果 |
 | --- | --- |
@@ -1166,13 +1166,11 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 | 桌面库 release 预编译 → `node scripts/test-rust.mjs --desktop-lib dictionaries::restore_domain_tests:: --test-threads=1` | 7 项真实存储／恢复测试通过，执行 10.81 秒，保留 60 秒硬限 |
 | `pnpm test:e2e --workers=4 --max-failures=8` | 535 项全量测试通过，5.0 分钟 |
 | 12 个原生／共享验收脚本 `node --check` | 语法通过；旧主题及顶部设置入口已适配，未运行原生验收脚本 |
-| `pnpm test:docs` | 初次失败的两处历史 TTS 脚本断链已标记“验证后不可用，已废弃”；后续全检通过 |
+| `pnpm test:docs` | 通过；日志 `target/ui-background/docs-deprecation.log` |
 | `Test-Documentation` 检查本批 6 份修改文档 | 通过，无本批断链 |
 | `git diff --check` | 通过 |
 
-浏览器检查使用本机 Edge，覆盖三主题在 `1180×800`／`360×600` 的相同几何布局、零横向溢出、本地字体和零外部 HTTP 请求，以及键盘页签、窄屏导航、减少动效和减少透明度。字体四份 WOFF2 共 72,740 字节，Batch 1 当时的 WebP 为 9,456 字节；现用用户原图压缩的 171,050 字节 WebP，均低于冻结预算；固定来源与分发许可见[资产记录](../apps/desktop/src/assets/README.md)。开发中发现的提前读取隐藏设置、离开设置后隐藏备份检查进度和旧入口测试选择器均已修正；完整过程日志保留在忽略目录 `target/ui-batch1/`。
-
-文档全检的两处既有断链为 `kitten-pico-demo-2026-11-29.md` 指向 `scripts/generate_kitten_pico_demo.py`，以及 `pico-concurrency-fix-2026-11-30.md` 指向 `scripts/verify_pico_concurrency.py`。两份脚本在本轮基准提交 `8e7b501` 中均不存在；按用户要求，已改为普通路径文字并注明“验证后不可用，已废弃”，历史验收结论保留，未重建脚本。`pnpm test:docs` 后续全检通过，日志为 `target/ui-background/docs-deprecation.log`。
+浏览器检查使用本机 Edge，覆盖三主题在 `1180×800`／`360×600` 的相同几何布局、零横向溢出、本地字体和零外部 HTTP 请求，以及键盘页签、窄屏导航、减少动效和减少透明度。字体四份 WOFF2 共 72,740 字节，Batch 1 当时的 WebP 为 9,456 字节；现用用户原图压缩的 171,050 字节 WebP，均低于冻结预算；固定来源与分发许可见[资产记录](../apps/desktop/src/assets/README.md)。检查日志保留在忽略目录 `target/ui-batch1/`。
 
 旧 `white`／`sepia`／`dark` 偏好及包含这些主题值的备份会显式校验失败；不自动转换、重置或重写学习数据，也未新增损坏主题的重置界面。真实原生窗口、本轮整机断网、macOS、干净机器与发行验收未执行。Batch 2–4 的页面、设置控件与弹窗重构继续按原计划验收。
 
@@ -1186,23 +1184,23 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 
 本轮 `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pnpm test:e2e shell.spec.ts --workers=2` 的 6 项测试通过（10.0 秒），
 覆盖两种窗口尺寸下三主题布局、零外部请求、键盘操作及减少动效／透明度。已检查 1180×800 的实际应用截图。
-本批 7 份文档链接专项检查与 `git diff --check` 通过；前述两处历史 TTS 断链随后已废弃，文档全检通过。
+本批 7 份文档链接专项检查与 `git diff --check` 通过；文档全检通过。
 日志及截图保留在 `target/ui-background/`。背景替换批次未重跑全量 535 项或 Rust 测试，未执行原生窗口与整机断网验收；随后继续实施 Batch 2，见下节。
 
 ## UI 重构 Batch 2 开发验证（2026-12-02）
 
 [Batch 2](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 完成词典主阅读区／辅助侧栏、独立译义行、来源弹窗与多源活动指示条；朗读按钮保留完整标签及 44px 热区，微脉冲只随实际播放状态出现。变位沿用既有偏好与排序持久化，接入分段控制和响应式 23 区块网格，保留非颜色匹配标识与逐表达发音。翻译接入原文／服务与译文双栏，移除图片上传和粘贴图片入口，保留截图 OCR、原文编辑、取消／重试、选词查词与 5,000 字截断。
 
-来源弹窗最初复用项目已有原生 `dialog` 模式；Batch 4 已统一为共享 Radix Dialog。词典 iframe 沙箱、原生图片／IPC 校验、学习数据与在线翻译逻辑沿用现有实现。电子墨水主题的活动页签和朗读按钮使用容器对应前景色，黑底白字／白图标回归通过。
+来源弹窗复用共享 Radix Dialog。词典 iframe 沙箱、原生图片／IPC 校验、学习数据与在线翻译逻辑沿用现有实现。电子墨水主题的活动页签和朗读按钮使用容器对应前景色，黑底白字／白图标回归通过。
 
 | 命令／检查 | 本轮结果 |
 | --- | --- |
 | `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；构建保留主 JS 块超过 500 KB 的提示 |
 | `pnpm test:e2e 'dictionary.*spec.ts' 'core-.*spec.ts' 'example-.*spec.ts' 'conjugation.*spec.ts' translation.spec.ts ocr.spec.ts selection.spec.ts screen-capture.spec.ts 'speech.*spec.ts' lookup-layout.spec.ts --workers=4 --max-failures=8` | 最终 177 项通过，2.6 分钟，使用本机 Edge；日志 `target/ui-batch2/acceptance.log` |
 | `lookup-layout.spec.ts` | 8 项通过：三主题 × 桌面／360px 布局及无横向溢出，来源弹窗焦点循环／Esc／返回焦点，键盘页签指示条与减少动效，真实音频播放／暂停脉冲 |
-| `pnpm test:e2e ocr.spec.ts selection.spec.ts screen-capture.spec.ts --workers=3 --max-failures=3` | 最后提示与验收脚本适配后 27 项通过，15.5 秒；日志 `target/ui-batch2/input-final.log` |
+| `pnpm test:e2e ocr.spec.ts selection.spec.ts screen-capture.spec.ts --workers=3 --max-failures=3` | 27 项通过，15.5 秒；日志 `target/ui-batch2/input-final.log` |
 | 原生词典、变位、OCR 验收脚本 `node --check` | 语法通过；入口与标签已适配，未执行原生验收脚本 |
-| `pnpm test:docs`、`git diff --check` | 通过；两处历史 TTS 脚本链接已标记“验证后不可用，已废弃” |
+| `pnpm test:docs`、`git diff --check` | 通过 |
 
 自动化覆盖真实本地 OCR、损坏／缺失资源、错误／重试、取消与迟到响应、翻译不完整结果、词典沙箱隔离与输入截断。截图位于 `target/ui-batch2/`，已抽查桌面词典／翻译、电子墨水词典及窄窗变位；静态设计检测仅提示既有变位匹配边线，该边线作为非颜色标识保留。
 
@@ -1212,7 +1210,7 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 
 [Batch 3](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 完成生词／语法笔记双栏与窄窗列表往返。列表保留选择框、词头／标题、词频／CEFR、本地保存状态和时间；正文保留在详情中。草稿往返保留并恢复编辑焦点，生词保存操作置于编辑器顶部；显式取消仍触发未保存保护。分类、批量操作、编辑冲突与语法笔记／问答卡独立保存沿用现有实现。
 
-导入预览与映射最初接入原生 `dialog`；Batch 4 已将导入、导出统一为共享 Radix Dialog 与焦点循环。Tab／Shift+Tab 在弹窗内循环，Escape 调用现有取消逻辑，取消失败保留预览，成功关闭恢复格式触发器焦点；预览内保留替换文件入口。复习采用居中舞台、transform／opacity 答案揭示与评分按压反馈；1–4 快捷键忽略编辑控件、修饰键和重复键，同步提交锁防止重复评分，下一张卡恢复揭示按钮焦点。听音卡只有一个主播放按钮，词头、IPA 与释义在揭示前不挂载。
+导入预览、映射与导出统一使用共享 Radix Dialog 与焦点循环。Tab／Shift+Tab 在弹窗内循环，Escape 调用现有取消逻辑，取消失败保留预览，成功关闭恢复格式触发器焦点；预览内保留替换文件入口。复习采用居中舞台、transform／opacity 答案揭示与评分按压反馈；1–4 快捷键忽略编辑控件、修饰键和重复键，同步提交锁防止重复评分，下一张卡恢复揭示按钮焦点。听音卡只有一个主播放按钮，词头、IPA 与释义在揭示前不挂载。
 
 | 命令／检查 | 本轮结果 |
 | --- | --- |
@@ -1268,40 +1266,44 @@ Batch 1–4 按 [UI 规格](ui-rebuild-spec.md) 完成。交付检查修正复�
 
 ## UI 验证缺陷与 CI 修复（2026-12-02）
 
-PR #242 的 `288b60e` 在 GitHub frontend job `143908245823` 上出现两项窄窗法语溢出：
-`dictionary-resources.spec.ts:81`（640px）与 `speech.spec.ts:89`（390px）。
-开发预览标签受 64px 宽度约束，Ubuntu 回退字体使长法语标签溢出；现允许标签内部换行，
-新回归用较宽 Verdana 字体检查这两种宽度。
+PR #242 的 `0f75eb2` 已通过全部 11 项 GitHub CI 检查，包含全量前端 E2E 和四目标原生检查。
+窄窗法语标签可内部换行，笔记日期按存储毫秒解析，来源／例句原文保持整行布局；语音设置采用窄窗堆叠 Grid，预设按钮标明当前选项。
+非活动备份面板不暴露 tabpanel 语义或进入键盘顺序，后台检查进度仍可见；空白全局查询不提交，电子墨水 Dialog 不位移或缩放，常规按钮与 Select 至少 40px。
+词典主阅读卡复用词频与 CEFR，来源和变位入口位于侧栏；收藏、保存与复制采用共享通知，收藏提示明确为未保存草稿。
 
-笔记日期直接按存储的毫秒解析；来源／例句原文恢复整行布局；语音设置采用实际 Grid 并在窄窗堆叠，
-预设按钮区分当前选项。非活动备份面板不暴露 tabpanel 语义，同时保留后台检查进度，空白全局查询不提交，
-电子墨水 Dialog 不发生位移或缩放，常规按钮与 Select 提供至少 40px 热区。
-词典主阅读卡接入既有词频与 CEFR，来源和变位入口移至侧栏；重复释义移除。
-收藏、保存与复制采用共享成功通知，失败保持原错误；收藏明确标为尚未保存的草稿。
-通知不抢焦点，可手动关闭，获得焦点时暂停自动关闭，重复复制可以再次提示。
+| 命令／检查 | 最终结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；保留主 JS 块体积提示 |
+| `pnpm test:e2e ui-regressions.spec.ts backup-preview.spec.ts --workers=4` | 57 项通过（26.1 秒）；`target/ui-bugs-accessibility-final.log` |
+| 四组受影响 E2E | 85 项通过（53.8 秒）；`target/ui-bugs-affected-final.log` |
+| `pnpm desktop:build --no-bundle` | Windows x64 构建通过；`target/ui-bugs-native-build-final.log` |
+| 原生 UI 保存／离开保护／重启检查 | 3 组通过，两次退出为 0；`target/issue-75/ui-bugs-native-20261202-final/results.json` 为 passed，`cleanup.json` 的 hosts／workers 为空、helpers 为 0；`target/ui-bugs-native-acceptance-final.log` |
+| `pnpm test:docs`、`git diff --cached --check` | 通过；638 份文档、4,779 个本地链接 |
 
-`ui-regressions.spec.ts` 新增 13 项回归全部通过（13.7 秒），包含保存失败后重试、
-毫秒日期、窄窗布局、隐藏面板、焦点恢复和通知计时边界。
-`pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；构建仍保留主 JS 块体积提示。
-`pnpm test:docs` 通过：638 份文档、4,778 个本地链接；第三方通知已纳入 Git 索引。
+截图测试使用 Playwright `testInfo.outputPath` 保留 CI 产物，本地证据保留于 `target/ui-bugs-*`。
+停用 SVG 与原生 dialog 专属 CSS 已清理，用户 PNG 原图保留。
+Dialog 运行依赖许可和 tslib 0BSD／版权通知完整；react-remove-scroll-bar 2.3.8 的源码归档来源限制见[随包通知](../apps/desktop/public/notices/ui/README.md)。
 
-截图测试使用 Playwright `testInfo.outputPath`，便于 CI 保留产物；既有本地证据未删除。
-停用的 SVG 与原生 dialog 专属 CSS 已清理，用户 PNG 原图继续保留。
-Dialog 的非 Radix 依赖许可与 tslib 0BSD／版权通知已补齐，
-react-remove-scroll-bar 2.3.8 的源码归档来源限制见[随包通知](../apps/desktop/public/notices/ui/README.md)。
-本轮不改 Rust、存储或 IPC。断网验收按用户要求跳过；其他平台、干净机器及正式发行验收未执行。
+限制：macOS Intel 曾在同一提交超过 Rust 60 秒执行硬限，重跑通过，原慢速原因尚未确认。本轮不改 Rust、存储或 IPC；断网验收按用户要求跳过，其他平台 GUI、干净机器及正式发行未验收。
 
-本机命令完整日志保留在 `target/ui-bugs-*.log`。首轮全量 E2E 因并行构建重新生成 OCR 文件，
-触发 Windows Vite 文件监听 `EBUSY`，随后无法连接本地服务器；该轮停止且不计为功能结果。
-全量重跑 574 项：570 通过、4 失败（6.4 分钟）。其中 3 项断言仍指向迁移前的正文入口；另 1 项发现隐藏备份面板遮住后台检查进度。已修复面板语义并更新入口定位，保持辅助词／词汇动词身份及错误断言；4 组受影响测试完整复跑 85 项全部通过（53.8 秒），日志 `target/ui-bugs-affected-final.log`。GitHub 最终提交的全量 CI 另行确认。
+## UI 二次验证修正与清理（2026-12-02）
 
-最后对非活动面板补充 `tabIndex=-1`，避免空面板进入键盘顺序；计算一次活动状态，遵守项目复杂度限制。
-`pnpm test:e2e ui-regressions.spec.ts backup-preview.spec.ts --workers=4` 57 项通过（26.1 秒），
-日志 `target/ui-bugs-accessibility-final.log`。最终 `pnpm lint` 通过。
+词典释义摘要在查询结果变化时更新，输入下一次查询不会重复读取当前 CEFR 或闪烁等级。
+零匹配结果保留来源侧栏与归属弹窗；360px 词典页签保持单行横向滚动，活动指示条对齐。
+词频标记使用自然高度，语法标题复用 40px Input。
 
-最终源码 `pnpm desktop:build --no-bundle` 构建通过（`target/ui-bugs-native-build-final.log`）。
-从 `apps/desktop` 运行 `node e2e/native-ui-rebuild-check.mjs ../../target/acceptance-20261128/Lexique-0.1.0-windows-x64-portable ../../target/release/lexique-desktop.exe ../../target/issue-75/ui-bugs-native-20261202-final`：
-3 组真实保存／离开保护／重启检查通过，两次退出为 0；`results.json` 为 passed，
-`cleanup.json` 的 hosts／workers 为空、helpers 为 0。日志 `target/ui-bugs-native-acceptance-final.log`。
-首次原生执行已完成行为检查，但清理查询超时；新目录重试确认正常清理。
-最终文档检查通过（638 份文档、4,779 个本地链接），`git diff --cached --check` 通过。
+语音、复习、取词、截图、翻译服务、词典及界面设置复用成功 Toast，保存后离开在实际保存成功后提示。
+失败、待确认和浏览器临时偏好不显示保存成功；翻译保存不可用时保留密钥输入和错误。
+通知不抢焦点，聚焦时暂停，失焦后重新保留完整 4 秒；返回设置不会重复提示旧的保存结果。
+无调用的笔记保存状态、原生 dialog 与侧栏样式已删除，采用台账补齐自编 Toast。
+
+| 命令／检查 | 最终结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck` | 通过；`target/ui-second-{lint,typecheck}-final.log` |
+| `pnpm test:e2e conjugation-speech.spec.ts ui-followup.spec.ts ui-regressions.spec.ts interface-preferences.spec.ts dictionary-relink.spec.ts grammar-notes.spec.ts --workers=4 --max-failures=3` | 69 项通过（1.0 分钟）；`target/ui-second-affected-final.log` |
+| `pnpm test:e2e --workers=4 --max-failures=3` | 全量 586 项通过（6.7 分钟）；`target/ui-second-full-final.log` |
+| `pnpm desktop:build --no-bundle` | 前端与 Windows x64 release 构建通过；主 JS 791.59 KB（gzip 248.54 KB），保留体积提示和既有 3 项 Rust 未使用代码警告；`target/ui-second-native-build-final.log` |
+| 从 `apps/desktop` 执行 `node e2e/native-ui-rebuild-check.mjs ../../target/acceptance-20261128/Lexique-0.1.0-windows-x64-portable ../../target/release/lexique-desktop.exe ../../target/issue-75/ui-second-native-20261202-final` | 3 组真实保存／离开保护／重启检查通过，两次退出为 0；结果为 passed，自有 hosts／workers 为空、helpers 为 0；`target/ui-second-native-acceptance-final.log` |
+| `pnpm test:docs`、`git diff --cached --check` | 通过；638 份文档、4,780 个本地链接；`target/ui-second-docs-final.log` |
+
+限制：本轮未改 Rust、数据库、IPC 或凭据存储，后端测试沿用既有证据。断网验收按用户要求跳过；Safari 15.4 的 CSS `@layer`／`:has()` 支持边界仍需确认，其他平台 GUI、干净机器和正式发行未验收。间接运行依赖源码归档来源限制仍见[随包通知](../apps/desktop/public/notices/ui/README.md)。

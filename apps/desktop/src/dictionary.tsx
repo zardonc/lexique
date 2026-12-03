@@ -86,6 +86,7 @@ function Collection({ result, runtime, text, version, onCollect, onOpen, onExcer
   const [retry, setRetry] = useState(0);
   const headword = result.entries[0]?.key;
   const keys = useMemo(() => headword ? [headword] : [], [headword]);
+  const digest = useMemo(() => result.entries.length ? snapshotFromLookup(result).digest : [], [result]);
   const frequency = useFrequency(runtime, keys);
   const frequencyEntry = frequency.lookup?.entries.find((entry) => entry.key === headword);
   useEffect(() => {
@@ -96,13 +97,13 @@ function Collection({ result, runtime, text, version, onCollect, onOpen, onExcer
     }).catch((cause: unknown) => { if (!cancelled) setError(errorMessage(cause)); });
     return () => { cancelled = true; };
   }, [runtime, headword, version, retry]);
-  if (!headword) return children;
+  if (!headword) return <div className="lookup-layout"><div className="lookup-reading">{children}</div><aside className="lookup-aside">{aside}</aside></div>;
   return <div className="lookup-layout"><div className="lookup-reading">
     <div className="lookup-actions"><SpeechButton key={headword} word={headword} runtime={runtime} text={text} />
       {!record && <Button variant="ghost" size="icon" aria-label={text.collect} title={text.collect} disabled={record === undefined} onClick={() => onCollect(result)}><Bookmark size={18} aria-hidden="true" /></Button>}
       <Button variant="ghost" size="icon" aria-label={text.excerpt} title={text.excerpt} disabled={record === undefined || !!error} onClick={() => onExcerpt(result, record ?? null)}><TextSelect size={18} aria-hidden="true" /></Button>
       <FrequencyBadge entry={frequencyEntry} text={text.frequency} />
-      <CefrRecordBadge headword={headword} digest={snapshotFromLookup(result).digest} runtime={runtime} text={text.core} />
+      <CefrRecordBadge headword={headword} digest={digest} runtime={runtime} text={text.core} />
     </div><FrequencyState state={frequency} text={text.frequency} />
     {frequency.lookup && frequencyEntry && <FrequencyDetails lookup={frequency.lookup} entry={frequencyEntry} text={text.frequency} />}
     {children}</div>
@@ -213,8 +214,7 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
       onCollect={onCollect} onOpen={onOpen} onExcerpt={onExcerpt}
       aside={<DictionaryMetadata result={result} text={text} navigation={{ runtime, locale, previous, onOpen: onConjugation }} />}>
       <section className="dictionary-original" aria-label={notebookText.original}>
-        <h3>{notebookText.original}</h3><DictionaryResults result={result} text={text} metadata={false}
-          navigation={{ runtime, locale, previous, onOpen: onConjugation }} />
+        <h3>{notebookText.original}</h3><DictionaryResults result={result} text={text} metadata={false} runtime={runtime} />
       </section></Collection></>}
     </DictionaryTabStatus>
   </div>;

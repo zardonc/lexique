@@ -1,5 +1,6 @@
 import { Input } from './components/ui/input';
 import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
@@ -37,7 +38,7 @@ type ShortcutText = { readonly [Key in keyof typeof messages.zh]: string };
 function useShortcutSettings(read: RuntimeAdapter['selectionShortcut']) {
   const [status, setStatus] = useState<ShortcutStatus | null>();
   const [shortcut, setShortcut] = useState(''), [error, setError] = useState('');
-  const [phase, setPhase] = useState<'loading' | 'ready' | 'saving' | 'saved'>('loading');
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'saving'>('loading');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
@@ -49,8 +50,8 @@ function useShortcutSettings(read: RuntimeAdapter['selectionShortcut']) {
   }, [read, attempt]);
   async function save() {
     setPhase('saving'); setError('');
-    try { const value = await read(shortcut); setStatus(value); setShortcut(value?.shortcut ?? ''); setPhase('saved'); }
-    catch (cause: unknown) { setError(errorMessage(cause)); setPhase('ready'); }
+    try { const value = await read(shortcut); setStatus(value); setShortcut(value?.shortcut ?? ''); setPhase('ready'); return value?.registered === true; }
+    catch (cause: unknown) { setError(errorMessage(cause)); setPhase('ready'); return false; }
   }
   return { status, shortcut, error, phase, save, setShortcut, setError, setPhase, setAttempt };
 }
@@ -61,7 +62,6 @@ function ShortcutState({ settings, text }: { readonly settings: ReturnType<typeo
     {phase === 'loading' && <p role="status">{text.loading}</p>}
     <ShortcutRegistration status={status} text={text} />
     {error && <p role="alert">{error}</p>}
-    {phase === 'saved' && status?.registered && <p role="status">{text.saved}</p>}
   </>;
 }
 
@@ -75,6 +75,7 @@ function ShortcutRegistration({ status, text }: { readonly status?: ShortcutStat
 }
 
 export function SelectionSettings({ runtime, locale, ocr = false }: { readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly ocr?: boolean }) {
+  const notify = useToast();
   const text = (ocr ? ocrMessages : messages)[locale], settings = useShortcutSettings(ocr ? runtime.ocrShortcut : runtime.selectionShortcut);
   const title = ocr ? 'ocr-settings-title' : 'selection-settings-title';
   const { status, shortcut, phase } = settings;
@@ -82,7 +83,7 @@ export function SelectionSettings({ runtime, locale, ocr = false }: { readonly r
   return <section className="selection-settings" aria-labelledby={title}>
     <h3 id={title}>{text.title}</h3><p>{text.hint}</p>
     <ShortcutState settings={settings} text={text} />
-    <form onSubmit={(event) => { event.preventDefault(); void settings.save(); }}><label>{text.shortcut}
+    <form onSubmit={(event) => { event.preventDefault(); void settings.save().then((saved) => { if (saved) notify(text.saved); }); }}><label>{text.shortcut}
       <Input value={shortcut} required maxLength={128} disabled={disabled} spellCheck={false} autoCapitalize="none"
         onChange={(event) => { settings.setShortcut(event.target.value); settings.setError(''); settings.setPhase('ready'); }} /></label>
       <div className="actions"><Button type="submit" disabled={disabled}>{text.save}</Button></div></form>

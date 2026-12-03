@@ -149,7 +149,10 @@ test('copy success can be repeated, dismisses safely and retains the plain trans
   await notification.getByRole('button', { name: '关闭', exact: true }).focus();
   await page.clock.fastForward(4000);
   await expect(notification).toBeVisible();
+  await page.clock.fastForward(750);
   await copy.focus();
-  await page.clock.fastForward(4000);
+  await page.clock.fastForward(3250);
+  await expect(notification).toBeVisible();
+  await page.clock.fastForward(750);
   await expect(notification).toBeHidden();
 });

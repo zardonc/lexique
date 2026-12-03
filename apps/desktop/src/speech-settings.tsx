@@ -1,4 +1,5 @@
 import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
@@ -28,9 +29,9 @@ const messages = {
 } as const;
 
 export function SpeechSettings({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
-  const text = messages[locale];
+  const text = messages[locale], notify = useToast();
   const [choices, setChoices] = useState<SpeechPreferences>({ voice: 'female', wpm: 180 });
-  const [state, setState] = useState<'loading' | 'ready' | 'preview' | 'saving' | 'saved' | 'failed'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'preview' | 'saving' | 'failed'>('loading');
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -47,7 +48,7 @@ export function SpeechSettings({ runtime, locale }: { readonly runtime: RuntimeA
     setState('saving'); setError('');
     try {
       const value = await runtime.speechPreferences(choices);
-      if (value) { setChoices(value); setState('saved'); }
+      if (value) { setChoices(value); setState('ready'); notify(text.saved); }
       else setState('preview');
     } catch (reason) { setError(String(reason)); setState('failed'); }
   }
@@ -73,7 +74,7 @@ export function SpeechSettings({ runtime, locale }: { readonly runtime: RuntimeA
     <p lang="fr">{audition} <SpeechButton word={audition} runtime={runtime} preferences={choices} disabled={disabled}
       text={{ ...notebookMessages[locale], playWord: text.audition, preview: text.preview }} /></p>
     <div className="actions"><Button disabled={disabled} onClick={() => void save()}>{text.save}</Button></div>
-    <p role="status">{state === 'loading' || state === 'saving' ? text.loading : state === 'preview' ? text.preview : state === 'saved' ? text.saved : ''}</p>
+    <p role="status">{state === 'loading' || state === 'saving' ? text.loading : state === 'preview' ? text.preview : ''}</p>
     {error && <div role="alert">{text.failed}: {error}{!loaded && <Button onClick={() => { setError(''); setState('loading'); setAttempt((value) => value + 1); }}>{text.retry}</Button>}</div>}
   </section>;
 }
