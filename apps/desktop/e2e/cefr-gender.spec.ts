@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { test, expect, type Page } from '@playwright/test';
 import { nativeFixture, record } from './native-fixture';
 import { coreCatalog, coreLookup, coreRecord, coreSenses } from './core-fixture';
@@ -21,7 +22,7 @@ test('gender and local CEFR appear on saved views and review backs while the pro
     field_sources: { ...sense.field_sources, gender: sense.field_sources.ipa } } : sense);
   const saved = { ...coreRecord, digest: senses.map((core) => ({ pronunciations: [core.ipa], grammar: [core.pos], translation: null, core })) };
   const lookup = { ...coreLookup, entries: coreLookup.entries.map((entry, index) => ({ ...entry, core_senses: [senses[index]] })) };
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: lookup }], vocabulary_list: [{ value: [saved] }],
     review_cards: [{ value: [{ id: 10, kind: 'recognition' }] }] });
   await importedCefr(page);
@@ -48,7 +49,7 @@ test('gender and local CEFR appear on saved views and review backs while the pro
 });
 
 test('the unsaved collection editor displays imported CEFR grades', async ({ page }) => {
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: coreLookup }] });
   await importedCefr(page);
   await page.goto('/');
@@ -63,7 +64,7 @@ test('notebook CEFR batches respect the 200-query limit and follow the visible p
   const rows = Array.from({ length: 20 }, (_, index) => ({ ...coreRecord, id: index + 1, headword: `mot-${index}`,
     digest: Array.from({ length: 11 }, (_, sense) => ({ ...coreRecord.digest[1], core: { ...coreSenses[1],
       headword: `mot-${index}`, sense_id: `mot-${index}-${sense}` } })) }));
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }], vocabulary_list: [{ value: [...rows, { ...record, id: 21 }] }] });
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }], vocabulary_list: [{ value: [...rows, { ...record, id: 21 }] }] });
   await importedCefr(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
@@ -76,7 +77,7 @@ test('notebook CEFR batches respect the 200-query limit and follow the visible p
 
 test('the visible notebook page uses one CEFR request and one failure banner with retry', async ({ page }) => {
   const rows = [coreRecord, { ...record, id: 2 }];
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     vocabulary_list: [{ value: rows }], cefr_lookup: [{ error: { code: 'query_failed', message: 'Unreadable local TSV' } }] });
   await page.goto('/');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
@@ -89,11 +90,11 @@ test('the visible notebook page uses one CEFR request and one failure banner wit
 });
 
 test('CEFR settings preserve an installed resource on rejected replacement and support remove and the official link', async ({ page }) => {
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     cefr_settings: [{ value: { row_count: 2 } }], cefr_import: [{ error: { code: 'invalid_query', message: 'Expected the exact 10-column FleLex_TT_Beacco.tsv header' } }, { value: { row_count: 3 } }],
     cefr_remove: [{ value: { row_count: null } }] });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const section = page.getByRole('region', { name: 'Optional CEFR grading (FLELex TT-Beacco)', exact: true });
   await section.getByRole('button', { name: 'Open official download page', exact: true }).click();
   expect(await page.evaluate(() => window.testNative.calls.find((call) => call.command === 'dictionary_resource_open')?.args?.id)).toBe('flelex-tt-beacco');

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './components/ui/dialog';
+import { Button } from './components/ui/button';
 import type { GrammarNotebook } from './use-grammar-notebook';
 import type { RuntimeAdapter } from './platform/runtime';
 import { singleLineNameSchema } from './platform/notes';
@@ -78,14 +80,16 @@ function GrammarConflict({ notebook, text }: { readonly notebook: GrammarNoteboo
 }
 
 function GrammarDelete({ notebook, text, onChanged }: { readonly notebook: GrammarNotebook; readonly text: NotebookText; readonly onChanged: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null), labels = text.notesText;
+  const [open, setOpen] = useState(false), cancel = useRef<HTMLButtonElement>(null), labels = text.notesText;
   if (!notebook.editor?.record) return null;
-  return <><button disabled={notebook.busy} className="delete-note" onClick={() => dialog.current?.showModal()}>{labels.delete}</button>
-    <dialog ref={dialog} aria-label={labels.deleteHeading}><h3>{labels.deleteHeading}</h3><p>{notebook.editor.record.title}</p><p>{labels.deleteDetail}</p>
+  return <Dialog open={open} onOpenChange={(next) => { if (!notebook.busy) setOpen(next); }}>
+    <Button variant="outline" disabled={notebook.busy} className="delete-note" onClick={() => setOpen(true)}>{labels.delete}</Button>
+    <DialogContent onOpenAutoFocus={(event) => { event.preventDefault(); cancel.current?.focus(); }}>
+      <DialogTitle>{labels.deleteHeading}</DialogTitle><p>{notebook.editor.record.title}</p><DialogDescription>{labels.deleteDetail}</DialogDescription>
       {notebook.error && <p role="alert">{notebook.error}</p>}
-      <div className="actions"><button disabled={notebook.busy} onClick={() => { void notebook.remove().then((saved) => { if (saved) { dialog.current?.close(); onChanged(); } }); }}>{labels.confirmDelete}</button>
-        <button disabled={notebook.busy} onClick={() => dialog.current?.close()}>{labels.cancel}</button></div>
-    </dialog></>;
+      <div className="actions"><Button disabled={notebook.busy} onClick={() => { void notebook.remove().then((saved) => { if (saved) { setOpen(false); onChanged(); } }); }}>{labels.confirmDelete}</Button>
+        <Button ref={cancel} variant="outline" disabled={notebook.busy} onClick={() => setOpen(false)}>{labels.cancel}</Button></div>
+    </DialogContent></Dialog>;
 }
 
 export function GrammarEditor({ notebook, categories, runtime, text, onChanged }: {

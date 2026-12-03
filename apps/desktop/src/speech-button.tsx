@@ -12,12 +12,13 @@ export function SpeechButton({ word, runtime, text, onStart, preferences: previe
   readonly preferences?: SpeechPreferences; readonly disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
   const [approximate, setApproximate] = useState(false);
   const player = useRef<HTMLAudioElement | null>(null);
   const objectUrl = useRef<string | null>(null);
   const request = useRef(0);
-  function release() { player.current?.pause(); if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); objectUrl.current = null; }
+  function release() { player.current?.pause(); setPlaying(false); if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); objectUrl.current = null; }
   useEffect(() => () => { request.current += 1; release(); }, [word]);
   async function play() {
     const current = ++request.current;
@@ -34,13 +35,15 @@ export function SpeechButton({ word, runtime, text, onStart, preferences: previe
       player.current = element;
       element.preservesPitch = true;
       element.playbackRate = speechPlaybackRate(preferences.wpm, audio.voice);
+      element.onplaying = () => { if (current === request.current) setPlaying(true); };
+      element.onpause = () => { if (current === request.current) setPlaying(false); };
       element.onended = () => { if (current === request.current) release(); };
       element.onerror = () => { if (current === request.current) { release(); setError(text.playbackError); } };
       await element.play();
     } catch (cause) { if (current === request.current) { release(); setError(errorMessage(cause)); } }
     finally { if (current === request.current) setBusy(false); }
   }
-  return <span><button type="button" title={`${text.playWord} (${text.machineVoice})`} aria-label={`${text.playWord}: ${word} (${text.machineVoice})`} disabled={busy || disabled}
+  return <span className="speech-action"><button type="button" className={playing ? 'lx-button lx-pulse' : 'lx-button'} aria-pressed={playing} title={`${text.playWord} (${text.machineVoice})`} aria-label={`${text.playWord}: ${word} (${text.machineVoice})`} disabled={busy || disabled}
     onClick={() => {
       onStart?.(() => { request.current += 1; release(); setBusy(false); }); release(); void play();
     }}><Volume2 size={18} aria-hidden="true" /></button>

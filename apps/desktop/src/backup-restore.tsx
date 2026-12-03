@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useEffect, useRef, useState } from 'react';
 import type { Locale } from './content';
 import type { BackupPreviewStatus, RawPendingRequest, RestoreStatus, StartupStatus } from './platform/backup';
@@ -122,9 +123,9 @@ function restoreCopies(status: RestoreStatus | null, startup: StartupStatus | nu
 }
 function RestoreActions({ restore, startup }: { readonly restore: FormalRestore; readonly startup: ReturnType<typeof useStartup> }) {
   const text = restoreMessages[restore.locale];
-  return <div className="actions"><button disabled={restore.starting || restore.checking} onClick={() => { void restore.refresh(); }}>{text.check}</button>
-    {startup.status?.state === 'recovery_required' && <button disabled={startup.pending} onClick={() => { void startup.retry(); }}>{text.retry}</button>}
-    {restore.canReturn && <button disabled={restore.starting || restore.checking || startup.pending} onClick={() => { void restore.returnToLearning(); }}>{restore.recovery ? text.recoveryBack : text.back}</button>}
+  return <div className="actions"><Button disabled={restore.starting || restore.checking} onClick={() => { void restore.refresh(); }}>{text.check}</Button>
+    {startup.status?.state === 'recovery_required' && <Button disabled={startup.pending} onClick={() => { void startup.retry(); }}>{text.retry}</Button>}
+    {restore.canReturn && <Button disabled={restore.starting || restore.checking || startup.pending} onClick={() => { void restore.returnToLearning(); }}>{restore.recovery ? text.recoveryBack : text.back}</Button>}
   </div>;
 }
 
@@ -136,7 +137,7 @@ export function RestoreScreen({ runtime, restore, startup }: {
   const copies = restoreCopies(status, startup.status);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  return <div className="app startup-shell" data-theme="white"><main aria-labelledby="restore-heading">
+  return <div className="app startup-shell" data-theme="neo_ink"><main aria-labelledby="restore-heading">
     <h1 id="restore-heading" ref={heading} tabIndex={-1}>{failure ? text.failed : text.title}</h1>
     {failure ? <p role="alert">{failure}</p> : <><p role="status">{label}</p><progress aria-label={label} /></>}
     {status && <p>{status.preview.filename}</p>}

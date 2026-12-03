@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { dictionary, nativeFixture, record } from './native-fixture';
@@ -31,7 +32,7 @@ test('dictionary and conjugation share the selected verb while preserving colori
     conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] } }],
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: customOrder }],
   });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill('laver');
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
   const conjugation = page.getByRole('button', { name: 'Open conjugation: laver', exact: true });
@@ -39,7 +40,7 @@ test('dictionary and conjugation share the selected verb while preserving colori
   await conjugation.focus(); await conjugation.press('Enter');
   await expect(page.locator('.conjugation-table h3')).toHaveText('laver');
   await expect(page.locator('.conjugation-table h3')).toBeFocused();
-  await expect(page.getByRole('button', { name: '2 · Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.conjugation-block').first()).toHaveAttribute('data-tense', 'GPP');
   const back = page.getByRole('button', { name: 'Open dictionary: laver', exact: true });
   await expect(back).toBeEnabled(); await back.focus(); await back.press('Enter');
@@ -49,7 +50,7 @@ test('dictionary and conjugation share the selected verb while preserving colori
   await expect(page.locator('.dictionary-entry')).toContainText('洗');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   await expect(page.locator('.conjugation-table h3')).toHaveText('laver');
-  await expect(page.getByRole('button', { name: '2 · Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.conjugation-block').first()).toHaveAttribute('data-tense', 'GPP');
   await expect(page.getByLabel('Personal notes')).toHaveCount(0);
 });
@@ -59,7 +60,7 @@ test('ambiguous dictionary spellings require a choice and keep the chosen entry 
   const straight = { ...laver, entries: [{ ...laver.entries[0], ordinal: 2, key: "s'abstenir" }] };
   await nativeFixture(page, { conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }] });
   await lookupResponses(page, { 's’abstenir': curly, "s'abstenir": straight }, { 'abstenues': pronominal['elles se sont abstenues'] });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   await page.getByLabel('French verb or simple form').fill('abstenues');
   await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
@@ -77,7 +78,7 @@ test('returning through dictionary preserves access to all conjugation lookup ca
   const suivre = { ...laver, entries: [{ ...laver.entries[0], key: 'suivre' }] };
   await nativeFixture(page, { conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: customOrder }] });
   await lookupResponses(page, { suivre }, { suis: simple.suis, suivre: { tables: [simple.suis.tables[0]] } });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   await page.getByLabel('French verb or simple form').fill('suis');
   await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
@@ -97,7 +98,7 @@ test('noun homographs, unmatched verbs and ambiguous conjugation lookup stay exp
   const other = { ...laver, entries: [{ ...laver.entries[0], key: 'être', grammar: ['n'] }] };
   await nativeFixture(page, { conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }] });
   await lookupResponses(page, { 'été': noun, laver, 'être': other }, { suis: simple.suis });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   const input = page.getByLabel('French word or phrase');
   await input.fill('été'); await input.press('Enter');
   await expect(page.locator('.dictionary-entry')).toContainText('été');
@@ -121,7 +122,7 @@ test('dictionary links protect edits through stay, failed save, save and leave, 
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: customOrder }],
   });
   await lookupResponses(page, { laver }, { laver: { tables: [coloring.laver] } });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await page.getByRole('button', { name: 'View existing record', exact: true }).click();
   await page.getByLabel('Personal notes', { exact: true }).fill(saved.notes);
@@ -154,7 +155,7 @@ for (const outcome of ['existing', 'conflict'] as const) {
       conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
     });
     await lookupResponses(page, { laver }, { laver: { tables: [coloring.laver] } });
-    await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+    await page.goto('/'); await chooseInterface(page, 'locale', 'en');
     await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
     await page.getByRole('button', { name: outcome === 'existing' ? 'Add to notebook' : 'View existing record', exact: true }).click();
     await page.getByLabel('Personal notes', { exact: true }).fill('my pending edit');
@@ -174,7 +175,7 @@ test('a conjugation lemma can return to its verified straight-apostrophe diction
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
   });
   await lookupResponses(page, { "s'abstenir": straight }, { "S'ABSTENIR": pronominal['elles se sont abstenues'] });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   await page.getByLabel('French verb or simple form').fill("S'ABSTENIR");
   await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
@@ -196,7 +197,7 @@ test('return navigation keeps the originating case and apostrophe-distinct learn
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
   });
   await lookupResponses(page, { [original]: lookup }, { [original]: pronominal['elles se sont abstenues'] });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill(original); await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await page.getByRole('button', { name: 'Open conjugation: s’abstenir', exact: true }).click();
   await expect(page.locator('.conjugation-table h3')).toHaveText(canonical);
@@ -213,7 +214,7 @@ test('return navigation keeps the originating case and apostrophe-distinct learn
 test('ordinary dictionary entries do not invent pronominal relationships', async ({ page }) => {
   await nativeFixture(page, { conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: customOrder }] });
   await lookupResponses(page, { laver }, { laver: { tables: [coloring.laver] }, 'se laver': pronominal['se laver'] });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Open conjugation: se laver', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Open conjugation: laver', exact: true }).click();
@@ -222,7 +223,7 @@ test('ordinary dictionary entries do not invent pronominal relationships', async
   await expect(page.locator('.conjugation-table h3')).toHaveText('se laver');
   await expect(page.locator('.dictionary-link')).toHaveText('No corresponding dictionary verb entry.');
   await expect(page.getByRole('button', { name: 'Open dictionary: laver', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '2 · Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.conjugation-block').first()).toHaveAttribute('data-tense', 'GPP');
 });
 
@@ -233,7 +234,7 @@ for (const direction of ['dictionary', 'conjugation'] as const) {
       conjugation_lookup: [{ ...(direction === 'conjugation' ? { value: { query: 'laver', tables: [coloring.laver] } } : { error: { code: 'missing', message: 'conjugation removed' } }) }],
       conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
     });
-    await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+    await page.goto('/'); await chooseInterface(page, 'locale', 'en');
     if (direction === 'dictionary') {
       await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
       await expect(page.locator('.dictionary-original').getByRole('alert')).toContainText('conjugation removed');
@@ -252,7 +253,7 @@ for (const direction of ['dictionary', 'conjugation'] as const) {
       conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] }, ...(direction === 'dictionary' ? { gate: 'link' } : {}) }],
       conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
     });
-    await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+    await page.goto('/'); await chooseInterface(page, 'locale', 'en');
     if (direction === 'dictionary') {
       await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
       await expect(page.locator('.dictionary-original')).toContainText('Looking up…');
@@ -273,12 +274,12 @@ test('navigation labels, keyboard destinations and preferences work in all langu
   await lookupResponses(page, { laver }, { laver: { tables: [coloring.laver] } });
   await page.goto('/'); await page.getByLabel('法语词或词组').fill('laver'); await page.getByRole('button', { name: '查词', exact: true }).click();
   for (const [locale, theme, forward, back] of [
-    ['zh', 'white', '打开动词变位: laver', '打开词典: laver'],
-    ['fr', 'sepia', 'Ouvrir la conjugaison: laver', 'Ouvrir le dictionnaire: laver'],
-    ['en', 'dark', 'Open conjugation: laver', 'Open dictionary: laver'],
+    ['zh', 'neo_ink', '打开动词变位: laver', '打开词典: laver'],
+    ['fr', 'e_ink', 'Ouvrir la conjugaison: laver', 'Ouvrir le dictionnaire: laver'],
+    ['en', 'gray_eink', 'Open conjugation: laver', 'Open dictionary: laver'],
   ]) {
-    await page.getByRole('banner').getByRole('combobox').nth(0).selectOption(locale);
-    await page.getByRole('banner').getByRole('combobox').nth(1).selectOption(theme);
+    await chooseInterface(page, 'locale', locale);
+    await chooseInterface(page, 'theme', theme);
     const link = page.getByRole('button', { name: forward, exact: true });
     await link.focus(); await link.press('Space');
     await expect(page.locator('.conjugation-table h3')).toBeFocused();

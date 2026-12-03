@@ -1,3 +1,5 @@
+import { Input } from './components/ui/input';
+import { Button } from './components/ui/button';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { ReviewSettings, RuntimeAdapter } from './platform/runtime';
@@ -55,14 +57,14 @@ export function ReviewSettingsPanel({ runtime, locale }: { readonly runtime: Run
     <h3 id="review-settings-title">{text.title}</h3>
     <AutoEnroll runtime={runtime} locale={locale} />
     {settings && <><h4>{text.daily}</h4><div className="speech-options">{fields.filter(([key]) => key !== 'retention_percent').map(([key, label, min, max]) => <label key={key}>{label}
-      <input type="number" min={min} max={max} step={1} value={settings[key]} disabled={status === 'saving'}
+      <Input type="number" min={min} max={max} step={1} value={settings[key]} disabled={status === 'saving'}
         onChange={(event) => { const value = event.currentTarget.valueAsNumber; setSettings({ ...settings, [key]: value }); setStatus('ready'); }} />
     </label>)}</div><label><input type="checkbox" checked={settings.new_cards_ignore_review_limit} disabled={status === 'saving'}
       onChange={(event) => { setSettings({ ...settings, new_cards_ignore_review_limit: event.currentTarget.checked }); setStatus('ready'); }} />{text.ignore}</label>
-    <div className="speech-options"><label>{text.retention}<input type="number" min={70} max={99} step={1} value={settings.retention_percent} disabled={status === 'saving'}
+    <div className="speech-options"><label>{text.retention}<Input type="number" min={70} max={99} step={1} value={settings.retention_percent} disabled={status === 'saving'}
       onChange={(event) => { setSettings({ ...settings, retention_percent: event.currentTarget.valueAsNumber }); setStatus('ready'); }} /></label></div>
-    <div className="actions"><button disabled={status === 'saving' || fields.some(([key, , min, max]) => !Number.isInteger(settings[key]) || settings[key] < min || settings[key] > max)} onClick={() => void save()}>{text.save}</button></div></>}
+    <div className="actions"><Button disabled={status === 'saving' || fields.some(([key, , min, max]) => !Number.isInteger(settings[key]) || settings[key] < min || settings[key] > max)} onClick={() => void save()}>{text.save}</Button></div></>}
     <p role="status">{status === 'loading' || status === 'saving' ? text.loading : status === 'preview' ? text.preview : status === 'saved' ? text.saved : ''}</p>
-    {error && <div role="alert">{text.error}: {error}{!settings && <button onClick={() => { setError(''); setStatus('loading'); setAttempt((value) => value + 1); }}>{text.retry}</button>}</div>}
+    {error && <div role="alert">{text.error}: {error}{!settings && <Button onClick={() => { setError(''); setStatus('loading'); setAttempt((value) => value + 1); }}>{text.retry}</Button>}</div>}
   </section>;
 }

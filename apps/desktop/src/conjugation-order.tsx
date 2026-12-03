@@ -4,6 +4,7 @@ import { defaultConjugationOrder, conjugationTenseSchema } from './platform/conj
 import type { ConjugationOrder, ConjugationTense } from './platform/conjugation';
 import { conjugationTitles } from './conjugation-table';
 import type { ConjugationText } from './conjugation-content';
+import { Button } from './components/ui/button';
 
 type OrderState = 'loading' | 'ready' | 'preview' | 'saving' | 'saved' | 'failed';
 function orderFeedback(state: OrderState, text: ConjugationText): string {
@@ -51,12 +52,12 @@ export function OrderControls({ runtime, text, order, onChange }: {
         onChange={(event) => setSelected(conjugationTenseSchema.parse(event.target.value))}>
         {order.map((code, position) => <option key={code} value={code} lang="fr">{position + 1} · {conjugationTitles[code]}</option>)}
       </select>
-      <button type="button" disabled={earlierDisabled} aria-disabled={earlierDisabled || saving} onClick={() => move(-1)}>{text.moveEarlier}</button>
-      <button type="button" disabled={laterDisabled} aria-disabled={laterDisabled || saving} onClick={() => move(1)}>{text.moveLater}</button>
-      <button type="button" disabled={!loaded} aria-disabled={disabled} onClick={() => void save(defaultConjugationOrder)}>{text.resetOrder}</button>
-    </div>
-    <p aria-live="polite">{orderFeedback(state, text)}
-      {loaded && <> {conjugationTitles[selected]} · {index + 1}/23</>}</p>
+      <div className="segmented" role="group" aria-label={text.blockOrder}>
+        <Button variant="ghost" disabled={earlierDisabled} aria-disabled={earlierDisabled || saving} onClick={() => move(-1)}>{text.moveEarlier}</Button>
+        <Button variant="ghost" disabled={laterDisabled} aria-disabled={laterDisabled || saving} onClick={() => move(1)}>{text.moveLater}</Button>
+        <Button variant="ghost" disabled={!loaded} aria-disabled={disabled} onClick={() => void save(defaultConjugationOrder)}>{text.resetOrder}</Button>
+      </div></div>
+    <p aria-live="polite">{orderFeedback(state, text)} {loaded && <> {conjugationTitles[selected]} · {index + 1}/23</>}</p>
     {error && <div role="alert">{text.orderFailed}: {error}{!loaded && <button type="button"
       onClick={() => { setError(''); setState('loading'); setAttempt((value) => value + 1); }}>{text.orderRetry}</button>}</div>}
   </section>;

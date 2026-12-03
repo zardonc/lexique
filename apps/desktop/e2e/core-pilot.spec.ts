@@ -16,7 +16,7 @@ for (const labels of [
     coverage: '4,062 / 4,087 个核心词性组', fields: ['法语定义', '国际音标', '英语译义', '中文译义', '用法'], sources: '字段来源' },
 ]) {
   test(`core fields retain their languages with localized labels and coverage in ${labels.locale}`, async ({ page }) => {
-    await nativeFixture(page, { interface_preferences: [{ value: { locale: labels.locale, theme: 'white' } }],
+    await nativeFixture(page, { interface_preferences: [{ value: { locale: labels.locale, theme: 'neo_ink' } }],
       dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: coreLookup }] });
     await page.goto('/');
     await expect(page.locator('.dictionary-hint')).toContainText(labels.coverage);
@@ -42,7 +42,7 @@ for (const labels of [
 }
 
 test('core lookup keeps POS groups, complete fields and field sources readable', async ({ page }) => {
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: coreLookup }] });
   await page.goto('/');
   await page.getByLabel('French word or phrase').fill('être');
@@ -72,7 +72,7 @@ test('core lookup keeps the frozen coeur headword and identifies its source spel
     definition_fr: 'Organe qui fait circuler le sang.', ipa: 'kœʁ', meaning_en: 'The heart, which circulates blood.',
     meaning_zh: '心脏；推动血液循环的器官。', usage: 'The bodily organ.' };
   const lookup = { ...coreLookup, entries: [{ ordinal: 483, key: 'coeur', pronunciations: ['kœʁ'], grammar: ['NOM'], senses: [], core_senses: [sense] }] };
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: lookup }] });
   await page.goto('/');
   await page.getByLabel('French word or phrase').fill('cœur');
@@ -85,7 +85,7 @@ test('core lookup keeps the frozen coeur headword and identifies its source spel
 
 test('core conjugation links keep auxiliary and lexical verb choices distinct from the noun', async ({ page }) => {
   const conjugation = { query: 'être', tables: simple.sommes.tables.filter((table) => table.lemma === 'être') };
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: coreLookup }],
     conjugation_lookup: [{ value: conjugation }], conjugation_preferences: [{ value: { mode: 'ending' } }],
     conjugation_block_order: [{ value: defaultOrder }] });
@@ -113,7 +113,7 @@ test('core conflicts identify the saved meaning while retaining the current draf
   const original = { ...coreRecord, example_sense: 1, example_fr: 'Un être vivant.', example_zh: '一个生物。' };
   const current = { ...coreRecord, revision: 2, notes: 'Other edit', example_sense: 0,
     example_fr: 'Elle est arrivée.', example_zh: '她到了。' };
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], vocabulary_list: [{ value: [original] }],
     vocabulary_save: [{ value: { outcome: 'conflict', record: current } }] });
   await page.goto('/');
@@ -138,7 +138,7 @@ test('saved core content stays readable when its source fails and another dictio
   const unavailable = { code: 'missing', message: 'Core fixture resource unavailable' };
   const supplement = { ...coreLookup, dictionary_id: 'builtin-fra-eng', source: { ...coreLookup.source, title: 'FreeDict fra-eng 0.4.1' },
     entries: [{ ordinal: 1, key: 'être', pronunciations: ['ɛtʁ'], grammar: ['v'], senses: [{ translations: ['to be'], definitions: [], senses: [] }] }] };
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], vocabulary_list: [{ value: [saved] }] });
   await page.addInitScript(({ unavailable, supplement }) => {
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string; dictionary_id?: string }) => Promise<unknown> };
@@ -178,7 +178,7 @@ test('saved core content stays readable when its source fails and another dictio
 
 test('both core review backs show four fields, provenance and the associated example meaning', async ({ page }) => {
   const saved = { ...coreRecord, example_sense: 1, example_fr: 'Un être vivant.', example_zh: '一个生物。' };
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], vocabulary_list: [{ value: [saved] }],
     review_cards: [{ value: [{ id: 10, kind: 'recognition' }, { id: 11, kind: 'listening' }] }], speech_cached: [{ value: audio }] });
   await page.goto('/');
@@ -206,7 +206,7 @@ test('both core review backs show four fields, provenance and the associated exa
 
 test('core saving and notebook details keep selected example meaning and complete digest', async ({ page }) => {
   const saved = { ...coreRecord, example_sense: 1, example_fr: 'Un être vivant.', example_zh: '一个生物。' };
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: coreLookup }],
     vocabulary_save: [{ value: { outcome: 'created', record: saved } }], vocabulary_list: [{ value: [saved] }] });
   await page.goto('/');
@@ -224,14 +224,14 @@ test('core saving and notebook details keep selected example meaning and complet
   await expect(page.getByLabel('Meaning for examples', { exact: true })).toHaveValue('1');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   const item = page.locator('.vocabulary-list button');
-  await expect(item).toContainText('存在的个体，尤指生物。');
-  await expect(item.getByText('存在的个体，尤指生物。', { exact: true })).toHaveAttribute('lang', 'zh');
+  await expect(item).toContainText('être');
   await expect(item).not.toContainText('Not provided');
   await item.click();
   await expect(page.getByLabel('Meaning for examples', { exact: true })).toHaveValue('1');
   await expect(page.getByRole('region', { name: 'Word summary' }).locator('.core-sense')).toHaveCount(3);
   await expect(page.getByLabel('French example', { exact: true })).toHaveValue('Un être vivant.');
   const savedNoun = page.getByRole('region', { name: 'Word summary' }).getByRole('region', { name: 'Noun (NOM)', exact: true });
+  await expect(savedNoun.getByText('存在的个体，尤指生物。', { exact: true })).toHaveAttribute('lang', 'zh');
   await savedNoun.getByText('Field sources', { exact: true }).click();
   await expect(savedNoun.getByText('Chinese meaning span', { exact: true })).toBeVisible();
 });
@@ -244,7 +244,7 @@ test('batch grammatical subclasses survive lookup and remain readable', async ({
     const sense = { ...coreSenses[0], sense_id: `batch-${index}`, frozen_row: index + 6, pos };
     return { ...coreLookup.entries[0], ordinal: index + 6, grammar: [pos], core_senses: [sense] };
   });
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: { ...coreLookup, entries } }] });
   await page.goto('/');
   await page.getByLabel('French word or phrase').fill('être');
@@ -262,7 +262,7 @@ for (const [locale, query, labels] of [
     const subclasses = ['ADJ:int', 'PRO:pos'] as const;
     const entries = subclasses.map((pos, index) => ({ ...coreLookup.entries[0], grammar: [pos],
       core_senses: [{ ...coreSenses[0], sense_id: `batch-${index}`, pos }] }));
-    await nativeFixture(page, { interface_preferences: [{ value: { locale, theme: 'white' } }],
+    await nativeFixture(page, { interface_preferences: [{ value: { locale, theme: 'neo_ink' } }],
       dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: { ...coreLookup, entries } }] });
     await page.goto('/');
     await page.getByLabel(query, { exact: true }).fill('être');

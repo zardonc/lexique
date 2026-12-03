@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './components/ui/dialog';
+import { Button } from './components/ui/button';
 import type { RuntimeAdapter } from './platform/runtime';
 import { errorMessage } from './platform/vocabulary';
 import { singleLineNameSchema } from './platform/notes';
@@ -51,21 +53,23 @@ function CategoryRow({ category, runtime, onMutation, text }: {
   readonly category: LearningCategory; readonly runtime: RuntimeAdapter; readonly onMutation: NotebookMutation; readonly text: NotesText;
 }) {
   const [name, setName] = useState(category.name);
-  const action = useCategoryAction(onMutation), dialog = useRef<HTMLDialogElement>(null);
+  const action = useCategoryAction(onMutation), [open, setOpen] = useState(false), cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => { setName(category.name); }, [category.name]);
   return <li><form onSubmit={(event) => { event.preventDefault(); action.run(async () => {
     if (!await runtime.renameCategory(category.id, name)) throw new Error('Native storage unavailable');
   }); }}><label>{text.renameLabel}: {category.name}<input value={name} disabled={action.busy} onChange={(event) => setName(event.target.value)} /></label>
     <button type="submit" disabled={action.busy || name === category.name || !singleLineNameSchema.safeParse(name).success}>{text.rename}</button>
-    <button type="button" disabled={action.busy} onClick={() => dialog.current?.showModal()}>{text.deleteCategory}</button>
+    <button type="button" disabled={action.busy} onClick={() => setOpen(true)}>{text.deleteCategory}</button>
   </form>{action.error && <p role="alert">{text.categoryError}: {action.error}</p>}
-    <dialog ref={dialog} aria-label={text.deleteCategoryHeading}><h3>{text.deleteCategoryHeading}</h3><p>{category.name}</p><p>{text.deleteCategoryDetail}</p>
-      <div className="actions"><button disabled={action.busy} onClick={() => action.run(async () => {
+    <Dialog open={open} onOpenChange={(next) => { if (!action.busy) setOpen(next); }}>
+      <DialogContent onOpenAutoFocus={(event) => { event.preventDefault(); cancel.current?.focus(); }}>
+      <DialogTitle>{text.deleteCategoryHeading}</DialogTitle><p>{category.name}</p><DialogDescription>{text.deleteCategoryDetail}</DialogDescription>
+      <div className="actions"><Button disabled={action.busy} onClick={() => action.run(async () => {
         if (await runtime.deleteCategory(category.id) === null) throw new Error('Native storage unavailable');
-        dialog.current?.close();
-      })}>{text.confirmDelete}</button><button disabled={action.busy} onClick={() => dialog.current?.close()}>{text.cancel}</button></div>
+        setOpen(false);
+      })}>{text.confirmDelete}</Button><Button ref={cancel} variant="outline" disabled={action.busy} onClick={() => setOpen(false)}>{text.cancel}</Button></div>
       {action.error && <p role="alert">{text.categoryError}: {action.error}</p>}
-    </dialog></li>;
+    </DialogContent></Dialog></li>;
 }
 
 export function CategoryManager({ state, runtime, onMutation, text }: {

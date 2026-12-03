@@ -1,3 +1,4 @@
+import { chooseInterface, openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 
@@ -13,7 +14,7 @@ const validating = { operation: 'preview-1', state: 'running', phase: 'validatin
 test('preview displays fully verified backup facts and resource needs without replacing learning data', async ({ page }) => {
   await nativeFixture(page, { backup_preview_start: [{ value: ready }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('status')).toContainText('备份已验证');
@@ -42,7 +43,7 @@ test('preview displays fully verified backup facts and resource needs without re
 test('preview recovers completion before the start reply from native operation status', async ({ page }) => {
   await nativeFixture(page, { backup_preview_start: [{ gate: 'preview-start', value: validating }], backup_preview_status: [{ value: ready }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'backup_preview_start'))).toBe(true);
@@ -57,7 +58,7 @@ test('confirmed preview cancellation survives racing ready replies and permits a
   await nativeFixture(page, { backup_preview_start: [{ value: validating }, { value: second }],
     backup_preview_status: [{ gate: 'first-status', value: ready }], backup_preview_cancel: [{ gate: 'cancel-preview', value: cancelled }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'backup_preview_status'))).toBe(true);
@@ -80,7 +81,7 @@ test('preview progress stays mounted during learning and does not move back from
   const staging = { ...validating, phase: 'staging' };
   await nativeFixture(page, { backup_preview_start: [{ value: staging }], backup_preview_status: [{ gate: 'old-status', value: validating }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('status')).toHaveText('正在准备隔离学习数据和音频，可继续学习。');
@@ -97,7 +98,7 @@ test('preview progress stays mounted during learning and does not move back from
   await input.fill('école');
   await page.evaluate((value) => window.testNative.emit('lexique-backup-preview-progress', value), ready);
   await expect(input).toBeFocused();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   await expect(panel).toContainText('études.lexique-backup');
 });
 
@@ -107,7 +108,7 @@ test('export waits for an active preview and clears its ready facts after native
   await nativeFixture(page, { backup_preview_start: [{ value: validating }], backup_preview_status: [{ value: validating }],
     backup_export_start: [{ gate: 'export-start', value: exported }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const preview = page.getByRole('region', { name: '检查备份', exact: true }), backup = page.getByRole('region', { name: '手动备份', exact: true });
   await preview.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(preview.getByRole('status')).toContainText('正在检查备份内容');
@@ -126,7 +127,7 @@ test('export waits for an active preview and clears its ready facts after native
 test('an invalid preview event is announced with focus and can be retried from the keyboard', async ({ page }) => {
   await nativeFixture(page, { backup_preview_start: [{ value: validating }], backup_preview_status: [{ value: validating }, { value: ready }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'backup_preview_status'))).toBe(true);
@@ -147,7 +148,7 @@ test('a failed native preview start keeps its cause visible and permits another 
   page.on('pageerror', (cause) => browserErrors.push(cause.message));
   await nativeFixture(page, { backup_preview_start: [{ error: 'Cannot stage backup: no space available' }, { value: ready }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('alert')).toContainText('Cannot stage backup: no space available');
@@ -167,7 +168,7 @@ test('a confirmed cancelled event permits reselection before a late cancellation
   await nativeFixture(page, { backup_preview_start: [{ value: validating }, { value: second }], backup_preview_status: [{ value: validating }],
     backup_preview_cancel: [{ gate: 'old-cancellation', error: 'Old cancellation reply unavailable' }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await panel.getByRole('button', { name: '取消检查', exact: true }).click();
@@ -198,7 +199,7 @@ test('preview subscription failure blocks native selection until its keyboard re
     };
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('alert')).toContainText('Preview event channel unavailable');
@@ -212,7 +213,7 @@ test('a wrong preview status identity stays visible until a real status retry su
   await nativeFixture(page, { backup_preview_start: [{ value: validating }],
     backup_preview_status: [{ value: { ...ready, operation: 'wrong-preview' } }, { value: ready }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('alert')).toContainText('response identity differs');
@@ -225,7 +226,7 @@ test('a wrong preview status identity stays visible until a real status retry su
 test('a delayed status failure cannot replace a verified preview event', async ({ page }) => {
   await nativeFixture(page, { backup_preview_start: [{ value: validating }], backup_preview_status: [{ gate: 'late-status-error', error: 'Old status read failed' }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'backup_preview_status'))).toBe(true);
@@ -244,7 +245,7 @@ for (const [name, reply] of [
     const cancelled = { ...validating, state: 'cancelled', phase: null, cancel_requested: true };
     await nativeFixture(page, { backup_preview_start: [{ value: validating }], backup_preview_status: [{ value: validating }], backup_preview_cancel: [reply, { value: cancelled }] });
     await page.goto('/');
-    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await openSettings(page, 'backup');
     const panel = page.getByRole('region', { name: '检查备份', exact: true });
     await panel.getByRole('button', { name: '选择备份', exact: true }).click();
     await panel.getByRole('button', { name: '取消检查', exact: true }).click();
@@ -283,7 +284,7 @@ for (const [name, value] of [
   test(`malformed backup preview ${name} is not reported as verified`, async ({ page }) => {
     await nativeFixture(page, { backup_preview_start: [{ value }] });
     await page.goto('/');
-    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await openSettings(page, 'backup');
     const panel = page.getByRole('region', { name: '检查备份', exact: true });
     await panel.getByRole('button', { name: '选择备份', exact: true }).click();
     await expect(panel.getByRole('alert')).toContainText('检查备份失败');
@@ -299,10 +300,11 @@ for (const item of [
   { locale: 'fr', settings: 'Réglages', title: 'Vérifier une sauvegarde', choose: 'Choisir une sauvegarde', retry: 'Réessayer', progress: 'Vérification du contenu. Vous pouvez continuer à étudier.', failure: 'Échec de la vérification', ready: 'Sauvegarde vérifiée', restart: 'La restauration nécessite un redémarrage' },
 ]) {
   test(`${item.locale} backup preview announces native progress, failure and keyboard retry`, async ({ page }) => {
-    await nativeFixture(page, { interface_preferences: [{ value: { locale: item.locale, theme: 'white' } }], backup_preview_start: [{ value: validating }, { value: ready }], backup_preview_status: [{ value: validating }] });
+    await nativeFixture(page, { interface_preferences: [{ value: { locale: item.locale, theme: 'neo_ink' } }], backup_preview_start: [{ value: validating }, { value: ready }], backup_preview_status: [{ value: validating }] });
     await page.goto('/');
     const settings = page.getByRole('button', { name: item.settings, exact: true });
     await settings.focus(); await settings.press('Enter');
+    await page.locator('[data-settings-group="backup"]').focus(); await page.keyboard.press('Enter');
     const panel = page.getByRole('region', { name: item.title, exact: true }), choose = panel.getByRole('button', { name: item.choose, exact: true });
     await choose.focus(); await choose.press('Enter');
     await expect(panel.getByRole('progressbar', { name: item.progress, exact: true })).toBeVisible();
@@ -319,13 +321,13 @@ for (const item of [
 
 test('browser-only preview explains its desktop capability in every locale', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   for (const [locale, title, choose, message] of [
     ['zh', '检查备份', '选择备份', '备份检查仅在桌面应用中可用。'],
     ['en', 'Check a backup', 'Choose backup', 'Backup checks are available in the desktop app only.'],
     ['fr', 'Vérifier une sauvegarde', 'Choisir une sauvegarde', 'La vérification est disponible uniquement dans l’application de bureau.'],
   ]) {
-    await page.getByRole('banner').getByRole('combobox').first().selectOption(locale);
+    await chooseInterface(page, 'locale', locale);
     const panel = page.getByRole('region', { name: title, exact: true });
     await expect(panel).toContainText(message);
     await expect(panel.getByRole('button', { name: choose, exact: true })).toBeDisabled();
@@ -339,7 +341,7 @@ test('preview leaves pending learning requests untouched instead of resolving th
   await nativeFixture(page, { backup_preview_start: [{ value: ready }] });
   await page.addInitScript((values) => { for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value); }, pending);
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('status')).toContainText('备份已验证');
@@ -353,7 +355,7 @@ test('an empty verified backup displays zero contents and no pending dictionary 
       included_audio_versions: 0, included_legacy_audio: 0, audio_files: 0, source_missing_audio: 0, source_invalid_audio: 0 } } };
   await nativeFixture(page, { backup_preview_start: [{ value: empty }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('status')).toContainText('备份已验证');
@@ -370,7 +372,7 @@ test('a cancelled picker keeps a native cleanup lease failure visible until a la
   await nativeFixture(page, { backup_preview_start: [{ value: choosing }, { error: 'Backup cleanup is still in progress' }, { value: ready }],
     backup_preview_status: [{ value: choosing }], backup_preview_cancel: [{ value: cancelled }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const panel = page.getByRole('region', { name: '检查备份', exact: true });
   await panel.getByRole('button', { name: '选择备份', exact: true }).click();
   await expect(panel.getByRole('status')).toHaveText('请选择要检查的备份文件。');

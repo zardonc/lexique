@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixtureSetup } from './native-fixture';
 import coloring from './fixtures/conjugation-coloring.json' with { type: 'json' };
@@ -25,7 +26,7 @@ test.beforeEach(async ({ page }) => {
     native.invoke = async (command: string,
       args?: { key?: string; order?: string[]; preferences?: { mode: string } }) => {
       const systemReplies = { runtime_status: () => ({ version: '0.1.0', schemaVersion: 17, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } }),
-        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'white' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
+        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return preferences(args?.preferences);
       if (command === 'conjugation_block_order') return blockOrder(args?.order);
       const table = tables[args?.key as keyof typeof tables];
@@ -34,14 +35,14 @@ test.beforeEach(async ({ page }) => {
   }, { tables: { 'nous avions lavé': coloring.laver,
     falloir: { ...simple.falloir.tables[0], verb: { ...simple.falloir.tables[0].verb, blocks: { Y: 'not_applicable' } } },
   }, order: defaultOrder });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
 });
 
 test('failed writes and mismatched responses preserve the displayed order and independent coloring', async ({ page }) => {
   await page.getByLabel('French verb or simple form').fill('nous avions lavé');
   await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
-  await page.getByRole('button', { name: '1 · Complete verbal part', exact: true }).click();
+  await page.getByRole('button', { name: 'Complete verbal part', exact: true }).click();
   await page.getByLabel('Block to move', { exact: true }).selectOption('PQP');
   const controls = page.locator('.conjugation-order');
   for (const [failure, message] of [['write', 'read-only'], ['mismatch', 'differs from the request']]) {
@@ -55,13 +56,13 @@ test('failed writes and mismatched responses preserve the displayed order and in
   await controls.getByRole('button', { name: 'Move later', exact: true }).click();
   await expect(controls.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.conjugation-block').nth(7)).toHaveAttribute('data-tense', 'PQP');
-  await page.getByRole('button', { name: '3 · Main verb ending', exact: true }).click();
+  await page.getByRole('button', { name: 'Main verb ending', exact: true }).click();
   await expect(page.locator('.conjugation-block').nth(7)).toHaveAttribute('data-tense', 'PQP');
   await expect(page.locator('[data-tense=PQP] .conjugation-expression[data-matched=true] .conjugation-colored')).toHaveText('é');
 });
 
 test('unreadable, malformed, duplicate, missing and unknown blocks require repair without losing coloring', async ({ page }) => {
-  await page.getByRole('button', { name: '2 · Main verb', exact: true }).click();
+  await page.getByRole('button', { name: 'Main verb', exact: true }).click();
   for (const saved of ['read', 'not-json', JSON.stringify(defaultOrder.slice(1)),
     JSON.stringify(['P', ...defaultOrder.slice(1, -1), 'P']), JSON.stringify([...defaultOrder.slice(0, -1), 'unknown'])]) {
     await page.evaluate((value) => {
@@ -69,13 +70,13 @@ test('unreadable, malformed, duplicate, missing and unknown blocks require repai
       if (value === 'read') localStorage.setItem('conjugation-order-failure', 'read');
       else localStorage.setItem('conjugation-order', value);
     }, saved);
-    await page.reload(); await page.getByLabel('界面语言').selectOption('en');
+    await page.reload(); await chooseInterface(page, 'locale', 'en');
     await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
     const controls = page.locator('.conjugation-order');
     await expect(controls.getByRole('alert')).toContainText('Block order failed');
     await expect(controls.getByRole('combobox')).toBeDisabled();
     for (const label of ['Move earlier', 'Move later', 'Reset block order']) await expect(controls.getByRole('button', { name: label, exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: '2 · Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.evaluate((order) => {
       localStorage.removeItem('conjugation-order-failure'); localStorage.setItem('conjugation-order', JSON.stringify(order));
     }, defaultOrder);
@@ -102,17 +103,17 @@ test('first and last blocks move by keyboard and controls remain readable in eve
   await page.getByRole('button', { name: 'Move later', exact: true }).focus();
   await page.getByRole('button', { name: 'Move later', exact: true }).press('Space');
   await expect(page.locator('.conjugation-block').nth(1)).toHaveAttribute('data-tense', 'P');
-  for (const [locale, languageLabel, themeLabel, blockLabel, labels] of [
+  for (const [locale, , , blockLabel, labels] of [
     ['en', 'Interface language', 'Display theme', 'Block to move', ['Move earlier', 'Move later', 'Reset block order']],
     ['fr', 'Interface language', 'Thème d’affichage', 'Bloc à déplacer', ['Déplacer avant', 'Déplacer après', 'Réinitialiser l’ordre des blocs']],
     ['zh', 'Langue de l’interface', '显示主题', '要移动的区块', ['向前移动', '向后移动', '重置区块顺序']],
   ] as const) {
-    await page.getByLabel(languageLabel).selectOption(locale);
+    await chooseInterface(page, 'locale', locale);
     const controls = page.locator('.conjugation-order');
     await expect(page.getByLabel(blockLabel, { exact: true })).toHaveValue('P');
     await expect(controls.getByRole('option')).toHaveCount(23);
-    for (const theme of ['white', 'sepia', 'dark']) {
-      await page.getByLabel(themeLabel).selectOption(theme);
+    for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
+      await chooseInterface(page, 'theme', theme);
       for (const label of labels) await expect(controls.getByRole('button', { name: label, exact: true })).toBeVisible();
     }
   }
@@ -124,7 +125,7 @@ test('first and last blocks move by keyboard and controls remain readable in eve
 test('keyboard ordering crosses the priority boundary and follows defective verbs without changing coloring', async ({ page }) => {
   const input = page.getByLabel('French verb or simple form');
   await input.fill('nous avions lavé'); await input.press('Enter');
-  await page.getByRole('button', { name: '2 · Main verb', exact: true }).click();
+  await page.getByRole('button', { name: 'Main verb', exact: true }).click();
   const blocks = page.locator('.conjugation-block');
   await expect(blocks).toHaveCount(23);
   expect(await blocks.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-tense')))).toEqual(defaultOrder);
@@ -146,9 +147,9 @@ test('keyboard ordering crosses the priority boundary and follows defective verb
   await expect(blocks).toHaveCount(23);
   expect(await blocks.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-tense')))).toEqual(reordered);
   await expect(page.locator('[data-tense=Y]')).toContainText('Not applicable (verified)');
-  await page.reload(); await page.getByLabel('界面语言').selectOption('en');
+  await page.reload(); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
-  await expect(page.getByRole('button', { name: '2 · Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('French verb or simple form').fill('nous avions lavé');
   await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
   expect(await blocks.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-tense')))).toEqual(reordered);
@@ -156,5 +157,5 @@ test('keyboard ordering crosses the priority boundary and follows defective verb
   await reset.focus(); await reset.press('Space');
   await expect(blocks.nth(6)).toHaveAttribute('data-tense', 'PQP');
   expect(await blocks.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-tense')))).toEqual(defaultOrder);
-  await expect(page.getByRole('button', { name: '2 · Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

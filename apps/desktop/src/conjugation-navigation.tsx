@@ -25,8 +25,12 @@ export function useLookupNavigation(beforeLeave: (action: () => void) => void) {
   const [page, setPage] = useState(0);
   const [conjugation, setConjugation] = useState<ConjugationView>({ key: '', selected: '' });
   const [dictionary, setDictionary] = useState<DictionaryView>();
-  function open(next: number, update?: () => void) { beforeLeave(() => { setDictionary(undefined); update?.(); setPage(next); }); }
-  return { page, conjugation, dictionary, setConjugation,
+  const [dictionaryRequest, setDictionaryRequest] = useState<{ readonly key: string }>();
+  const [conjugationRequest, setConjugationRequest] = useState<{ readonly key: string }>();
+  function open(next: number, update?: () => void) { beforeLeave(() => { setDictionary(undefined); setDictionaryRequest(undefined); setConjugationRequest(undefined); update?.(); setPage(next); }); }
+  return { page, conjugation, dictionary, dictionaryRequest, conjugationRequest, setConjugation,
+    searchDictionary: (key: string) => open(0, () => setDictionaryRequest({ key })),
+    searchConjugation: (key: string) => open(1, () => { setConjugation({ key, selected: '' }); setConjugationRequest({ key }); }),
     changePage: (next: number) => open(next),
     beforeSearch: (action: () => void) => open(0, action),
     openConjugation: (view: ConjugationView) => open(1, () => setConjugation(view)),

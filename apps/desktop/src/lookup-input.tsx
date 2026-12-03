@@ -13,6 +13,7 @@ import { OcrInput } from './ocr-input';
 import { TranslationPanel, useTranslation } from './translation-panel';
 import { ExampleSpeech } from './example-speech';
 import { notebookMessages } from './notebook-content';
+import { Button } from './components/ui/button';
 
 function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
   const [raw, setRaw] = useState('');
@@ -106,12 +107,9 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
   const selectedLanguage = translation.settings?.preferences.source_language;
   const resolvedSource = sourceLanguage(translation);
   useEffect(() => { query.setTarget(''); }, [translation.result, translation.busy, selectedLanguage]);
-  return <div className="lookup-input" onPaste={(event) => {
-    const file = event.clipboardData.files[0];
-    if (file) { event.preventDefault(); translation.cancel(); void ocr.importImage(file); }
-  }}>
+  return <div className="lookup-input">
     <OcrInput ocr={ocr} locale={locale} onCancel={onCancel} onStart={translation.cancel} />
-    <form onSubmit={(event) => { event.preventDefault(); void input.lookup(query.selected); }}>
+    <div className="translation-workspace"><form className="translation-source" onSubmit={(event) => { event.preventDefault(); void input.lookup(query.selected); }}>
       <label htmlFor="lookup-input-raw">{text.raw}</label>
       <textarea ref={field} id="lookup-input-raw" lang={resolvedSource} rows={4} value={raw} required
         autoCapitalize="none" autoCorrect="off" spellCheck={false}
@@ -120,10 +118,10 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
       <SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} />
       <p className="dictionary-hint">{text.hint}</p>
       {raw && !query.valid && <p>{text.long}</p>}
-      <div className="actions"><button type="submit" disabled={lookupDisabled(input.loading, capturing, query.valid)}>{input.loading ? dictionaryText.loading : text.query}</button>
-        {(input.loading || capturing) && <button type="button" onClick={() => { input.cancel(); onCancel(); }}>{text.cancel}</button>}</div>
+      <div className="actions"><Button type="submit" disabled={lookupDisabled(input.loading, capturing, query.valid)}>{input.loading ? dictionaryText.loading : text.query}</Button>
+        {(input.loading || capturing) && <Button variant="outline" onClick={() => { input.cancel(); onCancel(); }}>{text.cancel}</Button>}</div>
     </form>
-    <TranslationPanel translation={translation} locale={locale} raw={raw} onSettings={onSettings} runtime={runtime} onSelection={query.target} visible={visible} />
+    <TranslationPanel translation={translation} locale={locale} raw={raw} onSettings={onSettings} runtime={runtime} onSelection={query.target} visible={visible} /></div>
     {capturing && <p role="status">{text.capturing}</p>}
     <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} />
   </div>;

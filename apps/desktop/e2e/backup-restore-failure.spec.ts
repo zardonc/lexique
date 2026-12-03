@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 import { confirmRestore, nativeCalls, pendingRating, preparing, preserving, previewReady, ratingResult, ready, recovery, restarting, selectBackup } from './backup-restore-fixture';
@@ -35,7 +36,7 @@ test('a failed formal attempt needs a fresh startup read and a newly verified pr
   await expect(page.getByRole('heading', { name: '词典', exact: true })).toHaveCount(0);
   await page.evaluate(() => window.testNative.release('fresh-startup'));
   await expect(page.getByRole('heading', { name: '词典', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   await expect(page.getByRole('button', { name: '恢复整份备份', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '选择备份', exact: true }).click();
   await confirmRestore(page);

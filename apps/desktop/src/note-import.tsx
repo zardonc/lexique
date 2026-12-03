@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NotebookText } from './notebook-content';
 import { NoteImportDictionary } from './note-import-dictionary';
+import { ImportPreviewDialog } from './components/ui/import-preview-dialog';
 import type { RuntimeAdapter } from './platform/runtime';
 import type { NoteImportMapping, NoteImportPreview, NoteImportResult, NoteImportSelection } from './platform/note-import';
 import { errorMessage } from './platform/vocabulary';
@@ -129,16 +130,24 @@ export function NoteImport({ runtime, text, onSaved, onOpen, onPrepare, batch }:
   readonly batch: BatchReview;
 }) {
   const messages = text.interchange, state = useNoteImport(runtime, messages, onSaved);
+  const triggers = useRef<HTMLDivElement>(null);
   const { busy, status, result } = state;
   return <section aria-label={messages.open}>
-    <button disabled={busy} onClick={() => onPrepare(() => state.select())}>{messages.open}</button>
-    <button disabled={busy} onClick={() => onPrepare(() => state.select('markdown'))}>{messages.markdown.open}</button>
-    <button disabled={busy} onClick={() => onPrepare(() => state.select('zip'))}>{messages.zip.open}</button><p>{messages.columns}</p>
+    <div ref={triggers} hidden={!!state.preview}>
+    <button data-format="csv" disabled={busy} onClick={() => onPrepare(() => state.select())}>{messages.open}</button>
+    <button data-format="markdown" disabled={busy} onClick={() => onPrepare(() => state.select('markdown'))}>{messages.markdown.open}</button>
+    <button data-format="zip" disabled={busy} onClick={() => onPrepare(() => state.select('zip'))}>{messages.zip.open}</button><p>{messages.columns}</p>
     <details><summary>{messages.markdown.help}</summary><p>{messages.markdown.rules}</p><pre>{template}</pre>
       <button disabled={busy} onClick={state.exportTemplate}>{messages.markdown.example}</button></details>
-    <Mapping state={state} messages={messages} />
-    <ImportFeedback state={state} messages={messages} />
-    <ImportPreview state={state} messages={messages} />
+    {!state.preview && <><Mapping state={state} messages={messages} /><ImportFeedback state={state} messages={messages} /></>}
+    </div>
+    <ImportPreviewDialog open={!!state.preview} title={state.format === 'csv' ? messages.title : messages[state.format].title} busy={busy} onCancel={state.cancel}
+      onClosed={() => triggers.current?.querySelector<HTMLButtonElement>(`[data-format="${state.format}"]`)?.focus()}>
+      <div className="actions"><button disabled={busy} onClick={() => state.select()}>{messages.open}</button>
+        <button disabled={busy} onClick={() => state.select('markdown')}>{messages.markdown.open}</button>
+        <button disabled={busy} onClick={() => state.select('zip')}>{messages.zip.open}</button></div>
+      <Mapping state={state} messages={messages} /><ImportFeedback state={state} messages={messages} /><ImportPreview state={state} messages={messages} />
+    </ImportPreviewDialog>
     {status && <p role="status">{status}{result && <> {messages.createdCount} {result.created} · {messages.updatedCount} {result.updated} · {messages.skippedCount} {result.skipped}</>}</p>}
     {result?.records.map((record) => <button key={record.id} onClick={() => onOpen(record)}>{messages.openRecord}{result.records.length > 1 && `：${record.headword}`}</button>)}
     {!!result?.records.length && <button disabled={batch.working || !!batch.pending} onClick={() => onPrepare(() => { void batch.run(result.records, 'add'); })}>{messages.addBatch}</button>}

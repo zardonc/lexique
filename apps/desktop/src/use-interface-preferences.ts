@@ -12,7 +12,7 @@ const messages = {
 } as const;
 
 export function useInterfacePreferences(runtime: RuntimeAdapter) {
-  const [value, setValue] = useState<InterfacePreferences>({ locale: 'zh', theme: 'white' });
+  const [value, setValue] = useState<InterfacePreferences>({ locale: 'zh', theme: 'neo_ink' });
   const [state, setState] = useState<'loading' | 'ready' | 'preview' | 'saving' | 'saved' | 'failed'>('loading');
   const [error, setError] = useState('');
   const [pending, setPending] = useState<InterfacePreferences | null>(null);

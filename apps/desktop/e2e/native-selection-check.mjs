@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls.mjs';
 /* global process, window, document, URL */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -67,7 +68,7 @@ try {
     assert.match(initial.error, /already registered/i);
     results.push({ check: 'default shortcut conflict is returned without simulated registration', passed: true });
   }
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'shortcuts');
   await expect(page.getByLabel('取词快捷键', { exact: true })).toHaveValue('Ctrl+Alt+Shift+D');
   if (!initial.registered) await expect(page.getByRole('alert').filter({ hasText: 'already registered' })).toBeVisible();
   await page.getByLabel('取词快捷键', { exact: true }).fill('Ctrl+Alt+K');

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { Locale, Messages } from './content';
 import { dictionaryFailure } from './platform/dictionary';
@@ -15,6 +15,10 @@ import { DictionaryHtml } from './dictionary-html';
 import { useDictionaryTabs } from './use-dictionary-tabs';
 import { expressionMatches } from './platform/conjugation';
 import { CoreSenseContent } from './core-sense';
+import { Bookmark, TextSelect } from 'lucide-react';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
+import { InformationDialog } from './components/ui/information-dialog';
 
 function Senses({ senses }: { readonly senses: readonly DictionarySense[] }) {
   return <ol className="dictionary-senses">{senses.map((sense, index) => <li key={index}>
@@ -39,7 +43,7 @@ export function DictionaryResults({ result, text, runtime, navigation }: {
     <p role="status">{result.entries.length === 0 ? text.noMatch : `${text.records}: ${result.entries.length}`}</p>
     {result.entries.map((entry) => <article className="dictionary-entry" key={entry.ordinal} data-ordinal={entry.ordinal}>
       <h3 lang="fr" tabIndex={-1}>{entry.key}</h3>
-      <p className="dictionary-grammar">{entry.pronunciations.join(' · ')} {entry.grammar.join(' · ')}</p>
+      <p className="dictionary-grammar"><span className="ipa">{entry.pronunciations.join(' · ')}</span> {entry.grammar.join(' · ')}</p>
       {entry.core_senses?.length ? entry.core_senses.map((sense) => <CoreSenseContent key={sense.sense_id} sense={sense} text={text.core} runtime={runtime ?? navigation?.runtime} />)
         : entry.html === undefined ? <Senses senses={entry.senses} /> : <DictionaryHtml html={entry.html} title={result.source.title} />}
       {navigation && linkedVerb(entry, result, navigation.previous) && <DictionaryConjugation runtime={navigation.runtime} locale={navigation.locale}
@@ -47,16 +51,19 @@ export function DictionaryResults({ result, text, runtime, navigation }: {
     </article>)}
     <footer className="dictionary-source">
       <p>{text.source}: {result.source.title} · {result.source.version}</p>
-      <p>{result.source.attribution ?? text.unknown} · {result.source.license ?? text.unknown}</p>
-      <p>{result.source.source_url ?? text.unknown}</p><p>{result.source.license_url ?? text.unknown}</p>
+      <InformationDialog title={`${text.source}: ${result.source.title}`} closeLabel={text.close}>
+        <p>{result.source.attribution ?? text.unknown} · {result.source.license ?? text.unknown}</p>
+        <p>{result.source.source_url ?? text.unknown}</p><p>{result.source.license_url ?? text.unknown}</p>
+      </InformationDialog>
     </footer>
   </>;
 }
 
-function Collection({ result, runtime, text, version, onCollect, onOpen, onExcerpt }: {
+function Collection({ result, runtime, text, version, onCollect, onOpen, onExcerpt, children }: {
   readonly result: DictionaryLookup; readonly runtime: RuntimeAdapter; readonly text: NotebookText;
   readonly version: number; readonly onCollect: (result: DictionaryLookup) => void;
   readonly onOpen: (record: VocabularyRecord) => void; readonly onExcerpt: (result: DictionaryLookup, record: VocabularyRecord | null) => void;
+  readonly children: ReactNode;
 }) {
   const [record, setRecord] = useState<VocabularyRecord | null>();
   const [error, setError] = useState('');
@@ -70,13 +77,16 @@ function Collection({ result, runtime, text, version, onCollect, onOpen, onExcer
     }).catch((cause: unknown) => { if (!cancelled) setError(errorMessage(cause)); });
     return () => { cancelled = true; };
   }, [runtime, headword, version, retry]);
-  if (!headword) return null;
-  return <><VocabularySummary snapshot={snapshotFromLookup(result)} text={text} runtime={runtime} />
-    <SpeechButton key={headword} word={headword} runtime={runtime} text={text} />
+  if (!headword) return children;
+  return <div className="lookup-layout"><div className="lookup-reading">
+    <div className="lookup-actions"><SpeechButton key={headword} word={headword} runtime={runtime} text={text} />
+      {!record && <Button variant="ghost" size="icon" aria-label={text.collect} title={text.collect} disabled={record === undefined} onClick={() => onCollect(result)}><Bookmark size={18} aria-hidden="true" /></Button>}
+      <Button variant="ghost" size="icon" aria-label={text.excerpt} title={text.excerpt} disabled={record === undefined || !!error} onClick={() => onExcerpt(result, record ?? null)}><TextSelect size={18} aria-hidden="true" /></Button>
+    </div>{children}</div>
+    <aside className="lookup-aside"><VocabularySummary snapshot={snapshotFromLookup(result)} text={text} runtime={runtime} />
     {error ? <p role="alert">{text.readError}: {error} <button onClick={() => setRetry((value) => value + 1)}>{text.retry}</button></p>
       : record ? <p role="status">{text.existing} <button onClick={() => onOpen(record)}>{text.view}</button></p>
-        : <button disabled={record === undefined} onClick={() => onCollect(result)}>{text.collect}</button>}
-    <button disabled={record === undefined || !!error} onClick={() => onExcerpt(result, record ?? null)}>{text.excerpt}</button></>;
+        : null}</aside></div>;
 }
 
 export function RecordOriginal({ reference, runtime, text, title }: {
@@ -119,9 +129,20 @@ function DictionaryTabStatus({ tabs, text, onSelect, children }: {
   readonly tabs: ReturnType<typeof useDictionaryTabs>; readonly text: Messages['dictionary']; readonly onSelect: (id: string) => void;
   readonly children: ReactNode;
 }) {
+  const list = useRef<HTMLDivElement>(null), indicator = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = list.current, selected = element?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (!element || !selected) return;
+    const update = () => { if (indicator.current) indicator.current.style.transform = `translateX(${selected.offsetLeft}px) scaleX(${selected.offsetWidth})`; };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element); observer.observe(selected);
+    return () => observer.disconnect();
+  }, [tabs.query, tabs.selected, tabs.catalog]);
   return <>
     {tabs.catalogError && <p role="alert">{text[tabs.catalogError.code]} {tabs.catalogError.message} <button onClick={tabs.reload}>{text.retry}</button></p>}
-    {tabs.query && <div role="tablist" aria-label={text.tabs} onKeyDown={(event) => tabKey(event, tabs.catalog, onSelect)}>{tabs.catalog.map((item) => <button type="button" role="tab"
+    {tabs.query && <div ref={list} className="dictionary-tabs" role="tablist" aria-label={text.tabs} onKeyDown={(event) => tabKey(event, tabs.catalog, onSelect)}>
+      <span ref={indicator} className="tab-indicator" aria-hidden="true" />{tabs.catalog.map((item) => <button type="button" role="tab"
       id={`dictionary-tab-${item.id}`} aria-controls="dictionary-body" aria-selected={tabs.selected === item.id} key={item.id}
       tabIndex={tabs.selected === item.id ? 0 : -1} data-error={!!tabs.visits[item.id]?.error} onClick={() => onSelect(item.id)}>{item.title}</button>)}</div>}
     {tabs.query && <div id="dictionary-body" role="tabpanel" tabIndex={0} aria-labelledby={`dictionary-tab-${tabs.selected}`}>
@@ -134,12 +155,13 @@ function DictionaryTabStatus({ tabs, text, onSelect, children }: {
   </>;
 }
 
-export function DictionaryPanel({ runtime, text, notebookText, version, onCollect, onOpen, onExcerpt, beforeSearch, preserveExcerpt, locale, initial, onConjugation }: {
+export function DictionaryPanel({ runtime, text, notebookText, version, onCollect, onOpen, onExcerpt, beforeSearch, preserveExcerpt, locale, initial, request, onConjugation }: {
   readonly runtime: RuntimeAdapter; readonly text: Messages['dictionary'];
   readonly notebookText: NotebookText; readonly version: number;
   readonly onCollect: (result: DictionaryLookup) => void; readonly onOpen: (record: VocabularyRecord) => void; readonly onExcerpt: (result: DictionaryLookup, record: VocabularyRecord | null) => void;
   readonly beforeSearch: (action: () => void) => void; readonly preserveExcerpt: boolean;
   readonly locale: Locale; readonly initial?: DictionaryView; readonly onConjugation: (view: ConjugationView) => void;
+  readonly request?: { readonly key: string };
 }) {
   const tabs = useDictionaryTabs(runtime, initial);
   const [key, setKey] = useState(tabs.query);
@@ -147,13 +169,17 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
   const [previous, setPrevious] = useState(() => initial?.conjugation);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => { if (initial) panel.current?.querySelector<HTMLHeadingElement>(`[data-ordinal="${initial.ordinal}"] h3`)?.focus(); }, [initial]);
+  useEffect(() => {
+    if (!request || tabs.catalogLoading || tabs.catalogError) return;
+    setKey(request.key); setPrevious(undefined); void tabs.search(request.key);
+  }, [request, tabs.catalogLoading, tabs.catalogError]);
   return <div className="dictionary" ref={panel}>
     <form onSubmit={(event) => { event.preventDefault(); beforeSearch(() => { setPrevious(undefined); void tabs.search(key); }); }}>
       <label htmlFor="dictionary-key">{text.label}</label>
-      <div className="dictionary-search"><input id="dictionary-key" lang="fr" value={key} required maxLength={512}
+      <div className="dictionary-search"><Input id="dictionary-key" lang="fr" value={key} required maxLength={512}
         autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={loading}
         onChange={(event) => setKey(event.target.value)} />
-      <button type="submit" disabled={loading || tabs.catalogLoading || !!tabs.catalogError}>{loading ? text.loading : text.search}</button></div>
+      <Button type="submit" disabled={loading || tabs.catalogLoading || !!tabs.catalogError}>{loading ? text.loading : text.search}</Button></div>
     </form>
     <p className="dictionary-hint">{text.hint}</p>
     <DictionaryTabStatus tabs={tabs} text={text} onSelect={(id) => { const select = () => { void tabs.select(id); }; if (preserveExcerpt) select(); else beforeSearch(select); }}>
@@ -161,11 +187,11 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
       <DictionaryLemmas runtime={runtime} locale={locale} query={tabs.query} dictionaryId={tabs.selected} sourceVersion={result.sha256}
         onChoose={(headword, view) => beforeSearch(() => { setKey(headword); setPrevious(view); void tabs.search(headword, tabs.selected); })} />
       <Collection key={`${tabs.query}:${tabs.selected}`} result={result} runtime={runtime} text={notebookText} version={version}
-      onCollect={onCollect} onOpen={onOpen} onExcerpt={onExcerpt} />
+      onCollect={onCollect} onOpen={onOpen} onExcerpt={onExcerpt}>
       <section className="dictionary-original" aria-label={notebookText.original}>
         <h3>{notebookText.original}</h3><DictionaryResults result={result} text={text}
           navigation={{ runtime, locale, previous, onOpen: onConjugation }} />
-      </section></>}
+      </section></Collection></>}
     </DictionaryTabStatus>
   </div>;
 }

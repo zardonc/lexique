@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 import { cancelledBatch, cleanup, completed, pendingBatch, pendingRating, pendingUndo, preparing, preserving, previewReady, ratingResult, recovery, restarting } from './backup-restore-fixture';
@@ -52,7 +53,7 @@ test('whole-backup restore preserves confirmed requests and gates learning throu
     localStorage.setItem('reader-preference', 'keep');
   }, { rating: pendingRating, undo: pendingUndo, batch: pendingBatch });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   await page.getByRole('button', { name: '选择备份', exact: true }).click();
   await page.getByRole('button', { name: '恢复整份备份', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: '确认恢复整份备份', exact: true });

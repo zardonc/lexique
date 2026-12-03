@@ -11,7 +11,7 @@
 - [Demo ZIP](../../../target/kitten-pico-demo-2026-11-29.zip)
 - [输入、校准与波形结果](../../../target/kitten-pico-demo-2026-11-29/manifest.json)
 - [生成日志](../../../target/kitten-pico-demo-generation.log)
-- [生成脚本](../../../scripts/generate_kitten_pico_demo.py)
+- 生成脚本 `scripts/generate_kitten_pico_demo.py`：验证后不可用，已废弃；保留本记录中的历史验证结果。
 
 双击 `listen.html`，或解压 ZIP 后打开其中的同名文件。音频已包含变速，播放器保持 1 倍速。
 每种组合均有单词与短语、短句、段落三条 WAV，共 24 条；`normal/` 另保留 12 条原速录音。

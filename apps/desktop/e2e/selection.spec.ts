@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { collect, dictionary, nativeFixture, record } from './native-fixture';
 
@@ -37,7 +38,7 @@ test('shortcut conflicts stay visible and another shortcut can be saved', async 
     { value: { shortcut: 'Ctrl+Alt+K', registered: true, error: null } },
   ] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'shortcuts');
   await expect(page.getByLabel('取词快捷键', { exact: true })).toHaveValue('Ctrl+Alt+Shift+D');
   await page.getByLabel('取词快捷键', { exact: true }).fill('Ctrl+Alt+X');
   await page.getByRole('button', { name: '保存取词快捷键', exact: true }).click();

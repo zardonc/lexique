@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+  <defs>
+    <linearGradient id="wash" x2="0" y2="1"><stop stop-color="#f2ece0"/><stop offset="1" stop-color="#e5ddcc"/></linearGradient>
+    <linearGradient id="mist" x2="0" y2="1"><stop stop-color="#898c7a" stop-opacity=".32"/><stop offset="1" stop-color="#f2ece0" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#5f695c" stop-opacity=".45"/><stop offset="1" stop-color="#b8baa4" stop-opacity=".08"/></linearGradient>
+  </defs>
+  <path fill="url(#wash)" d="M0 0h1600v1000H0z"/>
+  <g fill="url(#mist)">
+    <path d="M0 640Q80 510 120 515L195 390 225 435 280 325 315 360 350 310 430 452 470 417 555 567 640 620V1000H0Z"/>
+    <path d="M820 620L880 540 930 552 1010 405 1050 426 1100 360 1140 399 1190 333 1230 405 1290 425 1390 545 1470 492 1600 660V1000H820Z"/>
+  </g>
+  <g fill="url(#ridge)">
+    <path d="M0 730L76 664 113 620 147 656 198 522 225 544 249 486 280 560 316 581 353 646 408 650 466 724 590 820 0 1000Z"/>
+    <path d="M950 820L1052 712 1107 699 1160 612 1200 666 1242 618 1325 700 1373 660 1430 581 1468 620 1540 637 1600 689V1000Z"/>
+  </g>
+  <g fill="none" stroke="#657060" stroke-linecap="round" opacity=".18">
+    <path d="M194 541L181 644 149 697M249 501L260 597 310 675M280 571L285 638 335 718M1190 659L1167 724 1135 757M1430 597L1408 690 1458 738" stroke-width="3"/>
+    <path d="M312 839Q520 812 718 841M475 866Q675 849 886 872M751 897Q1000 875 1195 899M573 924Q735 915 933 932"/>
+  </g>
+  <g stroke="#3c5941" fill="none" stroke-linecap="round" opacity=".38">
+    <path d="M65 904L87 782M82 818L48 800M80 832L115 808M77 849L39 831M75 864L121 842M70 887L29 866" stroke-width="4"/>
+    <path d="M1491 905L1465 778M1472 813L1438 799M1477 834L1514 812M1481 854L1441 836M1485 878L1532 852" stroke-width="3"/>
+  </g>
+  <path d="M761 879q16 8 33 0l-4 7h-23Z" fill="#576251" opacity=".38"/>
+  <path d="M0 974Q196 914 371 958T747 980T1175 949T1600 975V1000H0Z" fill="#7d826b" opacity=".12"/>
+</svg>

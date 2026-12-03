@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 
@@ -12,9 +13,9 @@ const file = { name: 'same-file.mdx', mimeType: 'application/octet-stream', buff
 test('relinks a missing dictionary with the original identity and order', async ({ page }) => {
   await nativeFixture(page, { dictionary_settings: [{ value: catalog }], dictionary_relink: [{ value: { status: 'linked', catalog: restored } }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const settings = page.getByRole('region', { name: '查询词典', exact: true });
-  const row = settings.locator('li').filter({ hasText: 'original.mdx' });
+  const row = page.locator('.dictionary-settings li').filter({ hasText: 'original.mdx' });
   await expect(row).toContainText('待补齐 MDX', { timeout: 5000 });
   await row.getByLabel('选择 MDX 文件：original.mdx', { exact: true }).setInputFiles(file);
   await expect(settings.getByRole('status')).toHaveText('词典设置已保存。');
@@ -30,9 +31,9 @@ test('different content waits for explicit confirmation and cancellation keeps t
   await nativeFixture(page, { dictionary_settings: [{ value: catalog }], dictionary_relink: [{ value: confirmation }, { value: confirmation },
     { value: { status: 'linked', catalog: [{ ...restored[0], content_hash: 'b'.repeat(64) }, ...bundled] }, gate: 'relink-commit' }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const settings = page.getByRole('region', { name: '查询词典', exact: true });
-  const row = settings.locator('li').filter({ hasText: 'original.mdx' });
+  const row = page.locator('.dictionary-settings li').filter({ hasText: 'original.mdx' });
   const picker = row.getByLabel('选择 MDX 文件：original.mdx', { exact: true });
   await picker.setInputFiles(file);
   const dialog = page.getByRole('dialog', { name: '确认词典内容', exact: true });
@@ -69,9 +70,9 @@ test('unknown content can be supplied at capacity and a failed confirmation keep
     { error: { code: 'query_failed', message: 'synthetic registration failure' } },
   ] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const settings = page.getByRole('region', { name: '查询词典', exact: true });
-  const row = settings.locator('li').filter({ hasText: 'original.mdx' });
+  const row = page.locator('.dictionary-settings li').filter({ hasText: 'original.mdx' });
   await expect(settings.getByLabel('添加 MDX 词典', { exact: true })).toBeDisabled();
   const picker = row.getByLabel('选择 MDX 文件：original.mdx', { exact: true });
   await expect(picker).toBeEnabled();
@@ -94,9 +95,9 @@ test('invalid uploads and a mismatched IPC identity leave the missing registrati
     { value: { status: 'linked', catalog: [{ ...restored[0], id: 'mdx-8' }, ...bundled] } },
   ] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const settings = page.getByRole('region', { name: '查询词典', exact: true });
-  const row = settings.locator('li').filter({ hasText: 'original.mdx' });
+  const row = page.locator('.dictionary-settings li').filter({ hasText: 'original.mdx' });
   const picker = row.getByLabel('选择 MDX 文件：original.mdx', { exact: true });
   await picker.setInputFiles({ ...file, name: 'wrong.txt' });
   await expect(settings.getByRole('alert')).toContainText('MDX: non-empty, at most 128 MiB');

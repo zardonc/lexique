@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { RuntimeAdapter } from './platform/runtime';
 import type { ConjugationMode, ConjugationSpans, ConjugationTable } from './platform/conjugation';
 import type { ConjugationText } from './conjugation-content';
+import { Button } from './components/ui/button';
 
 export function ColoringNotice({ table, mode, text }: {
   readonly table: ConjugationTable; readonly mode: ConjugationMode; readonly text: ConjugationText;
@@ -38,9 +39,9 @@ export function ColoringControls({ runtime, text, mode, onChange }: {
     } catch (reason) { setError(String(reason)); setState('failed'); }
   }
   return <section className="conjugation-coloring" aria-label={text.coloring}>
-    <div className="actions" role="group" aria-label={text.coloring}>{(['verbal', 'main', 'ending'] as const).map((choice, index) =>
-      <button key={choice} type="button" aria-pressed={mode === choice} disabled={!loaded || state === 'saving'}
-        onClick={() => void save(choice)}>{index + 1} · {text.modes[choice]}</button>)}</div>
+    <div className="segmented" role="group" aria-label={text.coloring}>{(['verbal', 'main', 'ending'] as const).map((choice) =>
+      <Button key={choice} variant={mode === choice ? 'default' : 'ghost'} aria-pressed={mode === choice} disabled={!loaded || state === 'saving'}
+        onClick={() => void save(choice)}>{text.modes[choice]}</Button>)}</div>
     <p aria-live="polite">{state === 'loading' || state === 'saving' ? text.preferencesLoading : state === 'preview' ? text.preferencesPreview : state === 'saved' ? text.preferencesSaved : ''}</p>
     {error && <div role="alert">{text.preferencesFailed}: {error}{!loaded && <button type="button"
       onClick={() => { setError(''); setState('loading'); setAttempt((value) => value + 1); }}>{text.preferencesRetry}</button>}</div>}

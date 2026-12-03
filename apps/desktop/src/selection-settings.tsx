@@ -1,3 +1,5 @@
+import { Input } from './components/ui/input';
+import { Button } from './components/ui/button';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
@@ -81,9 +83,9 @@ export function SelectionSettings({ runtime, locale, ocr = false }: { readonly r
     <h3 id={title}>{text.title}</h3><p>{text.hint}</p>
     <ShortcutState settings={settings} text={text} />
     <form onSubmit={(event) => { event.preventDefault(); void settings.save(); }}><label>{text.shortcut}
-      <input value={shortcut} required maxLength={128} disabled={disabled} spellCheck={false} autoCapitalize="none"
+      <Input value={shortcut} required maxLength={128} disabled={disabled} spellCheck={false} autoCapitalize="none"
         onChange={(event) => { settings.setShortcut(event.target.value); settings.setError(''); settings.setPhase('ready'); }} /></label>
-      <button disabled={disabled}>{text.save}</button></form>
-    <button disabled={busy} onClick={() => settings.setAttempt((value) => value + 1)}>{text.retry}</button>
+      <Button type="submit" disabled={disabled}>{text.save}</Button></form>
+    <Button disabled={busy} onClick={() => settings.setAttempt((value) => value + 1)}>{text.retry}</Button>
   </section>;
 }

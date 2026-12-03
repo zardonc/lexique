@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test';
+import { nativeFixture, dictionary, record } from './native-fixture';
+import conjugations from './fixtures/conjugation.json' with { type: 'json' };
+import { defaultConjugationOrder } from '../src/platform/conjugation';
+
+const conjugation = conjugations.sommes;
+
+test('global dictionary lookup preserves catalog order and visible source failures', async ({ page }) => {
+  await nativeFixture(page, { dictionary_lookup: [{ error: { code: 'missing', message: 'First dictionary missing' } }, { value: { ...dictionary, dictionary_id: 'builtin-fra-eng' } }] });
+  await page.goto('/');
+  await page.getByRole('button', { name: '闪卡复习', exact: true }).click();
+  await page.getByLabel('全局查词或变位').fill('école');
+  await page.getByRole('button', { name: '全局词典查询', exact: true }).click();
+  await expect(page.locator('#dictionary-key')).toHaveValue('école');
+  await expect(page.locator('.dictionary [role="tab"][aria-selected="true"]')).toContainText('fra-eng');
+  await expect(page.locator('.dictionary')).toContainText('部分词典读取失败');
+  const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').map((call) => call.args));
+  expect(calls).toEqual([{ key: 'école', dictionary_id: 'builtin' }, { key: 'école', dictionary_id: 'builtin-fra-eng' }]);
+});
+
+test('a newer global query ignores a late dictionary response', async ({ page }) => {
+  const fort = { ...dictionary, entries: [{ ...dictionary.entries[0], key: 'fort' }] };
+  await nativeFixture(page, { dictionary_lookup: [{ gate: 'old-query', value: dictionary }, { value: fort }] });
+  await page.goto('/');
+  await page.getByLabel('全局查词或变位').fill('école');
+  await page.getByRole('button', { name: '全局词典查询', exact: true }).click();
+  await expect(page.locator('.dictionary-search button')).toBeDisabled();
+  await page.getByLabel('全局查词或变位').fill('fort');
+  await page.getByLabel('全局查词或变位').press('Enter');
+  await expect(page.locator('.dictionary-entry h3')).toHaveText('fort');
+  await page.evaluate(() => window.testNative.release('old-query'));
+  await expect(page.locator('.dictionary-entry h3')).toHaveText('fort');
+});
+
+test('the shared conjugation action queries immediately and preserves errors', async ({ page }) => {
+  await nativeFixture(page, { conjugation_lookup: [{ value: conjugation }, { value: conjugation }, { error: { code: 'corrupt', message: 'Conjugation resource corrupt' } }],
+    conjugation_preferences: [{ value: { mode: 'ending' } }], conjugation_block_order: [{ value: defaultConjugationOrder }] });
+  await page.goto('/');
+  await page.getByLabel('全局查词或变位').fill(conjugation.query);
+  await page.getByRole('button', { name: '全局动词变位查询', exact: true }).click();
+  await expect(page.locator('#conjugation-key')).toHaveValue(conjugation.query);
+  await expect(page.locator('.conjugation-choices button')).toHaveCount(conjugation.tables.length);
+  await page.getByLabel('全局查词或变位').fill('avoir');
+  await page.getByRole('button', { name: '全局动词变位查询', exact: true }).click();
+  await expect(page.locator('.conjugation [role="alert"]')).toContainText('Conjugation resource corrupt');
+});
+
+test('global lookup waits for the existing unsaved-note decision', async ({ page }) => {
+  await nativeFixture(page, { vocabulary_list: [{ value: [record] }] });
+  await page.goto('/');
+  await page.getByRole('button', { name: '笔记', exact: true }).click();
+  await page.locator('.vocabulary-list button').click();
+  await page.getByLabel('独立笔记').fill('未保存的笔记');
+  const reads = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').length);
+  await page.getByLabel('全局查词或变位').fill('fort');
+  await page.getByRole('button', { name: '全局词典查询', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '有尚未保存的修改' });
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').length)).toBe(reads);
+  await dialog.getByRole('button', { name: '继续编辑', exact: true }).click();
+  await expect(page.getByLabel('独立笔记')).toHaveValue('未保存的笔记');
+});

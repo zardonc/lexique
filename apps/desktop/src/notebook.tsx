@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
 import { NoteImport } from './note-import';
 import { GrammarImport } from './grammar-import';
 import { FrequencyBadge, FrequencyState, useFrequency } from './frequency';
 import type { RuntimeAdapter } from './platform/runtime';
-import { digestMeaning, errorMessage, sortSchema } from './platform/vocabulary';
+import { errorMessage, sortSchema } from './platform/vocabulary';
 import { CefrBadge, CefrState, cefrRecordLevel, digestCefrQueries, useCefr } from './cefr';
 import type { VocabularyRecord, VocabularySort } from './platform/vocabulary';
 import type { NotebookText } from './notebook-content';
@@ -108,30 +110,27 @@ function RecordContent({ record, frequency, text, cefr }: {
   readonly record: ReviewRecord; readonly frequency: ReturnType<typeof useFrequency>; readonly text: NotebookText;
   readonly cefr: ReturnType<typeof useCefr>;
 }) {
-  if ('title' in record) return <><strong>{record.title}</strong><span className="note-excerpt">{record.body}</span></>;
+  if ('title' in record) return <strong>{record.title}</strong>;
   return <><span className="headword-line"><strong lang="fr">{record.headword}</strong>
     <FrequencyBadge entry={frequency.lookup?.entries.find((entry) => entry.key === record.headword)} text={text.frequency} />
-    <CefrBadge level={cefrRecordLevel(record.headword, cefr.lookup)} /></span>
-    <span>{record.digest.map((entry, index) => {
-      const meaning = `${entry.core?.gender ? `${entry.core.gender} · ` : ''}${digestMeaning(entry) || text.missing}`;
-      return <Fragment key={index}>{index > 0 && ' · '}{entry.core ? <span lang="zh">{meaning}</span> : meaning}</Fragment>;
-    })}</span>{record.import_source && <span>{text.interchange.external}: {record.import_source.filename}</span>}
-    {!record.reference && <span>{text.interchange.missing}</span>}<span className="note-excerpt">{record.notes}</span></>;
+    <CefrBadge level={cefrRecordLevel(record.headword, cefr.lookup)} /></span></>;
 }
 
 function NotesTabs({ kind, onChange, text }: { readonly kind: NoteKind; readonly onChange: (value: NoteKind) => void; readonly text: NotebookText }) {
-  return <div role="tablist" aria-label={text.notesText.tabs}>{(['vocabulary', 'grammar'] as const).map((value) => <button key={value} id={`notes-tab-${value}`} type="button"
+  return <div className="notes-tabs" role="tablist" aria-label={text.notesText.tabs}>
+    <span className="notes-tab-indicator" aria-hidden="true" style={{ transform: `translateX(${kind === 'grammar' ? 100 : 0}%)` }} />
+    {(['vocabulary', 'grammar'] as const).map((value) => <Button variant="ghost" key={value} id={`notes-tab-${value}`} type="button"
     role="tab" aria-selected={kind === value} aria-controls="notes-panel" tabIndex={kind === value ? 0 : -1} onClick={() => onChange(value)} onKeyDown={(event) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault(); onChange(event.key === 'Home' ? 'vocabulary' : event.key === 'End' ? 'grammar' : kind === 'grammar' ? 'vocabulary' : 'grammar');
-    }}>{text.notesText[value]}</button>)}</div>;
+    }}>{text.notesText[value]}</Button>)}</div>;
 }
 
 function NotebookFilters({ list, kind, categories, filter, onFilter, reset, text }: {
   readonly list: ReturnType<typeof useNotesList>; readonly kind: NoteKind; readonly categories: LearningCategories; readonly filter: CategoryFilter;
   readonly onFilter: (value: CategoryFilter) => void; readonly reset: () => void; readonly text: NotebookText;
 }) {
-  return <div className="notebook-controls"><label>{kind === 'grammar' ? text.notesText.search : text.search}<input type="search" value={list.query}
+  return <div className="notebook-controls"><label>{kind === 'grammar' ? text.notesText.search : text.search}<Input type="search" value={list.query}
     onChange={(event) => { reset(); list.setQuery(event.target.value); }} /></label>
     <label>{text.sort}<select value={list.sort ?? 'updated-desc'} disabled={list.busy || !list.sort}
       onChange={(event) => { void list.changeSort(sortSchema.parse(event.target.value)); }}>
@@ -158,10 +157,27 @@ function NotesActions({ kind, runtime, text, onOpen, onSaved, onPrepare, onCreat
     : <NoteImport runtime={runtime} text={text} onSaved={onSaved} onOpen={onOpen} onPrepare={onPrepare} batch={batch} />;
 }
 
-export function NotebookPanel({ runtime, version, text, onOpen, batch, categories, onMutation, onScopeChange, onCreateGrammar }: {
+function NotesRecords({ records, selected, setSelected, active, dirty, text, onOpen, frequencies, cefr }: {
+  readonly records: readonly ReviewRecord[]; readonly selected: readonly number[]; readonly setSelected: (update: (current: readonly number[]) => readonly number[]) => void;
+  readonly active: ReviewRecord | null; readonly dirty: boolean; readonly text: NotebookText; readonly onOpen: (record: ReviewRecord) => void;
+  readonly frequencies: ReturnType<typeof useFrequency>; readonly cefr: ReturnType<typeof useCefr>;
+}) {
+  return <ul className="vocabulary-list">{records.map((record) => {
+    const current = active?.id === record.id && ('title' in active) === ('title' in record);
+    const updated = new Date(record.updated_at * 1000);
+    return <li key={record.id}><label><input type="checkbox" aria-label={`${text.select} ${recordTitle(record)}`} checked={selected.includes(record.id)}
+      onChange={(event) => { const checked = event.target.checked; setSelected((selection) => toggleSelection(selection, record.id, checked)); }} /></label>
+      <button aria-pressed={current} onClick={() => onOpen(record)}><RecordContent record={record} frequency={frequencies} text={text} cefr={cefr} />
+        <span className="note-record-meta"><span>{current && dirty ? text.draftChanges : text.localSaved}</span>
+          <time dateTime={updated.toISOString()}>{updated.toLocaleDateString(text.frequency.locale)}</time></span></button></li>;
+  })}</ul>;
+}
+
+export function NotebookPanel({ runtime, version, text, onOpen, batch, categories, onMutation, onScopeChange, onCreateGrammar, active, dirty }: {
   readonly runtime: RuntimeAdapter; readonly version: number; readonly text: NotebookText;
   readonly onOpen: (record: ReviewRecord) => void; readonly batch: BatchReview; readonly categories: LearningCategories;
   readonly onMutation: NotebookMutation; readonly onScopeChange: (action: () => void) => void; readonly onCreateGrammar: () => void;
+  readonly active: ReviewRecord | null; readonly dirty: boolean;
 }) {
   const [kind, setKind] = useState<NoteKind>('vocabulary'), [filter, setFilter] = useState<CategoryFilter>('all');
   const list = useNotesList(runtime, version, kind);
@@ -188,23 +204,19 @@ export function NotebookPanel({ runtime, version, text, onOpen, batch, categorie
       setKind(value); reset(); list.setQuery(''); document.getElementById(`notes-tab-${value}`)?.focus();
     }); }} />
     <div id="notes-panel" role="tabpanel" aria-labelledby={`notes-tab-${kind}`}>
-    <NotesActions kind={kind} runtime={runtime} text={text} onSaved={list.retry} onOpen={onOpen} onPrepare={onScopeChange} onCreateGrammar={onCreateGrammar} batch={batch} />
-    <CategoryManager state={categories} runtime={runtime} onMutation={onMutation} text={text.notesText} />
     <NotebookFilters list={list} kind={kind} categories={categories} filter={filter} onFilter={(value) => { reset(); setFilter(value); }} reset={reset} text={text} />
-    <NotebookExport runtime={runtime} text={text.exportText} grammarText={text.grammarExportText} kind={kind} sort={list.sort} query={list.query}
-      category={filter} disabled={list.busy} loaded={!!list.records} />
     <ReadingState list={{ ...list, records: filtered }} text={text} kind={kind} />
     {!!words.length && <><FrequencyState state={frequencies} text={text.frequency} /><CefrState error={cefr.error} retry={cefr.retry} text={text.core} /></>}
     <PageControls page={currentPage} count={filtered?.length ?? 0} capacity={capacity} text={text}
       changePage={(value) => { setSelected([]); setPage(value); }} changeCapacity={(value) => { reset(); setCapacity(value); }} />
     <SelectAll records={records} selected={selected} setSelected={setSelected} text={text} />
+    {!list.error && <NotesRecords records={records} selected={selected} setSelected={setSelected} active={active} dirty={dirty} text={text} onOpen={onOpen} frequencies={frequencies} cefr={cefr} />}
     {kind === 'vocabulary' && <BatchControls records={words} selected={selected} setSelected={setSelected} batch={batch} text={text} />}
     <CategoryBulkControls state={categories} records={(filtered ?? []).map((record) => ({ id: record.id, title: recordTitle(record) }))} selected={selected}
       kind={kind} runtime={runtime} onMutation={onMutation} text={text} />
-    {!list.error && <ul className="vocabulary-list">{records.map((record) => <li key={record.id}>
-      <label><input type="checkbox" aria-label={`${text.select} ${recordTitle(record)}`} checked={selected.includes(record.id)}
-        onChange={(event) => { const checked = event.target.checked; setSelected((current) => toggleSelection(current, record.id, checked)); }} /></label>
-      <button onClick={() => onOpen(record)}><RecordContent record={record} frequency={frequencies} text={text} cefr={cefr} /></button>
-    </li>)}</ul>}</div>
+    <CategoryManager state={categories} runtime={runtime} onMutation={onMutation} text={text.notesText} />
+    <div className="notebook-exchange"><NotesActions kind={kind} runtime={runtime} text={text} onSaved={list.retry} onOpen={onOpen} onPrepare={onScopeChange} onCreateGrammar={onCreateGrammar} batch={batch} />
+    <NotebookExport runtime={runtime} text={text.exportText} grammarText={text.grammarExportText} kind={kind} sort={list.sort} query={list.query}
+      category={filter} disabled={list.busy} loaded={!!list.records} /></div></div>
   </section>;
 }

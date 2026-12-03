@@ -32,7 +32,7 @@ test('grammar Markdown update requires an explicit choice before commit', async 
     note_import_commit: [{ value: { created: 0, updated: 1, skipped: 0, records: [record], new_card_ids: [] } }] });
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('button', { name: '导入语法 Markdown', exact: true }).click();
   await expect(region.getByRole('button', { name: '确认导入', exact: true })).toBeDisabled();
   await region.getByLabel('导入决定：Une règle').selectOption('update');
@@ -51,7 +51,7 @@ test('grammar CSV shows content and identity, saves first and reports start-revi
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
   await page.getByRole('button', { name: '导入语法 CSV', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   for (const value of ['external-214', 'Une règle', 'été, 中文', 'Pourquoi ?', 'Réponse', 'grammar.csv', '2']) await expect(region).toContainText(value);
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'note_import_commit'))).toEqual([]);
   await region.getByRole('button', { name: '确认导入', exact: true }).click();
@@ -75,7 +75,7 @@ test('failed confirmation keeps the preview and the same submission available fo
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
   await page.getByRole('button', { name: '导入语法 CSV', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('button', { name: '确认导入', exact: true }).click();
   await expect(region.getByRole('alert')).toContainText('uncertain response');
   await expect(region).not.toContainText('导入已保存');
@@ -97,7 +97,7 @@ test('known changed identity and one-sided pair remain visible and cannot overwr
   ], note_import_cancel: [{ value: null }] });
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('button', { name: '导入语法 CSV', exact: true }).click();
   await expect(region).toContainText('内容有差异'); await expect(region).toContainText('Saved body');
   await expect(region.getByRole('button', { name: '确认导入', exact: true })).toBeDisabled();
@@ -118,7 +118,7 @@ test('unchanged identity can skip without creating a record or offering enrollme
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
   await page.getByRole('button', { name: '导入语法 CSV', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('button', { name: '确认导入', exact: true }).click();
   await expect(region.getByRole('status')).toContainText('跳过 1');
   await expect(region.getByRole('button', { name: '开始复习', exact: true })).toHaveCount(0);

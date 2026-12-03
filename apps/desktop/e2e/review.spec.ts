@@ -14,8 +14,8 @@ for (const voice of ['female', null]) {
     await page.locator('.vocabulary-list button').click();
     await page.getByRole('button', { name: '查看听音卡', exact: true }).click();
     const card = page.getByRole('dialog', { name: '听音卡', exact: true });
-    expect(await card.locator('audio').evaluate((element: HTMLAudioElement) => element.playbackRate)).toBeCloseTo(1.607968168, 7);
-    expect(await card.locator('audio').evaluate((element: HTMLAudioElement) => element.preservesPitch)).toBe(true);
+    expect(await page.locator('audio').evaluate((element: HTMLAudioElement) => element.playbackRate)).toBeCloseTo(1.607968168, 7);
+    expect(await page.locator('audio').evaluate((element: HTMLAudioElement) => element.preservesPitch)).toBe(true);
     if (voice === null) await expect(card).toContainText('旧音频声线未知，按默认女声基准近似播放。');
   });
 }
@@ -375,7 +375,7 @@ test('listening card plays once, hides the word and reports playback failure', a
   await card.getByRole('button', { name: '重播' }).click();
   await expect(card.getByRole('alert')).toHaveCount(0);
   await expect(card.getByRole('button', { name: '忘记' })).toBeEnabled();
-  await card.locator('audio').evaluate((audioElement) => audioElement.dispatchEvent(new Event('error')));
+  await page.locator('audio').evaluate((audioElement) => audioElement.dispatchEvent(new Event('error')));
   await expect(card.getByRole('button', { name: '忘记' })).toBeDisabled();
   await expect(card).toContainText('école');
   await expect(card).toContainText('待补例句');
@@ -413,7 +413,7 @@ test('listening card blocks rating while replay is pending', async ({ page }) =>
   await page.evaluate(() => { Reflect.set(window, 'finishReplay', null); });
   await card.getByRole('button', { name: '重播' }).click();
   await expect.poll(() => page.evaluate(() => typeof Reflect.get(window, 'finishReplay'))).toBe('function');
-  await card.locator('audio').evaluate((element) => element.dispatchEvent(new Event('error')));
+  await page.locator('audio').evaluate((element) => element.dispatchEvent(new Event('error')));
   await page.evaluate(() => { Reflect.get(window, 'finishReplay')(); });
   await expect(card.getByRole('button', { name: '忘记' })).toBeDisabled();
 });

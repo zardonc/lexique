@@ -5,6 +5,8 @@ import type { TranslationPreferences, TranslationResult, TranslationSettings } f
 import { translationError } from './translation-errors';
 import { ExampleSpeech } from './example-speech';
 import { notebookMessages } from './notebook-content';
+import { ArrowLeftRight, Copy } from 'lucide-react';
+import { Button } from './components/ui/button';
 
 const labels = {
   zh: { source: '原文语言', target: '目标语言', auto: '自动检测', swap: '互换语言', translate: '翻译', retry: '重试', cancel: '取消', copy: '复制译文', settings: '前往设置', disabled: '在线翻译未启用', missing: '密钥未配置', unreadable: '密钥无法读取', preview: '在线翻译仅在桌面应用中可用', error: '翻译失败', incomplete: '译文不完整，请重试。', copied: '已复制译文', result: '译文' },
@@ -56,7 +58,7 @@ function LanguageControls({ translation, locale, preferences }: { readonly trans
   return <div className="actions">
     <label>{text.source}<select value={preferences.source_language} disabled={saving} onChange={(event) => changeLanguage('source_language', event.target.value)}><option value="auto">{text.auto}</option>{languages.map((value) => <option key={value} value={value}>{languageNames[locale][value]}</option>)}</select></label>
     <label>{text.target}<select value={preferences.target_language} disabled={saving} onChange={(event) => changeLanguage('target_language', event.target.value)}>{languages.map((value) => <option key={value} value={value}>{languageNames[locale][value]}</option>)}</select></label>
-    <button type="button" disabled={saving || preferences.source_language === 'auto'} onClick={() => { if (preferences.source_language !== 'auto') void translation.change({ ...preferences, source_language: preferences.target_language, target_language: preferences.source_language }); }}>{text.swap}</button>
+    <Button variant="ghost" size="icon" aria-label={text.swap} title={text.swap} disabled={saving || preferences.source_language === 'auto'} onClick={() => { if (preferences.source_language !== 'auto') void translation.change({ ...preferences, source_language: preferences.target_language, target_language: preferences.source_language }); }}><ArrowLeftRight size={18} aria-hidden="true" /></Button>
   </div>;
 }
 
@@ -72,7 +74,7 @@ function TranslationOutput({ translation, locale, runtime, onSelection, visible 
     return () => document.removeEventListener('selectionchange', update);
   }, [onSelection, translation.complete]);
   function select(node: HTMLElement) { const selection = window.getSelection(); if (translation.complete && selection && node.contains(selection.anchorNode) && node.contains(selection.focusNode)) onSelection(selection.toString()); }
-  return <>{result && <section><h3>{text.result}</h3><p>{result.source === 'auto' ? text.auto : languageNames[locale][result.source]} → {languageNames[locale][result.target]}</p><pre ref={output} lang={result.target} tabIndex={0} onMouseUp={(event) => select(event.currentTarget)} onKeyUp={(event) => select(event.currentTarget)}>{result.text}</pre>{visible && translation.complete && result.target === 'fr' && <ExampleSpeech value={result.text} runtime={runtime} text={notebookMessages[locale]} />}{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}<button type="button" disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => translation.setStatus('copied')).catch(() => translation.setStatus('clipboard_error'))}>{text.copy}</button></section>}
+  return <>{result && <section><h3>{text.result}</h3><p>{result.source === 'auto' ? text.auto : languageNames[locale][result.source]} → {languageNames[locale][result.target]}</p><pre ref={output} lang={result.target} tabIndex={0} onMouseUp={(event) => select(event.currentTarget)} onKeyUp={(event) => select(event.currentTarget)}>{result.text}</pre>{visible && translation.complete && result.target === 'fr' && <ExampleSpeech value={result.text} runtime={runtime} text={notebookMessages[locale]} />}{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}<Button variant="ghost" size="icon" aria-label={text.copy} title={text.copy} disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => translation.setStatus('copied')).catch(() => translation.setStatus('clipboard_error'))}><Copy size={18} aria-hidden="true" /></Button></section>}
     {status && <p role="status">{status === 'copied' ? text.copied : `${text.error}: ${translationError(locale, status)}`}</p>}</>;
 }
 
@@ -101,8 +103,8 @@ function LoadedTranslation({ translation, locale, raw, onSettings, settings, run
   const text = labels[locale], { busy, saving } = translation;
   const preferences = settings.preferences;
   const { available, reason, destination } = serviceState(settings, locale);
-  return <section><LanguageControls translation={translation} locale={locale} preferences={preferences} /><p>{available ? destination : <>{reason} <button type="button" onClick={onSettings}>{text.settings}</button></>}</p>
-    <div className="actions"><button type="button" disabled={!available || busy || saving || !raw.trim()} onClick={() => void translation.translate()}>{translation.result && !translation.complete && !busy ? text.retry : text.translate}</button>{busy && <button type="button" onClick={translation.cancel}>{text.cancel}</button>}</div>
+  return <section className="translation-pane"><LanguageControls translation={translation} locale={locale} preferences={preferences} /><p className="service-destination">{available ? destination : <>{reason} <Button variant="outline" onClick={onSettings}>{text.settings}</Button></>}</p>
+    <div className="actions"><Button disabled={!available || busy || saving || !raw.trim()} onClick={() => void translation.translate()}>{translation.result && !translation.complete && !busy ? text.retry : text.translate}</Button>{busy && <Button variant="outline" onClick={translation.cancel}>{text.cancel}</Button>}</div>
     <TranslationOutput translation={translation} locale={locale} runtime={runtime} onSelection={onSelection} visible={visible} />
   </section>;
 }

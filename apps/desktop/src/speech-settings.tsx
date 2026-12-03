@@ -1,9 +1,11 @@
+import { Button } from './components/ui/button';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
 import type { SpeechPreferences } from './platform/speech';
 import { SpeechButton } from './speech-button';
 import { notebookMessages } from './notebook-content';
+import { Slider } from './components/ui/slider';
 
 const audition = 'Bonjour, nous apprenons le français ensemble.';
 
@@ -57,21 +59,21 @@ export function SpeechSettings({ runtime, locale }: { readonly runtime: RuntimeA
       onChange={(event) => { const voice = event.target.value; if (voice === 'female' || voice === 'male') { setChoices({ ...choices, voice }); setState('ready'); setError(''); } }}>
       <option value="female">{text.female}</option><option value="male">{text.male}</option>
     </select></label>
-    <div className="speech-wpm"><label htmlFor="speech-wpm">{text.speed}</label><output htmlFor="speech-wpm">{choices.wpm} WPM</output>
-      <input id="speech-wpm" type="range" min="80" max="240" step="20" value={choices.wpm} disabled={disabled}
-        aria-describedby="speech-wpm-help" aria-valuetext={`${choices.wpm} WPM`}
-        onChange={(event) => chooseWpm(Number(event.target.value))} />
+    <div className="speech-wpm"><span id="speech-wpm-label">{text.speed}</span><output>{choices.wpm} WPM</output>
+      <Slider min={80} max={240} step={20} value={[choices.wpm]} disabled={disabled}
+        aria-labelledby="speech-wpm-label" aria-describedby="speech-wpm-help" aria-valuetext={`${choices.wpm} WPM`}
+        onValueChange={([wpm]) => { if (wpm !== undefined) chooseWpm(wpm); }} />
       <div className="speech-wpm-endpoints"><span>80 WPM</span><span>240 WPM</span></div>
       <p id="speech-wpm-help">{text.unit}</p>
     </div></div>
     <div className="actions" role="group" aria-label={text.presets}>
       {([[100, text.slow], [180, text.normal], [240, text.fast]] as const).map(([wpm, label]) =>
-        <button key={wpm} disabled={disabled} aria-pressed={choices.wpm === wpm} onClick={() => chooseWpm(wpm)}>{label} {wpm} WPM</button>)}
+        <Button key={wpm} disabled={disabled} aria-pressed={choices.wpm === wpm} onClick={() => chooseWpm(wpm)}>{label} {wpm} WPM</Button>)}
     </div>
     <p lang="fr">{audition} <SpeechButton word={audition} runtime={runtime} preferences={choices} disabled={disabled}
       text={{ ...notebookMessages[locale], playWord: text.audition, preview: text.preview }} /></p>
-    <div className="actions"><button disabled={disabled} onClick={() => void save()}>{text.save}</button></div>
+    <div className="actions"><Button disabled={disabled} onClick={() => void save()}>{text.save}</Button></div>
     <p role="status">{state === 'loading' || state === 'saving' ? text.loading : state === 'preview' ? text.preview : state === 'saved' ? text.saved : ''}</p>
-    {error && <div role="alert">{text.failed}: {error}{!loaded && <button onClick={() => { setError(''); setState('loading'); setAttempt((value) => value + 1); }}>{text.retry}</button>}</div>}
+    {error && <div role="alert">{text.failed}: {error}{!loaded && <Button onClick={() => { setError(''); setState('loading'); setAttempt((value) => value + 1); }}>{text.retry}</Button>}</div>}
   </section>;
 }

@@ -1,3 +1,5 @@
+import { Input } from './components/ui/input';
+import { Button } from './components/ui/button';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
@@ -45,19 +47,19 @@ export function TranslationSettingsPanel({ runtime, locale }: { readonly runtime
   return <section className="speech-settings"><h3>{text.title}</h3>
     <label>{text.provider}<select value={preferences.active_provider} disabled={busy} onChange={(event) => {
       const value = event.target.value; if (value === 'disabled' || value === 'deepl' || value === 'openai_compatible') setSettings({ ...settings, preferences: { ...preferences, active_provider: value } });
-    }}><option value="disabled">{text.disabled}</option><option value="deepl">DeepL</option><option value="openai_compatible">{openaiNames[locale]}</option></select></label><button disabled={busy} onClick={() => void save()}>{locale === 'zh' ? '保存当前翻译服务' : locale === 'fr' ? 'Enregistrer le service actif' : 'Save active service'}</button>
+    }}><option value="disabled">{text.disabled}</option><option value="deepl">DeepL</option><option value="openai_compatible">{openaiNames[locale]}</option></select></label><Button disabled={busy} onClick={() => void save()}>{locale === 'zh' ? '保存当前翻译服务' : locale === 'fr' ? 'Enregistrer le service actif' : 'Save active service'}</Button>
     {(['deepl', 'openai_compatible'] as const).map((slot) => <fieldset key={slot}><legend>{slot === 'deepl' ? 'DeepL' : openaiNames[locale]}</legend>
     {slot === 'deepl' ? <label>{text.tier}<select value={preferences.deepl.tier} disabled={busy} onChange={(event) => {
       const value = event.target.value; if (value === 'free' || value === 'pro') setSettings({ ...settings, preferences: { ...preferences, deepl: { tier: value } } });
     }}><option value="free">Free</option><option value="pro">Pro</option></select></label> : <>
-      <label>{text.url}<input value={preferences.openai_compatible.base_url} maxLength={512} disabled={busy} onChange={(event) => setSettings({ ...settings, preferences: { ...preferences, openai_compatible: { ...preferences.openai_compatible, base_url: event.target.value } } })} /></label>
-      <label>{text.model}<input value={preferences.openai_compatible.model} maxLength={256} disabled={busy} onChange={(event) => setSettings({ ...settings, preferences: { ...preferences, openai_compatible: { ...preferences.openai_compatible, model: event.target.value } } })} /></label>
+      <label>{text.url}<Input value={preferences.openai_compatible.base_url} maxLength={512} disabled={busy} onChange={(event) => setSettings({ ...settings, preferences: { ...preferences, openai_compatible: { ...preferences.openai_compatible, base_url: event.target.value } } })} /></label>
+      <label>{text.model}<Input value={preferences.openai_compatible.model} maxLength={256} disabled={busy} onChange={(event) => setSettings({ ...settings, preferences: { ...preferences, openai_compatible: { ...preferences.openai_compatible, model: event.target.value } } })} /></label>
     </>}
-    <label>{text.key}<input type="password" value={keys[slot]} autoComplete="off" disabled={busy} onChange={(event) => {
+    <label>{text.key}<Input type="password" value={keys[slot]} autoComplete="off" disabled={busy} onChange={(event) => {
       const value = event.target.value; setKeys({ ...keys, [slot]: value }); if (slot === 'deepl' && value.endsWith(':fx')) setSettings({ ...settings, preferences: { ...preferences, deepl: { tier: 'free' } } });
     }} /></label>
     <p>{text.state}: {text[settings.keys[slot]]}</p>{settings.keys.deepl === 'unreadable' && settings.keys.openai_compatible === 'unreadable' && slot === 'deepl' && <p role="status">{damagedStore[locale]}</p>}
-    <div className="actions"><button disabled={busy} onClick={() => void save(slot)}>{text.save}</button><button disabled={busy} onClick={() => void clear(slot)}>{text.clear}</button><button disabled={busy} onClick={() => void test(slot)}>{text.test}</button></div>
+    <div className="actions"><Button disabled={busy} onClick={() => void save(slot)}>{text.save}</Button><Button disabled={busy} onClick={() => void clear(slot)}>{text.clear}</Button><Button disabled={busy} onClick={() => void test(slot)}>{text.test}</Button></div>
     </fieldset>)}
     {message && <p role="status">{message}</p>}
   </section>;

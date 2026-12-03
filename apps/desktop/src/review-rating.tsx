@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from './components/ui/button';
 import type { NotebookText } from './notebook-content';
 import { RatingRejected } from './platform/runtime';
 import type { RateRequest, Rating, ReviewAvailability, RuntimeAdapter } from './platform/runtime';
@@ -11,8 +12,25 @@ const ratings: readonly Rating[] = ['again', 'hard', 'good', 'easy'];
 function RatingChoices({ text, disabled, onRate }: {
   readonly text: NotebookText; readonly disabled: boolean; readonly onRate: (rating: Rating) => void;
 }) {
-  return <><p>{text.ratingHint}</p><div className="actions">{ratings.map((rating, index) =>
-    <button key={rating} disabled={disabled} onClick={() => onRate(rating)}>{text.ratings[index]}</button>)}</div></>;
+  const controls = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (disabled) return;
+    const dialog = controls.current?.closest('[role="dialog"]');
+    function rate(event: KeyboardEvent) {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !(event.target instanceof HTMLElement)
+        || event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.target.closest('[role="dialog"]') !== dialog) return;
+      const index = ['1', '2', '3', '4'].indexOf(event.key);
+      if (index < 0) return;
+      event.preventDefault(); onRate(ratings[index]);
+    }
+    document.addEventListener('keydown', rate);
+    return () => document.removeEventListener('keydown', rate);
+  }, [disabled, onRate]);
+  return <div className="review-rating" ref={controls}><p>{text.ratingHint}</p><p className="rating-key-hint">{text.ratingKeys}</p>
+    <div className="rating-choices">{ratings.map((rating, index) =>
+      <Button variant="outline" key={rating} data-rating={rating} aria-keyshortcuts={String(index + 1)} disabled={disabled} onClick={() => onRate(rating)}>
+        <kbd aria-hidden="true">{index + 1}</kbd>{text.ratings[index]}</Button>)}</div></div>;
 }
 
 function useAvailabilityTimer({ id, runtime, availability, setAvailability, setError, presentationRevision }: {
@@ -58,6 +76,7 @@ function useReviewRating({ id, runtime, text, onSuccess, onBusyChange, presentat
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const submitting = useRef(false);
   const key = pendingRatingKey(id);
   useEffect(() => {
     let active = true;
@@ -72,6 +91,8 @@ function useReviewRating({ id, runtime, text, onSuccess, onBusyChange, presentat
   useAvailabilityTimer({ id, runtime, availability, setAvailability, setError, presentationRevision });
   useAvailabilityEvents({ id, runtime, setAvailability, setError, presentationRevision });
   async function submit(request: RateRequest) {
+    if (submitting.current) return;
+    submitting.current = true;
     const revision = pendingReviewRevision();
     setBusy(true); onBusyChange(true); setError('');
     try {
@@ -91,7 +112,7 @@ function useReviewRating({ id, runtime, text, onSuccess, onBusyChange, presentat
         setError(`${text.availability[cause.code]}: ${message}`);
       } else setError(message);
     }
-    finally { setBusy(false); onBusyChange(false); }
+    finally { submitting.current = false; setBusy(false); onBusyChange(false); }
   }
   async function refresh() { setError(''); try { setAvailability(await runtime.reviewAvailability(id, presentationRevision)); } catch (cause) { setError(errorMessage(cause)); } }
   return { availability, pending, error, busy: busy || blocked, submit, refresh };

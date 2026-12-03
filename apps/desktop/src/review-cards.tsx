@@ -13,6 +13,9 @@ import type { SpeechAudio } from './platform/speech';
 import { CoreSenseContent, digestLabel } from './core-sense';
 import type { ReviewRecord } from './platform/notes';
 import { GrammarReviewCard } from './grammar-review';
+import { Button } from './components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog';
+import { Volume2 } from 'lucide-react';
 
 function ExampleSense({ record, text }: { readonly record: VocabularyRecord; readonly text: NotebookText }) {
   const entry = record.example_sense === null ? undefined : record.digest[record.example_sense];
@@ -75,14 +78,14 @@ function VocabularyQueueReviewCard({ record, text, runtime, card, audio, onRated
   const replacement = useQueueAudioReplacement(record.id, runtime);
   const listeningAudio = replacement.audio ?? audio;
   const { player, played, error, play, cancel, mediaError } = useListeningAudio({ audio: listeningAudio, runtime, autoPlay: true });
-  return <section className="queue-review-card" aria-label={text.queueCard}>
+  return <section className="queue-review-card" data-kind={card.kind} aria-label={text.queueCard}>
     {listeningAudio ? <><MachineVoiceNotice audio={listeningAudio} text={text} /><audio ref={player} onError={() => mediaError(text.playbackError)} />
-      <button disabled={replacement.busy} onClick={() => { void play(); }}>{text.replay}</button></> : <h3 lang="fr">{record.headword}</h3>}
+      <Button className="review-audio-control" aria-label={text.replay} title={text.replay} disabled={replacement.busy} onClick={() => { void play(); }}><Volume2 size={28} aria-hidden="true" /></Button></> : <h3 lang="fr">{record.headword}</h3>}
     <QueuePlaybackRecovery text={text} error={error} replacement={replacement} cancel={cancel} />
-    {revealed && <>{listeningAudio && <h3 lang="fr">{record.headword}</h3>}<Answer record={record} text={text} runtime={runtime} />
+    {revealed && <><div className="review-answer">{listeningAudio && <h3 lang="fr">{record.headword}</h3>}<Answer record={record} text={text} runtime={runtime} /></div>
       <ReviewRating id={card.id} runtime={runtime} text={text} enabled={enabled && (!listeningAudio || (played && !replacement.busy))} presentationRevision={progressRevision} onBusyChange={setBusy} onSuccess={onRated} /></>}
-    <div className="actions">{!revealed && <button onClick={() => setRevealed(true)}>{text.reveal}</button>}
-      <button disabled={busy} onClick={onSkip}>{text.skip}</button></div>
+    <div className="actions review-card-actions">{!revealed && <Button autoFocus onClick={() => setRevealed(true)}>{text.reveal}</Button>}
+      <Button variant="ghost" disabled={busy} onClick={onSkip}>{text.skip}</Button></div>
   </section>;
 }
 
@@ -99,30 +102,30 @@ function QueuePlaybackRecovery({ text, error, replacement, cancel }: {
 export function RecognitionCard({ record, text, runtime, card, onRated, onSkip }: { readonly record: VocabularyRecord; readonly text: NotebookText; readonly runtime: RuntimeAdapter; readonly card: ReviewCard; readonly onRated?: () => void; readonly onSkip?: () => void }) {
   const [revealed, setRevealed] = useState(false);
   const [ratingBusy, setRatingBusy] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  return <>
+  const [open, setOpen] = useState(false);
+  return <Dialog open={open} onOpenChange={(next) => { if (!ratingBusy) { setOpen(next); setRevealed(false); } }}>
     <p>{text.recognition}</p>
-    <div className="actions"><button onClick={() => { setRevealed(false); dialog.current?.showModal(); }}>{text.openRecognition}</button></div>
-    <dialog ref={dialog} className="review-card" aria-label={text.recognition} onClose={() => setRevealed(false)} onCancel={(event) => { if (ratingBusy) event.preventDefault(); }}>
+    <div className="actions"><button onClick={() => { setRevealed(false); setOpen(true); }}>{text.openRecognition}</button></div>
+    <DialogContent className="review-card" aria-describedby={undefined}><DialogTitle className="sr-only">{text.recognition}</DialogTitle>
       <section aria-label={text.recognition}>
         <h3 lang="fr">{record.headword}</h3>
-        {revealed && <Answer record={record} text={text} runtime={runtime} />}
-        {revealed && <ReviewRating id={card.id} runtime={runtime} text={text} enabled onBusyChange={setRatingBusy} onSuccess={() => { dialog.current?.close(); onRated?.(); }} />}
+        {revealed && <div className="review-answer"><Answer record={record} text={text} runtime={runtime} /></div>}
+        {revealed && <ReviewRating id={card.id} runtime={runtime} text={text} enabled onBusyChange={setRatingBusy} onSuccess={() => { setOpen(false); setRevealed(false); onRated?.(); }} />}
         <div className="actions">
           {!revealed && <button onClick={() => setRevealed(true)}>{text.reveal}</button>}
-          <button disabled={ratingBusy} onClick={() => dialog.current?.close()}>{text.closeCard}</button>
-          {onSkip && <button disabled={ratingBusy} onClick={() => { dialog.current?.close(); onSkip(); }}>{text.skip}</button>}
+          <button disabled={ratingBusy} onClick={() => { setOpen(false); setRevealed(false); }}>{text.closeCard}</button>
+          {onSkip && <button disabled={ratingBusy} onClick={() => { setOpen(false); setRevealed(false); onSkip(); }}>{text.skip}</button>}
         </div>
       </section>
-    </dialog>
-  </>;
+    </DialogContent>
+  </Dialog>;
 }
 
 function useListeningAudio({ audio, runtime, autoPlay, onPlayback }: {
   readonly audio: SpeechAudio | null; readonly runtime: RuntimeAdapter; readonly autoPlay: boolean;
   readonly onPlayback?: (failed: boolean) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false), modalOpen = useRef(false);
   const player = useRef<HTMLAudioElement>(null);
   const playback = useRef(0);
   const failedPlayback = useRef(-1);
@@ -132,7 +135,7 @@ function useListeningAudio({ audio, runtime, autoPlay, onPlayback }: {
   const [played, setPlayed] = useState(false);
   useEffect(() => { onPlaybackRef.current = onPlayback ?? (() => {}); }, [onPlayback]);
   const cancel = useCallback(() => { playback.current += 1; player.current?.pause(); }, []);
-  const current = useCallback((request: number) => request === playback.current && (autoPlay || dialog.current?.open), [autoPlay]);
+  const current = useCallback((request: number) => request === playback.current && (autoPlay || modalOpen.current), [autoPlay]);
   const play = useCallback(async () => {
     const request = ++playback.current;
     setPlayed(false); setError('');
@@ -159,12 +162,13 @@ function useListeningAudio({ audio, runtime, autoPlay, onPlayback }: {
     return () => { cancel(); URL.revokeObjectURL(objectUrl); };
   }, [audio, autoPlay, cancel, play]);
   function mediaError(message: string) {
-    if (!autoPlay && !dialog.current?.open) return;
+    if (!autoPlay && !modalOpen.current) return;
     failedPlayback.current = playback.current;
     setPlayed(false); setError((previous) => previous || message); onPlaybackRef.current(true);
   }
-  function close() { cancel(); dialog.current?.close(); }
-  return { dialog, player, url, error, played, play, close, cancel, mediaError };
+  function show() { modalOpen.current = true; setOpen(true); }
+  function close() { cancel(); modalOpen.current = false; setOpen(false); }
+  return { open, show, player, url, error, played, play, close, cancel, mediaError };
 }
 
 export function ListeningCard({ record, text, runtime, audio, onPlayback, card, onRated, onSkip }: {
@@ -175,24 +179,25 @@ export function ListeningCard({ record, text, runtime, audio, onPlayback, card, 
   readonly onSkip?: () => void;
 }) {
   const [ratingBusy, setRatingBusy] = useState(false);
-  const { dialog, player, url, error, played, play, close, cancel, mediaError } = useListeningAudio({ audio, runtime, autoPlay: false, onPlayback });
+  const { open, show, player, url, error, played, play, close, mediaError } = useListeningAudio({ audio, runtime, autoPlay: false, onPlayback });
   const [revealed, setRevealed] = useState(false);
-  return <>
+  return <Dialog open={open} onOpenChange={(next) => { if (!next && !ratingBusy) { close(); setRevealed(false); } }}>
+    <audio ref={player} src={url} onError={() => mediaError(text.playbackError)} />
     <div className="actions"><button disabled={!url} onClick={() => {
-      setRevealed(false); dialog.current?.showModal(); void play();
+      setRevealed(false); show(); void play();
     }}>{text.openListening}</button></div>
-    <dialog ref={dialog} className="review-card" aria-label={text.listening} onClose={() => setRevealed(false)} onCancel={(event) => { if (ratingBusy) event.preventDefault(); else cancel(); }}>
+    <DialogContent className="review-card" aria-describedby={undefined}><DialogTitle className="sr-only">{text.listening}</DialogTitle>
       <section aria-label={text.listening}>
-        <MachineVoiceNotice audio={audio} text={text} /><audio ref={player} src={url} onError={() => mediaError(text.playbackError)} />
+        <MachineVoiceNotice audio={audio} text={text} />
         {error && <p role="alert">{text.playbackError}: {error}</p>}
-        {revealed && <><h3 lang="fr">{record.headword}</h3><Answer record={record} text={text} runtime={runtime} /></>}
+        {revealed && <div className="review-answer"><h3 lang="fr">{record.headword}</h3><Answer record={record} text={text} runtime={runtime} /></div>}
         {revealed && <ReviewRating id={card.id} runtime={runtime} text={text} enabled={played} onBusyChange={setRatingBusy} onSuccess={() => { close(); onRated?.(); }} />}
         <div className="actions"><button onClick={() => { void play(); }}>{text.replay}</button>
           {!revealed && <button onClick={() => setRevealed(true)}>{text.reveal}</button>}
           <button disabled={ratingBusy} onClick={() => { close(); onSkip?.(); }}>{text.skip}</button></div>
       </section>
-    </dialog>
-  </>;
+    </DialogContent>
+  </Dialog>;
 }
 
 function usePause({ id, runtime, text, setError, setBusy }: { readonly id: number; readonly runtime: RuntimeAdapter; readonly text: NotebookText; readonly setError: (value: string) => void; readonly setBusy: (value: boolean) => void }) {

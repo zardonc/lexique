@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture, record } from './native-fixture';
 
@@ -15,7 +16,8 @@ test('notebook frequency labels include zero and both product thresholds without
   for (const [index, label] of ['低频', '低频', '中频', '中频', '高频'].entries()) {
     const row = page.locator('.vocabulary-list li').nth(index);
     await expect(row.locator('.frequency-badge')).toHaveText(label);
-    await expect(row).toContainText(`note ${index}`);
+    await row.getByRole('button').click();
+    await expect(page.getByLabel('独立笔记', { exact: true })).toHaveValue(`note ${index}`);
   }
 });
 
@@ -99,16 +101,16 @@ for (const [name, entry] of [
   await expect(page.locator('.vocabulary-list button')).toBeEnabled();
 });
 
-for (const theme of ['white', 'sepia', 'dark']) for (const [locale, labels] of [
+for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const [locale, labels] of [
   ['zh', ['低频', '中频', '高频', '暂无词频']], ['en', ['Low frequency', 'Medium frequency', 'High frequency', 'Frequency unavailable']],
   ['fr', ['Fréquence faible', 'Fréquence moyenne', 'Fréquence élevée', 'Fréquence indisponible']],
 ] as const) test(`${locale} frequency text and contrast in ${theme}`, async ({ page }) => {
   const values = [entries[0]!, entries[2]!, entries[4]!, { key: 'suis', lemma: null, per_million: null, reason: 'ambiguous', candidates: ['suivre', 'être'], parts: [] }];
   await nativeFixture(page, { vocabulary_list: [{ value: values.map((entry, index) => ({ ...record, id: index + 1, headword: entry.key })) }],
     frequency_lookup: [{ value: { source, metric: 'freqlemfilms2', entries: values } }] });
-  await page.goto('/'); await page.getByLabel('显示主题').selectOption(theme);
+  await page.goto('/'); await chooseInterface(page, 'theme', theme);
   await page.getByRole('button', { name: '笔记', exact: true }).click();
-  await page.getByLabel('界面语言').selectOption(locale);
+  await chooseInterface(page, 'locale', locale);
   await expect(page.locator('.frequency-badge')).toHaveText([...labels]);
   const contrasts = await page.locator('.frequency-badge').evaluateAll((badges) => {
     const rgb = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
@@ -122,6 +124,6 @@ for (const theme of ['white', 'sepia', 'dark']) for (const [locale, labels] of [
     });
   });
   expect(contrasts.every((value) => value >= 4.5)).toBe(true);
-  if ((locale === 'en' && theme === 'white') || (locale === 'zh' && theme === 'sepia') || (locale === 'fr' && theme === 'dark'))
+  if ((locale === 'en' && theme === 'neo_ink') || (locale === 'zh' && theme === 'e_ink') || (locale === 'fr' && theme === 'gray_eink'))
     await page.screenshot({ path: `test-results/frequency-${locale}-${theme}.png`, fullPage: true });
 });

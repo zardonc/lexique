@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
 import { dictionaryFailure } from './platform/dictionary';
@@ -64,9 +65,10 @@ function Results({ result, selected, onSelect, text, mode, order, runtime, local
       <p>FreeDict © Horst Eyermann, Michael Bunk, John Darrington, FreeDict · GPL-2.0-or-later · <a href="https://freedict.org/">fra-eng 0.4.1</a></p></footer></>;
 }
 
-export function ConjugationPanel({ runtime, locale, initial, onChange, onDictionary }: {
+export function ConjugationPanel({ runtime, locale, initial, request, onChange, onDictionary }: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly initial: ConjugationView;
   readonly onChange: (view: ConjugationView) => void; readonly onDictionary: (view: DictionaryView) => void;
+  readonly request?: { readonly key: string };
 }) {
   const text = conjugationMessages[locale];
   const [key, setKey] = useState(initial.key);
@@ -77,25 +79,31 @@ export function ConjugationPanel({ runtime, locale, initial, onChange, onDiction
   const [mode, setMode] = useState<ConjugationMode>('ending');
   const [order, setOrder] = useState<ConjugationOrder>(defaultConjugationOrder);
   const panel = useRef<HTMLDivElement>(null);
+  const identity = useRef(0);
   useEffect(() => { onChange({ key, result, selected, dictionaryKey: initial.dictionaryKey, dictionaryId: initial.dictionaryId }); }, [key, result, selected, initial.dictionaryKey, initial.dictionaryId, onChange]);
   // Restore focus on entry while leaving preference controls in charge afterward.
   useEffect(() => { if (initial.selected) panel.current?.querySelector<HTMLHeadingElement>('.conjugation-table h3')?.focus(); }, []);
-  async function search(event: FormEvent) {
-    event.preventDefault(); setLoading(true); setResult(undefined); setError(undefined); setSelected('');
+  useEffect(() => { if (request) { setKey(request.key); void search(request.key); } }, [request]);
+  useEffect(() => () => { identity.current++; }, []);
+  async function search(query: string) {
+    const current = ++identity.current;
+    setLoading(true); setResult(undefined); setError(undefined); setSelected('');
     try {
-      const value = await runtime.lookupConjugation(key); setResult(value);
+      const value = await runtime.lookupConjugation(query);
+      if (current !== identity.current) return;
+      setResult(value);
       if (value?.tables.length === 1) setSelected(value.tables[0]?.lemma ?? '');
-    } catch (cause) { setError(dictionaryFailure(cause)); }
-    finally { setLoading(false); }
+    } catch (cause) { if (current === identity.current) setError(dictionaryFailure(cause)); }
+    finally { if (current === identity.current) setLoading(false); }
   }
-  return <div className="conjugation" ref={panel}><form onSubmit={(event) => { void search(event); }}>
+  return <div className="conjugation" ref={panel}><form onSubmit={(event) => { event.preventDefault(); void search(key); }}>
     <label htmlFor="conjugation-key">{text.label}</label><div className="dictionary-search">
-      <input id="conjugation-key" lang="fr" value={key} maxLength={512} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+      <Input id="conjugation-key" lang="fr" value={key} maxLength={512} autoCapitalize="none" autoCorrect="off" spellCheck={false}
         disabled={loading} onChange={(event) => setKey(event.target.value)} />
-      <button type="submit" disabled={loading}>{loading ? text.loading : text.search}</button></div></form>
+      <Button type="submit" disabled={loading}>{loading ? text.loading : text.search}</Button></div></form>
     <p className="dictionary-hint">{text.hint}</p>
-    <ColoringControls runtime={runtime} text={text} mode={mode} onChange={setMode} />
-    <OrderControls runtime={runtime} text={text} order={order} onChange={setOrder} />
+    <div className="conjugation-controls"><ColoringControls runtime={runtime} text={text} mode={mode} onChange={setMode} />
+      <OrderControls runtime={runtime} text={text} order={order} onChange={setOrder} /></div>
     {loading && <p role="status">{text.loading}</p>}
     {result === null && <p role="status">{text.preview}</p>}
     {error && <div role="alert"><p>{text[error.code]}</p><details><summary>{text.source}</summary><p>{error.message}</p></details></div>}

@@ -46,7 +46,7 @@ class NativeFixture {
       vocabulary_find: null, vocabulary_list: [], vocabulary_sort: 'updated-desc', finish_close: null,
       grammar_list: [], grammar_get: null, grammar_sort: 'updated-desc', grammar_delete: null,
       learning_categories: [], category_delete: null, review_scope: { kind: 'all' },
-      interface_preferences: { locale: 'zh', theme: 'white' },
+      interface_preferences: { locale: 'zh', theme: 'neo_ink' },
       translation_settings: { preferences: { active_provider: 'disabled', source_language: 'auto', target_language: 'zh-CN', deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' } }, keys: { deepl: 'missing', openai_compatible: 'missing' } },
       translation_cancel: null, translation_clear_key: null, translation_test_connection: null,
       speech_preferences: { voice: 'female', wpm: 180 }, review_settings: { retention_percent: 90, new_limit: 20, review_limit: 50, new_cards_ignore_review_limit: false },

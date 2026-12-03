@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls.mjs';
 /* global process, window, URL, setTimeout, clearTimeout, Buffer */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -55,7 +56,7 @@ async function start() {
   page.setDefaultTimeout(8000);
   await installNetworkBoundary();
   await expect(page.getByRole('banner')).toBeVisible();
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
 }
 
 async function invoke(command, args = {}) {
@@ -235,7 +236,7 @@ async function pilot() {
   await query('être'); await fields(page.locator('.dictionary-entry'), edited.record.digest.map((item) => item.core));
   for (const [locale, navigation, sourceLabel, auxiliary] of [['en', 'Dictionary', 'Field sources', 'Auxiliary (AUX)'],
     ['fr', 'Dictionnaire', 'Sources des champs', 'Auxiliaire (AUX)'], ['zh', '词典', '字段来源', '助动词 (AUX)']]) {
-    await page.getByRole('banner').getByRole('combobox').first().selectOption(locale);
+    await chooseInterface(page, 'locale', locale);
     await expect(page.getByRole('button', { name: navigation, exact: true })).toBeVisible();
     await fields(page.locator('.dictionary-entry'), edited.record.digest.map((item) => item.core));
     await expect(page.locator('.dictionary-entry .core-sense[data-pos="AUX"]').locator('h4').first()).toHaveText(auxiliary);
@@ -248,7 +249,7 @@ async function pilot() {
     await expect(source.getByText(provenance.license_url, { exact: true }).first()).toBeVisible();
     await page.screenshot({ path: join(destination, `native-core-lookup-${locale}.png`), fullPage: true });
   }
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   const persisted = readState(destination);
   await fixture.stop(true); await start();
   compareLearning(readState(destination), persisted);
@@ -265,20 +266,20 @@ async function pilot() {
   }
   await query('bon');
   for (const [locale, label] of [['en', 'Interjection / onomatopoeia'], ['fr', 'Interjection / onomatopée'], ['zh', '感叹词／拟声词']]) {
-    await page.getByRole('banner').getByRole('combobox').first().selectOption(locale);
+    await chooseInterface(page, 'locale', locale);
     await expect(page.locator('.dictionary-entry .core-sense[data-pos="ONO"] h4')).toHaveText(`${label} (ONO)`);
     await fields(page.locator('.dictionary-entry'), batchRecord.digest.map((item) => item.core));
     await page.screenshot({ path: join(destination, `native-core-batch-bon-${locale}.png`), fullPage: true });
   }
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   const possessive = saved.find((value) => value.record.headword === 'mon').record;
   await query('mon');
   for (const [locale, label] of [['en', 'Possessive adjective'], ['fr', 'Adjectif possessif'], ['zh', '物主形容词']]) {
-    await page.getByRole('banner').getByRole('combobox').first().selectOption(locale);
+    await chooseInterface(page, 'locale', locale);
     await expect(page.locator('.dictionary-entry .core-sense[data-pos="ADJ:pos"] h4')).toHaveText(`${label} (ADJ:pos)`);
     await fields(page.locator('.dictionary-entry'), possessive.digest.map((item) => item.core));
   }
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   await openRecord(possessive);
   if (scenario === 'no-speech') {
     await rejected('speech_generate', { vocabularyId: edited.record.id, operation: 'native-79-no-speech' });
@@ -736,7 +737,7 @@ async function replacement() {
     ...previous,
     preferences: [...previous.preferences.filter((item) => item.key !== 'interface-preferences'), {
       key: 'interface-preferences',
-      value: { locale: 'en', theme: previous.preferences.find((item) => item.key === 'interface-preferences')?.value.theme ?? 'white' },
+      value: { locale: 'en', theme: previous.preferences.find((item) => item.key === 'interface-preferences')?.value.theme ?? 'e_ink' },
     }].sort((left, right) => left.key.localeCompare(right.key)),
   } : previous;
   if (scenario === 'upgrade') evidence.fixtureInterfacePreferences = expected.preferences.find((item) => item.key === 'interface-preferences');
