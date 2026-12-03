@@ -54,3 +54,32 @@ script still asserted 21. The existing check was reproduced locally on the curre
 compiled artifact and passed after updating its expected version to 24.
 `target/issue-231-quota-undo/wasm-build.log`, `wasm-red.log` and `wasm-green.log`
 retain separate build and red/green outputs. New remote CI results remain pending.
+
+## Dual-device package at 6690bde
+
+The [portable ZIP](../../../target/issue-238-two-device-6690bde/package/Lexique-0.1.0-windows-x64-portable.zip)
+uses source `6690bde1db020d0cc97f19908e2796b86df077d4`, including the
+[sync review corrections](../issue-239-review-fixes/README.md). It contains 188
+verified files, 53,407,937 compressed bytes and 289,633,758 installed bytes.
+SHA256: `279aa4ff8354ef0b79c14c57f788d2fb96b47346887ce0eb6a0f19df878ecea7`.
+Use the [Chinese acceptance steps](../../../target/issue-238-two-device-6690bde/双设备验收步骤.md),
+including restored-library Merge, Disconnect/new-dataset preservation and BYO
+restart/no-op checks. Earlier packages and synthetic learning data remain retained.
+
+Native fixtures, the locked native build and portable packaging passed. Two fresh
+extractions passed actual WebView2/SQLite save, examples, recognition rating,
+normal restart, exact records/progress/history/sync-table preservation and
+idempotent rating retry. B remained empty with a distinct replica. All three
+owned launches exited normally with code 0. The
+[native receipt](../../../target/issue-238-two-device-6690bde/native/local-results.json)
+records the source and artifact identity; native execution took 3,532 ms.
+
+The [credential audit](../../../target/issue-238-two-device-6690bde/credential-audit.json)
+found zero matches for the actual prior A/B/C access and refresh token values in
+85 files plus one archive, 317,594,151 bytes. ZIP CRC passed and runtime learning
+data was absent. No OAuth configuration was supplied during build. Actual external
+client values were not compared because the private configuration was unavailable.
+
+Cross-computer real Google Drive, full-audio, clean-machine, macOS execution,
+production OAuth and release acceptance remain open. #238 remains open and
+PR #239 remains draft; earlier provider evidence retains its own source identity.

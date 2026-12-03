@@ -1342,3 +1342,9 @@ frontend and native application suites were not rerun for this runner-only chang
 [#239 验证记录](evidence/issue-239-review-fixes/README.md)。完整后端 353 项、严格 Clippy、
 同步界面 8 项、lint／类型检查／前端构建通过。新构建的真实网盘、跨电脑和完整音频验收
 按其自身构建身份继续记录，不沿用旧版本的通过结论。
+
+源码 `6690bde` 的新双设备 ZIP 有 188 个核验文件，53,407,937 字节。
+独立 A/B 原生保存／识义评分、重启后的完整同步表与历史保留、评分幂等重试和 B 空库隔离
+通过，三个测试进程正常退出。实际旧 A/B/C 访问／刷新令牌审计零命中；外部客户端原值
+因私有配置不可用未比对，构建未提供 OAuth 配置。包及专项复验步骤见
+[6690bde 双设备测试包](evidence/issue-238/current-package.md#dual-device-package-at-6690bde)。

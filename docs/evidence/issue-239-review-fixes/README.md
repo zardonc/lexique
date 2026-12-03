@@ -36,6 +36,8 @@ Reviewed source: `4e23be8a20b32ffd5059c6b357e3c7d8b261d61c`.
 | `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed |
 | `pnpm --filter @lexique/desktop test:e2e sync-settings.spec.ts` | 8 passed |
 | `pnpm test:docs`, `git diff --check` | Passed |
+| `pnpm test:native:fixtures`, `pnpm desktop:build --no-bundle`, portable packaging | Passed; 188 verified files at source `6690bde` |
+| Packaged native save/rating/restart/retry and independent B | Passed; exact records, history and sync tables retained; all three launches exited normally |
 
 Logs are retained under [issue-239-review-fixes](../../../target/issue-239-review-fixes/backend.log).
 Focused storage regressions cover malformed checkpoint isolation, preserved frozen
@@ -49,3 +51,6 @@ The earlier authenticated provider run retains its own source identity in
 acceptance for these changes. The new package and steps are recorded in
 [current-package.md](../issue-238/current-package.md). Cross-computer Google Drive,
 full-audio, macOS execution, clean-machine and release acceptance remain open.
+The package audit found no prior A/B/C access/refresh token values. External
+client-value comparison was not performed because the private configuration
+was unavailable; OAuth configuration was unset for the build.
