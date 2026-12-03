@@ -2,7 +2,7 @@ use std::future::Future;
 
 use crate::Counter;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct RemoteObject {
     pub path: String,
     /// Provider identity remains opaque to the protocol and sync engine.

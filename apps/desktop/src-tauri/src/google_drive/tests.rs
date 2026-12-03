@@ -771,7 +771,7 @@ async fn changes_pages_return_scoped_objects_and_provider_removals_without_delet
     let store = drive(&service).bind("root").unwrap();
     let first = store.changes(Some("start")).await.unwrap();
     assert_eq!(first.objects.len(), 1);
-    assert_eq!(first.removed_ids, ["gone-file"]);
+    assert_eq!(first.removed_ids, ["gone-file", "foreign"]);
     let last = store
         .changes(first.next_page_token.as_deref())
         .await

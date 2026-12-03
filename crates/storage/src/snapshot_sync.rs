@@ -184,22 +184,7 @@ pub(crate) fn validate(snapshot: &LearningSnapshot) -> Result<(), StorageError> 
             crate::grammar::validate_operation(op)?;
         }
         let c = &c.conflict;
-        SnapshotRecord::Conflict(c.clone())
-            .validate()
-            .map_err(sync::protocol_error)?;
-        crate::grammar::validate_operation(&c.conflict_id)?;
-        for branch in [&c.branch_a, &c.branch_b] {
-            if branch.op_ids.is_empty() {
-                return Err(invalid("Committed conflict branch is empty"));
-            }
-            for op in &branch.op_ids {
-                crate::grammar::validate_operation(op)?;
-            }
-            validate_value(&branch.value, c.entity.entity_kind)?;
-        }
-        if let Some(base) = &c.base {
-            validate_value(base, c.entity.entity_kind)?;
-        }
+        validate_conflict(c)?;
         if !conflicts.insert(&c.conflict_id) || !known(c.entity.entity_kind, &c.entity.sync_id) {
             return Err(invalid("Invalid committed conflict identity"));
         }
@@ -256,6 +241,21 @@ pub(crate) fn install(
     }
     for u in &learning.retained_usage {
         crate::sync_history::store_usage(db, u)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_conflict(c: &wire::SnapshotConflict) -> Result<(), StorageError> {
+    c.validate().map_err(sync::protocol_error)?;
+    crate::grammar::validate_operation(&c.conflict_id)?;
+    for branch in [&c.branch_a, &c.branch_b] {
+        for op in &branch.op_ids {
+            crate::grammar::validate_operation(op)?;
+        }
+        validate_value(&branch.value, c.entity.entity_kind)?;
+    }
+    if let Some(base) = &c.base {
+        validate_value(base, c.entity.entity_kind)?;
     }
     Ok(())
 }

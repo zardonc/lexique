@@ -47,24 +47,72 @@ pub(crate) fn bind_dataset_in_transaction(
         created_by_replica: sync::sync_state(tx)?.replica_id,
     };
     metadata.validate().map_err(sync::protocol_error)?;
-    if tx
+    let published_dataset = tx
         .prepare("SELECT 1 FROM sync_batches LIMIT 1")?
-        .exists([])?
-    {
-        return Err(invalid("A published dataset cannot be rebound"));
+        .exists([])?;
+    if published_dataset {
+        if tx
+            .prepare("SELECT 1 FROM sync_state WHERE drive_folder_id IS NOT NULL")?
+            .exists([])?
+        {
+            return Err(invalid("Disconnect before binding another dataset"));
+        }
+        let batches = tx
+            .prepare("SELECT batch_id FROM sync_batches WHERE snapshot_jsonl IS NULL")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for id in batches {
+            let bytes = tx
+                .prepare("SELECT payload_json FROM sync_outbox WHERE batch_id=?1 ORDER BY seq")?
+                .query_map([&id], |r| r.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?
+                .concat()
+                .into_bytes();
+            tx.execute(
+                "UPDATE sync_batches SET snapshot_jsonl=?1 WHERE batch_id=?2",
+                params![bytes, id],
+            )?;
+        }
+        tx.execute(
+            "UPDATE sync_batches SET state='quarantined' WHERE state!='published'",
+            [],
+        )?;
+        tx.execute(
+            "UPDATE sync_state SET replica_id=lower(hex(randomblob(16))),next_seq=1 WHERE id=1",
+            [],
+        )?;
+        for table in [
+            "sync_verified_commits",
+            "sync_applied_ops",
+            "sync_remote_frontiers",
+        ] {
+            tx.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        tx.execute("UPDATE sync_state SET last_checkpoint_id=NULL,drive_changes_page_token=NULL WHERE id=1", [])?;
     }
     let mut records = sync::sync_outbox(tx)?;
-    for op in &mut records {
+    let replica = sync::sync_state(tx)?.replica_id;
+    for (index, op) in records.iter_mut().enumerate() {
         op.dataset_id = dataset_id.into();
         op.epoch = epoch;
+        if published_dataset {
+            op.replica_id = replica.clone();
+            op.seq = wire::Counter(index as u64 + 1);
+        }
         let json = sync::encode_local_operation(op)?;
-        tx.execute(
-            "UPDATE sync_outbox SET payload_json=?1 WHERE op_id=?2",
-            params![json, op.op_id],
-        )?;
+        tx.execute("UPDATE sync_outbox SET payload_json=?1,replica_id=?2,seq=?3,batch_id=NULL,published_at=NULL WHERE op_id=?4",params![json,op.replica_id,sync::sql_counter(op.seq.0)?,op.op_id])?;
         tx.execute(
             "UPDATE sync_operation_records SET record_json=?1 WHERE op_id=?2",
             params![json, op.op_id],
+        )?;
+        if published_dataset {
+            tx.execute("UPDATE sync_review_history SET record_json=json_set(record_json,'$.payload.replica_id',?1,'$.payload.seq',?2) WHERE op_id=?3",params![op.replica_id,sync::sql_counter(op.seq.0)?,op.op_id])?;
+        }
+    }
+    if published_dataset {
+        tx.execute(
+            "UPDATE sync_state SET next_seq=?1 WHERE id=1",
+            [records.len() as i64 + 1],
         )?;
     }
     tx.execute(
@@ -339,6 +387,41 @@ fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool, StorageErr
         }
     }
     let mut conflict = false;
+    if let Some(head) = local.parent_op_id.as_deref()
+        && head != op.op_id
+        && !ancestors.contains(head)
+        && e.parent_op_id.as_deref() != Some(head)
+        && journal(db, head)?.is_none()
+        && let Some(current) = baseline_value(db, head)?
+        && std::mem::discriminant(&current) == std::mem::discriminant(&incoming)
+    {
+        let kind = match incoming {
+            wire::ConflictValue::CardProgress(_) => wire::ConflictKind::CardProgress,
+            wire::ConflictValue::Category(_) => wire::ConflictKind::CategoryRename,
+            _ => wire::ConflictKind::NoteContent,
+        };
+        create_conflict(
+            db,
+            &local,
+            kind,
+            None,
+            wire::ConflictBranch {
+                op_ids: vec![head.into()],
+                value: current,
+            },
+            wire::ConflictBranch {
+                op_ids: std::iter::once(op.op_id.clone())
+                    .chain(
+                        lineage(db, e.parent_op_id.as_deref())?
+                            .into_iter()
+                            .map(|o| o.op_id),
+                    )
+                    .collect(),
+                value: incoming,
+            },
+        )?;
+        conflict = true;
+    }
     for ancestor in lineage(db, e.parent_op_id.as_deref())? {
         db.execute("UPDATE sync_conflicts SET status='resolved',resolved_by_op=?1 WHERE status='open' AND entity_kind=?2 AND entity_sync_id=?3 AND (json_extract(branch_a_json,'$.op_ids[0]')=?4 OR json_extract(branch_b_json,'$.op_ids[0]')=?4)",params![op.op_id,sync::kind_key(e.entity_kind),local.sync_id,ancestor.op_id])?;
     }
@@ -431,6 +514,9 @@ pub(crate) fn create_conflict(
     mut a: wire::ConflictBranch,
     mut b: wire::ConflictBranch,
 ) -> Result<(), StorageError> {
+    if a.op_ids.is_empty() || b.op_ids.is_empty() {
+        return Err(invalid("Conflict branch is empty"));
+    }
     if a.op_ids[0] > b.op_ids[0] {
         std::mem::swap(&mut a, &mut b);
     }

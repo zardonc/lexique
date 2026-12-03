@@ -256,6 +256,7 @@ pub(crate) fn install_records(
             }
             SnapshotRecord::Settings(row) => install_setting(connection, row)?,
             SnapshotRecord::Conflict(row) => {
+                crate::snapshot_sync::validate_conflict(row)?;
                 connection.execute("INSERT INTO sync_conflicts(conflict_id,conflict_kind,entity_kind,entity_sync_id,base_json,branch_a_json,branch_b_json,entity_json,status) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'open')",params![row.conflict_id,serde_json::to_value(row.conflict_kind)?.as_str(),sync::kind_key(row.entity.entity_kind),row.entity.sync_id,row.base.as_ref().map(serde_json::to_string).transpose()?,serde_json::to_string(&row.branch_a)?,serde_json::to_string(&row.branch_b)?,serde_json::to_string(&row.entity)?])?;
             }
             SnapshotRecord::IdentityAlias(row) => {

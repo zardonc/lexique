@@ -12,12 +12,17 @@ mod tests {
     fn oauth_has_a_separate_native_credential_slot() {
         assert!(valid_slot("google_drive_oauth").is_ok());
         assert!(valid_translation_slot("google_drive_oauth").is_err());
+        assert!(valid_slot("google_drive_client").is_ok());
+        assert!(valid_translation_slot("google_drive_client").is_err());
         assert!(valid_slot("google_drive").is_err());
     }
 }
 
 pub(crate) fn valid_slot(slot: &str) -> Result<(), String> {
-    if matches!(slot, "deepl" | "openai_compatible" | "google_drive_oauth") {
+    if matches!(
+        slot,
+        "deepl" | "openai_compatible" | "google_drive_oauth" | "google_drive_client"
+    ) {
         Ok(())
     } else {
         Err("Invalid credential slot".into())

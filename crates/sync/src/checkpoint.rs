@@ -98,6 +98,32 @@ pub struct SnapshotConflict {
     pub branch_b: ConflictBranch,
 }
 
+impl SnapshotConflict {
+    pub fn validate(&self) -> Result<(), ProtocolError> {
+        self.entity.validate()?;
+        if self.conflict_id.is_empty()
+            || [&self.branch_a, &self.branch_b].iter().any(|branch| {
+                branch.op_ids.is_empty() || branch.op_ids.iter().any(String::is_empty)
+            })
+        {
+            return Err(ProtocolError::Invalid(
+                "invalid conflict identity or empty branch".into(),
+            ));
+        }
+        for value in [&self.branch_a.value, &self.branch_b.value]
+            .into_iter()
+            .chain(self.base.as_ref())
+        {
+            if value.entity_kind() != self.entity.entity_kind {
+                return Err(ProtocolError::Invalid(
+                    "conflict value kind mismatch".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SyncTombstone {
@@ -193,7 +219,7 @@ impl ProtocolRecord for SnapshotRecord {
                     ));
                 }
             }
-            Self::Conflict(conflict) => conflict.entity.validate()?,
+            Self::Conflict(conflict) => conflict.validate()?,
             Self::Settings(setting) => setting.validate()?,
             Self::IdentityAlias(alias) => {
                 crate::model::entity_identity(alias.entity_kind, &alias.alias_sync_id)?;

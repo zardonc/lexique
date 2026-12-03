@@ -1048,6 +1048,159 @@ fn byte_threshold_and_oversized_group_preserve_durable_outbox() {
 }
 
 #[test]
+fn merge_republishes_restored_card_history_and_category_membership() {
+    let remote = MemoryStore::default();
+    let mut cloud = replica();
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    let mut source = replica();
+    let n = note(&source, "restored", "Restored card");
+    let n = save_grammar_card(
+        &source,
+        &GrammarCardRequest {
+            operation: "restored-card".into(),
+            id: n.id,
+            revision: n.revision,
+            question: "Question".into(),
+            answer: "Answer".into(),
+        },
+        101,
+    )
+    .unwrap()
+    .record;
+    let card = n.card.unwrap().id;
+    rate_card(
+        &mut source,
+        &RatingRequest {
+            operation: "legacy-rating".into(),
+            card_id: card,
+            expected_revision: 0,
+            rating: Rating::Good,
+            now: 1_800_000_100,
+            timezone: "UTC".into(),
+        },
+    )
+    .unwrap();
+    let category = create_category(&source, "Restored category").unwrap();
+    bulk_classify(
+        &source,
+        &CategoryBulkRequest {
+            record_kind: "grammar".into(),
+            ids: vec![n.id],
+            category_id: category.id,
+            action: "add".into(),
+        },
+    )
+    .unwrap();
+    let snapshot = export_learning_snapshot(&mut source, 1_800_000_101).unwrap();
+    let mut local = replica();
+    import_learning_snapshot(&mut local, &snapshot, 1_800_000_101).unwrap();
+    assert!(sync_outbox(&local).unwrap().is_empty());
+    let sid = sync_identity(&local, wire::EntityKind::Card, card)
+        .unwrap()
+        .sync_id;
+    let expected = review_progress(&local, card).unwrap().card;
+    run(connect_sync_dataset(
+        &mut local,
+        &remote,
+        FirstConnectChoice::Merge,
+        |_| Ok(()),
+    ))
+    .unwrap();
+    assert!(
+        sync_outbox(&local)
+            .unwrap()
+            .iter()
+            .map(|op| &op.tx_group_id)
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            >= 3
+    );
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    let received = sync_local_id(&cloud, wire::EntityKind::Card, &sid)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(review_progress(&cloud, received).unwrap().card).unwrap(),
+        serde_json::to_value(expected).unwrap()
+    );
+    assert_eq!(sync_card_history(&cloud, &sid).unwrap().len(), 1);
+    let id = list_grammar(&cloud, "", "created-asc").unwrap()[0].id;
+    assert_eq!(get_grammar(&cloud, id).unwrap().category_ids.len(), 1);
+}
+
+#[test]
+fn metadata_only_preview_waits_without_binding_or_uploading() {
+    let remote = MemoryStore::default();
+    let mut cloud = replica();
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .retain(|path, _| path == "dataset.json");
+    let preview = run(preview_sync_dataset(&remote)).unwrap();
+    assert!(!preview.ready);
+    assert_eq!(preview.report.status, SyncStatus::WaitingForCompleteBatch);
+    assert_eq!(remote.files.lock().unwrap().len(), 1);
+    let prepared = run(prepare_sync_replacement(&remote)).unwrap();
+    assert!(prepared.checkpoint.is_none());
+    assert_eq!(prepared.report.status, SyncStatus::WaitingForCompleteBatch);
+}
+
+#[test]
+fn merge_publishes_legacy_records_and_allows_disconnected_dataset_history() {
+    let old_remote = MemoryStore::default();
+    let remote = MemoryStore::default();
+    let mut cloud = replica();
+    let mut local = replica();
+    note(&local, "old-cloud", "Old cloud record");
+    run(synchronize(&mut local, &old_remote)).unwrap();
+    let old_files = old_remote.files.lock().unwrap().clone();
+    note(&local, "old-pending", "Old frozen pending record");
+    let frozen = freeze_sync_batch(&mut local).unwrap().unwrap();
+    let published: i64 = local
+        .query_row(
+            "SELECT count(*) FROM sync_batches WHERE state='published'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let legacy = note(&local, "restored-local", "Restored without outbox");
+    local.execute("DELETE FROM sync_outbox WHERE entity_sync_id=(SELECT sync_id FROM sync_entity_identities WHERE entity_kind='grammar' AND local_id=?1)", [legacy.id]).unwrap();
+    local.execute("UPDATE sync_entity_identities SET parent_op_id=NULL WHERE entity_kind='grammar' AND local_id=?1", [legacy.id]).unwrap();
+    note(&cloud, "new-cloud", "New cloud record");
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    run(connect_sync_dataset(
+        &mut local,
+        &remote,
+        FirstConnectChoice::Merge,
+        |_| Ok(()),
+    ))
+    .unwrap();
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    assert_eq!(list_grammar(&cloud, "", "created-asc").unwrap().len(), 4);
+    let archived: Vec<u8> = local
+        .query_row(
+            "SELECT snapshot_jsonl FROM sync_batches WHERE batch_id=?1",
+            [&frozen.batch_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(archived, frozen.objects.concat());
+    assert!(
+        local
+            .query_row(
+                "SELECT count(*) FROM sync_batches WHERE state='published'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap()
+            >= published
+    );
+    assert_eq!(*old_remote.files.lock().unwrap(), old_files);
+}
+
+#[test]
 fn first_connect_preview_counts_post_checkpoint_operations_without_writing_remote() {
     let remote = MemoryStore::default();
     let mut db = replica();

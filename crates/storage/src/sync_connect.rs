@@ -50,7 +50,11 @@ pub fn reconcile_sync_checkpoint(
             header.metadata.epoch,
         )?;
     }
-    tx.execute("UPDATE sync_state SET write_group_id=NULL WHERE id=1", [])?;
+    tx.execute(
+        "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
+        [],
+    )?;
+    seed_local_records(&tx)?;
     for row in rows {
         if let SnapshotRecord::SyncTombstone(t) = row {
             let e = EntityIdentity {
@@ -325,6 +329,147 @@ pub fn reconcile_sync_checkpoint(
     Ok(())
 }
 
+fn seed_local_records(tx: &Connection) -> Result<(), StorageError> {
+    let records =
+        crate::sync_checkpoint::capture_sync_checkpoint(tx, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")?;
+    let mut seeded = std::collections::HashSet::new();
+    for row in &records {
+        let (entity, operation, paused) = match row {
+            SnapshotRecord::Vocabulary(r) => (
+                r.entity.clone(),
+                Operation::VocabUpsert(Box::new(r.content.clone())),
+                Some(Operation::VocabSetPaused(wire::Paused {
+                    paused: r.review_paused,
+                })),
+            ),
+            SnapshotRecord::Grammar(r) => (
+                r.entity.clone(),
+                Operation::GrammarUpsert(r.content.clone()),
+                Some(Operation::GrammarSetPaused(wire::Paused {
+                    paused: r.review_paused,
+                })),
+            ),
+            SnapshotRecord::Category(r) => (
+                r.entity.clone(),
+                Operation::CategoryCreate(r.content.clone()),
+                None,
+            ),
+            _ => continue,
+        };
+        if known_local_operation(tx, entity.parent_op_id.as_deref())? {
+            continue;
+        }
+        tx.execute(
+            "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
+            [],
+        )?;
+        seeded.insert(entity.sync_id.clone());
+        let op = sync::enqueue_identified(tx, Some(entity), operation)?;
+        if let Some(paused) = paused {
+            sync::enqueue_identified(
+                tx,
+                op.entity.map(|e| EntityIdentity {
+                    parent_op_id: Some(op.op_id),
+                    ..e
+                }),
+                paused,
+            )?;
+        }
+    }
+    for row in &records {
+        match row {
+            SnapshotRecord::Card(c)
+                if seeded.contains(&c.record.record_sync_id)
+                    || !known_local_operation(tx, c.entity.parent_op_id.as_deref())? =>
+            {
+                tx.execute(
+                    "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
+                    [],
+                )?;
+                sync::enqueue_identified(
+                    tx,
+                    Some(c.entity.clone()),
+                    Operation::CardEnsure(c.record.clone()),
+                )?;
+                if let (Some(question), Some(answer)) = (&c.question, &c.answer) {
+                    let id = sync_engine::sync_local_id(
+                        tx,
+                        EntityKind::Grammar,
+                        &c.record.record_sync_id,
+                    )?
+                    .ok_or_else(|| invalid("Missing legacy card record"))?;
+                    sync::enqueue(
+                        tx,
+                        Some(id),
+                        Operation::GrammarUpsertCard(wire::GrammarCardContent {
+                            card_sync_id: c.entity.sync_id.clone(),
+                            question: question.clone(),
+                            answer: answer.clone(),
+                        }),
+                    )?;
+                }
+            }
+            SnapshotRecord::Membership(m)
+                if seeded.contains(&m.record_sync_id) || seeded.contains(&m.category_sync_id) =>
+            {
+                tx.execute(
+                    "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
+                    [],
+                )?;
+                let id = sync_engine::sync_local_id(tx, EntityKind::Category, &m.category_sync_id)?
+                    .ok_or_else(|| invalid("Missing legacy category"))?;
+                sync::enqueue(tx, Some(id), Operation::CategorySetMembership(m.clone()))?;
+            }
+            _ => {}
+        }
+    }
+    for row in &records {
+        let (original, card, parent, operation) = match row {
+            SnapshotRecord::Rating(r) => (
+                &r.op_id,
+                &r.card_sync_id,
+                &r.parent_op_id,
+                Operation::CardRate(r.rating.clone()),
+            ),
+            SnapshotRecord::Undo(r) => (
+                &r.op_id,
+                &r.card_sync_id,
+                &r.parent_op_id,
+                Operation::CardUndo(r.undo.clone()),
+            ),
+            _ => continue,
+        };
+        if known_local_operation(tx, Some(original))? {
+            continue;
+        }
+        tx.execute(
+            "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
+            [],
+        )?;
+        let id = sync_engine::sync_local_id(tx, EntityKind::Card, card)?
+            .ok_or_else(|| invalid("Missing legacy history card"))?;
+        let mut entity = sync::sync_identity(tx, EntityKind::Card, id)?;
+        entity.parent_op_id = parent.clone().or(entity.parent_op_id);
+        let mut op = sync::enqueue_identified(tx, Some(entity), operation)?;
+        let generated = std::mem::replace(&mut op.op_id, original.clone());
+        tx.execute(
+            "UPDATE sync_outbox SET op_id=?1,payload_json=?2 WHERE op_id=?3",
+            params![op.op_id, sync::encode_local_operation(&op)?, generated],
+        )?;
+        sync_engine::set_identity(tx, id, op.entity.as_ref().unwrap(), original)?;
+        tx.execute("UPDATE sync_review_history SET record_json=json_set(record_json,'$.payload.replica_id',?1,'$.payload.seq',?2,'$.payload.parent_op_id',?3) WHERE op_id=?4",params![op.replica_id,sync::sql_counter(op.seq.0)?,op.entity.as_ref().unwrap().parent_op_id,original])?;
+    }
+    tx.execute("UPDATE sync_state SET write_group_id=NULL WHERE id=1", [])?;
+    Ok(())
+}
+
+fn known_local_operation(tx: &Connection, op: Option<&str>) -> Result<bool, StorageError> {
+    let Some(op) = op else {
+        return Ok(false);
+    };
+    Ok(tx.prepare("SELECT 1 FROM sync_operation_records WHERE op_id=?1 AND record_json IS NOT NULL AND json_extract(record_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1) UNION ALL SELECT 1 FROM sync_outbox WHERE op_id=?1 AND json_extract(payload_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1)")?.exists([op])?)
+}
+
 fn pause(db: &Connection, e: &EntityIdentity, paused: bool) -> Result<(), StorageError> {
     if paused && let Some(id) = sync_engine::sync_local_id(db, e.entity_kind, &e.sync_id)? {
         db.execute(
@@ -467,6 +612,30 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
         tx.commit()?;
         return crate::synchronize(db, remote).await;
     }
+    let Some(staged) = download_sync_checkpoint(remote).await? else {
+        return crate::sync_remote::report(
+            db,
+            crate::SyncStatus::WaitingForCompleteBatch,
+            0,
+            0,
+            Some("Waiting for initial checkpoint".into()),
+        )
+        .map_err(Into::into);
+    };
+    if choice == FirstConnectChoice::ReplaceLocal {
+        let prepared = prepare_replacement(staged, remote).await?;
+        if let Some(checkpoint) = prepared.checkpoint {
+            replace_sync_checkpoint(db, checkpoint, retain_backup)?;
+        }
+        return Ok(prepared.report);
+    }
+    reconcile_sync_checkpoint(db, staged)?;
+    crate::synchronize(db, remote).await
+}
+
+async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
+    remote: &R,
+) -> Result<Option<StagedSyncCheckpoint>, crate::SyncError<R::Error>> {
     let metadata: wire::DatasetMetadata = wire::decode_json(
         remote
             .get("dataset.json", wire::MAX_LINE_BYTES + 1)
@@ -518,36 +687,57 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
         )?);
     }
     let Some(selected) = wire::select_checkpoint(&checkpoints.iter().collect::<Vec<_>>())? else {
-        return crate::sync_remote::report(
-            db,
+        return Ok(None);
+    };
+    Ok(Some(crate::stage_sync_checkpoint(selected)?))
+}
+
+pub struct PreparedSyncReplacement {
+    pub checkpoint: Option<StagedSyncCheckpoint>,
+    pub report: crate::SyncReport,
+}
+
+pub async fn prepare_sync_replacement<R: wire::RemoteSyncStore>(
+    remote: &R,
+) -> Result<PreparedSyncReplacement, crate::SyncError<R::Error>> {
+    if let Some(staged) = download_sync_checkpoint(remote).await? {
+        return prepare_replacement(staged, remote).await;
+    }
+    let cloud = Connection::open_in_memory()?;
+    crate::initialize(&cloud)?;
+    Ok(PreparedSyncReplacement {
+        checkpoint: None,
+        report: crate::sync_remote::report(
+            &cloud,
             crate::SyncStatus::WaitingForCompleteBatch,
             0,
             0,
             Some("Waiting for initial checkpoint".into()),
-        )
-        .map_err(Into::into);
+        )?,
+    })
+}
+
+async fn prepare_replacement<R: wire::RemoteSyncStore>(
+    staged: StagedSyncCheckpoint,
+    remote: &R,
+) -> Result<PreparedSyncReplacement, crate::SyncError<R::Error>> {
+    let mut cloud = staged.into_connection();
+    let report = crate::synchronize_with_upload(&mut cloud, remote, false).await?;
+    let checkpoint = if report.status == crate::SyncStatus::UpToDate {
+        let id: String = cloud.query_row(
+            "SELECT last_checkpoint_id FROM sync_state WHERE id=1",
+            [],
+            |r| r.get(0),
+        )?;
+        let records = crate::export_sync_checkpoint(&mut cloud, &id)?;
+        Some(crate::sync_checkpoint::stage_sync_records(
+            &records,
+            crate::SnapshotIdentities::default(),
+        )?)
+    } else {
+        None
     };
-    let staged = crate::stage_sync_checkpoint(selected)?;
-    if choice == FirstConnectChoice::ReplaceLocal {
-        // Finish remote reads in isolation so download failure cannot displace local learning.
-        let mut cloud = staged.into_connection();
-        let report = crate::synchronize_with_upload(&mut cloud, remote, false).await?;
-        if report.status == crate::SyncStatus::UpToDate {
-            let records =
-                crate::export_sync_checkpoint(&mut cloud, &selected.manifest().commit_id)?;
-            let staged = crate::sync_checkpoint::stage_sync_records(
-                &records,
-                crate::SnapshotIdentities::default(),
-            )?;
-            replace_sync_checkpoint(db, staged, retain_backup)?;
-        }
-        return Ok(report);
-    }
-    match choice {
-        FirstConnectChoice::Merge => reconcile_sync_checkpoint(db, staged)?,
-        FirstConnectChoice::ReplaceLocal | FirstConnectChoice::NewDataset => unreachable!(),
-    }
-    crate::synchronize(db, remote).await
+    Ok(PreparedSyncReplacement { checkpoint, report })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -585,13 +775,17 @@ pub async fn preview_sync_dataset<R: wire::RemoteSyncStore>(
 ) -> Result<SyncDatasetPreview, crate::SyncError<R::Error>> {
     let mut staged = Connection::open_in_memory()?;
     crate::initialize(&staged)?;
-    let report = crate::synchronize_with_upload(&mut staged, remote, false).await?;
+    let mut report = crate::synchronize_with_upload(&mut staged, remote, false).await?;
     let checkpoint: bool = staged.query_row(
         "SELECT last_checkpoint_id IS NOT NULL FROM sync_state WHERE id=1",
         [],
         |r| r.get(0),
     )?;
     let ready = checkpoint && report.status == crate::SyncStatus::UpToDate;
+    if !checkpoint && report.status == crate::SyncStatus::UpToDate {
+        report.status = crate::SyncStatus::WaitingForCompleteBatch;
+        report.detail = Some("Waiting for initial checkpoint".into());
+    }
     Ok(SyncDatasetPreview {
         summary: sync_dataset_summary(&staged)?,
         ready,

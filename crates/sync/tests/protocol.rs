@@ -1,6 +1,50 @@
 use lexique_sync::{DatasetMetadata, decode_json, encode_json, sha256};
 
 #[test]
+fn checkpoint_conflicts_reject_empty_branches_and_mismatched_values() {
+    use lexique_sync::*;
+    let value = ConflictValue::Grammar(GrammarContent {
+        title: "Règle".into(),
+        body: "Texte".into(),
+        created_at: Timestamp(100),
+        updated_at: Timestamp(100),
+    });
+    let conflict = SnapshotConflict {
+        conflict_id: "conflict-a".into(),
+        conflict_kind: ConflictKind::NoteContent,
+        entity: EntityIdentity {
+            entity_kind: EntityKind::Grammar,
+            sync_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+            generation: Counter(1),
+            parent_op_id: None,
+        },
+        base: None,
+        branch_a: ConflictBranch {
+            op_ids: vec!["op-a".into()],
+            value: value.clone(),
+        },
+        branch_b: ConflictBranch {
+            op_ids: vec!["op-b".into()],
+            value,
+        },
+    };
+    assert!(
+        SnapshotRecord::Conflict(conflict.clone())
+            .validate()
+            .is_ok()
+    );
+    let mut invalid = conflict.clone();
+    invalid.branch_a.op_ids.clear();
+    assert!(SnapshotRecord::Conflict(invalid).validate().is_err());
+    let mut invalid = conflict.clone();
+    invalid.conflict_id.clear();
+    assert!(SnapshotRecord::Conflict(invalid).validate().is_err());
+    let mut invalid = conflict;
+    invalid.base = Some(ConflictValue::Deleted(EntityKind::Category));
+    assert!(SnapshotRecord::Conflict(invalid).validate().is_err());
+}
+
+#[test]
 fn every_v1_operation_preserves_typed_payloads() {
     let operations: Vec<lexique_sync::Operation> =
         serde_json::from_slice(include_bytes!("fixtures/operations.json")).unwrap();

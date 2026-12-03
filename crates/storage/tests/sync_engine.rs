@@ -7,6 +7,103 @@ fn replica() -> Connection {
     initialize(&db).unwrap();
     db
 }
+
+fn checkpoint_copy(source: &mut Connection) -> Connection {
+    let records = export_sync_checkpoint(source, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+    let wire::SnapshotRecord::Header(header) = &records[0] else {
+        panic!("header")
+    };
+    let bytes = wire::encode_jsonl(&records, wire::ObjectRole::Snapshot).unwrap();
+    let manifest = wire::CommitManifest {
+        protocol_version: 1,
+        dataset_id: header.metadata.dataset_id.clone(),
+        epoch: header.metadata.epoch,
+        commit_id: header.checkpoint_id.clone(),
+        commit_type: wire::CommitType::Checkpoint,
+        replica_id: header.metadata.created_by_replica.clone(),
+        created_at: header.metadata.created_at.clone(),
+        parent_commit_ids: vec![],
+        covered_frontier: header.covered_frontier.clone(),
+        superseded_by: None,
+        objects: vec![wire::ObjectDescriptor {
+            role: wire::ObjectRole::Snapshot,
+            path: format!("snapshots/{}.jsonl", header.checkpoint_id),
+            sha256: wire::sha256(&bytes),
+            bytes: bytes.len() as u32,
+            record_count: records.len() as u32,
+            start_seq: None,
+            end_seq: None,
+        }],
+    };
+    let verified = wire::verify_checkpoint(&manifest, &[&bytes]).unwrap();
+    let mut target = replica();
+    activate_sync_checkpoint(&mut target, stage_sync_checkpoint(&verified).unwrap()).unwrap();
+    target
+}
+
+#[test]
+fn untouched_checkpoint_head_keeps_concurrent_note_branches() {
+    let a = replica();
+    let mut b = replica();
+    let n = note(&a, "seed", "Initial");
+    let identity = sync_identity(&a, wire::EntityKind::Grammar, n.id).unwrap();
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    apply_sync_operations(&mut b, &sync_outbox(&a).unwrap(), "seed").unwrap();
+    let bid = sync_local_id(&b, wire::EntityKind::Grammar, &identity.sync_id)
+        .unwrap()
+        .unwrap();
+    edit(&a, n.id, "a-edit", "A branch");
+    edit(&b, bid, "b-edit", "B branch");
+    let a_op = sync_outbox(&a).unwrap().last().unwrap().clone();
+    let b_op = sync_outbox(&b).unwrap().last().unwrap().op_id.clone();
+    let mut c = checkpoint_copy(&mut b);
+    apply_sync_operations(&mut c, std::slice::from_ref(&a_op), "a-edit").unwrap();
+    let conflict = sync_conflicts(&c).unwrap().remove(0);
+    assert!(
+        conflict.branch_a.op_ids.contains(&a_op.op_id)
+            || conflict.branch_b.op_ids.contains(&a_op.op_id)
+    );
+    assert!(conflict.branch_a.op_ids.contains(&b_op) || conflict.branch_b.op_ids.contains(&b_op));
+    resolve_sync_conflict_branch(&mut c, &conflict.conflict_id, &a_op.op_id).unwrap();
+    let cid = sync_local_id(&c, wire::EntityKind::Grammar, &identity.sync_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(get_grammar(&c, cid).unwrap().body, "A branch");
+}
+
+#[test]
+fn untouched_checkpoint_card_keeps_concurrent_rating_and_selected_history() {
+    let mut a = replica();
+    let mut b = replica();
+    let n = card_note(&a, "seed", "Concurrent checkpoint ratings");
+    let ac = n.card.unwrap().id;
+    let sid = sync_identity(&a, wire::EntityKind::Card, ac)
+        .unwrap()
+        .sync_id;
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    apply_sync_operations(&mut b, &sync_outbox(&a).unwrap(), "seed").unwrap();
+    let bc = sync_local_id(&b, wire::EntityKind::Card, &sid)
+        .unwrap()
+        .unwrap();
+    rate(&mut a, ac, "a-rate", Rating::Good, 1_800_000_100);
+    rate(&mut b, bc, "b-rate", Rating::Easy, 1_800_000_101);
+    let a_op = sync_outbox(&a).unwrap().last().unwrap().clone();
+    let b_op = sync_outbox(&b).unwrap().last().unwrap().op_id.clone();
+    let mut c = checkpoint_copy(&mut b);
+    apply_sync_operations(&mut c, std::slice::from_ref(&a_op), "a-rate").unwrap();
+    let conflict = sync_conflicts(&c).unwrap().remove(0);
+    assert_eq!(conflict.conflict_kind, wire::ConflictKind::CardProgress);
+    resolve_sync_conflict_branch(&mut c, &conflict.conflict_id, &b_op).unwrap();
+    let history = sync_card_history(&c, &sid).unwrap();
+    assert!(
+        history
+            .iter()
+            .any(|r| matches!(r, wire::SnapshotRecord::Rating(r) if r.op_id == b_op && r.active))
+    );
+    assert!(history.iter().any(
+        |r| matches!(r, wire::SnapshotRecord::Rating(r) if r.op_id == a_op.op_id && !r.active)
+    ));
+}
 fn note(db: &Connection, operation: &str, title: &str) -> GrammarRecord {
     save_grammar(
         db,
@@ -812,7 +909,7 @@ fn shared_rating_undo_and_grammar_deletion_release_quota_in_both_orders() {
     assert!(apply_sync_operations(&mut b, &[invalid], "invalid-resolution").is_err());
     assert!(sync_conflicts(&b).unwrap().is_empty());
     for db in [&mut b, &mut c, &mut d] {
-        apply_sync_operations(db, &[resolution.clone()], "confirmed-deletion").unwrap();
+        apply_sync_operations(db, std::slice::from_ref(&resolution), "confirmed-deletion").unwrap();
         assert!(sync_conflicts(db).unwrap().is_empty());
         assert!(get_grammar(db, n.id).is_err());
         assert_eq!(

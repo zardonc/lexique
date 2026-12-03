@@ -2,8 +2,7 @@
 
 Implemented on isolated `t3/google-drive-sync-runtime`, starting from local
 integration `821428254a1536f25031e145e4534ae3c5e21cab` on Windows x64,
-2026-12-01. The seven primary planning edits remain untouched. No PR, push,
-issue closure or cleanup was performed.
+2026-12-01.
 
 ## Result and contracts
 

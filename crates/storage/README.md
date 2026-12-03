@@ -55,17 +55,17 @@ the original review timestamp because older databases did not record an undo tim
   intact. Call S2 reconciliation or the explicit backed-up replacement flow before
   activation; this API does not silently replace an active database.
 
-Portable `LearningSnapshot` remains v5 and still reads earlier versions. It is
+Portable `LearningSnapshot` writes v6 and still reads earlier versions. It is
 independent of cloud binding: restore into its isolated destination assigns a new
 replica with sequence 1, rebuilds mappings (retaining grammar exchange identities),
-and seeds initial history/clocks without emitting local outbox operations. Cloud
-entity identities and frontiers travel in sync checkpoints. Returning to an older
+and retains committed identities, history, conflicts, aliases and tombstones without
+emitting local outbox operations. Cloud frontiers travel in sync checkpoints. Returning to an older
 application requires its supported pre-upgrade backup and a separate data directory;
-schema 23 cannot be opened by a schema-22 reader.
+schema 24 cannot be opened by an older schema reader, and older snapshot readers reject v6.
 
 ## SQLite synchronization engine (#234)
 
-Schema 23 is additive. `sync_applied_ops` remains the operation digest receipt and
+Schema 23 introduced the additive engine tables; the current schema is 24. `sync_applied_ops` remains the operation digest receipt and
 `sync_batches` remains the durable upload state. Two additional tables are used:
 `sync_operation_records` stores received operations and checkpoint common bases
 because digest receipts cannot reconstruct content ancestry or unchosen branches.
@@ -169,6 +169,13 @@ rollback rather than downgrading this database in place.
 `sync_media_anomalies` retain native diagnostics. Native retry timers and provider
 account email use device-only metadata, outside synchronization checkpoints.
 OAuth client configuration and tokens are never stored in these tables.
+
+First-connect Merge queues committed records and review history absent from the
+outbox before reconciling the remote checkpoint. After Disconnect, a new dataset
+retains old batch bytes and publishes local operations through a new replica sequence.
+Checkpoint conflict branches pass the same content validation as portable backups.
+The native host downloads and stages replacements before closing readers, persists
+Drive Changes inventory and cursor together, and stores BYO clients in protected credentials.
 
 `synchronize_with_upload(db, remote, false)` performs a validated pull without
 publishing pending operations or initializing an empty provider root.

@@ -337,6 +337,7 @@ impl GoogleDriveStore {
                 return Err(DriveError::InvalidResponse);
             }
             if file.app_properties.get("lexique_root").map(String::as_str) != Some(self.root()?) {
+                removed_ids.push(file.id);
                 continue;
             }
             if file.trashed {

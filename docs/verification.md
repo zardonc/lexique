@@ -1303,15 +1303,14 @@ Rust 格式／locked workspace、338 项后端、237 项原生（3 项有意忽�
 通过；关闭至 WebView 退出 A／B／C 分别为 62／56／51 ms，随后确认本次进程均退出。
 实际客户端 ID／秘密的原值扫描无匹配，未打印或持久化原值。
 
-**真实 Google Drive 六场景尚未验收，#238 保持开放。** OAuth 启动被自动批准审查拦截：
-本子上下文不接受父 agent 或其他线程工具返回的授权作为可信用户批准。没有取得令牌或
-创建／修改／删除云文件；真实上传、双端会合、额度／冲突、网络在途退出、令牌原值审计
-及包含完整音频的首次连接替换仍待执行。当前包不含语音模型／运行时。
+该源版本的包仅完成本机样例检查，没有取得令牌或写入云文件。后续真实 Google Drive
+结果见 [real-drive.md](evidence/issue-238/real-drive.md)，各次包的源身份见
+[current-package.md](evidence/issue-238/current-package.md)。当前包不含语音模型／运行时。
 
 完整命令、日志、原生截图／SQLite 回读、固定构建身份和恢复步骤见
 [#238 验收准备](evidence/issue-238/README.md)。macOS 实机、Google 生产 OAuth 审核、
 v1.1 GC／退役、OneDrive、M6 浏览器持久化与同步、干净机器及正式发行均仍未验；
-父任务最终独立审查和交付尚未完成。
+各平台及发行结果按其实际构建身份分别记录。
 
 ## Backend execution runner (#239)
 
@@ -1335,3 +1334,11 @@ errors and shared-deadline process-tree termination. `pnpm test:tooling`,
 inventory checks are retained under `target/native-ci-runner/` in the validation
 worktree. Native CI recovery on macOS Intel and Windows ARM remains unverified;
 frontend and native application suites were not rerun for this runner-only change.
+
+## Google Drive review corrections (#239)
+
+2026-12-02：检查点冲突校验、首次合并的旧数据／历史发布、断开后跨数据集绑定、
+空目录等待、原生维护与隔离状态、Drive Changes 游标和 BYO 重启行为的修复与回归见
+[#239 验证记录](evidence/issue-239-review-fixes/README.md)。完整后端 353 项、严格 Clippy、
+同步界面 8 项、lint／类型检查／前端构建通过。新构建的真实网盘、跨电脑和完整音频验收
+按其自身构建身份继续记录，不沿用旧版本的通过结论。

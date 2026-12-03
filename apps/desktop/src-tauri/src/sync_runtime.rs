@@ -149,7 +149,7 @@ pub(crate) async fn bootstrap_empty_dataset<R: wire::RemoteSyncStore>(
     }
     let preview = storage::preview_sync_dataset(remote)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| retain_sync_error(db, e))?;
     if !preview.ready {
         return Ok(Some(preview.report));
     }
@@ -261,6 +261,10 @@ impl SyncRuntime {
         let notify = runtime.notify.clone();
         let maintenance = app.state::<MaintenanceCoordinator>().inner().clone();
         let credentials = native_credentials(path)?;
+        let byo = read_client(credentials.as_ref())?;
+        view.lock()
+            .map_err(|_| "Sync status unavailable")?
+            .client_mode = if byo.is_some() { "byo" } else { "external" }.into();
         let thread = std::thread::Builder::new()
             .name("lexique-sync".into())
             .spawn(move || {
@@ -277,7 +281,7 @@ impl SyncRuntime {
                             maintenance,
                             credentials,
                             oauth: None,
-                            byo: None,
+                            byo,
                             view: view.clone(),
                         },
                         receiver,
@@ -512,6 +516,26 @@ fn native_credentials(
     }
 }
 
+fn read_client(credentials: &dyn CredentialStore) -> Result<Option<String>, String> {
+    let client = credentials.read("google_drive_client")?;
+    if let Some(id) = &client {
+        OAuthConfig::byo(id.clone()).map_err(|e| e.to_string())?;
+    }
+    Ok(client)
+}
+
+fn save_client(credentials: &dyn CredentialStore, client: Option<&str>) -> Result<bool, String> {
+    if read_client(credentials)?.as_deref() == client {
+        return Ok(false);
+    }
+    credentials.clear("google_drive_oauth")?;
+    match client {
+        Some(id) => credentials.write("google_drive_client", id)?,
+        None => credentials.clear("google_drive_client")?,
+    }
+    Ok(true)
+}
+
 fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, String> {
     let state = storage::sync_state(db).map_err(|e| e.to_string())?;
     let (status, interval, folder_id, folder_name, last_sync_at) = db.query_row(
@@ -642,7 +666,10 @@ impl Backend {
         oauth.finish(pending).await.map_err(|e| e.to_string())?;
         let google = self.google()?;
         let email = google.account_email().await.map_err(|e| e.to_string())?;
-        self.db.execute("INSERT INTO app_metadata(key,value) VALUES('sync-account-email',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [&email]).map_err(|e| e.to_string())?;
+        {
+            let _admission = self.maintenance.admit()?;
+            self.db.execute("INSERT INTO app_metadata(key,value) VALUES('sync-account-email',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [&email]).map_err(|e| e.to_string())?;
+        }
         let metadata = self.metadata(false)?;
         let (datasets, created) = match google
             .discover_or_create(&metadata)
@@ -770,12 +797,6 @@ impl Backend {
                 |r| r.get(0),
             )
             .map_err(|e| e.to_string())?;
-        self.db
-            .execute(
-                "UPDATE sync_state SET drive_folder_id=?1,drive_folder_name=?2 WHERE id=1",
-                params![root.folder_id, root.name],
-            )
-            .map_err(|e| e.to_string())?;
         let database = DatabasePath(self.database.clone());
         let backup_directory = self
             .database
@@ -785,18 +806,26 @@ impl Backend {
             .join("backups");
         let backup = backup_directory.join(format!("pre-sync-{}.lexique-backup", random_id()?));
         let report = if choice == storage::FirstConnectChoice::ReplaceLocal {
-            let maintenance = self.maintenance.begin(cancelled)?;
-            let workers = self.app.state::<crate::speech_tasks::SpeechTasks>();
-            let _pause = workers.pause(cancelled)?;
-            maintenance.close_readers(cancelled)?;
-            std::fs::create_dir_all(&backup_directory).map_err(|e| e.to_string())?;
-            storage::connect_sync_dataset(&mut self.db, &remote, choice, |_| {
-                crate::backup::export_paused(&database, &backup, cancelled)
-                    .map(|_| ())
-                    .map_err(storage::StorageError::Invalid)
-            })
-            .await
-            .map_err(|e| e.to_string())?
+            let prepared = {
+                let _admission = self.maintenance.admit()?;
+                storage::prepare_sync_replacement(&remote)
+                    .await
+                    .map_err(|e| retain_sync_error(&self.db, e))?
+            };
+            if let Some(checkpoint) = prepared.checkpoint {
+                let maintenance = self.maintenance.begin(cancelled)?;
+                let workers = self.app.state::<crate::speech_tasks::SpeechTasks>();
+                let _pause = workers.pause(cancelled)?;
+                maintenance.close_readers(cancelled)?;
+                std::fs::create_dir_all(&backup_directory).map_err(|e| e.to_string())?;
+                storage::replace_sync_checkpoint(&mut self.db, checkpoint, |_| {
+                    crate::backup::export_paused(&database, &backup, cancelled)
+                        .map(|_| ())
+                        .map_err(storage::StorageError::Invalid)
+                })
+                .map_err(|e| e.to_string())?;
+            }
+            prepared.report
         } else {
             let _admission = self.maintenance.admit()?;
             storage::connect_sync_dataset(&mut self.db, &remote, choice, |_| {
@@ -805,10 +834,11 @@ impl Backend {
                 ))
             })
             .await
-            .map_err(|e| e.to_string())?
+            .map_err(|e| retain_sync_error(&self.db, e))?
         };
-        self.db.execute("UPDATE sync_state SET drive_folder_id=?1,drive_folder_name=?2,installation_id=?3 WHERE id=1", params![root.folder_id,root.name,installation]).map_err(|e| e.to_string())?;
+        let _admission = self.maintenance.admit()?;
         if report.status == storage::SyncStatus::UpToDate {
+            self.db.execute("UPDATE sync_state SET drive_folder_id=?1,drive_folder_name=?2,installation_id=?3 WHERE id=1", params![root.folder_id,root.name,installation]).map_err(|e| e.to_string())?;
             self.db
                 .execute("DELETE FROM sync_media_anomalies", [])
                 .map_err(|e| e.to_string())?;
@@ -837,9 +867,10 @@ impl Backend {
     ) -> Result<SyncResponse, String> {
         match action {
             SyncAction::Disconnect {} => {
+                let _admission = self.maintenance.admit()?;
                 self.db
                     .execute(
-                        "DELETE FROM app_metadata WHERE key='sync-account-email'",
+                        "DELETE FROM app_metadata WHERE key='sync-account-email' OR key LIKE 'sync-drive-inventory:%'",
                         [],
                     )
                     .map_err(|e| e.to_string())?;
@@ -938,16 +969,21 @@ impl Backend {
             }
             SyncAction::Client { client_id } => {
                 let _admission = self.maintenance.admit()?;
+                if !save_client(self.credentials.as_ref(), client_id.as_deref())? {
+                    return Ok(SyncResponse::Status(
+                        self.view
+                            .lock()
+                            .map_err(|_| "Sync status unavailable")?
+                            .clone(),
+                    ));
+                }
                 self.db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status='reauthorization_needed' WHERE id=1", []).map_err(|e| e.to_string())?;
                 self.db
                     .execute(
-                        "DELETE FROM app_metadata WHERE key='sync-account-email'",
+                        "DELETE FROM app_metadata WHERE key='sync-account-email' OR key LIKE 'sync-drive-inventory:%'",
                         [],
                     )
                     .map_err(|e| e.to_string())?;
-                self.credentials
-                    .clear("google_drive_oauth")
-                    .map_err(|_| "Could not clear Google credentials")?;
                 self.byo = client_id;
                 self.oauth = None;
                 self.refresh()?;
@@ -1051,6 +1087,31 @@ fn failure_state(error: &str) -> &'static str {
     } else {
         "offline"
     }
+}
+
+fn persisted_failure_state(db: &Connection, error: &str) -> &'static str {
+    match db.query_row("SELECT status FROM sync_state WHERE id=1", [], |r| {
+        r.get::<_, String>(0)
+    }) {
+        Ok(status) if status == "quarantined" => "quarantined",
+        Ok(_) => failure_state(error),
+        Err(_) => "unavailable",
+    }
+}
+
+fn retain_sync_error<E: std::fmt::Display>(
+    db: &Connection,
+    error: storage::SyncError<E>,
+) -> String {
+    if matches!(
+        error,
+        storage::SyncError::Storage(_) | storage::SyncError::Protocol(_)
+    ) && let Err(retain) =
+        db.execute("UPDATE sync_state SET status='quarantined' WHERE id=1", [])
+    {
+        return format!("{error}; could not retain quarantine: {retain}");
+    }
+    error.to_string()
 }
 
 fn status_name(status: storage::SyncStatus) -> &'static str {
@@ -1162,7 +1223,7 @@ async fn worker(
                         let _ = reply.send(result);
                         failure.map_or(Ok(()), Err)
                     };
-                    if let Err(error) = result { publish(&backend.app, &backend.view, |v| { v.state = failure_state(&error).into(); v.error = Some(error); }); }
+                    if let Err(error) = result { publish(&backend.app, &backend.view, |v| { v.state = persisted_failure_state(&backend.db, &error).into(); v.error = Some(error); }); }
                     let interval = backend.view.lock().unwrap_or_else(|e| e.into_inner()).interval_minutes;
                     if interval_changed { schedule.interval(Instant::now(), interval, jitter()); }
                     continue;
@@ -1211,13 +1272,22 @@ async fn worker(
             v.error = None;
         });
         let started = timestamp();
-        let result = match backend.bound() {
-            Ok(remote) => match backend.maintenance.admit() {
-                Ok(_admission) => {
-                    native_cycle(&mut backend.db, &remote, upload, &mut cancellation).await
+        let _admission = match backend.maintenance.admit() {
+            Ok(admission) => admission,
+            Err(error) => {
+                running.store(false, Ordering::Release);
+                if let Some(reply) = recheck_reply {
+                    let _ = reply.send(Err(error.clone()));
                 }
-                Err(error) => Err(error),
-            },
+                publish(&backend.app, &backend.view, |v| {
+                    v.state = "unavailable".into();
+                    v.error = Some(error);
+                });
+                continue;
+            }
+        };
+        let result = match backend.bound() {
+            Ok(remote) => native_cycle(&mut backend.db, &remote, upload, &mut cancellation).await,
             Err(error) => Err(error),
         };
         running.store(false, Ordering::Release);
@@ -1252,7 +1322,7 @@ async fn worker(
             }
         }
         let state = report.map_or_else(
-            || failure_state(error.as_deref().unwrap_or("")),
+            || persisted_failure_state(&backend.db, error.as_deref().unwrap_or("")),
             |r| status_name(r.status),
         );
         if let Err(error) = backend
@@ -1347,6 +1417,26 @@ struct DurableDrive {
     database: PathBuf,
 }
 
+#[derive(Deserialize, Serialize)]
+struct DriveInventory {
+    objects: Vec<wire::RemoteObject>,
+    token: String,
+}
+
+fn update_inventory(objects: &mut Vec<wire::RemoteObject>, page: &crate::google_drive::ChangePage) {
+    if page.rescanned {
+        objects.clear();
+    }
+    objects.retain(|object| {
+        !page.removed_ids.contains(&object.object_id)
+            && !page
+                .objects
+                .iter()
+                .any(|changed| changed.object_id == object.object_id)
+    });
+    objects.extend(page.objects.iter().cloned());
+}
+
 fn retain_anomaly(database: &Path, path: &str, reason: &str) -> Result<(), String> {
     let db = crate::vocabulary::open(&DatabasePath(database.to_owned()))?;
     db.execute("INSERT INTO sync_media_anomalies(path,reason) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET reason=excluded.reason", params![path,reason]).map_err(|e| e.to_string())?;
@@ -1358,9 +1448,56 @@ impl wire::RemoteSyncStore for DurableDrive {
     async fn list(
         &self,
         prefix: &str,
-        cursor: Option<&str>,
+        _cursor: Option<&str>,
     ) -> Result<wire::RemotePage, Self::Error> {
-        self.store.list(prefix, cursor).await.map_err(Into::into)
+        let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
+            .map_err(DurableError::Storage)?;
+        let key = format!("sync-drive-inventory:{}", self.folder);
+        let json: Option<String> = db
+            .query_row("SELECT value FROM app_metadata WHERE key=?1", [&key], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        let cache: Option<DriveInventory> = json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        let (mut objects, mut cursor) = match cache {
+            Some(cache) => (cache.objects, Some(cache.token)),
+            None => (Vec::new(), None),
+        };
+        let token = loop {
+            let page = self.store.changes(cursor.as_deref()).await?;
+            update_inventory(&mut objects, &page);
+            if let Some(token) = page.new_start_page_token {
+                break token;
+            }
+            cursor = page.next_page_token;
+        };
+        let inventory = DriveInventory { objects, token };
+        let json =
+            serde_json::to_string(&inventory).map_err(|e| DurableError::Storage(e.to_string()))?;
+        let tx = db
+            .unchecked_transaction()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,json]).map_err(|e| DurableError::Storage(e.to_string()))?;
+        tx.execute(
+            "UPDATE sync_state SET drive_changes_page_token=?1 WHERE id=1 AND drive_folder_id=?2",
+            params![inventory.token, self.folder],
+        )
+        .map_err(|e| DurableError::Storage(e.to_string()))?;
+        tx.commit()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        Ok(wire::RemotePage {
+            objects: inventory
+                .objects
+                .into_iter()
+                .filter(|object| object.path.starts_with(prefix))
+                .collect(),
+            next_cursor: None,
+        })
     }
     async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
         let result = self.store.get(path, max).await;

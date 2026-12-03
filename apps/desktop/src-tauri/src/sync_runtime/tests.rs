@@ -5,6 +5,107 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct PendingRemote(AtomicUsize);
 
 #[test]
+fn incremental_inventory_keeps_unchanged_objects_and_applies_removals_and_rescans() {
+    let object = |id: &str, path: &str, bytes| wire::RemoteObject {
+        object_id: id.into(),
+        path: path.into(),
+        bytes: wire::Counter(bytes),
+    };
+    let mut objects = vec![
+        object("metadata", "dataset.json", 1),
+        object("old", "commits/old.json", 2),
+    ];
+    let page = crate::google_drive::ChangePage {
+        objects: vec![object("new", "commits/new.json", 3)],
+        removed_ids: vec!["old".into()],
+        next_page_token: None,
+        new_start_page_token: Some("cursor".into()),
+        rescanned: false,
+    };
+    update_inventory(&mut objects, &page);
+    assert_eq!(
+        objects,
+        vec![
+            object("metadata", "dataset.json", 1),
+            object("new", "commits/new.json", 3)
+        ]
+    );
+    let cache = DriveInventory {
+        objects,
+        token: "cursor".into(),
+    };
+    let restored: DriveInventory =
+        serde_json::from_str(&serde_json::to_string(&cache).unwrap()).unwrap();
+    assert_eq!(restored.token, "cursor");
+    let mut objects = restored.objects;
+    update_inventory(
+        &mut objects,
+        &crate::google_drive::ChangePage {
+            rescanned: true,
+            ..page
+        },
+    );
+    assert_eq!(objects, vec![object("new", "commits/new.json", 3)]);
+}
+
+#[test]
+fn unchanged_byo_client_keeps_tokens_and_reloads_after_restart() {
+    #[derive(Default)]
+    struct Credentials(Mutex<std::collections::BTreeMap<String, String>>);
+    impl CredentialStore for Credentials {
+        fn read(&self, slot: &str) -> Result<Option<String>, String> {
+            Ok(self.0.lock().unwrap().get(slot).cloned())
+        }
+        fn write(&self, slot: &str, value: &str) -> Result<(), String> {
+            self.0.lock().unwrap().insert(slot.into(), value.into());
+            Ok(())
+        }
+        fn clear(&self, slot: &str) -> Result<(), String> {
+            self.0.lock().unwrap().remove(slot);
+            Ok(())
+        }
+    }
+    let credentials = Credentials::default();
+    let client = "fixture.apps.googleusercontent.com";
+    assert!(save_client(&credentials, Some(client)).unwrap());
+    credentials
+        .write("google_drive_oauth", "retained-token")
+        .unwrap();
+    assert_eq!(read_client(&credentials).unwrap().as_deref(), Some(client));
+    assert!(!save_client(&credentials, Some(client)).unwrap());
+    assert_eq!(
+        credentials.read("google_drive_oauth").unwrap().as_deref(),
+        Some("retained-token")
+    );
+    assert!(save_client(&credentials, None).unwrap());
+    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+    assert!(read_client(&credentials).unwrap().is_none());
+}
+
+#[test]
+fn unrecognized_storage_errors_preserve_persisted_quarantine() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let error = retain_sync_error::<std::io::Error>(
+        &db,
+        storage::SyncError::Storage(storage::StorageError::Invalid(
+            "Frozen batch bytes are incomplete".into(),
+        )),
+    );
+    assert!(error.contains("Frozen batch bytes are incomplete"));
+    assert_eq!(
+        persisted_failure_state(&db, "Frozen batch bytes are incomplete"),
+        "quarantined"
+    );
+    db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
+        .unwrap();
+    assert_eq!(
+        persisted_failure_state(&db, "Network is unavailable"),
+        "offline"
+    );
+}
+
+#[test]
 fn ipc_accepts_renderer_oauth_actions() {
     assert!(matches!(
         serde_json::from_str::<SyncAction>(r#"{"action":"oauth_start"}"#).unwrap(),

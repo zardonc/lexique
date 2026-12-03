@@ -587,6 +587,48 @@ fn verified_checkpoint(
 }
 
 #[test]
+fn checkpoint_staging_rejects_invalid_conflict_content_without_touching_live_data() {
+    use lexique_sync::*;
+    let mut live = Connection::open_in_memory().unwrap();
+    initialize(&live).unwrap();
+    save_grammar(&live, &grammar_request("conflict-content"), 100).unwrap();
+    let mut records =
+        export_sync_checkpoint(&mut live, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+    let row = records
+        .iter()
+        .find_map(|r| {
+            if let SnapshotRecord::Grammar(r) = r {
+                Some(r.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let mut content = row.content.clone();
+    content.title.clear();
+    records.push(SnapshotRecord::Conflict(SnapshotConflict {
+        conflict_id: "invalid-content".into(),
+        conflict_kind: ConflictKind::NoteContent,
+        entity: row.entity,
+        base: None,
+        branch_a: ConflictBranch {
+            op_ids: vec!["branch-a".into()],
+            value: ConflictValue::Grammar(content),
+        },
+        branch_b: ConflictBranch {
+            op_ids: vec!["branch-b".into()],
+            value: ConflictValue::Grammar(row.content),
+        },
+    }));
+    let before = export_learning_snapshot(&mut live, 101).unwrap();
+    assert!(stage_sync_checkpoint(&verified_checkpoint(&records)).is_err());
+    assert_eq!(
+        serde_json::to_value(export_learning_snapshot(&mut live, 101).unwrap()).unwrap(),
+        serde_json::to_value(before).unwrap()
+    );
+}
+
+#[test]
 fn grammar_save_commits_one_durable_operation_and_retry_emits_nothing() {
     let db = Connection::open_in_memory().unwrap();
     initialize(&db).unwrap();

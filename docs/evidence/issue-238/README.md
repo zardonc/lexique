@@ -105,5 +105,4 @@ cloud probe; native API totals remain uninstrumented.
 
 macOS native execution, Google production OAuth review, v1.1 GC/retirement,
 OneDrive, M6 browser persistence/sync, clean-machine and release acceptance are
-unrun. Parent independent review and delivery remain outstanding. No push, PR,
-issue closure, primary planning edit or worktree cleanup was performed here.
+unrun. Real-provider and package results above retain their own source identities.

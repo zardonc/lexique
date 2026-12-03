@@ -60,8 +60,6 @@ A prior backend run exceeded V03's 100 ms transaction limit (107.5632 ms); the u
 
 ## Acceptance and artifact limits
 
-No actual OAuth, protected-token access or Google Drive operations were performed. The previous automatic approval rejection remains the real-provider gate; fresh user approval is still pending. All six real Drive scenarios, hearing-card/full-audio acceptance, other platforms, clean-machine and release acceptance remain unrun. Browser fixtures and native isolated tests do not establish these claims; the PR remains draft and issues remain open.
+This source run performed no OAuth, protected-token access or Google Drive operations. Later authenticated results are recorded in [real-drive.md](../issue-238/real-drive.md). Listening-card/full-audio, other platforms, clean-machine and release acceptance remain unrun; the PR remains draft and issues remain open.
 
-The Windows ZIP built from `6b8316a89ac628791486d1c83bda6b3dd46ee2c5` is stale for these fixes. A new portable build and new acceptance evidence are required; that ZIP must not be used as evidence for this source commit. This task produced source/tests/documentation, without push, PR changes, issue closure or worktree cleanup.
-
-The latest local integration was merged before delivery. The primary checkout's seven planning edits were read only and never staged or changed by this task.
+The Windows ZIP built from `6b8316a89ac628791486d1c83bda6b3dd46ee2c5` is stale for these fixes. Current package source identities and acceptance results are in [current-package.md](../issue-238/current-package.md).
