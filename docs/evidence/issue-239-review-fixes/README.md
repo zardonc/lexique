@@ -18,31 +18,34 @@ Reviewed source: `4e23be8a20b32ffd5059c6b357e3c7d8b261d61c`.
 
 | Finding | Resulting behavior |
 | --- | --- |
-| Legacy or restored records omitted by Merge | First-connect queues missing note/category/card operations, membership, pause state and retained rating/undo history in the reconciliation transaction. Original review operation IDs remain stable. |
+| Legacy or restored records omitted by Merge | First-connect reconciles local content and publishes a complete checkpoint before incremental batches. Deleted/restored history, quota, tombstones, memberships, pause state and scheduling settings remain represented; original review operation IDs remain stable. |
 | Published history prevents a new binding after Disconnect | A new binding archives original frozen batch bytes and republishes local operations with a fresh replica sequence; old cloud objects remain unchanged. |
 | Metadata-only folder reports successful bootstrap | Preview and replacement preparation remain waiting until a complete checkpoint exists. An empty local device does not bind an uninitialized folder. |
 | Drive Changes cursor unused | Native discovery persists scoped inventory and cursor atomically, applies all pages and removals, and uses the adapter's full rescan after cursor expiry. |
 | BYO configuration lost or resets unchanged credentials | Protected credentials retain the custom client across restart. Applying the same client leaves OAuth tokens and binding intact; changed clients require authorization. |
-| Untouched checkpoint heads miss concurrent branches | Note and card regressions cover a checkpoint-only receiver without a new local operation. Conflict detection retains the checkpoint candidate, incoming candidate and selected rating history. |
+| Untouched checkpoint heads miss concurrent branches | Checkpoint receivers retain note, Q&A, category and card candidates across pauses and concurrent deletes. Full-history and checkpoint-only peers validate compatible branch-head ancestry and saved choices. |
 
 ## Validation
 
 | Command | Result |
 | --- | --- |
-| `pnpm rust:test:build`, then `pnpm test:rust` | 353 passed; all four backend crates and doctests, unchanged hard 60-second execution limit |
+| `pnpm rust:test:build`, then `pnpm test:rust` | 358 passed; all four backend crates and doctests, unchanged hard 60-second execution limit |
 | `cargo clippy --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --all-targets -- -D warnings` | Passed |
 | `cargo fmt --all --check` | Passed |
-| Native release compilation and focused library tests | Runtime 12, Drive adapter 35, protected credentials 4, credential slots 1 and maintenance 1 passed |
+| Native release compilation and partitioned library tests | 248 distinct tests passed before the final Q&A-base/cache adjustment, including runtime 14, Drive adapter 35 and damaged Windows DPAPI recovery; three owned child entry points ignored |
+| Final native release precompilation, then `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 14 passed under the unchanged 60-second deadline |
 | `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed |
 | `pnpm --filter @lexique/desktop test:e2e sync-settings.spec.ts` | 8 passed |
 | `pnpm test:docs`, `git diff --check` | Passed |
 | `pnpm test:native:fixtures`, `pnpm desktop:build --no-bundle`, portable packaging | Passed; 188 verified files at source `6690bde` |
 | Packaged native save/rating/restart/retry and independent B | Passed; exact records, history and sync tables retained; all three launches exited normally |
 
-Logs are retained under [issue-239-review-fixes](../../../target/issue-239-review-fixes/backend.log).
+Logs are retained under [issue-239-review-fixes](../../../target/issue-239-review-fixes/reverify-backend-final.log).
 Focused storage regressions cover malformed checkpoint isolation, preserved frozen
 bytes and old cloud objects, exact restored card progress/history and memberships,
-and checkpoint-only note/card branch selection.
+and checkpoint-only note/card/Q&A branch selection. Concurrent Q&A edits from
+the same checkpoint retain a matching Q&A base and survive checkpoint export.
+Final lint/typecheck/build and all eight sync-settings tests pass.
 
 ## Acceptance limits
 
@@ -54,3 +57,24 @@ full-audio, macOS execution, clean-machine and release acceptance remain open.
 The package audit found no prior A/B/C access/refresh token values. External
 client-value comparison was not performed because the private configuration
 was unavailable; OAuth configuration was unset for the build.
+
+## Re-verification corrections
+
+- Unreadable BYO credentials yield visible reauthorization diagnostics while local
+  startup continues. Replacing or clearing the client repairs its protected slot;
+  unchanged readable clients retain credentials. Other credential slots remain intact.
+- Network failures use offline status; local maintenance/storage/action failures
+  remain unavailable, and persisted quarantine stays authoritative. Secondary
+  timer/status/history/anomaly failures append context to the original error.
+- Drive inventory periodically rescans after 24 hours, after clock rollback, and
+  during explicit revalidation. Cursor expiry retains the adapter's full rescan.
+- First-connect Merge is preselected and labelled recommended in all three locales.
+  Native radio controls retain explicit confirmation, following Modern Web Guidance.
+- External Desktop OAuth configuration remains runtime-only for this acceptance
+  package. Portable v6 backup and CI coverage retain the authorized preservation
+  and verification requirements.
+- Review-card creation and lookup reuse the existing SQLite statement cache.
+  All nine file-backed Windows V03 samples meet the unchanged 100 ms lock and
+  250 ms writer budgets; maximum times are 48.78 / 62.77 ms. The preceding
+  macOS Intel CI retry at `7d193fb` exceeded the lock budget at 126.86 ms;
+  recovery on the updated source requires new CI evidence.

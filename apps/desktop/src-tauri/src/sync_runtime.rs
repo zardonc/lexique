@@ -261,10 +261,10 @@ impl SyncRuntime {
         let notify = runtime.notify.clone();
         let maintenance = app.state::<MaintenanceCoordinator>().inner().clone();
         let credentials = native_credentials(path)?;
-        let byo = read_client(credentials.as_ref())?;
-        view.lock()
-            .map_err(|_| "Sync status unavailable")?
-            .client_mode = if byo.is_some() { "byo" } else { "external" }.into();
+        let byo = load_client(
+            credentials.as_ref(),
+            &mut *view.lock().map_err(|_| "Sync status unavailable")?,
+        );
         let thread = std::thread::Builder::new()
             .name("lexique-sync".into())
             .spawn(move || {
@@ -524,8 +524,23 @@ fn read_client(credentials: &dyn CredentialStore) -> Result<Option<String>, Stri
     Ok(client)
 }
 
+fn load_client(credentials: &dyn CredentialStore, view: &mut SyncView) -> Option<String> {
+    match read_client(credentials) {
+        Ok(client) => {
+            view.client_mode = if client.is_some() { "byo" } else { "external" }.into();
+            client
+        }
+        Err(error) => {
+            view.client_mode = "byo".into();
+            view.state = "reauthorization_needed".into();
+            view.error = Some(format!("Google Drive requires signing in again: {error}"));
+            None
+        }
+    }
+}
+
 fn save_client(credentials: &dyn CredentialStore, client: Option<&str>) -> Result<bool, String> {
-    if read_client(credentials)?.as_deref() == client {
+    if read_client(credentials).is_ok_and(|saved| saved.as_deref() == client) {
         return Ok(false);
     }
     credentials.clear("google_drive_oauth")?;
@@ -609,6 +624,8 @@ struct Backend {
 impl Backend {
     fn google(&mut self) -> Result<GoogleDriveStore, String> {
         if self.oauth.is_none() {
+            self.byo = read_client(self.credentials.as_ref())
+                .map_err(|error| format!("Google Drive requires signing in again: {error}"))?;
             let byo = self
                 .byo
                 .as_ref()
@@ -886,7 +903,9 @@ impl Backend {
                     Err(error) => {
                         self.credentials
                             .clear("google_drive_oauth")
-                            .map_err(|_| "Could not clear Google credentials")?;
+                            .map_err(|clear| {
+                                format!("{error}; could not clear Google credentials: {clear}")
+                            })?;
                         Err(error)
                     }
                 };
@@ -1084,8 +1103,23 @@ fn failure_state(error: &str) -> &'static str {
         "quarantined"
     } else if error == "sync_cancelled" {
         "cancelled"
-    } else {
+    } else if error.contains("Google transport failed")
+        || error.contains("Google request timed out")
+        || error.contains("Google request failed (HTTP ")
+    {
         "offline"
+    } else {
+        "unavailable"
+    }
+}
+
+fn append_error(error: &mut Option<String>, detail: impl std::fmt::Display) {
+    match error {
+        Some(error) => {
+            error.push_str("; ");
+            error.push_str(&detail.to_string());
+        }
+        None => *error = Some(detail.to_string()),
     }
 }
 
@@ -1286,6 +1320,22 @@ async fn worker(
                 continue;
             }
         };
+        if recheck_reply.is_some() {
+            if let Err(error) = backend.db.execute(
+                "DELETE FROM app_metadata WHERE key LIKE 'sync-drive-inventory:%'",
+                [],
+            ) {
+                running.store(false, Ordering::Release);
+                if let Some(reply) = recheck_reply {
+                    let _ = reply.send(Err(error.to_string()));
+                }
+                publish(&backend.app, &backend.view, |v| {
+                    v.state = "unavailable".into();
+                    v.error = Some(error.to_string());
+                });
+                continue;
+            }
+        }
         let result = match backend.bound() {
             Ok(remote) => native_cycle(&mut backend.db, &remote, upload, &mut cancellation).await,
             Err(error) => Err(error),
@@ -1318,48 +1368,57 @@ async fn worker(
         }
         for (key, value) in timers {
             if let Err(timer_error) = backend.db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value.to_string()]) {
-                error = Some(format!("Could not retain sync retry timer: {timer_error}"));
+                append_error(&mut error, format!("Could not retain sync retry timer: {timer_error}"));
             }
         }
         let state = report.map_or_else(
             || persisted_failure_state(&backend.db, error.as_deref().unwrap_or("")),
             |r| status_name(r.status),
         );
-        if let Err(error) = backend
+        if let Err(status_error) = backend
             .db
             .execute("UPDATE sync_state SET status=?1 WHERE id=1", [state])
         {
+            append_error(
+                &mut error,
+                format!("Could not retain sync status: {status_error}"),
+            );
             publish(&backend.app, &backend.view, |v| {
                 v.state = "unavailable".into();
-                v.error = Some(error.to_string());
+                v.error = error.clone();
             });
             if let Some(reply) = recheck_reply {
-                let _ = reply.send(Err(error.to_string()));
+                let _ = reply.send(Err(error.unwrap_or_default()));
             }
             continue;
         }
         if let Err(history_error) = backend.db.execute("INSERT INTO sync_cycle_history(started_at,finished_at,status,applied,published,pending,error) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![started,timestamp(),state,report.map_or(0, |r| r.applied as i64),report.map_or(0, |r| r.published as i64),report.map_or(0, |r| r.pending as i64),error]) {
-            error = Some(format!("Could not retain sync history: {history_error}"));
+            append_error(&mut error, format!("Could not retain sync history: {history_error}"));
         }
         if success {
             if let Err(anomaly_error) = backend.db.execute("DELETE FROM sync_media_anomalies", []) {
-                error = Some(format!(
-                    "Could not clear repaired media anomalies: {anomaly_error}"
-                ));
+                append_error(
+                    &mut error,
+                    format!("Could not clear repaired media anomalies: {anomaly_error}"),
+                );
             }
         } else if let Some(detail) = report.and_then(|r| r.detail.as_ref()) {
             if let Err(anomaly_error) = retain_anomaly(&backend.database, "dataset", detail) {
-                error = Some(anomaly_error);
+                append_error(&mut error, anomaly_error);
             }
         }
-        if let Err(error) = backend.refresh() {
+        if let Err(refresh_error) = backend.refresh() {
+            append_error(
+                &mut error,
+                format!("Could not refresh sync status: {refresh_error}"),
+            );
             if let Some(reply) = recheck_reply {
-                let _ = reply.send(Err(error.clone()));
+                let _ = reply.send(Err(error.clone().unwrap_or_default()));
             }
             publish(&backend.app, &backend.view, |v| {
                 v.state = "unavailable".into();
-                v.error = Some(error);
+                v.error = error;
             });
             continue;
         }
@@ -1421,6 +1480,14 @@ struct DurableDrive {
 struct DriveInventory {
     objects: Vec<wire::RemoteObject>,
     token: String,
+    #[serde(default)]
+    rescanned_at: Option<i64>,
+}
+
+fn rescan_due(inventory: &DriveInventory, now: i64) -> bool {
+    inventory
+        .rescanned_at
+        .is_none_or(|at| now < at || now.saturating_sub(at) >= 86_400)
 }
 
 fn update_inventory(objects: &mut Vec<wire::RemoteObject>, page: &crate::google_drive::ChangePage) {
@@ -1464,19 +1531,29 @@ impl wire::RemoteSyncStore for DurableDrive {
             .map(serde_json::from_str)
             .transpose()
             .map_err(|e| DurableError::Storage(e.to_string()))?;
-        let (mut objects, mut cursor) = match cache {
-            Some(cache) => (cache.objects, Some(cache.token)),
-            None => (Vec::new(), None),
+        let now = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).timestamp();
+        let (mut objects, mut cursor, mut rescanned_at) = match cache {
+            Some(cache) if !rescan_due(&cache, now) => {
+                (cache.objects, Some(cache.token), cache.rescanned_at)
+            }
+            _ => (Vec::new(), None, None),
         };
         let token = loop {
             let page = self.store.changes(cursor.as_deref()).await?;
+            if page.rescanned {
+                rescanned_at = Some(now);
+            }
             update_inventory(&mut objects, &page);
             if let Some(token) = page.new_start_page_token {
                 break token;
             }
             cursor = page.next_page_token;
         };
-        let inventory = DriveInventory { objects, token };
+        let inventory = DriveInventory {
+            objects,
+            token,
+            rescanned_at,
+        };
         let json =
             serde_json::to_string(&inventory).map_err(|e| DurableError::Storage(e.to_string()))?;
         let tx = db
@@ -1511,7 +1588,12 @@ impl wire::RemoteSyncStore for DurableDrive {
                     .expect("Error was matched")
                     .to_string(),
             )
-            .map_err(DurableError::Storage)?;
+            .map_err(|retain| {
+                DurableError::Storage(format!(
+                    "{}; could not retain media anomaly: {retain}",
+                    result.as_ref().err().expect("Error was matched")
+                ))
+            })?;
         }
         result.map_err(Into::into)
     }
@@ -1556,7 +1638,7 @@ impl wire::RemoteSyncStore for DurableDrive {
                 path,
                 "Google Drive immutable object differs",
             )
-            .map_err(DurableError::Storage)?;
+            .map_err(|retain| DurableError::Storage(format!("Google Drive immutable object differs; could not retain media anomaly: {retain}")))?;
         }
         result.map_err(Into::into)
     }
@@ -1576,7 +1658,7 @@ impl std::fmt::Display for DurableError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Drive(e) => write!(f, "{e}"),
-            Self::Storage(e) => write!(f, "{e}"),
+            Self::Storage(e) => write!(f, "Native sync storage failed: {e}"),
         }
     }
 }
@@ -1591,7 +1673,7 @@ pub(crate) async fn native_cycle<R: wire::RemoteSyncStore>(
     tokio::select! {
         biased;
         _ = cancellation.changed() => Err("sync_cancelled".into()),
-        result = storage::synchronize_with_upload(db, remote, upload) => result.map_err(|e| e.to_string()),
+        result = storage::synchronize_with_upload(db, remote, upload) => result.map_err(|e| retain_sync_error(db,e)),
     }
 }
 

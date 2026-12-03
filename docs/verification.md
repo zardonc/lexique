@@ -1348,3 +1348,17 @@ frontend and native application suites were not rerun for this runner-only chang
 通过，三个测试进程正常退出。实际旧 A/B/C 访问／刷新令牌审计零命中；外部客户端原值
 因私有配置不可用未比对，构建未提供 OAuth 配置。包及专项复验步骤见
 [6690bde 双设备测试包](evidence/issue-238/current-package.md#dual-device-package-at-6690bde)。
+
+## Google Drive re-verification (#239)
+
+2026-12-02：不可读 BYO 凭据的本地启动与恢复、错误上下文、定期／显式 Drive 重扫、
+首次合并默认选项、已恢复待评分及删除历史／额度、检查点问答／暂停／删除及多操作裁决
+的回归见 [专项记录](evidence/issue-239-review-fixes/README.md)。完整后端 358 项、
+四个后端 crate 的严格 Clippy、格式检查，以及最终 lint／类型检查／构建和同步界面 8 项
+通过。Windows 原生库分区测试 248 项通过，含真实损坏 DPAPI 客户端的学习数据及其他
+凭据保留；三个子进程入口由父测试调用。
+
+复习卡创建和查询复用现有 SQLite 语句缓存。Windows V03 九个样本均满足原定
+100 ms 锁持有／250 ms 竞争写入预算，最大 48.78／62.77 ms。`7d193fb` 的
+macOS Intel 重跑在 126.86 ms 锁预算断言失败；新提交的远端恢复仍待 CI 确认。
+60 秒后端执行限制与各性能预算均保持不变。

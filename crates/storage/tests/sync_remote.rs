@@ -1095,6 +1095,19 @@ fn merge_republishes_restored_card_history_and_category_membership() {
     let mut local = replica();
     import_learning_snapshot(&mut local, &snapshot, 1_800_000_101).unwrap();
     assert!(sync_outbox(&local).unwrap().is_empty());
+    rate_card(
+        &mut local,
+        &RatingRequest {
+            operation: "restored-pending-rating".into(),
+            card_id: card,
+            expected_revision: review_progress(&source, card).unwrap().revision,
+            rating: Rating::Good,
+            now: 1_800_001_000,
+            timezone: "UTC".into(),
+        },
+    )
+    .unwrap();
+    set_review_paused(&mut local, n.id, true).unwrap();
     let sid = sync_identity(&local, wire::EntityKind::Card, card)
         .unwrap()
         .sync_id;
@@ -1123,7 +1136,7 @@ fn merge_republishes_restored_card_history_and_category_membership() {
         serde_json::to_value(review_progress(&cloud, received).unwrap().card).unwrap(),
         serde_json::to_value(expected).unwrap()
     );
-    assert_eq!(sync_card_history(&cloud, &sid).unwrap().len(), 1);
+    assert_eq!(sync_card_history(&cloud, &sid).unwrap().len(), 2);
     let id = list_grammar(&cloud, "", "created-asc").unwrap()[0].id;
     assert_eq!(get_grammar(&cloud, id).unwrap().category_ids.len(), 1);
 }
@@ -1145,6 +1158,95 @@ fn metadata_only_preview_waits_without_binding_or_uploading() {
     let prepared = run(prepare_sync_replacement(&remote)).unwrap();
     assert!(prepared.checkpoint.is_none());
     assert_eq!(prepared.report.status, SyncStatus::WaitingForCompleteBatch);
+}
+
+#[test]
+fn first_merge_preserves_deleted_card_history_and_quota_in_a_complete_checkpoint() {
+    let remote = MemoryStore::default();
+    let mut cloud = replica();
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    let mut source = replica();
+    let n = note(&source, "deleted-seed", "Deleted history");
+    let n = save_grammar_card(
+        &source,
+        &GrammarCardRequest {
+            operation: "deleted-card".into(),
+            id: n.id,
+            revision: n.revision,
+            question: "Question".into(),
+            answer: "Answer".into(),
+        },
+        101,
+    )
+    .unwrap()
+    .record;
+    let card = n.card.unwrap().id;
+    let sid = sync_identity(&source, wire::EntityKind::Card, card)
+        .unwrap()
+        .sync_id;
+    rate_card(
+        &mut source,
+        &RatingRequest {
+            operation: "deleted-rating".into(),
+            card_id: card,
+            expected_revision: 0,
+            rating: Rating::Good,
+            now: 1_800_000_100,
+            timezone: "UTC".into(),
+        },
+    )
+    .unwrap();
+    let n = get_grammar(&source, n.id).unwrap();
+    delete_grammar(&source, n.id, n.revision).unwrap();
+    let snapshot = export_learning_snapshot(&mut source, 1_800_000_101).unwrap();
+    let mut local = replica();
+    import_learning_snapshot(&mut local, &snapshot, 1_800_000_101).unwrap();
+    run(connect_sync_dataset(
+        &mut local,
+        &remote,
+        FirstConnectChoice::Merge,
+        |_| Ok(()),
+    ))
+    .unwrap();
+    run(synchronize(&mut cloud, &remote)).unwrap();
+    assert!(list_grammar(&cloud, "", "created-asc").unwrap().is_empty());
+    assert_eq!(
+        sync_card_history(&cloud, &sid).unwrap(),
+        sync_card_history(&local, &sid).unwrap()
+    );
+    let received = export_learning_snapshot(&mut cloud, 1_800_000_101).unwrap();
+    assert_eq!(
+        serde_json::to_value(received.retained_review_usage).unwrap(),
+        serde_json::to_value(snapshot.retained_review_usage).unwrap()
+    );
+    assert_eq!(
+        received.deleted_grammar_operations,
+        snapshot.deleted_grammar_operations
+    );
+    assert_eq!(
+        serde_json::to_value(&received.sync_learning.as_ref().unwrap().tombstones).unwrap(),
+        serde_json::to_value(&snapshot.sync_learning.as_ref().unwrap().tombstones).unwrap()
+    );
+}
+
+#[test]
+fn quarantine_write_failure_preserves_the_original_protocol_error() {
+    let remote = MemoryStore::default();
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert("dataset.json".into(), b"{".to_vec());
+    let mut local = replica();
+    let original = run(synchronize(&mut local, &remote))
+        .unwrap_err()
+        .to_string();
+    local.execute_batch("CREATE TRIGGER fail_quarantine BEFORE UPDATE OF status ON sync_state WHEN NEW.status='quarantined' BEGIN SELECT RAISE(ABORT,'quarantine fixture failure'); END;").unwrap();
+    let error = run(synchronize(&mut local, &remote))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(&original));
+    assert!(error.contains("quarantine fixture failure"));
 }
 
 #[test]

@@ -25,7 +25,7 @@ Drive `about.get fields=user(emailAddress)` result with `drive.file` unchanged.
 Default OAuth configuration is read only from the user-authorized external JSON
 through native `LEXIQUE_GOOGLE_OAUTH_CONFIG`. Developer client values never enter
 app source, build, frontend, IPC, logs or database; tokens remain separate.
-BYO client ID is volatile native input. No real credential values were used in
+BYO client selection uses protected native storage. No real credential values were used in
 test fixtures or retained evidence.
 
 The replacement callback reuses the existing complete backup collector while
@@ -81,8 +81,7 @@ containing all three records after debounce, and no upload on the next empty cyc
 The large CSV baseline failure is
 `note_import::tests::valid_saved_csv_exports_larger_than_32_mib_preview_and_reimport_exactly`
 at `note_import_tests.rs:172`: `Sync input exceeds 1 MiB JSON line`. The existing
-supported fixture and protocol limits were preserved. The integration parent owns
-that regression. Strict Clippy has seven reported S0 baseline findings and was
+supported fixture and protocol limits were preserved. Strict Clippy has seven reported S0 baseline findings and was
 not rerun for this ticket. Full docs have two known missing TTS script targets.
 
 ## Limits

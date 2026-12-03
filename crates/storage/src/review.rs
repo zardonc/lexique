@@ -1223,7 +1223,7 @@ pub fn review_cards(
     vocabulary_id: i64,
 ) -> Result<Vec<ReviewCard>, StorageError> {
     let mut statement = connection
-        .prepare("SELECT id, kind FROM review_cards WHERE vocabulary_id = ?1 ORDER BY id")?;
+        .prepare_cached("SELECT id, kind FROM review_cards WHERE vocabulary_id = ?1 ORDER BY id")?;
     let rows = statement.query_map([vocabulary_id], |row| {
         Ok(ReviewCard {
             id: row.get(0)?,
@@ -1269,16 +1269,17 @@ pub(crate) fn ensure_review_cards(
     transaction: &rusqlite::Transaction<'_>,
     vocabulary_id: i64,
 ) -> Result<(), StorageError> {
-    if !transaction.query_row(
-        "SELECT EXISTS(SELECT 1 FROM vocabulary WHERE id = ?1 AND record_kind = 'vocabulary')",
-        [vocabulary_id],
-        |row| row.get::<_, bool>(0),
-    )? {
+    if !transaction
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM vocabulary WHERE id = ?1 AND record_kind = 'vocabulary')",
+        )?
+        .query_row([vocabulary_id], |row| row.get::<_, bool>(0))?
+    {
         return Err(StorageError::Invalid("Vocabulary record not found".into()));
     }
     for kind in ["recognition", "listening"] {
-        let created=transaction.execute(
-            "INSERT INTO review_cards (vocabulary_id, kind) VALUES (?1, ?2) ON CONFLICT (vocabulary_id, kind) DO NOTHING",
+        let created=transaction.prepare_cached(
+            "INSERT INTO review_cards (vocabulary_id, kind) VALUES (?1, ?2) ON CONFLICT (vocabulary_id, kind) DO NOTHING")?.execute(
             params![vocabulary_id, kind],
         )?;
         if created > 0 {

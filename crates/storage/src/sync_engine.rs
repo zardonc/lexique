@@ -106,7 +106,7 @@ pub(crate) fn bind_dataset_in_transaction(
             params![json, op.op_id],
         )?;
         if published_dataset {
-            tx.execute("UPDATE sync_review_history SET record_json=json_set(record_json,'$.payload.replica_id',?1,'$.payload.seq',?2) WHERE op_id=?3",params![op.replica_id,sync::sql_counter(op.seq.0)?,op.op_id])?;
+            tx.execute("UPDATE sync_review_history SET record_json=json_set(record_json,'$.payload.replica_id',?1,'$.payload.seq',?2) WHERE op_id=?3",params![op.replica_id,op.seq.0.to_string(),op.op_id])?;
         }
     }
     if published_dataset {
@@ -328,6 +328,15 @@ fn value(op: &Operation) -> Option<wire::ConflictValue> {
     }
 }
 
+fn same_content(a: &wire::ConflictValue, b: &wire::ConflictValue) -> bool {
+    match (a, b) {
+        (wire::ConflictValue::GrammarCard(a), wire::ConflictValue::GrammarCard(b)) => {
+            a.card_sync_id == b.card_sync_id
+        }
+        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
+    }
+}
+
 fn lineage(db: &Connection, head: Option<&str>) -> Result<Vec<OplogRecord>, StorageError> {
     let mut chain = Vec::new();
     let mut next = head.map(str::to_owned);
@@ -368,8 +377,7 @@ fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool, StorageErr
         if let Some(identity) = &candidate.entity
             && identity.entity_kind == e.entity_kind
             && canonical_sync_id(db, e.entity_kind, &identity.sync_id)? == local.sync_id
-            && value(&candidate.operation)
-                .is_some_and(|v| std::mem::discriminant(&v) == std::mem::discriminant(&incoming))
+            && value(&candidate.operation).is_some_and(|v| same_content(&v, &incoming))
         {
             candidates.push(candidate);
         }
@@ -380,6 +388,12 @@ fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool, StorageErr
             db,
             head.entity.as_ref().and_then(|e| e.parent_op_id.as_deref()),
         )? {
+            ancestors.extend(
+                ancestor
+                    .entity
+                    .as_ref()
+                    .and_then(|e| e.parent_op_id.clone()),
+            );
             ancestors.insert(ancestor.op_id);
         }
         if let Operation::ConflictResolve(r) = &head.operation {
@@ -387,13 +401,22 @@ fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool, StorageErr
         }
     }
     let mut conflict = false;
-    if let Some(head) = local.parent_op_id.as_deref()
+    let local_chain = lineage(db, local.parent_op_id.as_deref())?;
+    let baseline_head = local_chain
+        .last()
+        .and_then(|o| o.entity.as_ref())
+        .and_then(|e| e.parent_op_id.as_deref())
+        .or(local.parent_op_id.as_deref());
+    if !local_chain
+        .iter()
+        .any(|o| value(&o.operation).is_some_and(|v| same_content(&v, &incoming)))
+        && let Some(head) = baseline_head
         && head != op.op_id
         && !ancestors.contains(head)
         && e.parent_op_id.as_deref() != Some(head)
-        && journal(db, head)?.is_none()
-        && let Some(current) = baseline_value(db, head)?
-        && std::mem::discriminant(&current) == std::mem::discriminant(&incoming)
+        && let Some(current) = baseline_values(db, head)?
+            .into_iter()
+            .find(|v| same_content(v, &incoming))
     {
         let kind = match incoming {
             wire::ConflictValue::CardProgress(_) => wire::ConflictKind::CardProgress,
@@ -447,10 +470,10 @@ fn detect_pair(
     let e = op.entity.as_ref().unwrap();
     let local_chain = lineage(db, Some(&head.op_id))?;
     let remote_chain = lineage(db, e.parent_op_id.as_deref())?;
-    let Some(current) = local_chain.iter().find(|o| {
-        value(&o.operation)
-            .is_some_and(|v| std::mem::discriminant(&v) == std::mem::discriminant(&incoming))
-    }) else {
+    let Some(current) = local_chain
+        .iter()
+        .find(|o| value(&o.operation).is_some_and(|v| same_content(&v, &incoming)))
+    else {
         return Ok(false);
     };
     if remote_chain.iter().any(|o| o.op_id == current.op_id) {
@@ -487,7 +510,9 @@ fn detect_pair(
             + 1..],
     );
     let b = branch(op, &remote_chain);
-    let mut base = common.and_then(|c| value(&c.operation));
+    let mut base = common
+        .and_then(|c| value(&c.operation))
+        .filter(|v| same_content(v, &incoming));
     if base.is_none() {
         let left = local_chain
             .last()
@@ -499,7 +524,9 @@ fn detect_pair(
             .and_then(|e| e.parent_op_id.as_deref())
             .or(e.parent_op_id.as_deref());
         if let Some(parent) = left.filter(|p| Some(*p) == right) {
-            base = baseline_value(db, parent)?;
+            base = baseline_values(db, parent)?
+                .into_iter()
+                .find(|v| same_content(v, &incoming));
         }
     }
     create_conflict(db, local, kind, base, a, b)?;
@@ -672,8 +699,12 @@ fn apply_resolution(
             .find(|c| c.conflict_id == result.conflict_id);
     }
     let c = conflict.ok_or_else(|| invalid("Waiting for conflict branches before resolution"))?;
-    if result.branch_a_op_ids != c.branch_a.op_ids
-        || result.branch_b_op_ids != c.branch_b.op_ids
+    // Checkpoints retain branch heads while full peers can retain a longer ancestry.
+    let matches_branch = |a: &[String], b: &[String]| {
+        !a.is_empty() && !b.is_empty() && (a.starts_with(b) || b.starts_with(a))
+    };
+    if !matches_branch(&result.branch_a_op_ids, &c.branch_a.op_ids)
+        || !matches_branch(&result.branch_b_op_ids, &c.branch_b.op_ids)
         || result.result.entity_kind() != c.entity.entity_kind
     {
         return Err(invalid("Resolution does not match the conflict branches"));
@@ -797,22 +828,20 @@ fn deletion_conflict(db: &Connection, op: &OplogRecord) -> Result<(), StorageErr
     if current.parent_op_id == e.parent_op_id {
         return Ok(());
     }
-    let Some(head) = current
-        .parent_op_id
-        .as_deref()
-        .map(|id| journal(db, id))
-        .transpose()?
-        .flatten()
-    else {
+    let Some(head) = current.parent_op_id.as_deref() else {
         return Ok(());
     };
     if lineage(db, e.parent_op_id.as_deref())?
         .iter()
-        .any(|o| o.op_id == head.op_id)
+        .any(|o| o.op_id == head)
     {
         return Ok(());
     }
-    let Some(content) = value(&head.operation) else {
+    let content = journal(db, head)?
+        .as_ref()
+        .and_then(|o| value(&o.operation))
+        .or(baseline_value(db, head)?);
+    let Some(content) = content else {
         return Ok(());
     };
     create_conflict(
@@ -826,7 +855,7 @@ fn deletion_conflict(db: &Connection, op: &OplogRecord) -> Result<(), StorageErr
             .flatten()
             .and_then(|o| value(&o.operation)),
         wire::ConflictBranch {
-            op_ids: vec![head.op_id],
+            op_ids: vec![head.into()],
             value: content,
         },
         wire::ConflictBranch {
@@ -960,6 +989,15 @@ pub(crate) fn canonical_sync_id(
 }
 
 fn baseline_value(db: &Connection, id: &str) -> Result<Option<wire::ConflictValue>, StorageError> {
+    let values = baseline_values(db, id)?;
+    Ok(values
+        .iter()
+        .find(|v| !matches!(v, wire::ConflictValue::GrammarCard(_)))
+        .cloned()
+        .or_else(|| values.into_iter().next()))
+}
+
+fn baseline_values(db: &Connection, id: &str) -> Result<Vec<wire::ConflictValue>, StorageError> {
     let json = db
         .query_row(
             "SELECT baseline_json FROM sync_operation_records WHERE op_id=?1",
@@ -968,10 +1006,24 @@ fn baseline_value(db: &Connection, id: &str) -> Result<Option<wire::ConflictValu
         )
         .optional()?
         .flatten();
-    json.as_deref()
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(Into::into)
+    match json {
+        Some(json) if json.starts_with('[') => Ok(serde_json::from_str(&json)?),
+        Some(json) => Ok(vec![serde_json::from_str(&json)?]),
+        None => Ok(vec![]),
+    }
+}
+
+fn store_baseline(
+    db: &Connection,
+    id: &str,
+    value: wire::ConflictValue,
+) -> Result<(), StorageError> {
+    let mut values = baseline_values(db, id)?;
+    if !values.iter().any(|v| same_content(v, &value)) {
+        values.push(value);
+    }
+    db.execute("INSERT INTO sync_operation_records(op_id,baseline_json) VALUES(?1,?2) ON CONFLICT(op_id) DO UPDATE SET baseline_json=excluded.baseline_json",params![id,serde_json::to_string(&values)?])?;
+    Ok(())
 }
 
 pub(crate) fn seed_baselines(
@@ -979,6 +1031,27 @@ pub(crate) fn seed_baselines(
     records: &[wire::SnapshotRecord],
 ) -> Result<(), StorageError> {
     for row in records {
+        if let wire::SnapshotRecord::Card(card) = row
+            && let (Some(question), Some(answer)) = (&card.question, &card.answer)
+            && let Some(parent) = records.iter().find_map(|r| match r {
+                wire::SnapshotRecord::Grammar(r)
+                    if r.entity.sync_id == card.record.record_sync_id =>
+                {
+                    r.entity.parent_op_id.as_deref()
+                }
+                _ => None,
+            })
+        {
+            store_baseline(
+                db,
+                parent,
+                wire::ConflictValue::GrammarCard(wire::GrammarCardContent {
+                    card_sync_id: card.entity.sync_id.clone(),
+                    question: question.clone(),
+                    answer: answer.clone(),
+                }),
+            )?;
+        }
         let (e, v) = match row {
             wire::SnapshotRecord::Vocabulary(r) => (
                 &r.entity,
@@ -1002,7 +1075,7 @@ pub(crate) fn seed_baselines(
             _ => continue,
         };
         if let Some(parent) = &e.parent_op_id {
-            db.execute("INSERT INTO sync_operation_records(op_id,baseline_json) VALUES(?1,?2) ON CONFLICT(op_id) DO UPDATE SET baseline_json=COALESCE(sync_operation_records.baseline_json,excluded.baseline_json)",params![parent,serde_json::to_string(&v)?])?;
+            store_baseline(db, parent, v)?;
             if e.entity_kind == EntityKind::Card {
                 let history = records
                     .iter()

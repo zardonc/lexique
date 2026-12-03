@@ -77,7 +77,7 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
 }) {
   const text = syncMessages[locale], dialog = useRef<HTMLDialogElement>(null);
   const [folder, setFolder] = useState(() => initialFolder(sync, repair));
-  const [choice, setChoice] = useState<ConnectChoice>();
+  const [choice, setChoice] = useState<ConnectChoice | undefined>(repair ? undefined : 'merge');
   const previewState = useSyncPreview(runtime, folder), { preview } = previewState;
   const automatic = useEmptyConnection(preview, folder, { repair, sync, onClose });
   const effectiveChoice = automatic ? 'merge' : choice;
@@ -93,7 +93,7 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
   return <dialog className="sync-dialog" ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); if (!sync.busy) onClose(); }}>
     <h3>{title}</h3>
     <fieldset disabled={sync.busy}>
-      {!repair && <DatasetSelector sync={sync} locale={locale} folder={folder} onChange={(next) => { setFolder(next); setChoice(undefined); }} />}
+      {!repair && <DatasetSelector sync={sync} locale={locale} folder={folder} onChange={(next) => { setFolder(next); setChoice('merge'); }} />}
       <SyncPreviewContent state={previewState} locale={locale} />
       {!automatic && <SyncConnectChoices locale={locale} repair={repair} choice={choice} ready={preview?.remote?.ready === true} loaded={!!preview} onChange={setChoice} />}
       {sync.error && <p role="alert">{sync.error}</p>}

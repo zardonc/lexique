@@ -33,10 +33,14 @@ fn incremental_inventory_keeps_unchanged_objects_and_applies_removals_and_rescan
     let cache = DriveInventory {
         objects,
         token: "cursor".into(),
+        rescanned_at: Some(100),
     };
     let restored: DriveInventory =
         serde_json::from_str(&serde_json::to_string(&cache).unwrap()).unwrap();
     assert_eq!(restored.token, "cursor");
+    assert!(!rescan_due(&restored, 86_499));
+    assert!(rescan_due(&restored, 86_500));
+    assert!(rescan_due(&restored, 99));
     let mut objects = restored.objects;
     update_inventory(
         &mut objects,
@@ -100,9 +104,104 @@ fn unrecognized_storage_errors_preserve_persisted_quarantine() {
     db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
         .unwrap();
     assert_eq!(
-        persisted_failure_state(&db, "Network is unavailable"),
+        persisted_failure_state(&db, &DriveError::Transport.to_string()),
         "offline"
     );
+}
+
+#[test]
+fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() {
+    struct Unreadable;
+    impl CredentialStore for Unreadable {
+        fn read(&self, _: &str) -> Result<Option<String>, String> {
+            Err("DPAPI cannot decrypt".into())
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    assert!(save_client(&Unreadable, Some("replacement.apps.googleusercontent.com")).unwrap());
+    assert!(save_client(&Unreadable, None).unwrap());
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let mut view = read_view(&db, false).unwrap();
+    assert!(load_client(&Unreadable, &mut view).is_none());
+    assert_eq!(view.state, "reauthorization_needed");
+    assert!(view.error.unwrap().contains("DPAPI cannot decrypt"));
+    let mut errors = Some("Original sync failure".into());
+    append_error(&mut errors, "Secondary storage failure");
+    assert_eq!(
+        errors.as_deref(),
+        Some("Original sync failure; Secondary storage failure")
+    );
+    for error in [
+        "maintenance_busy",
+        "Invalid local backup",
+        "Could not retain sync retry timer",
+    ] {
+        assert_eq!(failure_state(error), "unavailable");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recovery() {
+    use base64::Engine;
+    let root = std::env::temp_dir().join(format!("lexique-byo-recovery-{}", std::process::id()));
+    assert!(!root.exists());
+    std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
+    let path = root.join("Lexique-data/db/lexique.sqlite3");
+    let db = Connection::open(&path).unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('local-learning-fixture','preserved')",
+        [],
+    )
+    .unwrap();
+    let credentials = crate::translation_credentials::WindowsCredentials::new(&path).unwrap();
+    credentials
+        .write("deepl", "retained-translation-key")
+        .unwrap();
+    credentials
+        .write("google_drive_client", "fixture.apps.googleusercontent.com")
+        .unwrap();
+    let file = root.join("Lexique-data/config/service-credentials.json");
+    let mut slots: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    slots.insert(
+        "google_drive_client".into(),
+        base64::engine::general_purpose::STANDARD.encode(b"damaged DPAPI"),
+    );
+    std::fs::write(&file, serde_json::to_vec(&slots).unwrap()).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    let mut view = read_view(&db, false).unwrap();
+    assert!(load_client(&credentials, &mut view).is_none());
+    assert_eq!(view.state, "reauthorization_needed");
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert!(save_client(&credentials, Some("replacement.apps.googleusercontent.com")).unwrap());
+    assert_eq!(
+        read_client(&credentials).unwrap().as_deref(),
+        Some("replacement.apps.googleusercontent.com")
+    );
+    assert_eq!(
+        credentials.read("deepl").unwrap().as_deref(),
+        Some("retained-translation-key")
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT value FROM app_metadata WHERE key='local-learning-fixture'",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "preserved"
+    );
+    drop(credentials);
+    drop(db);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

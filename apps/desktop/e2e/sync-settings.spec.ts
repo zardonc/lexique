@@ -16,7 +16,7 @@ test('an empty local library initializes the single verified dataset without a t
     'sync_action:connect': [{ value: { kind: 'status', data: syncView } }] });
   await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'connect').map((call) => call.args?.action))).toEqual([{ action: 'connect', folder_id: 'folder-one', choice: 'merge' }]);
-  await expect(page.getByRole('radio', { name: '合并两端', exact: true })).not.toBeVisible();
+  await expect(page.getByRole('radio', { name: '合并两端（推荐）', exact: true })).not.toBeVisible();
 });
 
 for (const choice of ['replace_local', 'new_dataset'] as const) {
@@ -39,7 +39,7 @@ test('incomplete remote preview blocks merge and replacement while allowing an i
     'sync_action:preview': [{ value: { kind: 'preview', data: { ...preview, remote: { ...preview.remote, ready: false, report: { ...preview.remote.report, status: 'waiting_for_complete_batch', detail: 'Missing operation segment' } } } } }] });
   await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '选择同步数据集' });
-  await expect(dialog.getByRole('radio', { name: '合并两端', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: '合并两端（推荐）', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('radio', { name: '备份本机后用云端替换', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('radio', { name: '新建独立数据集', exact: true })).toBeEnabled();
   await expect(dialog.getByRole('alert')).toContainText('Missing operation segment');
@@ -65,7 +65,7 @@ test('intervals and explicit BYO input stay at the native boundary with no rende
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain(syntheticClient);
 });
 
-test('first connection previews both datasets before an explicit merge choice', async ({ page }) => {
+test('first connection recommends merge after both datasets are previewed', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'needs_first_connect', datasets: datasetRoots } }],
     'sync_action:preview': [{ value: { kind: 'preview', data: preview } }], 'sync_action:connect': [{ value: { kind: 'status', data: syncView } }] });
   await page.goto('/');
@@ -76,8 +76,8 @@ test('first connection previews both datasets before an explicit merge choice', 
   await expect(dialog.getByRole('region', { name: '云端', exact: true })).toContainText('8');
   await expect(dialog.getByRole('region', { name: '本机', exact: true })).toContainText('语法笔记');
   await expect(dialog.getByRole('region', { name: '云端', exact: true })).toContainText('最近更新');
-  await expect(dialog.getByRole('button', { name: '确认选择' })).toBeDisabled();
-  await dialog.getByRole('radio', { name: '合并两端', exact: true }).check();
+  await expect(dialog.getByRole('radio', { name: '合并两端（推荐）', exact: true })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: '确认选择' })).toBeEnabled();
   await dialog.getByRole('button', { name: '确认选择' }).click();
   await expect(dialog).not.toBeVisible();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'connect', folder_id: 'folder-two', choice: 'merge' });

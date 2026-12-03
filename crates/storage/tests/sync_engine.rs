@@ -72,6 +72,128 @@ fn untouched_checkpoint_head_keeps_concurrent_note_branches() {
 }
 
 #[test]
+fn checkpoint_branches_survive_pause_delete_and_multi_operation_resolution() {
+    for variant in ["pause", "delete", "multi"] {
+        let mut a = replica();
+        let mut b = replica();
+        let n = card_note(&a, "seed", "Checkpoint branches");
+        let sid = sync_identity(&a, wire::EntityKind::Grammar, n.id)
+            .unwrap()
+            .sync_id;
+        bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+        apply_sync_operations(&mut b, &sync_outbox(&a).unwrap(), "seed").unwrap();
+        let bid = sync_local_id(&b, wire::EntityKind::Grammar, &sid)
+            .unwrap()
+            .unwrap();
+        if variant != "delete" {
+            edit(&a, n.id, "a-edit", "A branch");
+        }
+        edit(&b, bid, "b-edit", "B branch");
+        if variant == "multi" {
+            edit(&b, bid, "b-edit-2", "B branch 2");
+        }
+        let mut c = checkpoint_copy(&mut b);
+        if variant == "pause" {
+            let cid = sync_local_id(&c, wire::EntityKind::Grammar, &sid)
+                .unwrap()
+                .unwrap();
+            set_review_paused(&mut c, cid, true).unwrap();
+        }
+        if variant == "delete" {
+            let record = get_grammar(&a, n.id).unwrap();
+            delete_grammar(&a, n.id, record.revision).unwrap();
+        }
+        let incoming = sync_outbox(&a).unwrap().last().unwrap().clone();
+        apply_sync_operations(&mut c, std::slice::from_ref(&incoming), "incoming").unwrap();
+        let conflicts = sync_conflicts(&c).unwrap();
+        assert_eq!(conflicts.len(), 1, "{variant}");
+        if variant == "multi" {
+            apply_sync_operations(&mut a, &sync_outbox(&b).unwrap(), "b-branch").unwrap();
+            let conflict = sync_conflicts(&a).unwrap().remove(0);
+            assert_eq!(conflict.conflict_id, conflicts[0].conflict_id);
+            resolve_sync_conflict_branch(
+                &mut a,
+                &conflict.conflict_id,
+                &conflict.branch_b.op_ids[0],
+            )
+            .unwrap();
+            let resolution = sync_outbox(&a).unwrap().last().unwrap().clone();
+            apply_sync_operations(&mut c, &[resolution], "resolution").unwrap();
+            assert!(sync_conflicts(&c).unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn untouched_checkpoint_grammar_answer_keeps_concurrent_branches() {
+    let a = replica();
+    let mut b = replica();
+    let n = card_note(&a, "seed", "Checkpoint answers");
+    let sid = sync_identity(&a, wire::EntityKind::Grammar, n.id)
+        .unwrap()
+        .sync_id;
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    apply_sync_operations(&mut b, &sync_outbox(&a).unwrap(), "seed").unwrap();
+    for (db, answer) in [(&a, "A"), (&b, "B")] {
+        let id = sync_local_id(db, wire::EntityKind::Grammar, &sid)
+            .unwrap()
+            .unwrap();
+        save_grammar_card(
+            db,
+            &GrammarCardRequest {
+                operation: format!("answer-{answer}"),
+                id,
+                revision: get_grammar(db, id).unwrap().revision,
+                question: "Question ?".into(),
+                answer: answer.into(),
+            },
+            200,
+        )
+        .unwrap();
+    }
+    let mut c = checkpoint_copy(&mut b);
+    let incoming = sync_outbox(&a).unwrap().last().unwrap().clone();
+    apply_sync_operations(&mut c, &[incoming], "incoming").unwrap();
+    assert_eq!(sync_conflicts(&c).unwrap().len(), 1);
+}
+
+#[test]
+fn concurrent_checkpoint_answers_keep_the_matching_baseline() {
+    let mut source = replica();
+    let n = card_note(&source, "seed", "Checkpoint answers");
+    let sid = sync_identity(&source, wire::EntityKind::Grammar, n.id)
+        .unwrap()
+        .sync_id;
+    let mut a = checkpoint_copy(&mut source);
+    let b = checkpoint_copy(&mut source);
+    for (db, answer) in [(&a, "A"), (&b, "B")] {
+        let id = sync_local_id(db, wire::EntityKind::Grammar, &sid)
+            .unwrap()
+            .unwrap();
+        save_grammar_card(
+            db,
+            &GrammarCardRequest {
+                operation: format!("answer-{answer}"),
+                id,
+                revision: get_grammar(db, id).unwrap().revision,
+                question: "Question ?".into(),
+                answer: answer.into(),
+            },
+            200,
+        )
+        .unwrap();
+    }
+    apply_sync_operations(&mut a, &sync_outbox(&b).unwrap(), "incoming").unwrap();
+    let conflict = sync_conflicts(&a).unwrap().remove(0);
+    assert!(matches!(
+        conflict.base,
+        Some(wire::ConflictValue::GrammarCard(_))
+    ));
+    let c = checkpoint_copy(&mut a);
+    assert_eq!(sync_conflicts(&c).unwrap().len(), 1);
+}
+
+#[test]
 fn untouched_checkpoint_card_keeps_concurrent_rating_and_selected_history() {
     let mut a = replica();
     let mut b = replica();

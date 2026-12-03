@@ -170,12 +170,18 @@ rollback rather than downgrading this database in place.
 account email use device-only metadata, outside synchronization checkpoints.
 OAuth client configuration and tokens are never stored in these tables.
 
-First-connect Merge queues committed records and review history absent from the
-outbox before reconciling the remote checkpoint. After Disconnect, a new dataset
+First-connect Merge seeds missing local content for reconciliation, pulls complete
+remote changes, then publishes the full reconciled checkpoint before incremental
+batches. This preserves restored/deleted history, quota, tombstones and scheduling
+settings even when existing pending operations precede their foundational records.
+Already-bound replicas reconcile newer checkpoints before applying dependent batches.
+After Disconnect, a new dataset
 retains old batch bytes and publishes local operations through a new replica sequence.
 Checkpoint conflict branches pass the same content validation as portable backups.
 The native host downloads and stages replacements before closing readers, persists
-Drive Changes inventory and cursor together, and stores BYO clients in protected credentials.
+Drive Changes inventory and cursor together with a daily rescan and explicit
+revalidation rescan, and stores BYO clients in protected credentials. Unreadable
+BYO credentials leave local learning available and can be replaced or cleared.
 
 `synchronize_with_upload(db, remote, false)` performs a validated pull without
 publishing pending operations or initializing an empty provider root.

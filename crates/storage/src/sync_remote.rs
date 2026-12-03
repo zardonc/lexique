@@ -341,7 +341,7 @@ fn freeze_through(
     frozen(db, &id).map(Some)
 }
 
-fn freeze_checkpoint(db: &mut Connection) -> Result<FrozenSyncBatch, StorageError> {
+pub(crate) fn freeze_checkpoint(db: &mut Connection) -> Result<FrozenSyncBatch, StorageError> {
     let id = random_id(db)?;
     let records = crate::export_sync_checkpoint(db, &id)?;
     let wire::SnapshotRecord::Header(header) = &records[0] else {
@@ -390,7 +390,7 @@ fn freeze_checkpoint(db: &mut Connection) -> Result<FrozenSyncBatch, StorageErro
     frozen(db, &id)
 }
 
-async fn publish<R: RemoteSyncStore>(
+pub(crate) async fn publish<R: RemoteSyncStore>(
     db: &mut Connection,
     remote: &R,
     batch: &FrozenSyncBatch,
@@ -540,11 +540,19 @@ pub async fn synchronize_with_upload<R: RemoteSyncStore>(
     remote: &R,
     upload: bool,
 ) -> Result<SyncReport, SyncError<R::Error>> {
-    let result = synchronize_inner(db, remote, upload).await;
-    if matches!(&result, Err(SyncError::Protocol(_) | SyncError::Storage(_))) {
-        db.execute("UPDATE sync_state SET status='quarantined' WHERE id=1", [])?;
+    match synchronize_inner(db, remote, upload).await {
+        Err(error @ (SyncError::Protocol(_) | SyncError::Storage(_))) => {
+            if let Err(retain) =
+                db.execute("UPDATE sync_state SET status='quarantined' WHERE id=1", [])
+            {
+                return Err(SyncError::Storage(StorageError::Invalid(format!(
+                    "{error}; could not retain quarantine: {retain}"
+                ))));
+            }
+            Err(error)
+        }
+        result => result,
     }
-    result
 }
 
 async fn synchronize_inner<R: RemoteSyncStore>(
@@ -730,6 +738,20 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         }
     } else if state.epoch != metadata.epoch {
         return quarantine(db, "Remote dataset epoch changed".into()).map_err(Into::into);
+    }
+    if let Some(selected) = wire::select_checkpoint(&checkpoints.iter().collect::<Vec<_>>())? {
+        let frontier = crate::sync_frontier(db)?;
+        if selected
+            .manifest()
+            .covered_frontier
+            .iter()
+            .any(|(replica, seq)| {
+                !frontier.contains_key(replica)
+                    || *seq > frontier.get(replica).copied().unwrap_or_default()
+            })
+        {
+            crate::reconcile_sync_checkpoint(db, crate::stage_sync_checkpoint(selected)?)?;
+        }
     }
     let mut applied = 0;
     loop {

@@ -31,7 +31,7 @@ The latest local integration branch was merged before that commit.
   `25e29adbb1ae43c1bb83a3d67fd8f6bf2609545b09ed7823af6c3d6a7476ae8d`.
   Packager verified 188 files, 288,621,023 installed bytes.
 - [Build log](../../../target/issue-238/portable-build.log) and
-  [verification receipt](verification.json) and [parent handoff](handoff.md).
+  [verification receipt](verification.json) and [acceptance handoff](handoff.md).
 - Independent retained portable directories: [A](../../../target/issue-238/devices/A/),
   [B](../../../target/issue-238/devices/B/) and copied [C](../../../target/issue-238/devices/C/).
   All contain only this task's synthetic learning. A and C retain pending operations.

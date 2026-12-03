@@ -29,7 +29,7 @@ bytes, network URL or UI branch position.
 | `create_dataset` | none | `status`; creates and initializes a separate dataset from local data |
 | `connect` | `folder_id: string|null`, `choice: 'merge'|'replace_local'|'new_dataset'` | `status` |
 | `interval` | `minutes: 0|5|15|30` | `status`; durable device-only setting |
-| `client` | `client_id: string|null` | `status`; native memory override, null selects external configuration |
+| `client` | `client_id: string|null` | `status`; protected native client selection, null selects external configuration |
 | `history` | `limit: integer`, 1–100 | `history`, newest-first `CycleHistory[]` |
 | `conflicts` | none | `conflicts`, protocol `SnapshotConflict[]` |
 | `card_history` | `card_sync_id: string` | `card_history`, protocol rating/undo `SnapshotRecord[]` |
@@ -87,9 +87,10 @@ submits the typed `ConflictValue` as `result`.
 
 Default OAuth configuration is read only from the external JSON path named by
 native runtime `LEXIQUE_GOOGLE_OAUTH_CONFIG`. Default client values never cross
-IPC. BYO input is held in native memory and must be supplied again after restart;
-point the runtime environment at that client's external JSON for a persistent
-configuration. Tokens use the protected native credential slot separately.
+IPC. BYO selection persists in the protected `google_drive_client` slot across
+restart. Its external Desktop JSON supplies the matching client configuration;
+tokens use the separate protected `google_drive_oauth` slot. Unreadable client
+credentials require recovery or reauthorization while local learning stays available.
 
 The scheduler starts with a delayed pull, defaults to five minutes, debounces
 outbox additions for thirty seconds, limits upload frequency, adds jitter and

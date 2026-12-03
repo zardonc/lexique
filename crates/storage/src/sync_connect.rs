@@ -330,8 +330,26 @@ pub fn reconcile_sync_checkpoint(
 }
 
 fn seed_local_records(tx: &Connection) -> Result<(), StorageError> {
-    let records =
-        crate::sync_checkpoint::capture_sync_checkpoint(tx, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")?;
+    let state = sync::sync_state(tx)?;
+    let records = crate::sync_checkpoint::capture_sync_checkpoint(tx, &state.dataset_id)?;
+    let journal = tx.prepare("SELECT record_json FROM sync_operation_records WHERE record_json IS NOT NULL UNION ALL SELECT payload_json FROM sync_outbox")?
+        .query_map([], |r| r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
+    let mut content = std::collections::HashSet::new();
+    for json in journal {
+        let op = sync::decode_local_operation(&json)?;
+        if op.dataset_id == state.dataset_id
+            && matches!(
+                op.operation,
+                Operation::VocabUpsert(_)
+                    | Operation::GrammarUpsert(_)
+                    | Operation::CategoryCreate(_)
+                    | Operation::CategoryRename(_)
+            )
+            && let Some(entity) = op.entity
+        {
+            content.insert((sync::kind_key(entity.entity_kind), entity.sync_id));
+        }
+    }
     let mut seeded = std::collections::HashSet::new();
     for row in &records {
         let (entity, operation, paused) = match row {
@@ -356,7 +374,7 @@ fn seed_local_records(tx: &Connection) -> Result<(), StorageError> {
             ),
             _ => continue,
         };
-        if known_local_operation(tx, entity.parent_op_id.as_deref())? {
+        if content.contains(&(sync::kind_key(entity.entity_kind), entity.sync_id.clone())) {
             continue;
         }
         tx.execute(
@@ -422,42 +440,6 @@ fn seed_local_records(tx: &Connection) -> Result<(), StorageError> {
             }
             _ => {}
         }
-    }
-    for row in &records {
-        let (original, card, parent, operation) = match row {
-            SnapshotRecord::Rating(r) => (
-                &r.op_id,
-                &r.card_sync_id,
-                &r.parent_op_id,
-                Operation::CardRate(r.rating.clone()),
-            ),
-            SnapshotRecord::Undo(r) => (
-                &r.op_id,
-                &r.card_sync_id,
-                &r.parent_op_id,
-                Operation::CardUndo(r.undo.clone()),
-            ),
-            _ => continue,
-        };
-        if known_local_operation(tx, Some(original))? {
-            continue;
-        }
-        tx.execute(
-            "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
-            [],
-        )?;
-        let id = sync_engine::sync_local_id(tx, EntityKind::Card, card)?
-            .ok_or_else(|| invalid("Missing legacy history card"))?;
-        let mut entity = sync::sync_identity(tx, EntityKind::Card, id)?;
-        entity.parent_op_id = parent.clone().or(entity.parent_op_id);
-        let mut op = sync::enqueue_identified(tx, Some(entity), operation)?;
-        let generated = std::mem::replace(&mut op.op_id, original.clone());
-        tx.execute(
-            "UPDATE sync_outbox SET op_id=?1,payload_json=?2 WHERE op_id=?3",
-            params![op.op_id, sync::encode_local_operation(&op)?, generated],
-        )?;
-        sync_engine::set_identity(tx, id, op.entity.as_ref().unwrap(), original)?;
-        tx.execute("UPDATE sync_review_history SET record_json=json_set(record_json,'$.payload.replica_id',?1,'$.payload.seq',?2,'$.payload.parent_op_id',?3) WHERE op_id=?4",params![op.replica_id,sync::sql_counter(op.seq.0)?,op.entity.as_ref().unwrap().parent_op_id,original])?;
     }
     tx.execute("UPDATE sync_state SET write_group_id=NULL WHERE id=1", [])?;
     Ok(())
@@ -630,6 +612,22 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
         return Ok(prepared.report);
     }
     reconcile_sync_checkpoint(db, staged)?;
+    let pulled = crate::synchronize_with_upload(db, remote, false).await?;
+    if !matches!(
+        pulled.status,
+        crate::SyncStatus::UpToDate | crate::SyncStatus::PendingUpload
+    ) {
+        return Ok(pulled);
+    }
+    let tx = sync::begin_write(db)?;
+    for setting in sync::scheduling_settings(&tx)? {
+        sync::enqueue_identified(&tx, None, Operation::SettingsSetScheduling(setting))?;
+    }
+    tx.commit()?;
+    // A restored library can have pending ratings before its foundational operations.
+    // Publish the reconciled snapshot before any incremental batch, preserving deletion/quota/settings too.
+    let batch = crate::sync_remote::freeze_checkpoint(db)?;
+    crate::sync_remote::publish(db, remote, &batch).await?;
     crate::synchronize(db, remote).await
 }
 
