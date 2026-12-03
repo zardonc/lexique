@@ -1,110 +1,112 @@
 # Real Google Drive acceptance
 
-Date: 2026-12-02. Platform: Windows x64. Isolated synthetic devices A/B.
+Windows x64, isolated synthetic devices A/B/C. Run: 2026-12-02–03 UTC.
+Final native runtime source: `9644a70f02a38fcc8ddf6d99f4350d388a46d1ad`.
 Evidence root: `target/issue-238-current/real-drive-1796251139199/`.
 
-## Authorization and credentials
-
-Rebuilt native runtime `06465d7` accepted both renderer OAuth actions, completed
-real Google authorization and confirmed the account through Drive. The
-synthetic note survived a controlled restart and normal authenticated close.
-The external Desktop OAuth JSON was supplied only at runtime.
-
-The actual access token, refresh token, client ID and client secret were compared
-in memory against 4,094 source, renderer, binary, log, JSON and learning-database
-files plus the retained ZIP entries: zero matches across 1,530,832,253 bytes.
-Native tokens are DPAPI-protected in the separate credential slot. Raw tokens
-were neither printed nor persisted by the audit. Private crash dumps remain
-separate from publishable artifacts.
-
-One startup dump faulted in `RTSSHooks64.dll + 0x1490AF`; a same-binary restart
-recovered. The user reported RTSS closed. The original dump and module-range
-analysis are retained in the ignored evidence root.
-
-## Folder creation contract
-
-The first real root was created, but initialization rejected the create response
-because it omitted the private properties required for verification. Folder
-creation now requests the same full metadata fields used by readback, covering
-both dataset roots and nested folders. Validation is unchanged.
-
-The existing dataset-creation regression reproduced this failure with a mock
-that returns default fields when no field selection is requested. After the fix,
-all 35 native Drive adapter tests passed in 6.49 seconds. Rustfmt passed;
-compilation was separate from the unchanged hard 60-second execution limit.
-The incomplete root belongs to this synthetic dataset and is retained.
+Real Google authorization, initial publication, empty-device initialization and
+three-device convergence passed. A/B/C ended with identical vocabulary/examples,
+dictionary sources, grammar/cards, categories/membership, settings, saved
+schedules and all seven retained rating/undo history identities and activity
+flags. Each reported `synced`, zero pending operations and zero open conflicts.
+Daily usage converged to one new card and zero review cards.
 
 ## Provider scenarios
 
-Runtime `692b7a8` created a complete new dataset and published its initial batch.
-Empty B completed real authorization, validated a remote preview containing one
-vocabulary record, one grammar record and one category, and initialized by
-applying 14 operations. Native readback matched content, examples, dictionary
-source, grammar card, categories, scheduling settings and rating/undo state.
-
-Process-local proxy failure produced native `offline` status. A committed an
-edit and rating, then was forcibly stopped. Restart preserved records, progress
-and all three pending outbox records exactly. Copied C rotated its replica while
-retaining those original operation identities; its new operation started at
-sequence one. After normal network access was restored, A/B/C automatically
-published their pending batches without manual triggers.
-
-Concurrent offline note edits produced the same conflict on A/B. Saved-branch
-selection now reserves `selected_branch` metadata for card progress; note and
-category selections retain the selected saved value and existing branch checks.
-Existing vocabulary, grammar and category regressions reproduced the rejection
-before the fix. All 20 sync-engine tests passed in 1.45 seconds afterward,
-including the card-history cases. Rebuilt runtime `8030428` accepted the saved
-note branch; A/B/C converged with no open content conflict. Independent changes
-produced the same vocabulary, examples, source references, grammar/card data,
-category names/membership and scheduling settings on all three devices.
-
-Daily quota readback counted one active new-card rating on all replicas and
-excluded undone recognition/grammar ratings. A new grammar rating was shared
-until all three counted two. A then deleted that record offline while B saved an
-undo and a late content edit. C received deletion first and retained the quota;
-after the late undo/edit arrived, the record stayed deleted and all three counted
-one. The concurrent deletion branches remain available for explicit confirmation.
-
-Only the verified test root's `dataset.json` was corrupted through Drive API;
-its original bytes were saved beforehand. Native learning and the pending outbox
-were unchanged. Protocol-error classification now preserves quarantine for
-invalid JSON/protocol, unsupported versions/encryption, limits, input errors and
-hash mismatches. The native regression reproduced the offline misclassification;
-all nine runtime tests passed in 0.66 seconds after correction. Runtime `2efd532`
-reported real quarantine on A/B/C; A's complete learning/outbox readback remained
-exact. Original bytes were restored and explicitly rechecked. Trashing the same
-verified object produced `Remote dataset metadata was deleted`, again preserving
-learning and the pending outbox exactly. The object was untrashed and rechecked.
-
-Deletion confirmation replay now reconstructs an absent conflict from validated
-local branch history and the matching tombstone before applying existing branch
-and entity checks. This covers undo-before-deletion receivers that did not create
-the card-conflict row seen by deletion-before-undo receivers. The existing
-four-replica regression reproduced the real replay rejection, verifies rejection
-of an altered branch ID and confirms deletion under both delivery orders. All 20
-sync-engine tests passed in 1.48 seconds. Runtime `52d9061` reconciled B without
-pending changes or conflicts. Its native WebView closed in 56 ms while a
-Google-targeted HTTPS CONNECT request awaited a stalled process-local proxy
-response. The owned native process exited, its one pending record remained exact
-and normal-network restart/publication passed. The controlled proxy was stopped.
-
-Final history readback found one active undo flag on the already deleted B card.
-Deletion confirmation now marks that card's retained ratings/undos inactive.
-The four-replica regression checks full history equality in addition to content,
-quota and branch validation; all 20 sync-engine tests passed in 3.17 seconds.
-Final native history and first-connect replacement readback remain pending.
-
 | Scenario | Verified status |
 | --- | --- |
-| A OAuth/root/checkpoint and B initialization | Passed real publication, validated remote preview and native initialization |
-| Offline vocabulary/examples/grammar/categories/cards/settings/conflicts/quotas | Native content/settings and initial rating/undo convergence passed; conflict detected; resolution retry, later deletion/quota checks and listening remain pending |
-| Offline commit, force-close/restart, automatic upload resume | Passed with exact records/progress/outbox preservation and automatic authenticated upload |
-| Copied C replica rotation and publication | Rotation, original pending provenance, new sequence one and automatic publication passed; final convergence pending |
-| Own test-object damage, quarantine and repair | Pending |
-| Network-in-flight shutdown and credential audit | Actual credential audit and normal authenticated close passed; in-flight shutdown pending |
+| A OAuth/root/checkpoint and B initialization | Same-account authorization, real publication, validated remote preview and native initialization passed |
+| Offline learning, settings, conflicts, history, deletion and quotas | Text/card operations, saved-note branch selection, deletion confirmation, late edit/undo non-resurrection, exact saved schedules/history and quota convergence passed |
+| Offline commit, force-close/restart, automatic upload resume | Exact records/progress/three pending operations survived restart; authenticated publication resumed automatically |
+| Copied C replica rotation and publication | Original pending provenance retained; fresh replica started sequence one; publication and final A/B/C convergence passed |
+| Own test-object damage, quarantine and repair | Invalid and trashed metadata quarantined sync; local learning/outbox stayed exact; original bytes restored, object untrashed and explicit recheck passed |
+| Network-in-flight shutdown and credential audit | WebView closed in 56 ms during a stalled Google-targeted CONNECT request; process exited; pending operation survived restart/publication; actual-token audit found zero matches |
 
-The original portable ZIP is retained. A/B use separately rebuilt native
-executables; no new portable ZIP acceptance is claimed. Listening/full-audio,
-other-platform, clean-machine and release acceptance remain unrun. Keep #238
-open and PR #239 draft until the required provider/native scenarios pass.
+Runtime `692b7a8` created a complete test dataset. Empty B previewed one vocabulary
+record, one grammar record and one category, then applied 14 operations. Native
+readback verified examples, source references, grammar card, categories, settings
+and rating/undo state. Process-local network failure produced `offline`; A/B/C
+published retained changes automatically after normal access returned.
+
+Concurrent offline note edits produced the same conflict on A/B. Saved branch
+selection propagated across all devices. A shared grammar rating raised daily
+new-card usage from one to two. Offline deletion, late undo and late content edit
+kept the record deleted and returned usage to one under both delivery orders.
+Explicit confirmation cleared the retained grammar/card conflicts on all devices.
+
+Only the verified synthetic root's `dataset.json` was damaged or trashed through
+Drive API. Native readback confirmed exact local learning/outbox preservation.
+Restoration and explicit recheck resumed sync. Final cloud readback confirmed the
+original metadata bytes and untrashed state. The earlier incomplete synthetic
+root and unrelated Drive data remain preserved.
+
+Shutdown used a process-local CONNECT proxy stalling a Google-targeted request.
+The measurement runs from native `finish_close` request to WebView close; it does
+not measure a stalled live Google server response. The owned process exited and
+one pending record survived restart/publication. The proxy was stopped.
+Final A/B/C `finish_close` calls closed their WebViews; all three owned processes
+exited normally. [Close receipt](../../../target/issue-238-current/real-drive-1796251139199/final-close.json).
+
+## First-connect replacement and backup
+
+B's native text-only replacement preview and installation passed. It retained
+the dataset/folder binding and assigned a fresh replica. The automatic preservation
+backup is 23,962 bytes and contains `manifest.json` plus logical snapshot v6.
+Readback verified seven history entries, three conflict records, tombstones and
+the former deleted-card undo activity flag, preserving B's pre-replacement state.
+Final A/B/C history flags and saved schedules matched exactly after replacement.
+
+Retained proof: [final receipt](../../../target/issue-238-current/real-drive-1796251139199/receipt.json),
+[backup assertions](../../../target/issue-238-current/real-drive-1796251139199/inspect-preservation.py)
+and [backup receipt](../../../target/issue-238-current/real-drive-1796251139199/preservation-backup-receipt.json).
+
+## Native corrections and focused verification
+
+| Source | Resulting behavior | Verification |
+| --- | --- | --- |
+| `06465d7` | Renderer OAuth actions map to native OAuth actions | Eight native runtime tests passed in 0.50 s; real authorization passed |
+| `692b7a8` | Folder creation requests full verified metadata | 35 Drive adapter tests passed in 6.49 s; real root initialization passed |
+| `8030428` | Saved vocabulary/grammar/category branches reserve card-history metadata for card progress | 20 sync-engine tests passed in 1.45 s; native saved-note selection propagated |
+| `2efd532` | Invalid protocol, unsupported features, limits, input and hash errors retain quarantine | Nine runtime tests passed in 0.66 s; real corrupt metadata quarantined A/B/C |
+| `52d9061` | Deletion confirmation uses validated branch history and matching tombstone when a receiver lacks the conflict row | 20 sync-engine tests passed in 1.48 s; both delivery orders and altered-branch rejection covered |
+| `9644a70` | Confirmed deleted-card ratings/undos are inactive on every receiver | 20 sync-engine tests passed in 3.17 s with full history equality; final native A/B/C readback passed |
+
+Formatting, locked compilation and documentation checks passed during these
+changes. Latest packaged-protocol native release compilation passed at `9644a70`.
+Compilation stayed separate from the unchanged hard 60-second test execution limit.
+
+Final documentation check: `pnpm test:docs` passed (626 documents, 4,701 local
+links); `git diff --check` passed. Final readbacks used the retained
+`inspect-preservation.py`, `audit-tokens.py` and `cloud-probe.py inventory` helpers
+with Python `-X utf8`; native device cleanup used `finish_close`.
+
+## Credentials and cloud measurements
+
+External Desktop OAuth configuration was supplied only at native runtime.
+Current A/B/C access tokens, refresh tokens and client values were compared in
+memory against 4,205 source, renderer, binary, log, JSON and learning database
+files plus two archives, including the retained portable ZIP and preservation
+backup: zero matches across 1,787,320,759 bytes. Native credentials are DPAPI-
+protected in separate slots. Raw tokens were neither printed nor persisted by
+the audit. Private crash dumps remain outside publishable artifacts.
+[Audit helper](../../../target/issue-238-current/real-drive-1796251139199/audit-tokens.py)
+and [audit receipt](../../../target/issue-238-current/real-drive-1796251139199/token-audit.json).
+
+Final test-root inventory: 33 objects, 51,411 stored bytes. The diagnostic probe
+recorded 25 requests, 40,315 response bytes, 233 uploaded bytes and 13.852 seconds
+across its inventory/damage/repair actions. Final inventory/restoration readback
+used four requests, 14,388 response bytes and 1.568 seconds.
+These are diagnostic-probe measurements; native API totals are uninstrumented.
+[Probe receipt](../../../target/issue-238-current/real-drive-1796251139199/cloud-probe-receipt.json)
+and [inventory](../../../target/issue-238-current/real-drive-1796251139199/cloud-inventory.json).
+
+## Limitations
+
+The original portable ZIP remains unchanged; A/B/C used separately rebuilt
+native executables. New-ZIP, listening-card/full-audio, other-platform native,
+clean-machine, Google production review and release acceptance remain unrun.
+The package has no admitted speech bundle. Browser access host and native pipe
+were unavailable; Drive damage/repair used API and learning checks used native
+WebView/IPC. One retained startup dump identifies `RTSSHooks64.dll + 0x1490AF`;
+a same-binary restart recovered and the user reported RTSS closed.
+Keep #238 open and PR #239 draft for the remaining acceptance gates.
