@@ -1,7 +1,6 @@
 use std::{
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
 };
 
 use lexique_dictionary::{Lookup, Sense};
@@ -216,8 +215,7 @@ pub(crate) fn open(path: &DatabasePath) -> Result<Connection, String> {
     let connection =
         Connection::open_with_flags(&path.0, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
             .map_err(|error| format!("Could not open learning database: {error}"))?;
-    connection
-        .busy_timeout(Duration::from_secs(5))
+    lexique_storage::configure_learning_connection(&connection)
         .map_err(|error| error.to_string())?;
     lexique_storage::initialize(&connection).map_err(|error| error.to_string())?;
     Ok(connection)
@@ -1151,6 +1149,7 @@ pub fn finish_close(app: tauri::AppHandle) -> Result<(), String> {
         .state::<crate::backup_operations::BackupOperations>()
         .begin_close()?;
     crate::startup::report_lifecycle(&app, "[native-lifecycle] finish_close accepted");
+    crate::sync_runtime::stop_app(&app);
     let result = app.state::<CloseAuthorization>().finish(|| {
         crate::selection::selection_cancel(app.clone())?;
         if let Some(tasks) = app.try_state::<crate::speech_tasks::SpeechTasks>() {

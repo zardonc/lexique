@@ -4,6 +4,7 @@ import { App } from './App';
 import { runtime } from './platform/runtime';
 import { ScreenCapture } from './screen-capture';
 import './styles.css';
+import './sync.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Application root is missing');

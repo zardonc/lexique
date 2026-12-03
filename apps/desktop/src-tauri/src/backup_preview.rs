@@ -306,6 +306,7 @@ pub fn prepare_preview(
         .map_err(|(_, e)| format!("Could not close staged learning database: {e}"))?;
     let readback = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("Could not reopen staged learning database for verification: {e}"))?;
+    storage::configure_learning_connection(&readback).map_err(|e| e.to_string())?;
     verify_database(&readback, &verified.snapshot)?;
     verify_managed_audio(&readback, &database, &verified, cancelled)?;
     readback

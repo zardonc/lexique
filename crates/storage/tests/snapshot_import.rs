@@ -223,11 +223,9 @@ fn snapshot_import_rejects_unicode_equivalent_headwords_without_writes() {
     let mut source = Connection::open_in_memory().unwrap();
     initialize(&source).unwrap();
     saved_word(&mut source, "save-original", "été");
+    saved_word(&mut source, "save-second", "hiver");
     let mut snapshot = export_learning_snapshot(&mut source, CAPTURED_AT).unwrap();
-    let mut duplicate = snapshot.records[0].clone();
-    duplicate.id += 1;
-    duplicate.headword = "e\u{301}te\u{301}".into();
-    snapshot.records.push(duplicate);
+    snapshot.records[1].headword = "e\u{301}te\u{301}".into();
 
     let mut target = Connection::open_in_memory().unwrap();
     initialize(&target).unwrap();

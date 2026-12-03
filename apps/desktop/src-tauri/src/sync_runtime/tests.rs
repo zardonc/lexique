@@ -1,0 +1,731 @@
+use super::*;
+use lexique_sync as wire;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct PendingRemote(AtomicUsize);
+
+#[test]
+fn incremental_inventory_keeps_unchanged_objects_and_applies_removals_and_rescans() {
+    let object = |id: &str, path: &str, bytes| wire::RemoteObject {
+        object_id: id.into(),
+        path: path.into(),
+        bytes: wire::Counter(bytes),
+    };
+    let mut objects = vec![
+        object("metadata", "dataset.json", 1),
+        object("old", "commits/old.json", 2),
+    ];
+    let page = crate::google_drive::ChangePage {
+        objects: vec![object("new", "commits/new.json", 3)],
+        removed_ids: vec!["old".into()],
+        next_page_token: None,
+        new_start_page_token: Some("cursor".into()),
+        rescanned: false,
+    };
+    update_inventory(&mut objects, &page);
+    assert_eq!(
+        objects,
+        vec![
+            object("metadata", "dataset.json", 1),
+            object("new", "commits/new.json", 3)
+        ]
+    );
+    let cache = DriveInventory {
+        objects,
+        token: "cursor".into(),
+        rescanned_at: Some(100),
+    };
+    let restored: DriveInventory =
+        serde_json::from_str(&serde_json::to_string(&cache).unwrap()).unwrap();
+    assert_eq!(restored.token, "cursor");
+    assert!(!rescan_due(&restored, 86_499));
+    assert!(rescan_due(&restored, 86_500));
+    assert!(rescan_due(&restored, 99));
+    let mut objects = restored.objects;
+    update_inventory(
+        &mut objects,
+        &crate::google_drive::ChangePage {
+            rescanned: true,
+            ..page
+        },
+    );
+    assert_eq!(objects, vec![object("new", "commits/new.json", 3)]);
+}
+
+#[test]
+fn unchanged_byo_client_keeps_tokens_and_reloads_after_restart() {
+    #[derive(Default)]
+    struct Credentials(Mutex<std::collections::BTreeMap<String, String>>);
+    impl CredentialStore for Credentials {
+        fn read(&self, slot: &str) -> Result<Option<String>, String> {
+            Ok(self.0.lock().unwrap().get(slot).cloned())
+        }
+        fn write(&self, slot: &str, value: &str) -> Result<(), String> {
+            self.0.lock().unwrap().insert(slot.into(), value.into());
+            Ok(())
+        }
+        fn clear(&self, slot: &str) -> Result<(), String> {
+            self.0.lock().unwrap().remove(slot);
+            Ok(())
+        }
+    }
+    let credentials = Credentials::default();
+    let client = "fixture.apps.googleusercontent.com";
+    assert!(save_client(&credentials, Some(client)).unwrap());
+    credentials
+        .write("google_drive_oauth", "retained-token")
+        .unwrap();
+    assert_eq!(read_client(&credentials).unwrap().as_deref(), Some(client));
+    assert!(!save_client(&credentials, Some(client)).unwrap());
+    assert_eq!(
+        credentials.read("google_drive_oauth").unwrap().as_deref(),
+        Some("retained-token")
+    );
+    assert!(save_client(&credentials, None).unwrap());
+    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+    assert!(read_client(&credentials).unwrap().is_none());
+}
+
+#[test]
+fn unrecognized_storage_errors_preserve_persisted_quarantine() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let error = retain_sync_error::<std::io::Error>(
+        &db,
+        storage::SyncError::Storage(storage::StorageError::Invalid(
+            "Frozen batch bytes are incomplete".into(),
+        )),
+    );
+    assert!(error.contains("Frozen batch bytes are incomplete"));
+    assert_eq!(
+        persisted_failure_state(&db, "Frozen batch bytes are incomplete"),
+        "quarantined"
+    );
+    db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
+        .unwrap();
+    assert_eq!(
+        persisted_failure_state(&db, &DriveError::Transport.to_string()),
+        "offline"
+    );
+}
+
+#[test]
+fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() {
+    struct Unreadable;
+    impl CredentialStore for Unreadable {
+        fn read(&self, _: &str) -> Result<Option<String>, String> {
+            Err("DPAPI cannot decrypt".into())
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    assert!(save_client(&Unreadable, Some("replacement.apps.googleusercontent.com")).unwrap());
+    assert!(save_client(&Unreadable, None).unwrap());
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let mut view = read_view(&db, false).unwrap();
+    assert!(load_client(&Unreadable, &mut view).is_none());
+    assert_eq!(view.state, "reauthorization_needed");
+    assert!(view.error.unwrap().contains("DPAPI cannot decrypt"));
+    let mut errors = Some("Original sync failure".into());
+    append_error(&mut errors, "Secondary storage failure");
+    assert_eq!(
+        errors.as_deref(),
+        Some("Original sync failure; Secondary storage failure")
+    );
+    for error in [
+        "maintenance_busy",
+        "Invalid local backup",
+        "Could not retain sync retry timer",
+    ] {
+        assert_eq!(failure_state(error), "unavailable");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recovery() {
+    use base64::Engine;
+    let root = std::env::temp_dir().join(format!("lexique-byo-recovery-{}", std::process::id()));
+    assert!(!root.exists());
+    std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
+    let path = root.join("Lexique-data/db/lexique.sqlite3");
+    let db = Connection::open(&path).unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('local-learning-fixture','preserved')",
+        [],
+    )
+    .unwrap();
+    let credentials = crate::translation_credentials::WindowsCredentials::new(&path).unwrap();
+    credentials
+        .write("deepl", "retained-translation-key")
+        .unwrap();
+    credentials
+        .write("google_drive_client", "fixture.apps.googleusercontent.com")
+        .unwrap();
+    let file = root.join("Lexique-data/config/service-credentials.json");
+    let mut slots: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    slots.insert(
+        "google_drive_client".into(),
+        base64::engine::general_purpose::STANDARD.encode(b"damaged DPAPI"),
+    );
+    std::fs::write(&file, serde_json::to_vec(&slots).unwrap()).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    let mut view = read_view(&db, false).unwrap();
+    assert!(load_client(&credentials, &mut view).is_none());
+    assert_eq!(view.state, "reauthorization_needed");
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert!(save_client(&credentials, Some("replacement.apps.googleusercontent.com")).unwrap());
+    assert_eq!(
+        read_client(&credentials).unwrap().as_deref(),
+        Some("replacement.apps.googleusercontent.com")
+    );
+    assert_eq!(
+        credentials.read("deepl").unwrap().as_deref(),
+        Some("retained-translation-key")
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT value FROM app_metadata WHERE key='local-learning-fixture'",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "preserved"
+    );
+    drop(credentials);
+    drop(db);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn ipc_accepts_renderer_oauth_actions() {
+    assert!(matches!(
+        serde_json::from_str::<SyncAction>(r#"{"action":"oauth_start"}"#).unwrap(),
+        SyncAction::OAuthStart {}
+    ));
+    assert!(matches!(
+        serde_json::from_str::<SyncAction>(r#"{"action":"oauth_cancel"}"#).unwrap(),
+        SyncAction::OAuthCancel {}
+    ));
+}
+
+#[test]
+fn ipc_rejects_unknown_fields_invalid_intervals_and_unstable_branch_names() {
+    assert!(serde_json::from_str::<SyncAction>(r#"{"action":"manual","path":"private"}"#).is_err());
+    let invalid: SyncAction = serde_json::from_str(r#"{"action":"interval","minutes":1}"#).unwrap();
+    assert!(invalid.validate().is_err());
+    let valid: SyncAction = serde_json::from_str(r#"{"action":"interval","minutes":15}"#).unwrap();
+    assert!(valid.validate().is_ok());
+    assert!(local_main("main", "tauri://localhost/").is_ok());
+    assert!(local_main("main", "https://example.org/").is_err());
+    assert!(local_main("ocr-1", "tauri://localhost/").is_err());
+    assert_eq!(
+        local_main("main", "http://127.0.0.1:1420/").is_ok(),
+        cfg!(debug_assertions)
+    );
+    assert!(local_main("main", "http://127.0.0.1:9000/").is_err());
+}
+#[test]
+fn ipc_validates_all_payload_boundaries_and_provider_status_is_durable() {
+    for input in [
+        r#"{"action":"oauth_start","token":"forbidden"}"#,
+        r#"{"action":"disconnect","path":"forbidden"}"#,
+        r#"{"action":"preview","folder_id":"a","path":"forbidden"}"#,
+        r#"{"action":"repair","choice":"delete"}"#,
+        r#"{"action":"resolve","conflict_id":"a","selected_op_id":"a","secret":"forbidden"}"#,
+    ] {
+        assert!(
+            serde_json::from_str::<SyncAction>(input).is_err(),
+            "{input}"
+        );
+    }
+    for input in [
+        r#"{"action":"preview","folder_id":"../../private"}"#,
+        r#"{"action":"connect","folder_id":null,"choice":"replace_local"}"#,
+        r#"{"action":"history","limit":0}"#,
+        r#"{"action":"history","limit":101}"#,
+        r#"{"action":"card_history","card_sync_id":""}"#,
+        r#"{"action":"resolve","conflict_id":"a","selected_op_id":null,"result":null}"#,
+        r#"{"action":"client","client_id":"not-a-google-client"}"#,
+    ] {
+        assert!(
+            serde_json::from_str::<SyncAction>(input)
+                .unwrap()
+                .validate()
+                .is_err(),
+            "{input}"
+        );
+    }
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('sync-account-email','provider@example.test')",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        read_view(&db, false).unwrap().account_email.as_deref(),
+        Some("provider@example.test")
+    );
+    assert_eq!(
+        failure_state("Google Drive requires signing in again"),
+        "reauthorization_needed"
+    );
+    assert_eq!(
+        failure_state("Google desktop OAuth configuration is needed"),
+        "configuration_needed"
+    );
+    assert_eq!(
+        failure_state("Google Drive immutable object differs"),
+        "quarantined"
+    );
+}
+
+impl wire::RemoteSyncStore for PendingRemote {
+    type Error = std::io::Error;
+    async fn list(&self, _: &str, _: Option<&str>) -> Result<wire::RemotePage, Self::Error> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        std::future::pending().await
+    }
+    async fn get(&self, _: &str, _: usize) -> Result<Vec<u8>, Self::Error> {
+        std::future::pending().await
+    }
+    async fn put_immutable(&self, _: &str, _: &[u8]) -> Result<wire::PutOutcome, Self::Error> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn shutdown_cancels_pending_native_network_without_losing_durable_outbox() {
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
+    lexique_storage::initialize(&db).unwrap();
+    lexique_storage::save_grammar(
+        &db,
+        &lexique_storage::GrammarSaveRequest {
+            operation: "cancel-fixture".into(),
+            id: None,
+            revision: None,
+            title: "Saved before upload".into(),
+            body: "Body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    let pending = lexique_storage::sync_outbox(&db).unwrap();
+    let remote = PendingRemote(AtomicUsize::new(0));
+    let (interrupt, mut cancellation) = tokio::sync::watch::channel(0_u64);
+    let work = native_cycle(&mut db, &remote, true, &mut cancellation);
+    let stop = async {
+        tokio::task::yield_now().await;
+        interrupt.send_replace(1);
+    };
+    let (result, _) = tokio::join!(work, stop);
+    assert_eq!(result.unwrap_err(), "sync_cancelled");
+    assert_eq!(remote.0.load(Ordering::SeqCst), 1);
+    assert_eq!(lexique_storage::sync_outbox(&db).unwrap(), pending);
+}
+
+#[test]
+fn copied_databases_before_first_launch_get_distinct_replicas_and_keep_pending_records() {
+    let root = std::env::temp_dir().join(format!("lexique-copy-runtime-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("first")).unwrap();
+    std::fs::create_dir_all(root.join("second")).unwrap();
+    let first = root.join("first/learning.sqlite3");
+    let second = root.join("second/learning.sqlite3");
+    let db = Connection::open(&first).unwrap();
+    storage::initialize(&db).unwrap();
+    storage::save_grammar(
+        &db,
+        &storage::GrammarSaveRequest {
+            operation: "original-copy".into(),
+            id: None,
+            revision: None,
+            title: "Original".into(),
+            body: "Body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    let original = storage::sync_outbox(&db).unwrap();
+    db.close().unwrap();
+    std::fs::copy(&first, &second).unwrap();
+    let mut a = Connection::open(&first).unwrap();
+    let mut b = Connection::open(&second).unwrap();
+    let markers = root.join("outside-portable-markers");
+    installation(&mut a, &first, &markers).unwrap();
+    installation(&mut b, &second, &markers).unwrap();
+    assert_ne!(
+        storage::sync_state(&a).unwrap().replica_id,
+        storage::sync_state(&b).unwrap().replica_id
+    );
+    assert_eq!(storage::sync_outbox(&a).unwrap(), original);
+    assert_eq!(storage::sync_outbox(&b).unwrap(), original);
+    let before = storage::sync_state(&a).unwrap();
+    assert!(!installation(&mut a, &first, &markers).unwrap());
+    assert_eq!(
+        storage::sync_state(&a).unwrap().replica_id,
+        before.replica_id
+    );
+    drop(a);
+    drop(b);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn manual_triggers_coalesce_and_shutdown_rejects_new_actions_immediately() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let (commands, _receiver) = mpsc::channel(32);
+    let (interrupt, _cancellation) = watch::channel(0);
+    let runtime = SyncRuntime {
+        view: Arc::new(Mutex::new(read_view(&db, false).unwrap())),
+        commands,
+        manual: Arc::new(AtomicBool::new(false)),
+        running: Arc::new(AtomicBool::new(false)),
+        stopped: Arc::new(AtomicBool::new(false)),
+        notify: Arc::new(Notify::new()),
+        interrupt,
+        thread: Mutex::new(None),
+    };
+    assert!(matches!(
+        runtime.action(SyncAction::Manual {}).await.unwrap(),
+        SyncResponse::Accepted { started: true }
+    ));
+    assert!(matches!(
+        runtime.action(SyncAction::Manual {}).await.unwrap(),
+        SyncResponse::Accepted { started: false }
+    ));
+    let start = Instant::now();
+    runtime.stop();
+    assert!(start.elapsed() < Duration::from_millis(100));
+    assert!(runtime.action(SyncAction::Manual {}).await.is_err());
+}
+
+#[derive(Default)]
+struct BatchRemote {
+    files: Mutex<std::collections::BTreeMap<String, Vec<u8>>>,
+    requests: AtomicUsize,
+    uploads: AtomicUsize,
+}
+impl wire::RemoteSyncStore for BatchRemote {
+    type Error = std::io::Error;
+    async fn list(&self, prefix: &str, _: Option<&str>) -> Result<wire::RemotePage, Self::Error> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        Ok(wire::RemotePage {
+            objects: self
+                .files
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(path, _)| path.starts_with(prefix))
+                .map(|(path, bytes)| wire::RemoteObject {
+                    path: path.clone(),
+                    object_id: path.clone(),
+                    bytes: wire::Counter(bytes.len() as u64),
+                })
+                .collect(),
+            next_cursor: None,
+        })
+    }
+    async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        let bytes = self
+            .files
+            .lock()
+            .unwrap()
+            .get(path)
+            .cloned()
+            .ok_or(std::io::ErrorKind::NotFound)?;
+        assert!(bytes.len() <= max);
+        Ok(bytes)
+    }
+    async fn put_immutable(
+        &self,
+        path: &str,
+        bytes: &[u8],
+    ) -> Result<wire::PutOutcome, Self::Error> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        self.uploads.fetch_add(1, Ordering::SeqCst);
+        let mut files = self.files.lock().unwrap();
+        if let Some(previous) = files.get(path) {
+            assert_eq!(previous, bytes);
+            return Ok(wire::PutOutcome::AlreadyPresent);
+        }
+        files.insert(path.into(), bytes.into());
+        Ok(wire::PutOutcome::Created)
+    }
+}
+
+#[tokio::test]
+async fn native_cycle_preserves_protocol_quarantine_and_pending_learning() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let remote = BatchRemote::default();
+    storage::synchronize(&mut db, &remote).await.unwrap();
+    storage::save_grammar(
+        &db,
+        &storage::GrammarSaveRequest {
+            operation: "quarantine-pending".into(),
+            id: None,
+            revision: None,
+            title: "Preserve pending learning".into(),
+            body: "Exact body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    let pending = storage::sync_outbox(&db).unwrap();
+    let uploads = remote.uploads.load(Ordering::SeqCst);
+    let original = remote.files.lock().unwrap()["dataset.json"].clone();
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    for mutation in ["truncated", "protocol_version", "encryption"] {
+        let mut metadata: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        let bytes = match mutation {
+            "truncated" => b"{".to_vec(),
+            "protocol_version" => {
+                metadata[mutation] = 2.into();
+                serde_json::to_vec(&metadata).unwrap()
+            }
+            _ => {
+                metadata[mutation] = "future".into();
+                serde_json::to_vec(&metadata).unwrap()
+            }
+        };
+        remote
+            .files
+            .lock()
+            .unwrap()
+            .insert("dataset.json".into(), bytes);
+        let error = native_cycle(&mut db, &remote, true, &mut cancellation)
+            .await
+            .unwrap_err();
+        assert_eq!(failure_state(&error), "quarantined", "{error}");
+        assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+        assert_eq!(
+            storage::list_grammar(&db, "", "created-asc").unwrap().len(),
+            1
+        );
+        assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+    }
+}
+
+#[tokio::test]
+async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_nonempty_replacement()
+ {
+    let remote = BatchRemote::default();
+    let mut source = Connection::open_in_memory().unwrap();
+    storage::initialize(&source).unwrap();
+    storage::synchronize(&mut source, &remote).await.unwrap();
+    storage::save_grammar(
+        &source,
+        &storage::GrammarSaveRequest {
+            operation: "incremental".into(),
+            id: None,
+            revision: None,
+            title: "After complete checkpoint".into(),
+            body: "Exact incremental content".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap();
+    storage::synchronize(&mut source, &remote).await.unwrap();
+    let uploads = remote.uploads.load(Ordering::SeqCst);
+    let mut empty = Connection::open_in_memory().unwrap();
+    storage::initialize(&empty).unwrap();
+    let report = bootstrap_empty_dataset(&mut empty, &remote)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(report.status, storage::SyncStatus::UpToDate);
+    assert_eq!(
+        storage::list_grammar(&empty, "", "created-asc").unwrap()[0].body,
+        "Exact incremental content"
+    );
+    assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+    assert!(storage::sync_outbox(&empty).unwrap().is_empty());
+    let requests = remote.requests.load(Ordering::SeqCst);
+    assert!(
+        bootstrap_empty_dataset(&mut empty, &remote)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(remote.requests.load(Ordering::SeqCst), requests);
+    for corrupt in [false, true] {
+        let mut empty = Connection::open_in_memory().unwrap();
+        storage::initialize(&empty).unwrap();
+        let path = remote
+            .files
+            .lock()
+            .unwrap()
+            .keys()
+            .find(|p| p.starts_with("snapshots/"))
+            .unwrap()
+            .clone();
+        let bytes = remote.files.lock().unwrap().remove(&path).unwrap();
+        if corrupt {
+            remote
+                .files
+                .lock()
+                .unwrap()
+                .insert(path.clone(), b"invalid checkpoint".to_vec());
+        }
+        let report = bootstrap_empty_dataset(&mut empty, &remote)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(report.status, storage::SyncStatus::UpToDate);
+        assert!(
+            storage::list_grammar(&empty, "", "created-asc")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(storage::sync_outbox(&empty).unwrap().is_empty());
+        remote.files.lock().unwrap().insert(path, bytes);
+    }
+    let mut deleted = Connection::open_in_memory().unwrap();
+    storage::initialize(&deleted).unwrap();
+    let note = storage::save_grammar(
+        &deleted,
+        &storage::GrammarSaveRequest {
+            operation: "deleted".into(),
+            id: None,
+            revision: None,
+            title: "Removed".into(),
+            body: "Body".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap()
+    .record;
+    storage::delete_grammar(&deleted, note.id, note.revision).unwrap();
+    assert!(!storage::sync_local_is_empty(&deleted).unwrap());
+    assert!(
+        bootstrap_empty_dataset(&mut deleted, &remote)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_upload() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let remote = BatchRemote::default();
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    let mut cards = vec![];
+    for index in 0..3 {
+        let note = storage::save_grammar(
+            &db,
+            &storage::GrammarSaveRequest {
+                operation: format!("note-{index}"),
+                id: None,
+                revision: None,
+                title: format!("Note {index}"),
+                body: "Body".into(),
+                category_ids: vec![],
+            },
+            100,
+        )
+        .unwrap()
+        .record;
+        let note = storage::save_grammar_card(
+            &db,
+            &storage::GrammarCardRequest {
+                operation: format!("card-{index}"),
+                id: note.id,
+                revision: note.revision,
+                question: "Question".into(),
+                answer: "Answer".into(),
+            },
+            101,
+        )
+        .unwrap()
+        .record;
+        cards.push(note.card.unwrap().id);
+    }
+    native_cycle(&mut db, &remote, true, &mut cancellation)
+        .await
+        .unwrap();
+    let start = Instant::now();
+    let mut schedule = Schedule::new(start, 5);
+    assert_eq!(
+        schedule.due(start + Duration::from_secs(5), false),
+        Some(false)
+    );
+    schedule.completed(start + Duration::from_secs(5), false, true, 0);
+    let requests = remote.requests.load(Ordering::SeqCst);
+    for (index, card) in cards.into_iter().enumerate() {
+        storage::rate_card(
+            &mut db,
+            &storage::RatingRequest {
+                operation: format!("rating-{index}"),
+                card_id: card,
+                expected_revision: 0,
+                rating: storage::Rating::Good,
+                now: 1_800_000_100,
+                timezone: "UTC".into(),
+            },
+        )
+        .unwrap();
+        let pending = db
+            .query_row(
+                "SELECT max(rowid) FROM sync_outbox WHERE published_at IS NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        schedule.observe(start + Duration::from_secs(index as u64 * 10), pending);
+        assert_eq!(remote.requests.load(Ordering::SeqCst), requests);
+    }
+    assert_eq!(schedule.due(start + Duration::from_secs(49), false), None);
+    assert_eq!(
+        schedule.due(start + Duration::from_secs(50), false),
+        Some(true)
+    );
+    let report = native_cycle(&mut db, &remote, true, &mut cancellation)
+        .await
+        .unwrap();
+    assert_eq!(report.published, 1);
+    assert_eq!(report.pending, 0);
+    let batches = remote
+        .files
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(path, _)| path.starts_with("commits/"))
+        .map(|(_, bytes)| wire::decode_json::<wire::CommitManifest>(bytes.as_slice()).unwrap())
+        .filter(|manifest| manifest.commit_type == wire::CommitType::OplogBatch)
+        .collect::<Vec<_>>();
+    assert_eq!(batches.len(), 1);
+    assert_eq!(
+        batches[0]
+            .objects
+            .iter()
+            .map(|object| object.record_count)
+            .sum::<u32>(),
+        3
+    );
+    let uploads = remote.uploads.load(Ordering::SeqCst);
+    assert_eq!(
+        native_cycle(&mut db, &remote, true, &mut cancellation)
+            .await
+            .unwrap()
+            .published,
+        0
+    );
+    assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+}

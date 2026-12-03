@@ -7,11 +7,23 @@ use std::{
 
 use candidate as review;
 pub use candidate::{QueueAudioMetadata, QueueCard, ReviewProgress};
-pub use lexique_storage::{ReviewScope, StorageError, review_scope};
+pub use lexique_storage::{
+    RatingRequest, ReviewScope, StorageError, VocabularyRecord, auto_enroll, get, get_grammar,
+    review_cards, review_progress, review_scope, review_settings,
+};
 #[path = "../src/queue_cache.rs"]
 mod queue_cache;
+#[allow(dead_code)]
+#[path = "../src/sync.rs"]
+mod sync;
+#[allow(dead_code)]
+#[path = "../src/sync_history.rs"]
+mod sync_history;
 pub use queue_cache::*;
 use rusqlite::{Connection, TransactionBehavior, params};
+
+// Keep other fixture writes out of V03's measured writer contention.
+static DATABASE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[allow(dead_code)]
 mod candidate {
@@ -31,6 +43,10 @@ mod candidate {
         tx: rusqlite::Transaction<'_>,
         ids: &[i64],
     ) -> Result<Vec<BatchOutcome>, StorageError> {
+        tx.execute(
+            "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
+            [],
+        )?;
         let mut outcomes = vec![];
         for &id in ids {
             tx.execute_batch("SAVEPOINT word")?;
@@ -97,6 +113,9 @@ fn database_at(parent: &Path, count: i64) -> (PathBuf, Connection) {
 
 #[test]
 fn v03_unique_identity_partial_failures_progress_pause_and_replay() {
+    let _serial = DATABASE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let (_, mut connection) = database(3);
     let cards = lexique_storage::add_review(&mut connection, 1).unwrap();
     lexique_storage::rate_card(
@@ -149,6 +168,9 @@ fn v03_unique_identity_partial_failures_progress_pause_and_replay() {
 
 #[test]
 fn v03_per_word_failure_rolls_back_first_card_and_commit_failure_reports_no_success() {
+    let _serial = DATABASE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let (path, mut connection) = database(3);
     connection.execute_batch("CREATE TRIGGER fail_word BEFORE INSERT ON review_cards WHEN NEW.vocabulary_id=2 AND NEW.kind='listening' BEGIN SELECT RAISE(ABORT,'injected second card failure'); END").unwrap();
     let outcomes = candidate::batch(&mut connection, &[1, 2, 3]).unwrap();
@@ -181,6 +203,9 @@ fn v03_per_word_failure_rolls_back_first_card_and_commit_failure_reports_no_succ
 
 #[test]
 fn v03_candidate_transaction_sizes_and_competing_notes_and_ratings() {
+    let _serial = DATABASE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let parent = std::env::var_os("V03_TIMING_DB_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(default_database_parent);

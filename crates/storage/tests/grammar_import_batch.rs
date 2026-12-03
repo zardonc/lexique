@@ -232,6 +232,24 @@ fn paired_updates_preserve_active_and_paused_learning_and_categories_without_ree
         assert_eq!(record.card.as_ref().unwrap().answer, " New A \n");
     }
     let mut after = serde_json::to_value(export_learning_snapshot(&mut db, 2000).unwrap()).unwrap();
+    let outbox = sync_outbox(&db).unwrap();
+    for identity in before["sync_learning"]["identities"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if identity["entity"]["entity_kind"] == "grammar" {
+            let head = outbox
+                .iter()
+                .rev()
+                .find(|op| {
+                    op.entity.as_ref().is_some_and(|e| {
+                        e.sync_id == identity["entity"]["sync_id"].as_str().unwrap()
+                    })
+                })
+                .unwrap();
+            identity["entity"]["parent_op_id"] = head.op_id.clone().into();
+        }
+    }
     before.as_object_mut().unwrap().remove("grammar_records");
     after.as_object_mut().unwrap().remove("grammar_records");
     for (key, value) in before.as_object().unwrap() {

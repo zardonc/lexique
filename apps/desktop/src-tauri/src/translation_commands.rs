@@ -9,7 +9,7 @@ use std::{
 use tauri::{Emitter, State};
 
 use crate::{
-    translation_store::{CredentialStore, valid_slot},
+    translation_store::{CredentialStore, valid_translation_slot as valid_slot},
     vocabulary::{DatabasePath, open},
 };
 

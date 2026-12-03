@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/storage", "crates/dictionary", "apps/desktop/src-tauri"]
+members = ["crates/core", "crates/storage", "crates/dictionary", "crates/sync", "apps/desktop/src-tauri"]
 exclude = ["vendor/fsrs-6.6.2", "vendor/chrono-tz-0.10.4"]
 resolver = "3"
 

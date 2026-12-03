@@ -923,6 +923,8 @@ fn rollback(
 fn validate_current(database: &DatabasePath) -> Result<(), String> {
     let connection = Connection::open_with_flags(&database.0, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| format!("Could not validate restored database: {error}"))?;
+    lexique_storage::configure_learning_connection(&connection)
+        .map_err(|error| error.to_string())?;
     let schema: u32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|error| error.to_string())?;

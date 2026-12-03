@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{Example, ImportSource, SaveRequest, Snapshot, StorageError, VocabularyRecord};
@@ -46,7 +46,7 @@ pub fn save_note_import_batch(
     crate::grammar::validate_operation(operation)?;
     let request = serde_json::to_string(&(items, skipped))?;
     let key = format!("note-import-{operation}");
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let transaction = crate::sync::begin_write(connection)?;
     let receipt: Option<String> = transaction
         .query_row(
             "SELECT value FROM app_metadata WHERE key = ?1",
