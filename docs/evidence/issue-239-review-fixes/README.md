@@ -113,3 +113,13 @@ token can still be revoked after its saved slot becomes unreadable.
 The reviewed `1085d9f` head has all 11 CI checks passing, including macOS Intel.
 That establishes CI recovery for that head; subsequent changes require their own CI.
 Portable package results are recorded in [current-package.md](../issue-238/current-package.md).
+
+Runtime source `6a39012` passes actual configured portable execution and real
+same-account Drive refresh/publication on copied synthetic A/B directories without
+runtime OAuth configuration or BYO selection. Note/example/rating propagation,
+zero pending/conflicts, restart preservation and idempotent rating passed; all
+three processes exited normally. The actual-value audit verifies the supplied
+client only in the native executable and no prior or refreshed tokens in the
+package, frontend, SQLite, logs or evidence. Fresh consent-page and cross-computer
+acceptance remain open; this targeted run does not replace the earlier provider
+scenario matrix.

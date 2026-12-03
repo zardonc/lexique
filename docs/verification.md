@@ -1377,3 +1377,11 @@ B 空库隔离通过，三个测试进程退出码均为 0 且已停止。实际
 构建参数及私有临时别名 3 项、lint／类型检查／前端构建通过，详见
 [验证记录](evidence/issue-239-review-fixes/README.md#default-oauth-and-disconnect-verification)。
 `1085d9f` 的 11 项 CI 均通过，含 macOS Intel；后续源码需要独立确认。
+
+源码 `6a39012` 的[默认客户端双设备包](evidence/issue-238/current-package.md#dual-device-package-with-native-default-oauth-at-6a39012)
+含 188 个核验文件、53,402,023 字节。打包程序的本地保存／评分／重启／幂等检查通过；
+独立复制的 A/B 测试库清除 BYO 后，不设置运行时配置，以包内默认客户端实际刷新
+过期凭据并访问 Google Drive。A 的词条／例句／评分在 B 保留，两端待上传和冲突为零，
+A 重启后评分幂等，三个进程退出码均为 0。真实客户端原值仅命中原生程序，旧及刷新后
+令牌对包／前端／SQLite／日志／证据零命中。此项复用了旧授权；全新授权页面、
+跨电脑及完整音频等验收仍待执行。

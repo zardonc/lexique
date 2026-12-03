@@ -113,3 +113,42 @@ were not compared because the private configuration was unavailable.
 Cross-computer real Google Drive, listening/full-audio, clean-machine, macOS
 execution, production OAuth and release acceptance remain open. The package has
 no speech bundle. #238 remains open and PR #239 remains draft.
+
+## Dual-device package with native default OAuth at 6a39012
+
+The [portable ZIP](../../../target/issue-238-two-device-6a39012/package/Lexique-0.1.0-windows-x64-portable.zip)
+is built from `6a3901200e8f2023b73d601b84fa57a5ece0cfa6` with the supplied private
+Desktop OAuth client embedded only in the native binary. It contains 188 verified
+files, 53,402,023 compressed bytes and 289,580,510 installed bytes. SHA256:
+`9cfa271d543c43e6603db0257db8b5829104f0922638adf68262ce4ee523b450`.
+Use the [updated Chinese steps](../../../target/issue-238-two-device-6a39012/双设备验收步骤.md)
+with the same Google test account on A/B. Normal launch requires no runtime OAuth
+environment variable or BYO Client ID. Runtime external configuration remains an
+optional override. Original packages, synthetic devices and learning data are retained.
+
+Native fixture preparation, the locked configured native build and portable
+packaging passed. Actual packaged WebView2/SQLite save/example/rating, normal
+restart, exact records/history/sync-table preservation, idempotent retry and an
+independent empty B passed in 4,481 ms. All three launches exited normally with
+code 0. The [native receipt](../../../target/issue-238-two-device-6a39012/native/local-results.json)
+records the exact source and artifact.
+
+The [real Drive receipt](../../../target/issue-238-two-device-6a39012/native/real-drive-results.json)
+passes on two copied synthetic A/B data directories with BYO selection removed
+and runtime OAuth configuration unset. Both expired protected credentials refreshed
+against real Google using the packaged default. A published a native note, example
+and rating; B retained them and their history. Both converged with zero pending
+operations and conflicts. A's normal restart retained the note and idempotent
+rating. All three hosts exited with code 0. The originals remain preserved.
+
+The [actual-value audit](../../../target/issue-238-two-device-6a39012/credential-audit.json)
+found zero access/refresh-token matches and no Client ID or secret outside the
+native binary in the archive, frontend, SQLite, logs and evidence. The supplied
+client values were present in the native executable, A/B refresh was verified,
+ZIP CRC passed and runtime learning data was absent from the ZIP. The scan covered
+422 files plus one archive, 1,512,924,171 bytes.
+
+This run reused prior authorized test credentials on one Windows host. Fresh
+consent-page authorization, cross-computer acceptance, the complete earlier
+provider scenario matrix, full audio, clean-machine, macOS and release acceptance
+remain open for this source. PR #239 remains draft and #238 remains open.
