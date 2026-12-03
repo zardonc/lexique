@@ -1,13 +1,36 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, rmSync, rmdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
-// pnpm consumes forwarded separators; add Cargo's separator at the final process boundary.
-const result = spawnSync(process.execPath, [
-  fileURLToPath(new URL('apps/desktop/node_modules/@tauri-apps/cli/tauri.js', root)),
-  'build', ...process.argv.slice(2), '--', '--locked',
-], { cwd: fileURLToPath(root), stdio: 'inherit' });
+const env = { ...process.env };
+let privateDirectory;
+let result;
+try {
+  if (env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG) {
+    if (statSync(env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG).size > 16_384) throw new Error();
+    // Google download filenames contain the Client ID; keep them out of Cargo metadata.
+    privateDirectory = mkdtempSync(join(tmpdir(), 'lexique-oauth-build-'));
+    const alias = join(privateDirectory, 'google-oauth.json');
+    copyFileSync(env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG, alias);
+    env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG = alias;
+  }
+  // pnpm consumes forwarded separators; add Cargo's separator at the final process boundary.
+  result = spawnSync(process.execPath, [
+    fileURLToPath(new URL('apps/desktop/node_modules/@tauri-apps/cli/tauri.js', root)),
+    'build', ...process.argv.slice(2), '--', '--locked',
+  ], { cwd: fileURLToPath(root), stdio: 'inherit', env });
+} catch {
+  console.error('Could not stage Desktop OAuth build configuration');
+  result = { status: 1 };
+} finally {
+  if (privateDirectory) {
+    rmSync(join(privateDirectory, 'google-oauth.json'), { force: true });
+    rmdirSync(privateDirectory);
+  }
+}
 if (result.error) console.error(result.error);
 if (result.status === 0) {
   const args = process.argv.slice(2);

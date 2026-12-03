@@ -29,7 +29,7 @@ bytes, network URL or UI branch position.
 | `create_dataset` | none | `status`; creates and initializes a separate dataset from local data |
 | `connect` | `folder_id: string|null`, `choice: 'merge'|'replace_local'|'new_dataset'` | `status` |
 | `interval` | `minutes: 0|5|15|30` | `status`; durable device-only setting |
-| `client` | `client_id: string|null` | `status`; protected native client selection, null selects external configuration |
+| `client` | `client_id: string|null` | `status`; protected native client selection, null selects the native default configuration |
 | `history` | `limit: integer`, 1–100 | `history`, newest-first `CycleHistory[]` |
 | `conflicts` | none | `conflicts`, protocol `SnapshotConflict[]` |
 | `card_history` | `card_sync_id: string` | `card_history`, protocol rating/undo `SnapshotRecord[]` |
@@ -85,12 +85,20 @@ submits the typed `ConflictValue` as `result`.
 
 ## Configuration and lifecycle
 
-Default OAuth configuration is read only from the external JSON path named by
-native runtime `LEXIQUE_GOOGLE_OAUTH_CONFIG`. Default client values never cross
-IPC. BYO selection persists in the protected `google_drive_client` slot across
-restart. Its external Desktop JSON supplies the matching client configuration;
+Default OAuth configuration is injected into the native binary at build time using
+`LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG`, a private installed Desktop OAuth JSON path.
+`pnpm desktop:build` stages a temporary fixed-name input and removes it after the build.
+An unset build input produces a binary requiring runtime configuration or BYO.
+Native runtime `LEXIQUE_GOOGLE_OAUTH_CONFIG` optionally overrides the packaged default.
+Default client values never cross IPC. BYO selection persists in the protected
+`google_drive_client` slot across restart. A matching default supplies its secret;
+a different BYO Client ID overrides the default without inheriting its secret.
+The existing `client_mode: external` value denotes either native default source;
 tokens use the separate protected `google_drive_oauth` slot. Unreadable client
 credentials require recovery or reauthorization while local learning stays available.
+Disconnect clears local credentials even if reading or revoking fails, and reports
+that failure. If clearing also fails, the error retains the primary failure and
+the local cleanup failure.
 
 The scheduler starts with a delayed pull, defaults to five minutes, debounces
 outbox additions for thirty seconds, limits upload frequency, adds jitter and

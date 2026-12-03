@@ -642,6 +642,128 @@ async fn disconnect_revokes_the_refresh_token_and_clears_local_tokens_even_on_re
 }
 
 #[tokio::test]
+async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_locally() {
+    struct Unreadable(std::sync::atomic::AtomicBool, bool);
+    impl CredentialStore for Unreadable {
+        fn read(&self, _: &str) -> Result<Option<String>, String> {
+            Err("DPAPI cannot decrypt".into())
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            if self.1 {
+                Err("credential slot cannot be cleared".into())
+            } else {
+                Ok(())
+            }
+        }
+    }
+    for clear_fails in [false, true] {
+        let credentials = Arc::new(Unreadable(
+            std::sync::atomic::AtomicBool::new(false),
+            clear_fails,
+        ));
+        let client = OAuth::new(
+            OAuthConfig::byo("fixture.apps.googleusercontent.com".into()).unwrap(),
+            credentials.clone(),
+        )
+        .unwrap();
+        assert_eq!(
+            client.disconnect().await,
+            Err(if clear_fails {
+                DriveError::DisconnectCleanup(Box::new(DriveError::ReauthorizationNeeded))
+            } else {
+                DriveError::ReauthorizationNeeded
+            })
+        );
+        assert!(credentials.0.load(std::sync::atomic::Ordering::SeqCst));
+    }
+    let malformed = Arc::new(Credentials(Mutex::new(Some("not-json".into()))));
+    assert_eq!(
+        oauth(malformed.clone()).disconnect().await,
+        Err(DriveError::ReauthorizationNeeded)
+    );
+    assert!(malformed.read("google_drive_oauth").unwrap().is_none());
+    assert_eq!(oauth(malformed).disconnect().await, Ok(()));
+}
+
+#[tokio::test]
+async fn disconnect_uses_cached_tokens_when_the_saved_slot_becomes_invalid() {
+    let service = mock(vec![(200, "", "{}".into())]).await;
+    let credentials = saved_tokens(u64::MAX);
+    let client = oauth(credentials.clone()).with_endpoints(&service.url);
+    client.access_token().await.unwrap();
+    *credentials.0.lock().unwrap() = Some("not-json".into());
+    client.disconnect().await.unwrap();
+    assert!(service.requests.lock().unwrap()[0].contains("token=fixture-refresh"));
+    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn packaged_default_and_byo_override_use_native_configuration_only() {
+    let packaged = br#"{"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"packaged-secret"}}"#;
+    let service = mock(vec![(200, "", token("new-access", None))]).await;
+    let credentials = saved_tokens(0);
+    let config = OAuthConfig::resolve_sources(None, None, packaged).unwrap();
+    let client = OAuth::new(config, credentials.clone())
+        .unwrap()
+        .with_endpoints(&service.url);
+    client.access_token().await.unwrap();
+    assert!(service.requests.lock().unwrap()[0].contains("client_secret=packaged-secret"));
+    assert!(
+        !credentials
+            .read("google_drive_oauth")
+            .unwrap()
+            .unwrap()
+            .contains("packaged-secret")
+    );
+    assert!(OAuthConfig::resolve_sources(None, None, b"").is_err());
+    let same_id = OAuthConfig::byo("fixture.apps.googleusercontent.com".into()).unwrap();
+    let same_id = OAuthConfig::resolve_sources(Some(same_id), None, packaged).unwrap();
+    let service = mock(vec![(200, "", token("new-access", None))]).await;
+    OAuth::new(same_id, saved_tokens(0))
+        .unwrap()
+        .with_endpoints(&service.url)
+        .access_token()
+        .await
+        .unwrap();
+    assert!(service.requests.lock().unwrap()[0].contains("client_secret=packaged-secret"));
+    for bytes in [packaged.as_slice(), b"invalid-default".as_slice()] {
+        let byo = OAuthConfig::byo("different.apps.googleusercontent.com".into()).unwrap();
+        assert_eq!(
+            OAuthConfig::resolve_sources(Some(byo), None, bytes)
+                .unwrap()
+                .client_id,
+            "different.apps.googleusercontent.com"
+        );
+    }
+    let fixture = ExternalFixture::new();
+    fixture.write("external-secret");
+    let external = OAuthConfig::resolve_sources(None, Some(&fixture.0), packaged).unwrap();
+    assert_eq!(external.client_id, "fixture.apps.googleusercontent.com");
+    let service = mock(vec![(200, "", token("new-access", None))]).await;
+    OAuth::new(external, saved_tokens(0))
+        .unwrap()
+        .with_endpoints(&service.url)
+        .access_token()
+        .await
+        .unwrap();
+    assert!(service.requests.lock().unwrap()[0].contains("client_secret=external-secret"));
+    std::fs::write(&fixture.0, "invalid-default").unwrap();
+    assert!(OAuthConfig::resolve_sources(None, Some(&fixture.0), packaged).is_err());
+    assert!(
+        OAuthConfig::resolve_sources(
+            Some(OAuthConfig::byo("different.apps.googleusercontent.com".into()).unwrap()),
+            Some(&fixture.0),
+            packaged
+        )
+        .is_ok()
+    );
+}
+
+#[tokio::test]
 async fn retry_after_is_respected_when_reading_the_account_email() {
     let service = mock(vec![
         (429, "Retry-After: 1\r\n", "{}".into()),

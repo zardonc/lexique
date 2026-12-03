@@ -36,6 +36,7 @@ Verified correction runtime source: `e7d01f88e175613d0e915550c36af0c83490091c`.
 | Native release compilation and partitioned library tests | 248 distinct tests passed before the final Q&A-base/cache adjustment, including runtime 14, Drive adapter 35 and damaged Windows DPAPI recovery; three owned child entry points ignored |
 | Final native release precompilation, then `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 14 passed under the unchanged 60-second deadline |
 | `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed |
+| `pnpm --filter @lexique/desktop test:e2e sync-settings.spec.ts` | 8 passed in 6.8 s |
 | `pnpm --filter @lexique/desktop test:e2e sync-settings.spec.ts` | 8 passed |
 | `pnpm test:docs`, `git diff --check` | Passed |
 | `pnpm test:native:fixtures`, `pnpm desktop:build --no-bundle`, portable packaging | Passed; 188 verified files at runtime source `e7d01f8` |
@@ -73,7 +74,7 @@ was unavailable; OAuth configuration was unset for the build.
   during explicit revalidation. Cursor expiry retains the adapter's full rescan.
 - First-connect Merge is preselected and labelled recommended in all three locales.
   Native radio controls retain explicit confirmation, following Modern Web Guidance.
-- External Desktop OAuth configuration remains runtime-only for this acceptance
+- External Desktop OAuth configuration was runtime-only in the `e7d01f8` acceptance
   package. Portable v6 backup and CI coverage retain the authorized preservation
   and verification requirements.
 - Review-card creation and lookup reuse the existing SQLite statement cache.
@@ -81,3 +82,34 @@ was unavailable; OAuth configuration was unset for the build.
   250 ms writer budgets; maximum times are 48.78 / 62.77 ms. The preceding
   macOS Intel CI retry at `7d193fb` exceeded the lock budget at 126.86 ms;
   recovery on the updated source requires new CI evidence.
+
+## Default OAuth and disconnect verification
+
+The review of `1085d9f` identified missing packaged default OAuth configuration
+and swallowed credential-read failures during Disconnect. The native build now
+accepts a private installed Desktop OAuth JSON through
+`LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG`. The build wrapper uses a temporary fixed-name
+alias so Google's downloaded filename does not enter Cargo metadata. Only the
+Client ID and optional secret are embedded in the native binary. Runtime external
+configuration and BYO remain supported; a matching BYO ID inherits the default
+secret, while a different ID does not. Client values remain outside IPC,
+frontend output, SQLite and tracked configuration.
+
+Disconnect distinguishes absent credentials from unreadable or malformed
+credentials, attempts local cleanup on failure, and reports read/revocation
+errors. A simultaneous cleanup failure retains the original error. A valid cached
+token can still be revoked after its saved slot becomes unreadable.
+
+| Check | Result |
+| --- | --- |
+| Credential-read regression against the prior implementation | Reproduced incorrect successful disconnect |
+| Locked release native library precompilation with supplied private build config | Passed |
+| `google_drive::` native tests | 39 passed in 11.75 s; private-config check excluded by default |
+| Explicit compiled-default check with runtime configuration unset | 1 passed |
+| `sync_runtime::` native tests | 14 passed in 0.64 s |
+| `pnpm test:build-args` | 3 passed, including alias cleanup on success/failure and redacted staging errors |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed |
+
+The reviewed `1085d9f` head has all 11 CI checks passing, including macOS Intel.
+That establishes CI recovery for that head; subsequent changes require their own CI.
+Portable package results are recorded in [current-package.md](../issue-238/current-package.md).

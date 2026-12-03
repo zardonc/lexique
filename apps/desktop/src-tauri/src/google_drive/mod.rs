@@ -12,6 +12,7 @@ pub(crate) enum DriveError {
     ConfigurationNeeded,
     ReauthorizationNeeded,
     CredentialUnavailable,
+    DisconnectCleanup(Box<DriveError>),
     InvalidInput,
     InvalidResponse,
     CallbackRejected,
@@ -31,6 +32,9 @@ impl std::fmt::Display for DriveError {
             Self::ConfigurationNeeded => "Google desktop OAuth configuration is needed",
             Self::ReauthorizationNeeded => "Google Drive requires signing in again",
             Self::CredentialUnavailable => "Could not save or clear Google credentials",
+            Self::DisconnectCleanup(error) => {
+                return write!(f, "{error}; could not clear Google credentials");
+            }
             Self::InvalidInput => "Invalid Google Drive input",
             Self::InvalidResponse => "Invalid Google service response",
             Self::CallbackRejected => "OAuth callback failed validation",

@@ -1,4 +1,20 @@
+mod google_oauth_build;
+
 fn main() {
+    println!("cargo:rerun-if-env-changed=LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG");
+    let source =
+        std::env::var_os("LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG").map(std::path::PathBuf::from);
+    if let Some(path) = &source {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    google_oauth_build::stage(
+        source.as_deref(),
+        &std::path::PathBuf::from(
+            std::env::var_os("OUT_DIR").expect("Cargo output directory missing"),
+        )
+        .join("google-oauth.json"),
+    )
+    .expect("Native Desktop OAuth build configuration could not be staged");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         // Library test hosts use the same Common Controls v6 APIs as the desktop binary.
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");

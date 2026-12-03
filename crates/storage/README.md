@@ -182,6 +182,9 @@ The native host downloads and stages replacements before closing readers, persis
 Drive Changes inventory and cursor together with a daily rescan and explicit
 revalidation rescan, and stores BYO clients in protected credentials. Unreadable
 BYO credentials leave local learning available and can be replaced or cleared.
+The native binary supports a privately injected compile-time Desktop OAuth default,
+with optional runtime external configuration and protected BYO selection overrides.
+Disconnect reports credential read/revocation failures while attempting local cleanup.
 
 `synchronize_with_upload(db, remote, false)` performs a validated pull without
 publishing pending operations or initializing an empty provider root.

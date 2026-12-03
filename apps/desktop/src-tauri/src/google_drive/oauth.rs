@@ -15,6 +15,11 @@ use tokio::{
     sync::Mutex,
 };
 
+#[cfg(test)]
+#[path = "../../google_oauth_build.rs"]
+mod build_config;
+const PACKAGED_CONFIG: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/google-oauth.json"));
+
 pub(crate) const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 const SLOT: &str = "google_drive_oauth";
 
@@ -250,11 +255,18 @@ impl OAuth {
     }
 
     fn load(&self) -> Result<Tokens, DriveError> {
-        let stored = self
+        self.load_optional()?
+            .ok_or(DriveError::ReauthorizationNeeded)
+    }
+
+    fn load_optional(&self) -> Result<Option<Tokens>, DriveError> {
+        let Some(stored) = self
             .credentials
             .read(SLOT)
             .map_err(|_| DriveError::ReauthorizationNeeded)?
-            .ok_or(DriveError::ReauthorizationNeeded)?;
+        else {
+            return Ok(None);
+        };
         let tokens: Tokens =
             serde_json::from_str(&stored).map_err(|_| DriveError::ReauthorizationNeeded)?;
         if tokens.client_binding != lexique_sync::sha256(self.config.client_id.as_bytes())
@@ -263,14 +275,22 @@ impl OAuth {
         {
             return Err(DriveError::ReauthorizationNeeded);
         }
-        Ok(tokens)
+        Ok(Some(tokens))
     }
 
     pub(crate) async fn disconnect(&self) -> Result<(), DriveError> {
         let mut tokens = self.tokens.lock().await;
-        let stored = self.load().ok();
-        let token = tokens.as_ref().or(stored.as_ref());
-        let result = if let Some(token) = token {
+        let stored = if tokens.is_some() {
+            Ok(None)
+        } else {
+            self.load_optional()
+        };
+        let token = tokens
+            .as_ref()
+            .or(stored.as_ref().ok().and_then(Option::as_ref));
+        let result = if let Err(error) = stored.as_ref() {
+            Err(error.clone())
+        } else if let Some(token) = token {
             let mut form = Url::parse("http://localhost/").map_err(|_| DriveError::InvalidInput)?;
             form.query_pairs_mut()
                 .append_pair("token", &token.refresh_token);
@@ -293,11 +313,16 @@ impl OAuth {
         } else {
             Ok(())
         };
-        self.credentials
+        let cleared = self
+            .credentials
             .clear(SLOT)
-            .map_err(|_| DriveError::CredentialUnavailable)?;
+            .map_err(|_| DriveError::CredentialUnavailable);
         *tokens = None;
-        result
+        match (result, cleared) {
+            (Err(error), Err(_)) => Err(DriveError::DisconnectCleanup(Box::new(error))),
+            (Err(error), _) | (_, Err(error)) => Err(error),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -455,16 +480,30 @@ impl OAuthConfig {
 
     pub(crate) fn resolve(byo: Option<Self>) -> Result<Self, DriveError> {
         let path = std::env::var_os("LEXIQUE_GOOGLE_OAUTH_CONFIG").map(std::path::PathBuf::from);
-        if let Some(config) = byo {
-            if let Some(path) = path {
-                let external = Self::from_external(&path)?;
-                if external.client_id == config.client_id {
-                    return Ok(external);
-                }
-            }
-            return Ok(config);
+        Self::resolve_sources(byo, path.as_deref(), PACKAGED_CONFIG)
+    }
+
+    pub(super) fn resolve_sources(
+        byo: Option<Self>,
+        external: Option<&std::path::Path>,
+        packaged: &[u8],
+    ) -> Result<Self, DriveError> {
+        let default = match external {
+            Some(path) => Self::from_external(path),
+            None => decode_config(packaged).and_then(|installed| {
+                Self::new(
+                    installed.client_id,
+                    installed.client_secret.unwrap_or_default(),
+                )
+            }),
+        };
+        if let Some(byo) = byo {
+            return match default {
+                Ok(config) if config.client_id == byo.client_id => Ok(config),
+                _ => Ok(byo),
+            };
         }
-        Self::from_external(&path.ok_or(DriveError::ConfigurationNeeded)?)
+        default
     }
 
     pub(crate) fn byo(client_id: String) -> Result<Self, DriveError> {
@@ -506,8 +545,23 @@ fn external_config(path: &std::path::Path) -> Result<InstalledConfig, DriveError
     if bytes.len() > 16384 {
         return Err(DriveError::ConfigurationNeeded);
     }
+    decode_config(&bytes)
+}
+
+#[test]
+#[ignore = "requires a private compile-time Desktop OAuth configuration"]
+fn compiled_default_resolves_without_runtime_configuration() {
+    assert!(std::env::var_os("LEXIQUE_GOOGLE_OAUTH_CONFIG").is_none());
+    assert!(!PACKAGED_CONFIG.is_empty());
+    assert!(OAuthConfig::resolve(None).is_ok());
+}
+
+fn decode_config(bytes: &[u8]) -> Result<InstalledConfig, DriveError> {
+    if bytes.len() > 16384 {
+        return Err(DriveError::ConfigurationNeeded);
+    }
     let config: DesktopConfig =
-        serde_json::from_slice(&bytes).map_err(|_| DriveError::ConfigurationNeeded)?;
+        serde_json::from_slice(bytes).map_err(|_| DriveError::ConfigurationNeeded)?;
     if config
         .installed
         .client_secret
