@@ -1,9 +1,9 @@
-import { BookOpen, BookMarked, Layers, Languages, Library, ListChecks, Settings, SpellCheck, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { BookOpen, BookMarked, Layers, Languages, Library, ListChecks, Settings, TableProperties, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { Messages } from './content';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from './components/ui/button';
 
-const icons = [BookOpen, SpellCheck, BookMarked, Layers, Library, Languages, ListChecks, Settings] as const;
+const icons = [BookOpen, TableProperties, BookMarked, Layers, Library, Languages, ListChecks, Settings] as const;
 const groups = [[0, 1, 5], [2, 3], [4, 6]] as const;
 
 interface NavigationProps {

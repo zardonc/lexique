@@ -25,9 +25,8 @@
 .command-bar { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; }
 .command-capsule { display: flex; align-items: center; gap: 4px; width: min(560px, 100%); min-width: 0; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-pill); padding: 3px 4px 3px 12px; background: var(--lx-surface); }
 .command-capsule input { min-height: 40px; padding-inline: 0; border: 0; background: transparent; }
-.command-capsule .command-lookup { border-radius: var(--lx-radius-pill); }
+.command-capsule .command-lookup, .command-capsule .command-conjugation { border-radius: var(--lx-radius-pill); }
 .command-bar .selection-command { flex-shrink: 0; }
-.command-conjugation span { font-size: 12px; }
 .app main { max-width: none; padding: 26px 28px 20px; background: transparent; }
 .page-content { margin-top: 22px; padding: 28px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-lg); background: var(--lx-surface); box-shadow: var(--lx-shadow); }
 .settings-layout { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; }
@@ -53,7 +52,6 @@
   .topbar { padding: 10px 14px; }
   .command-bar { flex-wrap: wrap; }
   .command-capsule { width: 100%; }
-  .command-conjugation span { display: none; }
   .page-content { padding: 20px 14px; }
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .settings-menu { flex-direction: row; flex-wrap: wrap; }

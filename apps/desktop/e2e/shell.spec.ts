@@ -50,6 +50,13 @@ for (const viewport of [{ width: 1180, height: 800 }, { width: 360, height: 600 
     page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:1420/') && /^https?:/.test(request.url())) external.push(request.url()); });
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/');
+    const lookup = page.locator('.command-lookup'), conjugation = page.locator('.command-conjugation');
+    await expect(conjugation).toHaveAccessibleName('全局动词变位查询');
+    await expect(conjugation.locator('svg')).toHaveClass(/lucide-table-properties/);
+    await expect(page.locator('.sidebar button[data-page="1"] svg')).toHaveClass(/lucide-table-properties/);
+    const lookupBox = await lookup.boundingBox(), conjugationBox = await conjugation.boundingBox();
+    expect(lookupBox).toMatchObject({ width: 40, height: 40 });
+    expect(conjugationBox).toMatchObject({ width: 40, height: 40 });
     await openSettings(page);
     await page.evaluate(async () => {
       await Promise.all([document.fonts.load('400 16px "Noto Serif"'), document.fonts.load('600 16px "Noto Serif"'),
