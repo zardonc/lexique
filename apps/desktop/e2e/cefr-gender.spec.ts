@@ -34,7 +34,9 @@ test('gender and local CEFR appear on saved views and review backs while the pro
   await expect(noun.locator('.cefr-badge')).toHaveText('B1');
   await page.evaluate(() => window.testNative.emit('selection-input', { kind: 'captured', request: 1, text: 'être' }));
   await page.getByRole('button', { name: 'Look up input', exact: true }).click();
-  await expect(page.locator('.dictionary-entry[data-ordinal="2"] .cefr-badge')).toHaveText('B1');
+  const compactNoun = page.locator('.translation-lookup-card .dictionary-entry[data-ordinal="2"]');
+  await expect(compactNoun.locator('.cefr-badge')).toHaveText('B1');
+  await expect(compactNoun.getByText('Masculine (m)', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await expect(page.locator('.vocabulary-list .cefr-badge')).toHaveText('A2');
   await page.locator('.vocabulary-list button').click();

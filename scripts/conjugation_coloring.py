@@ -55,7 +55,7 @@ def inflection(cell, verb, main):
         slot = (cell["person"] or "") + (cell["number"] or "")
     endings = family.get(slot, [])
     if tense == "K" and verb["group"] == 3 and not lexical:
-        classes = [suffix for suffix, lemmas in RULES["participle_classes"].items() if base in lemmas]
+        classes = [suffix for suffix, lemmas in sorted(RULES["participle_classes"].items()) if base in lemmas]
         endings = [ending for suffix in classes for ending in RULES["participle_endings"][suffix].get(slot, [])]
         lexical = bool(classes)
     word = cell["form"][main[0]:main[1]]

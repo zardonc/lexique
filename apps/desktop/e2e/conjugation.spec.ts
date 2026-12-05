@@ -31,7 +31,6 @@ test('typographic queries retain interpretations, entered text and original expr
   const input = page.getByLabel('French verb or simple form');
   await input.fill('SOMMES'); await input.press('Enter');
   await expect(input).toHaveValue('SOMMES');
-  await expect(page.locator('.conjugation').getByRole('status')).toHaveText('2 verbs · 3 matching cells');
   await expect(page.locator('.conjugation-choices strong')).toHaveText(['être', 'sommer']);
   await page.getByRole('button', { name: /^sommer/ }).click();
   await expect(page.locator('.conjugation-cell[data-matched=true]')).toHaveCount(2);
@@ -172,7 +171,6 @@ test('simple lookup keeps all candidates, cells and spelling alternatives access
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   const input = page.getByLabel('French verb or simple form'), search = page.getByRole('button', { name: 'Look up conjugation', exact: true });
   await input.fill('sommes'); await search.click();
-  await expect(page.getByRole('status').filter({ hasText: '2 verbs · 3 matching cells' })).toBeVisible();
   const choices = page.getByRole('group', { name: 'Matching verbs' });
   await expect(choices.getByRole('button')).toHaveText([/être/, /sommer/]);
   await expect(choices.getByRole('button', { name: /^être/ })).toContainText('matching cells: 1');

@@ -48,6 +48,10 @@ independently of compressed storage models. Agreement endings belong to that
 class: `acquis` uses `s` in both masculine numbers while `servis` uses `is`;
 `acquises` uses `ses`, `due` uses `ue`, and `allée` uses `ée`. Both admitted
 `reparcouri/reparcouru` and `lui/luit` alternatives retain their own classes.
+When a lemma has several admitted classes, Python and Rust visit class keys in
+ascending order and choose the first matching ending. Thus compound `inclus`,
+`occlus`, `reclus`, and `résolus` consistently use `s` before `us`, independent
+of JSON member order or process hash-map order.
 Lexical rules preserve invariable `lui/relui/nui` across agreement slots and the
 `absous/absoute` class's `s/te` alternation.
 No class supplies a word missing from the admitted source. Complete resource

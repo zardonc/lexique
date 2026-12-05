@@ -32,16 +32,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .skip-link:focus { top: 12px; }
 .sidebar { display: flex; flex-direction: column; min-height: 100dvh; padding: 28px 16px 20px; background: var(--sidebar); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 7px 32px; }
-.brand-mark { flex-shrink: 0; font-family: Georgia, serif; font-size: 34px; letter-spacing: -3px; }
-.brand-copy { display: grid; gap: 5px; min-width: 0; }
-.brand-copy strong { font-family: Georgia, serif; font-weight: 400; font-size: 23px; }
 nav { display: grid; gap: 5px; }
 nav button, .collapse { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 44px; padding: 11px 12px; border: 0; border-radius: 5px; background: transparent; text-align: left; font-size: 13px; }
 nav button svg, .collapse svg { flex-shrink: 0; }
 nav button:hover, .collapse:hover, nav button[aria-current='page'] { background: var(--hover); }
 nav button[aria-current='page'] { font-weight: 600; }
 .collapse { margin-top: auto; padding-top: 18px; color: var(--muted); }
-[data-collapsed='true'] .nav-label, [data-collapsed='true'] .brand-copy { display: none; }
+[data-collapsed='true'] .nav-label { display: none; }
 .workspace { min-width: 0; }
 .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; min-height: 76px; padding: 16px 40px; border-bottom: 1px solid var(--line); }
 .interface-preferences-state { flex-basis: 100%; color: var(--muted); font-size: 12px; }
@@ -61,10 +58,6 @@ h2 { max-width: 700px; font-family: Georgia, 'Songti SC', 'SimSun', serif; font-
 .runtime-error { margin-top: 18px; padding: 12px; border: 1px solid currentColor; overflow-wrap: anywhere; }
 .runtime-error button { margin-left: 12px; background: var(--surface); border: 1px solid var(--line); padding: 6px 12px; }
 .dictionary label { display: block; font-size: 13px; margin-bottom: 10px; }
-.dictionary-search { display: flex; gap: 10px; }
-.dictionary-search input { width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 12px; }
-.dictionary-search button { flex-shrink: 0; padding: 10px 18px; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); border-radius: 4px; }
-.dictionary-search button:disabled { cursor: wait; opacity: 0.65; }
 .dictionary-hint, .dictionary-source, .dictionary-grammar { color: var(--muted); font-size: 12px; line-height: 1.8; }
 .dictionary-hint { margin: 12px 0 24px; }
 .dictionary-entry { border-top: 1px solid var(--line); padding: 18px 0; }
@@ -132,7 +125,6 @@ button:disabled { cursor: default; opacity: 0.6; }
 .frequency-details table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .frequency-details th, .frequency-details td { padding: 8px; text-align: start; border-bottom: 1px solid var(--line); }
 .frequency-details caption { text-align: start; margin-bottom: 8px; }
-.note-excerpt { white-space: pre-wrap; max-height: 3.5em; overflow: hidden; }
 .speech-settings { border-top: 1px solid var(--line); padding-top: 20px; }
 .speech-wpm { display: grid; gap: 8px; flex: 1; min-width: 180px; }
 .speech-wpm input { width: 100%; accent-color: var(--accent); }
@@ -156,7 +148,7 @@ button:disabled { cursor: default; opacity: 0.6; }
   .app, .app[data-collapsed='true'] { grid-template-columns: 64px minmax(0, 1fr); }
   .sidebar { padding: 20px 8px 12px; }
   .brand { padding: 0 6px 24px; }
-  .brand-copy, .nav-label, .collapse { display: none; }
+  .nav-label, .collapse { display: none; }
   nav button { justify-content: center; padding: 12px; }
   .topbar { padding: 14px 16px; min-height: 66px; gap: 8px; }
   .preferences { gap: 6px; }

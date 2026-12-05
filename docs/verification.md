@@ -1,5 +1,40 @@
 # 骨架验证记录
 
+## UI 重构审查修复（2026-12-05）
+
+复合时态的重叠过去分词类别在 Python／Rust 中按类别键升序匹配，
+`inclus`、`occlus`、`reclus`、`résolus` 稳定选择 `s`。生成资源重新核验，
+变位数据库与原资源字节一致。翻译查词侧栏复用 `CoreSenseContent`，保留
+CEFR、名词性别及加载失败／重试；变位页显示机器语音与 Supertonic 3 标识。
+三主题内容区内边距一致，翻译工具栏与微操作至少 40px；已无引用的品牌、
+旧搜索框、例句样式与 `ma-shan-zheng-heading.ttf` 已移除。
+
+水墨底图保留 1536×1024 尺寸、构图与题字，WebP 为 178,970 字节，
+满足 `< 180 KB`；字体保持已确认的 3.4 MB 预算。资产、采用台账、
+`speech_preview.language` 和本地窗口权限用途已同步登记。
+关／词尾／词根+词尾（`main`／`ending`／`verbal`）、鼠标着色按钮 30px／触控 44px、
+暖纸色、径向阅读遮罩与移除统计提示均为已确认的界面调整，规格保持这些行为。
+第三组词尾、打包资源校验及法／英语音属于已确认的配套修复。
+重复导入界面结构与设置分组的类型细化保留为维护建议，本次未改模块边界。
+
+检查结果：
+
+- `pnpm lint`、`pnpm typecheck`、`pnpm build`、`git diff --check` 通过。
+- `pnpm test:e2e --workers=2`：641 项全量通过；相关文件的聚焦回归 69 项通过。
+  先前 CI 的 5 个失败已在本机复现，侧栏数据遗漏及失效断言已修正。
+  新的分词优先顺序、主题内边距、40px 翻译热区和可见语音披露回归均先失败后通过。
+- `pnpm rust:test:build` 后 `pnpm test:rust`：267 项通过，保留 60 秒执行硬限；
+  `cargo check --locked --workspace`、`cargo fmt --all --check` 通过，使用 MSVC 与锁定工具链。
+- `python -X utf8 -m unittest discover -s scripts -p test_conjugation_sample.py -v`：41 项通过。
+- `pnpm test:docs` 通过；三主题 1180×800／360×600 截图检查通过，水墨图压缩后仍可读。
+  Modern Web Guidance 的交互热区指导已核对；设计检测器保留既有匹配词形标记的单侧边线提示，
+  该标记属于功能规格中的非颜色匹配提示。
+
+本机日志为 `target/review242-{green-e2e,full-e2e,lint,typecheck,build,rust-build,rust-full,rust-check,python,docs}.log`，
+图像压缩记录为 `target/review242-compression.json`；旧生成资源保留于 `target/review242-conjugation-before/`。
+英文播放仍沿用法语声线 WPM 基准，尚未独立校准；本轮未重新人工听音、重打便携包或验收完整断网／其他平台 GUI。
+主 JS 为 808.75 KB（gzip 252.56 KB），构建保留大于 500 KB 的 chunk 提示。
+
 ## 变位提示与查词附属信息（2026-12-04）
 
 变位页移除动词／匹配单元格总数和着色偏好保存成功提示，保留加载、

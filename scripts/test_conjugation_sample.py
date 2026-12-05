@@ -4,6 +4,7 @@ import json
 import gzip
 from pathlib import Path
 from conjugation_coloring import coloring
+from unittest.mock import patch
 import subprocess
 import sqlite3
 import shutil
@@ -18,6 +19,14 @@ VERB_RESOURCE = CLI.parent.parent / "resources/grammalecte-2.3.0"
 
 
 class PrototypeColoringTests(unittest.TestCase):
+    def test_overlapping_participle_precedence_is_independent_of_object_order(self):
+        from conjugation_coloring import RULES
+        classes = dict(reversed(list(RULES["participle_classes"].items())))
+        with patch.dict(RULES, {"participle_classes": classes}):
+            for lemma, form in (("inclure", "ai inclus"), ("occlure", "ai occlus"), ("reclure", "ai reclus"), ("résoudre", "ai résolus")):
+                cell = {"form": form, "lemma": lemma, "tense": "PC", "person": "1", "number": "s", "gender": None, "expressions": [form]}
+                self.assertEqual(coloring(cell, {"group_status": "supported", "group": 3})[form]["ending"], [len(form) - 1, len(form)])
+
     def test_third_group_endings_separate_the_verbal_stem_in_both_modes(self):
         cases = (
             ("avoir", "P", "1", "ai", "j’ai", [2, 4]),

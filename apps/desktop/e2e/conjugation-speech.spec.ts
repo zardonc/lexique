@@ -189,6 +189,7 @@ test('expression controls retain keyboard access and machine-speech disclosure i
     await chooseInterface(page, 'locale', locale);
     for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       await chooseInterface(page, 'theme', theme);
+      await expect(page.locator('.conjugation .dictionary-hint').filter({ hasText: `${disclosure} · Supertonic 3` })).toBeVisible();
       const play = page.getByRole('button', { name: `${label}: nous avions lavé (${disclosure})`, exact: true });
       expect(await play.evaluate((button) => button.closest('[lang]')?.getAttribute('lang'))).toBe(locale === 'zh' ? 'zh-CN' : locale);
       const box = await play.boundingBox();

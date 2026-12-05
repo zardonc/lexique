@@ -5,6 +5,20 @@ const settings = { preferences: { active_provider: 'openai_compatible', source_l
   deepl: { tier: 'free' }, openai_compatible: { base_url: 'https://example.com/v1', model: 'layout-test' } },
   keys: { deepl: 'missing', openai_compatible: 'configured' } };
 
+test('translation controls retain standard interactive areas', async ({ page }) => {
+  await nativeFixture(page, { translation_settings: [{ value: settings }],
+    translation_execute: [{ value: { text: '你好', source: 'fr', target: 'zh-CN' } }] });
+  await page.goto('/'); await page.locator('.sidebar [data-page="5"]').click();
+  await page.getByLabel('原文', { exact: true }).fill('Bonjour');
+  await page.locator('.translation-toolbar').getByRole('button', { name: '翻译', exact: true }).click();
+  await expect(page.locator('.translation-output pre')).toHaveText('你好');
+  for (const control of await page.locator('.translation-toolbar .lx-button, .translation-toolbar select, .translation-source-tools .lx-button, .translation-micro-actions .lx-button').all()) {
+    const box = await control.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(40);
+    expect(box?.width).toBeGreaterThanOrEqual(40);
+  }
+});
+
 for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
   for (const side of ['source', 'output']) {
     test(`${theme} Chinese ${side} speech explains the limitation without synthesis`, async ({ page }) => {

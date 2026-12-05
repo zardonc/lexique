@@ -1,5 +1,8 @@
 //! Linguistic spans use admitted ending rules, never storage model cuts or suffixes.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::OnceLock,
+};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -16,7 +19,7 @@ struct Rules {
     lexical: HashMap<String, Families>,
     source_only_forms: HashMap<String, Vec<String>>,
     stem_final_present: Vec<String>,
-    participle_classes: HashMap<String, Vec<String>>,
+    participle_classes: BTreeMap<String, Vec<String>>,
     participle_endings: Families,
 }
 
@@ -223,4 +226,48 @@ pub(super) fn apply(cell: &mut Cell, verb: &Value) -> Result<(), DictionaryError
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_compound_participle_classes_keep_the_same_ending() {
+        for _ in 0..32 {
+            let rules: Rules =
+                serde_json::from_str(include_str!("../../../../scripts/conjugation_endings.json"))
+                    .unwrap();
+            for (lemma, form) in [
+                ("inclure", "ai inclus"),
+                ("occlure", "ai occlus"),
+                ("reclure", "ai reclus"),
+                ("résoudre", "ai résolus"),
+            ] {
+                let cell = Cell {
+                    source_line: 1,
+                    form: form.into(),
+                    lemma: lemma.into(),
+                    raw_tag: String::new(),
+                    tense: Some("PC".into()),
+                    person: Some("1".into()),
+                    number: Some("s".into()),
+                    gender: None,
+                    expressions: vec![],
+                    coloring: Default::default(),
+                };
+                assert_eq!(
+                    inflection(
+                        &cell,
+                        &serde_json::json!({"group_status":"supported","group":3}),
+                        [3, form.len()],
+                        &rules
+                    )
+                    .unwrap(),
+                    Some("s"),
+                    "{lemma}"
+                );
+            }
+        }
+    }
 }

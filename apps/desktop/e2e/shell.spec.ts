@@ -68,7 +68,7 @@ for (const viewport of [{ width: 1180, height: 800 }, { width: 360, height: 600 
         document.fonts.load('400 16px "JetBrains Mono"'), document.fonts.load('600 16px "JetBrains Mono"')]);
     });
     const geometry = () => page.locator('.sidebar, .topbar, .workspace, .command-capsule').evaluateAll((items) => items.map((item) => {
-      const { x, y, width } = item.getBoundingClientRect(); return { x, y, width };
+      const { x, y, width } = item.getBoundingClientRect(); return { x, y, width, paddingRight: getComputedStyle(item).paddingRight };
     }));
     await page.locator('.workspace').evaluate((element) => element.scrollTo(0, 0));
     const baseline = await geometry();

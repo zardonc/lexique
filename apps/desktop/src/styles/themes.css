@@ -33,10 +33,6 @@
     url('../assets/ink-landscape.webp');
   background-size: cover; background-position: center; background-attachment: fixed;
 }
-.app[data-theme='neo_ink'] .workspace { padding-right: 48px; }
-@media (max-width: 820px) {
-  .app[data-theme='neo_ink'] .workspace { padding-right: 28px; }
-}
 .app[data-theme='e_ink'] {
   --lx-dur-fast: 60ms; --lx-dur-med: 100ms; --lx-entry-offset: 0px; --lx-ease: linear;
   --lx-bg: #f8f8f5; --lx-rail: #f1f1ed; --lx-surface: #fff; --lx-surface-low: #f2f2ed; --lx-surface-high: #e5e5df;
@@ -55,7 +51,7 @@
   --lx-conjugation-stem: #dfe2dc; --lx-conjugation-on-stem: #202421;
 }
 
-.app h2, .app .brand-copy strong, .app .dictionary-entry h3, .app .conjugation-table h3 { font-family: var(--lx-font-serif); }
+.app h2, .app .dictionary-entry h3, .app .conjugation-table h3 { font-family: var(--lx-font-serif); }
 .app #main-page-heading { line-height: 1.25; }
 .app[data-theme='neo_ink'] :is(#main-page-heading, .titlebar-brand strong, .sidebar .nav-label, .nav-group-title, .settings-menu button, .interface-settings h3) { font-family: 'Ma Shan Zheng', 'Quintessential', 'PingFang SC', 'Microsoft YaHei', serif; font-weight: 400; }
 .app .ipa, .app [lang='und'], .app .runtime-cache dd { font-family: var(--lx-font-mono); }

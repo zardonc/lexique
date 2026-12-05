@@ -17,6 +17,8 @@ flowchart LR
   B3 --> B4["Batch 4: 设置、弹窗与全量验收"]
 ```
 
+2026-12-04–05 配套修复包括第三组词尾规则一致性、打包资源校验、法／英语音和文件选择按钮主题化，范围与确认的界面细化见[规格](ui-rebuild-spec.md)；最终回归与当前限制见[验证记录](verification.md)。底图为 178,970 字节，满足原定 `< 180 KB`；字体保持已确认的 3.4 MB 预算。
+
 ### Batch 1：组件底座、三主题迁移与应用壳层
 
 **目标**：建立 Tailwind CSS + `shadcn/ui` 底座、三主题 CSS 变量体系、Rust/前端主题枚举更新、离线字体/水墨底图资产、共享壳层与动效基础设施。
@@ -100,6 +102,8 @@ flowchart LR
 | Batch 1 | 设置页签键盘原语 | `@radix-ui/react-tabs` 1.2.1；上述 Tabs 的运行依赖 | MIT | 键盘方向键、Home／End、活动页签与面板关联 |
 | Batch 1 | 样式编译与类名组合 | Tailwind CSS 3.4.19、PostCSS 8.5.34、Autoprefixer 10.7.1、clsx 2.1.1、tailwind-merge 2.6.2、class-variance-authority 0.7.1 | MIT；class-variance-authority 为 Apache-2.0 | Tailwind 语义 token 与 Button 变体；保留既有 Safari 15 构建目标 |
 | Batch 1 | 离线字体与水墨底图 | [资产来源、大小与原图](../apps/desktop/src/assets/README.md) | 字体 OFL 1.1；山水图由用户提供并声明无版权限制 | Noto Serif 法语标题、JetBrains Mono 音标／数字、neo_ink 静态背景 |
+| 主题细化 | Ma Shan Zheng | [Google Fonts 固定提交 406197b](https://github.com/google/fonts/tree/406197b91ff39a93061c2c2eeaee67ddf2ae1f0d/ofl/mashanzheng)；`ma-shan-zheng-full.woff2`，3,250,336 字节；本地 FontTools 转换，无运行依赖 | SIL OFL 1.1；[随包许可](../apps/desktop/public/notices/ui/ma-shan-zheng-OFL.txt) | 水墨主题应用／页面标题与导航菜单的中文、数字 |
+| 主题细化 | Quintessential | [Google Fonts 固定提交 301cce9](https://github.com/google/fonts/tree/301cce950230d811c62b13028a54fe6fe51f58f0/ofl/quintessential)；`quintessential-latin-ext.ttf`，73,892 字节；无运行依赖 | SIL OFL 1.1；[随包许可](../apps/desktop/public/notices/ui/quintessential-OFL.txt) | 同一标题／菜单的法语与英语字符；阅读正文保留原字体 |
 | Batch 2 | Button／Input 与分段控制 | 复用 Batch 1 的 `components/ui/`；既有变位偏好／排序逻辑 | 沿用上述组件许可 | 查询、翻译、OCR、变位控制；不新增依赖 |
 | Batch 2 | 来源弹窗与页签／朗读动效 | `apps/desktop/src/components/ui/information-dialog.tsx` 复用共享 Radix Dialog；`apps/desktop/src/styles/lookup.css`、既有主题动效 token | 项目代码 | 共享焦点约束／Esc；transform 指示条、播放状态脉冲、减少动效规则 |
 | Batch 3 | Button／Input 与笔记操作 | 复用 Batch 1 的 `components/ui/`；既有笔记编辑、保存、分类与批量操作 | 沿用上述组件许可 | 笔记列表／详情、复习揭示与评分；不新增依赖 |

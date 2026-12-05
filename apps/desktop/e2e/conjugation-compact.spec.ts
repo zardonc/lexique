@@ -39,8 +39,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) test(`${theme} related en
   const toggle = page.getByRole('button', { name: '收起导航', exact: true });
   await expect(toggle).toHaveText('');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await toggle.click();
-  await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
+  await toggle.click(); await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
   await page.getByRole('button', { name: '展开导航', exact: true }).click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('.command-conjugation')).not.toHaveCSS('border-radius', await page.locator('.command-lookup').evaluate((element) => getComputedStyle(element).borderRadius));
@@ -49,7 +48,11 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) test(`${theme} related en
   await page.locator('#conjugation-key').fill('laver');
   await page.locator('#conjugation-key').press('Enter');
   await expect(page.locator('.conjugation-block')).toHaveCount(23);
-  await expect(page.locator('.conjugation-block').first()).toHaveCSS('background-color', theme === 'neo_ink' ? 'rgba(252, 251, 247, 0.96)' : theme === 'e_ink' ? 'rgb(255, 255, 255)' : 'rgb(246, 246, 242)');
+  const surface = await page.locator('.app').evaluate((element) => {
+    const probe = document.createElement('span'); probe.style.backgroundColor = 'var(--lx-surface)'; element.append(probe);
+    const color = getComputedStyle(probe).backgroundColor; probe.remove(); return color;
+  });
+  await expect(page.locator('.conjugation-block').first()).toHaveCSS('background-color', surface);
   await expect(page.locator('.conjugation-expression').first()).not.toHaveCSS('font-family', /Ma Shan Zheng|Quintessential/);
   await expect(page.locator('.conjugation-table h3').first()).not.toHaveCSS('font-family', /Ma Shan Zheng|Quintessential/);
   await expect(page.locator('.dictionary-link-summary').first()).not.toHaveCSS('font-family', /Ma Shan Zheng|Quintessential/);

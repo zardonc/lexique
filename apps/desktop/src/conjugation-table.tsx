@@ -121,5 +121,6 @@ export function ConjugationBlocks({ table, query, text, mode, mood = 'all', orde
     <Block code={code} table={table} query={query} text={text} mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />
   </section>)}</div>{mood === 'all' && other.length > 0 && <section><h4>{text.other}</h4>{groupCells(other).map(([key, values]) =>
     <SourceCell key={key} cells={values} query={query} text={text} raw mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />)}</section>}
+  <p className="dictionary-hint">{notebookMessages[locale].machineVoice} · Supertonic 3</p>
   {!table.verb.pronominal && <p className="dictionary-hint">{text.agreement}</p>}<p className="dictionary-hint">{text.historical}</p></>;
 }
