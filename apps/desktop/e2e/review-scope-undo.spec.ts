@@ -51,7 +51,7 @@ test('a lost global undo response reopens with the applied scope and retries the
 });
 
 test('global undo keeps a pending checkbox choice when the applied queue becomes empty', async ({ page }) => {
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     review_scope: [{ value: scope }], learning_categories: [{ value: [{ id: 7, name: 'Voyage' }] }],
     review_queue: [{ value: queue([voyage]) }, { value: queue([]) }], review_undo_target: [{ value: 'all-reviews-grammar-rating' }] });
   await page.goto('/');

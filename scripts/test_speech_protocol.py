@@ -14,10 +14,27 @@ SPEC.loader.exec_module(protocol)
 
 
 def frame(identity, voice="female"):
-    return json.dumps({"id": identity, "text": "école", "voice": voice}).encode() + b"\n"
+    return json.dumps({"id": identity, "text": "école", "voice": voice, "language": "fr"}).encode() + b"\n"
 
 
 class Protocol(unittest.TestCase):
+    def test_french_and_english_language_reaches_synthesis(self):
+        for language in ("fr", "en"):
+            source = json.dumps({"id": 1, "text": "Hello", "voice": "female", "language": language}).encode() + b"\n"
+            destination = io.BytesIO()
+            calls = []
+            def worker(text, voice, language):
+                calls.append((text, voice, language))
+                return b"OggSfixture"
+            protocol.serve(worker, io.BytesIO(source), destination)
+            destination.seek(0)
+            protocol.response(destination)
+            self.assertEqual(protocol.response(destination)[0]["language"], language)
+            self.assertEqual(calls, [("Hello", "female", language)])
+        source = json.dumps({"id": 1, "text": "你好", "voice": "female", "language": "zh-CN"}).encode() + b"\n"
+        with self.assertRaises(ValueError):
+            protocol.request(source)
+
     def test_identity_voice_payload_and_bounded_shared_calls(self):
         source = io.BytesIO(frame(1) + frame(2, "male") + frame(3))
         destination = io.BytesIO()
@@ -26,7 +43,7 @@ class Protocol(unittest.TestCase):
         maximum = 0
         lock = threading.Lock()
 
-        def worker(text, voice):
+        def worker(text, voice, language):
             nonlocal active, maximum
             with lock:
                 active += 1
@@ -48,7 +65,7 @@ class Protocol(unittest.TestCase):
 
     def test_worker_failure_and_invalid_audio_are_visible_and_do_not_stop_next_request(self):
         for error in (RuntimeError("worker exited"), None):
-            def worker(text, voice):
+            def worker(text, voice, language):
                 if voice == "female":
                     if error:
                         raise error

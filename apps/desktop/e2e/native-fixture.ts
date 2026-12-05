@@ -46,7 +46,7 @@ class NativeFixture {
       vocabulary_find: null, vocabulary_list: [], vocabulary_sort: 'updated-desc', finish_close: null,
       grammar_list: [], grammar_get: null, grammar_sort: 'updated-desc', grammar_delete: null,
       learning_categories: [], category_delete: null, review_scope: { kind: 'all' },
-      interface_preferences: { locale: 'zh', theme: 'white' },
+      interface_preferences: { locale: 'zh', theme: 'neo_ink' },
       translation_settings: { preferences: { active_provider: 'disabled', source_language: 'auto', target_language: 'zh-CN', deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' } }, keys: { deepl: 'missing', openai_compatible: 'missing' } },
       translation_cancel: null, translation_clear_key: null, translation_test_connection: null,
       speech_preferences: { voice: 'female', wpm: 180 }, review_settings: { retention_percent: 90, new_limit: 20, review_limit: 50, new_cards_ignore_review_limit: false },
@@ -123,6 +123,8 @@ class NativeFixture {
   }
   private async invoke(command: string, args?: Record<string, unknown>, options?: Call['options']) {
     this.calls.push(options === undefined ? { command, args } : { command, args, options });
+    if (command === 'plugin:window|is_maximized') return Boolean(this.defaults.window_maximized);
+    if (command === 'plugin:window|toggle_maximize') { this.defaults.window_maximized = !this.defaults.window_maximized; return null; }
     if (command.startsWith('plugin:event|')) return this.event(command, args);
     const queue = this.responses[command];
     if (!queue) return this.defaultReply(command, args);
@@ -170,6 +172,7 @@ class NativeFixture {
     } });
     Object.defineProperty(window, 'isTauri', { value: true });
     Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
       transformCallback: (callback: (event: unknown) => void) => { const id = Math.max(0, ...this.callbacks.keys()) + 1; this.callbacks.set(id, callback); return id; },
       unregisterCallback: (id: number) => this.callbacks.delete(id),
       invoke: (command: string, args?: Record<string, unknown>, options?: Call['options']) => this.invoke(command, args, options),

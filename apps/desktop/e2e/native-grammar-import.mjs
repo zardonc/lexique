@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls.mjs';
 /* global window, URL, Response */
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -26,10 +27,10 @@ export async function grammarImportCheck({ scenario, page, destination, invoke, 
       return response;
     };
   });
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   async function file(name, rows) {
     const filename = join(destination, `${name}.csv`);
     python("import csv,json,sys\nwith open(sys.argv[1],'w',encoding='utf-8-sig',newline='') as f: csv.writer(f).writerows(json.loads(sys.argv[2]))", [filename, JSON.stringify(rows)]);

@@ -148,8 +148,8 @@ def worker_sources(source):
     resident = "import _s0\n" + (source / "apps/desktop/src-tauri/speech_resident.py").read_text(encoding="utf8")
     resident = replace_once(resident, 'hashlib.file_digest(file, "sha256")', '_s0.measure("resource_hash", lambda: hashlib.file_digest(file, "sha256"))')
     resident = replace_once(resident, "    model = sherpa_onnx.OfflineTts(config)", '    model = _s0.measure("model_load", lambda: sherpa_onnx.OfflineTts(config))')
-    resident = replace_once(resident, '    audio = model.generate("i grec" if text == "y" else text, generation)',
-        '    audio = _s0.measure("inference", lambda: model.generate("i grec" if text == "y" else text, generation))')
+    resident = replace_once(resident, '    audio = model.generate("i grec" if language == "fr" and text == "y" else text, generation)',
+        '    audio = _s0.measure("inference", lambda: model.generate("i grec" if language == "fr" and text == "y" else text, generation))')
     resident = replace_once(resident, '    return encode(Path(encoder), samples, audio.sample_rate)',
         '    return _s0.measure("encoding", lambda: encode(Path(encoder), samples, audio.sample_rate))')
     protocol = "import _s0\n" + (source / "apps/desktop/src-tauri/speech_protocol.py").read_text(encoding="utf8")

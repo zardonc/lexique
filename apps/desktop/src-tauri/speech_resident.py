@@ -32,13 +32,15 @@ def create_model(assets, configuration):
     return model
 
 
-def synthesize(model, encoder, text, voice):
+def synthesize(model, encoder, text, voice, language):
+    if language not in ("fr", "en"):
+        raise ValueError("Invalid synthesis language")
     generation = sherpa_onnx.GenerationConfig()
     generation.sid, generation.speed, generation.num_steps = (0 if voice == "female" else 5), 1.0, 8
-    generation.extra = {"lang": "fr"}
-    if generation.extra.get("lang") != "fr":
+    generation.extra = {"lang": language}
+    if generation.extra.get("lang") != language:
         raise ValueError("Synthesis language was not forwarded")
-    audio = model.generate("i grec" if text == "y" else text, generation)
+    audio = model.generate("i grec" if language == "fr" and text == "y" else text, generation)
     samples = np.ascontiguousarray(audio.samples, dtype=np.float32)
     if audio.sample_rate != 44100 or samples.ndim != 1 or not 0 < samples.size <= 44100 * 120 or not np.isfinite(samples).all() or not np.any(samples):
         raise ValueError("Invalid synthesized audio")
@@ -49,7 +51,7 @@ def main():
     if len(sys.argv) != 4:
         raise ValueError("Expected resources, encoder and CPU configuration")
     model = create_model(sys.argv[1], sys.argv[3])
-    serve(lambda text, voice: synthesize(model, sys.argv[2], text, voice), sys.stdin.buffer, sys.stdout.buffer, capacity=3)
+    serve(lambda text, voice, language: synthesize(model, sys.argv[2], text, voice, language), sys.stdin.buffer, sys.stdout.buffer, capacity=3)
 
 
 if __name__ == "__main__":

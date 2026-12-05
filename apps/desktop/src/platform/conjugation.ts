@@ -66,8 +66,8 @@ export const conjugationSchema = z.object({
   for (const table of result.tables) {
     if (lemmas.has(table.lemma) || table.cells.length === 0 || !table.cells.some((cell) => cellMatches(cell, result.query))
       || table.cells.some((cell) => cell.lemma !== table.lemma)) context.addIssue({ code: 'custom', message: 'Invalid conjugation table identity' });
-    if (table.verb.group_status !== 'supported' || ![1, 2].includes(table.verb.group ?? 0)) {
-      if (table.cells.some((cell) => Object.values(cell.coloring).some((spans) => spans.ending !== null))) context.addIssue({ code: 'custom', message: 'Irregular conjugation cannot have a regular ending' });
+    if (table.verb.group_status !== 'supported') {
+      if (table.cells.some((cell) => Object.values(cell.coloring).some((spans) => spans.ending !== null))) context.addIssue({ code: 'custom', message: 'Unconfirmed conjugation cannot have an ending' });
     }
     lemmas.add(table.lemma);
   }

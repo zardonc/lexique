@@ -4,6 +4,17 @@
 
 ## 已确认的边界
 
+2026-12-02，UI Batch 1–4 接入已核验的 shadcn/ui MIT 源码与 Radix Tabs／Dialog／Slider 原语，
+Tailwind 3.4 构建链及类名工具；class-variance-authority 保留 Apache-2.0 原文。
+随包字体为 Noto Serif／JetBrains Mono 的 OFL 拉丁子集，以及 2026-12-03 新增的
+Ma Shan Zheng 完整中文／数字字形及 Quintessential Latin Extended 古典手写字体
+（均为 SIL OFL 1.1；运行时字体总计 3,396,968 字节，字体预算为 3.4 MB），
+水墨底图按用户要求替换为其提供并声明无版权限制的宋代画风山水图，保留原构图，
+以 quality 68／method 6 导出为 178,970 字节 WebP，满足 `< 180 KB` 预算；
+随包文件为 `ink-landscape.webp`，保留 1536×1024 尺寸与题字，不采用原型内嵌的来源未登记位图。
+固定版本、源码路径和分发通知见 [UI 台账](ui-rebuild-plan.md#第三方组件与动效采用台账实施期填写)
+与[资产记录](../apps/desktop/src/assets/README.md)。不增加运行时 CDN。Dialog 1.3.1／Slider 1.6.1 的运行依赖通知见[完整通知](../apps/desktop/public/notices/ui/README.md)；react-remove-scroll-bar 2.3.8 的源码归档限制保留为正式分发准入项。原生 UI 与正式发行仍按各自批次验收。
+
 2026-11-27：自选 FLELex TT-Beacco 本机导入与名词性别实现见
 [ADR 0012](adr/0012-user-imported-cefr-grading-overlay.md)及[验证记录](verification.md#自选-cefr-与名词性别)。
 仓库及默认包仅含 MIT 对齐规则，不分发 FLELex 数据；用户自行遵循其 CC BY-NC-SA 4.0 条款。

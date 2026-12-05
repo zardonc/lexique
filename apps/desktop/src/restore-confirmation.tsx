@@ -7,6 +7,8 @@ import type { BatchStatus, RuntimeAdapter } from './platform/runtime';
 import { errorMessage } from './platform/vocabulary';
 import { capturePendingReviews, releasePendingReviews, resolvePendingReviews } from './pending-review-requests';
 import { restoreMessages } from './restore-content';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './components/ui/dialog';
+import { Button } from './components/ui/button';
 
 interface RestorePreparation {
   readonly runtime: RuntimeAdapter; readonly preview: ReturnType<typeof useBackupPreview>; readonly restore: FormalRestore;
@@ -53,19 +55,18 @@ function WholeBackupDialog({ locale, filename, open, disabled, close, confirm, r
   readonly close: () => void; readonly confirm: () => void;
   readonly recovery?: boolean;
 }) {
-  const text = restoreMessages[locale], [checked, setChecked] = useState(false), dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    setChecked(false);
-    if (open) dialog.current?.showModal(); else dialog.current?.close();
-  }, [open]);
-  return <dialog ref={dialog} aria-labelledby="restore-confirm-heading" onCancel={(event) => { event.preventDefault(); close(); }}>
-    <h3 id="restore-confirm-heading">{text.confirmation}</h3><p>{filename}</p>
-    <p>{text.warning}</p><p>{recovery ? text.rawPending : text.pending}</p>
+  const text = restoreMessages[locale], [checked, setChecked] = useState(false), cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setChecked(false); }, [open]);
+  return <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
+    <DialogContent onOpenAutoFocus={(event) => { event.preventDefault(); cancel.current?.focus(); }}>
+    <DialogTitle>{text.confirmation}</DialogTitle><p className="restore-filename">{filename}</p>
+    <DialogDescription>{text.warning}</DialogDescription><p>{recovery ? text.rawPending : text.pending}</p>
     {recovery && <><p>{text.rawCopy}</p><p>{text.deviceSettings}</p></>}
     <label><input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} /> {text.acknowledge}</label>
-    <div className="actions"><button disabled={!checked || disabled} onClick={() => { if (checked && !disabled) confirm(); }}>{text.confirm}</button>
-      <button onClick={close}>{text.cancel}</button></div>
-  </dialog>;
+    <div className="actions"><Button disabled={!checked || disabled} onClick={() => { if (checked && !disabled) confirm(); }}>{text.confirm}</Button>
+      <Button ref={cancel} variant="outline" onClick={close}>{text.cancel}</Button></div>
+    </DialogContent>
+  </Dialog>;
 }
 
 export function RestoreConfirmation({ beforeStart, preparing, ...options }: RestorePreparation & {

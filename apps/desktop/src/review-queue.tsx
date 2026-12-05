@@ -60,13 +60,15 @@ export function ReviewQueuePanel({ runtime, locale, text }: { readonly runtime: 
   useEffect(() => { if (!scope.pending) setCompleted(false); }, [scope.pending]);
   async function rated() { setCompleted(true); setRatingVersion((version) => version + 1); await next(); if (await scope.applyPending()) setCompleted(false); }
   async function skipped(id: number) { if (scope.busy) return; setCompleted(true); skip(id); if (await scope.applyPending()) setCompleted(false); }
-  return <section aria-label={labels.loading}>
-    <ReviewScopeSelector state={scope} locale={locale} hasCard={!completed && Boolean(view?.queue.cards.length)} />
+  return <section className="review-workspace" aria-label={labels.loading}>
+    <div className="review-scope-bar"><ReviewScopeSelector state={scope} locale={locale} hasCard={!completed && Boolean(view?.queue.cards.length)} /></div>
+    <div className="review-stage">
     {status === 'loading' && <p role="status">{labels.loading}</p>}
     {status === 'preview' && <p>{labels.preview}</p>}
     {error && <p role="alert">{labels.error}: {error}</p>}
     {view && !scope.busy && !completed && <ReadyQueue view={view} audio={audio} runtime={runtime} text={text} refresh={rated} labels={labels} skip={(id) => { void skipped(id); }} />}
     {rebuilt && <p role="status">{labels.rebuilt}</p>}
+    </div>
     <QueueActions status={status} view={view} runtime={runtime} text={text} labels={labels} refresh={refresh} retry={retry} setRebuilt={setRebuilt} ratingVersion={ratingVersion} />
   </section>;
 }

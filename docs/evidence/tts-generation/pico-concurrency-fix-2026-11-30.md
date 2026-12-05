@@ -12,7 +12,7 @@
 
 - [修复前复现](../../../target/pico-concurrency-probe.json)：600 次中 589 次音素不一致。
 - [修复后回归](../../../target/pico-concurrency-fixed.json)：600 次音素转换全部一致；24 次真实并发生成的语言、音素 token、音色向量、原速参数及有效波形通过。
-- [回归脚本](../../../scripts/verify_pico_concurrency.py)：由交付的独立 Python 执行，使用真实模型与前端。模型含随机解码算子，因此检查送入模型的准确音素与声线，不要求不同调用的波形逐字节相同。
+- 回归脚本 `scripts/verify_pico_concurrency.py`（历史回归脚本，当前仓库不含此文件）。原验证由交付的独立 Python 执行，使用真实模型与前端。模型含随机解码算子，因此检查送入模型的准确音素与声线，不要求不同调用的波形逐字节相同。
 - Rust 格式、`pnpm rust:test:build`、`pnpm test:rust`、`pnpm desktop:build --no-bundle`：通过；后端执行保留 60 秒硬限。
 - Pico 单元检查 2 项通过；[新运行时离线检查](../../../target/pico-runtime-fixed-check-20261130/report.json)通过。
 - [修复包原生播放回归](../../../target/issue-56/pico-fixed-wpm-20261130/wpm-results.json)：10 项通过，包括男女声、快慢、单词、听音卡、变位、重启、偏好保存失败与资源缺失；学习记录和选定音频保持，测试进程已清理。

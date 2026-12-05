@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls.mjs';
 /* global process, window, HTMLMediaElement, performance, console */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -96,7 +97,7 @@ try {
   await fixture.stop(true); page = await fixture.start();
   assert.deepEqual(await preferences(page), { voice: 'male', wpm: 100 });
   await observePlayback(page);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'speech');
   for (const [voice, wpm, rate] of [
     ['female', 80, 0.535989389], ['female', 180, 1.205976126], ['female', 240, 1.607968168],
     ['male', 80, 0.536376731], ['male', 180, 1.206847645], ['male', 240, 1.609130193],
@@ -119,7 +120,7 @@ try {
   await page.getByRole('button', { name: '慢速 100 WPM', exact: true }).click();
   await page.getByRole('button', { name: '保存语音偏好' }).click();
   await expect(page.getByRole('alert')).toContainText('native WPM save blocked');
-  await expect(page.getByRole('slider', { name: '朗读语速' })).toHaveValue('100');
+  await expect(page.getByRole('slider', { name: '朗读语速' })).toHaveAttribute('aria-valuenow', '100');
   assert.deepEqual(await preferences(page), { voice: 'male', wpm: 240 });
   assert.deepEqual(JSON.parse(rawPreference()), { voice: 'male', wpm: 240 });
   sql('c.execute("DROP TRIGGER wpm_save_failure")\nc.commit()');

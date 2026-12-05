@@ -7,6 +7,8 @@ import type { ConjugationLookup } from './platform/conjugation';
 import { dictionaryFailure } from './platform/dictionary';
 import type { DictionaryFailure, DictionaryLookup } from './platform/dictionary';
 import type { RuntimeAdapter } from './platform/runtime';
+import { Button } from './components/ui/button';
+import { dictionaryHtmlText } from './dictionary-html';
 
 export interface ConjugationView {
   readonly key: string;
@@ -25,8 +27,13 @@ export function useLookupNavigation(beforeLeave: (action: () => void) => void) {
   const [page, setPage] = useState(0);
   const [conjugation, setConjugation] = useState<ConjugationView>({ key: '', selected: '' });
   const [dictionary, setDictionary] = useState<DictionaryView>();
-  function open(next: number, update?: () => void) { beforeLeave(() => { setDictionary(undefined); update?.(); setPage(next); }); }
-  return { page, conjugation, dictionary, setConjugation,
+  const [dictionaryKey, setDictionaryKey] = useState('');
+  const [dictionaryRequest, setDictionaryRequest] = useState<{ readonly key: string }>();
+  const [conjugationRequest, setConjugationRequest] = useState<{ readonly key: string }>();
+  function open(next: number, update?: () => void) { beforeLeave(() => { setDictionary(undefined); setDictionaryRequest(undefined); setConjugationRequest(undefined); update?.(); setPage(next); }); }
+  return { page, conjugation, dictionary, dictionaryKey, setDictionaryKey, dictionaryRequest, conjugationRequest, setConjugation,
+    searchDictionary: (key: string) => open(0, () => setDictionaryRequest({ key })),
+    searchConjugation: (key: string) => open(1, () => { setConjugation({ key, selected: '' }); setConjugationRequest({ key }); }),
     changePage: (next: number) => open(next),
     beforeSearch: (action: () => void) => open(0, action),
     openConjugation: (view: ConjugationView) => open(1, () => setConjugation(view)),
@@ -70,10 +77,9 @@ export function DictionaryConjugation({ runtime, locale, dictionaryKey, dictiona
   return <div className="conjugation-link">
     {posUnknown && <p>{text.dictionaryPosUnknown}</p>}
     {candidates.length === 0 && <p>{text.conjugationUnavailable}</p>}
-    {candidates.length > 1 && <p>{text.chooseConjugation}</p>}
-    {candidates.map((table) => <button key={table.lemma} type="button" onClick={() => onOpen({
-      key: context?.key ?? result.query, result, selected: table.lemma, dictionaryKey, dictionaryId,
-    })}>{text.openConjugation}: <span lang="fr">{table.lemma}</span></button>)}
+    {candidates.length > 0 && <Button variant="outline" aria-label={`${text.dictionaryAction}: ${dictionaryKey}`} onClick={() => onOpen({
+      key: context?.key ?? result.query, result, selected: candidates.length === 1 ? candidates[0].lemma : '', dictionaryKey, dictionaryId,
+    })}>{text.dictionaryAction}</Button>}
   </div>;
 }
 
@@ -90,6 +96,12 @@ export function dictionaryVerb(entry: DictionaryLookup['entries'][number]) {
 function dictionaryEntries(result: DictionaryLookup, lemma: string) {
   return result.entries.filter((entry) => expressionMatches(entry.key, lemma)
     && (dictionaryVerb(entry) || (entry.html !== undefined && entry.grammar.length === 0)));
+}
+
+function dictionaryPreview(entry: DictionaryLookup['entries'][number]) {
+  if (entry.core_senses?.length) return entry.core_senses.slice(0, 2).map((sense) => `${sense.pos} · ${sense.meaning_zh}`).join(' / ');
+  if (entry.html !== undefined) return dictionaryHtmlText(entry.html);
+  return entry.senses.slice(0, 2).flatMap((sense) => [...sense.translations, ...sense.definitions]).join(' / ');
 }
 
 export function ConjugationDictionary({ runtime, locale, lemma, dictionaryKey, dictionaryId, onOpen }: {
@@ -118,12 +130,12 @@ export function ConjugationDictionary({ runtime, locale, lemma, dictionaryKey, d
     {candidates.length === 0 && <p>{text.dictionaryUnavailable}</p>}
     {candidates.length > 1 && <p>{text.chooseDictionary}</p>}
     {candidates.some(({ entry }) => !dictionaryVerb(entry)) && <p>{text.dictionaryPosUnknown}</p>}
-    {candidates.map(({ result, entry }) => <button key={JSON.stringify([result.dictionary_id, entry.key, entry.ordinal])} type="button" onClick={() => onOpen({ result, ordinal: entry.ordinal })}>
-      {text.openDictionary}: <span lang="fr">{entry.key}</span>
-      {candidates.length > 1 && <> · <span lang={entry.core_senses?.length ? 'zh' : undefined}>{entry.core_senses?.length
-        ? entry.core_senses.map((sense) => `${sense.pos} · ${sense.meaning_zh}`).join(' / ')
-        : entry.senses.flatMap((sense) => sense.translations).join(' / ')}</span></>}
-    </button>)}
+    {candidates.map(({ result, entry }) => <Button variant="outline" key={JSON.stringify([result.dictionary_id, entry.key, entry.ordinal])}
+      aria-label={`${text.openDictionary}: ${entry.key}${candidates.length > 1 ? ` · ${dictionaryPreview(entry)}` : ''}`} onClick={() => onOpen({ result, ordinal: entry.ordinal })}>
+      <span>{text.openDictionary}: <strong lang="fr">{entry.key}</strong></span>
+      <span className="dictionary-link-ipa" lang="und">{(entry.core_senses?.length ? [entry.core_senses[0].ipa] : entry.pronunciations).join(' · ')}</span>
+      <span className="dictionary-link-summary" lang={entry.core_senses?.length ? 'zh' : undefined}>{dictionaryPreview(entry)}</span>
+    </Button>)}
   </div>;
 }
 

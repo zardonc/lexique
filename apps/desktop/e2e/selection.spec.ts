@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { collect, dictionary, nativeFixture, record } from './native-fixture';
 
@@ -9,7 +10,7 @@ test('editable translation text uses the dictionary and opens the full result', 
   await page.getByRole('button', { name: '查询输入', exact: true }).click();
   await expect(page.getByText('学校', { exact: true })).toBeVisible();
   await expect(page.getByLabel('原文', { exact: true })).toHaveValue('école');
-  await page.getByRole('button', { name: '打开完整词典结果', exact: true }).click();
+  await page.getByRole('link', { name: '完整词条 ↗', exact: true }).click();
   await expect(page.getByRole('heading', { name: '词典', exact: true })).toBeVisible();
   await expect(page.getByLabel('法语词或词组')).toHaveValue('école');
   await expect(page.getByRole('button', { name: '加入生词本', exact: true })).toBeEnabled();
@@ -37,7 +38,7 @@ test('shortcut conflicts stay visible and another shortcut can be saved', async 
     { value: { shortcut: 'Ctrl+Alt+K', registered: true, error: null } },
   ] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'shortcuts');
   await expect(page.getByLabel('取词快捷键', { exact: true })).toHaveValue('Ctrl+Alt+Shift+D');
   await page.getByLabel('取词快捷键', { exact: true }).fill('Ctrl+Alt+X');
   await page.getByRole('button', { name: '保存取词快捷键', exact: true }).click();

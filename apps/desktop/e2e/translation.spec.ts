@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture, record } from './native-fixture';
 
@@ -9,12 +10,12 @@ for (const item of [
   { locale: 'fr', source: 'Texte source', language: 'Langue source', option: 'Français', settings: 'Réglages', title: 'Services et clés', service: 'Service compatible OpenAI' },
 ] as const) {
   test(`${item.locale} translation controls and settings are localized`, async ({ page }) => {
-    await nativeFixture(page, { interface_preferences: [{ value: { locale: item.locale, theme: 'white' } }], translation_settings: [{ value: configured }, { value: configured }] });
+    await nativeFixture(page, { interface_preferences: [{ value: { locale: item.locale, theme: 'neo_ink' } }], translation_settings: [{ value: configured }, { value: configured }] });
     await page.goto('/');
     await page.evaluate(() => window.testNative.emit('selection-input', { kind: 'captured', request: 1, text: 'Bonjour' }));
     await expect(page.getByLabel(item.source, { exact: true })).toBeVisible();
     await expect(page.getByLabel(item.language).getByRole('option', { name: item.option })).toHaveCount(1);
-    await page.getByRole('button', { name: item.settings, exact: true }).click();
+    await openSettings(page, 'services');
     await expect(page.getByRole('heading', { name: item.title })).toBeVisible();
     await expect(page.getByRole('group', { name: item.service, exact: true })).toBeVisible();
   });
@@ -23,7 +24,7 @@ for (const item of [
 test('saved settings failure reports its safe diagnostic', async ({ page }) => {
   await nativeFixture(page, { translation_settings: [{ error: 'Invalid saved translation preferences: invalid JSON' }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'services');
   await expect(page.getByText(/保存的翻译设置已损坏/)).toBeVisible();
 });
 
@@ -31,7 +32,7 @@ for (const diagnostic of ['Could not open database: unable to open database file
   test(`settings failure retains ${diagnostic}`, async ({ page }) => {
     await nativeFixture(page, { translation_settings: [{ error: diagnostic }] });
     await page.goto('/');
-    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await openSettings(page, 'services');
     await expect(page.getByText(diagnostic, { exact: false })).toBeVisible();
   });
 }
@@ -43,7 +44,7 @@ test('control characters in source text and replacement keys report invalid requ
   await page.locator('.lookup-input').getByRole('button', { name: '翻译', exact: true }).click();
   await expect(page.getByText(/请求无效，请检查文本和服务设置/)).toBeVisible();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_execute'))).toHaveLength(0);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'services');
   await page.getByLabel('替换 API 密钥').first().fill('fixture\x07key');
   await page.getByRole('button', { name: '保存服务设置' }).first().click();
   await expect(page.getByText(/服务设置操作失败: 请求无效，请检查文本和服务设置/)).toBeVisible();
@@ -63,7 +64,7 @@ test('browser preview reports translation as native-only', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '翻译', exact: true }).click();
   await expect(page.getByText('在线翻译仅在桌面应用中可用')).toBeVisible();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'services');
   await expect(page.getByText('在线翻译设置仅在桌面应用中可用。')).toBeVisible();
 });
 
@@ -111,7 +112,7 @@ test('disabled provider has a direct save and incomplete configuration is identi
   await page.goto('/');
   await page.evaluate(() => window.testNative.emit('selection-input', { kind: 'captured', request: 1, text: 'Bonjour' }));
   await expect(page.getByText('服务未配置')).toBeVisible();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'services');
   const services = page.locator('section').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
   await services.getByLabel('当前翻译服务').selectOption('disabled');
   await services.getByRole('button', { name: '保存当前翻译服务' }).click();
@@ -122,7 +123,7 @@ test('both services can be configured and tested while translation is disabled',
   const disabled = { ...configured, preferences: { ...configured.preferences, active_provider: 'disabled' } };
   await nativeFixture(page, { translation_settings: [{ value: disabled }], translation_test_connection: [{ value: { host: 'api-free.deepl.com', elapsed_ms: 42 } }, { value: { host: 'localhost', elapsed_ms: 24 } }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'services');
   const services = page.locator('section').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
   await expect(services.getByLabel('服务地址')).toBeVisible();
   await expect(services.getByLabel('DeepL 套餐')).toBeVisible();
@@ -303,7 +304,7 @@ test('looks up selections in both panes and preserves a completed translation', 
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').length)).toBeGreaterThan(1);
   await expect(page.getByText('学校', { exact: true }).first()).toBeVisible();
   await expect(page.getByLabel('播放例句: école française (机器合成语音)')).toBeVisible();
-  await page.getByRole('button', { name: '打开完整词典结果' }).click();
+  await page.getByRole('link', { name: '完整词条 ↗' }).click();
   await page.getByRole('button', { name: '翻译', exact: true }).click();
   await expect(source).toHaveValue('school house');
   await expect(target).toHaveText('école française');

@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture, record } from './native-fixture';
 
@@ -8,6 +9,36 @@ const source = { title: 'Lexique 3.83', version: '3.83', attribution: 'Boris New
 const entries = [0, 9.99, 10, 99.99, 100].map((per_million, index) => ({ key: `mot ${index}`, lemma: `mot ${index}`,
   per_million, reason: null, candidates: [`mot ${index}`], parts: [{ part_of_speech: 'NOM', per_million, reason: null }] }));
 
+test('lookup source details and record summary follow every dictionary result in all locales', async ({ page }) => {
+  const entry = { ...entries[4]!, key: 'école', lemma: 'école', candidates: ['école'] };
+  await nativeFixture(page, { frequency_lookup: [{ value: { source, metric: 'freqlemfilms2', entries: [entry] } }] });
+  await page.goto('/');
+  await page.getByLabel('法语词或词组').fill('école');
+  await page.getByRole('button', { name: '查词', exact: true }).click();
+  for (const [locale, original, records, details] of [
+    ['zh', '词典原文', '词条记录', '词频数值与来源'],
+    ['en', 'Dictionary text', 'Entry records', 'Frequency values and source'],
+    ['fr', 'Texte du dictionnaire', 'Entrées', 'Valeurs et source de fréquence'],
+  ] as const) {
+    await chooseInterface(page, 'locale', locale);
+    const reading = page.locator('.lookup-reading');
+    const lastEntry = reading.locator('.dictionary-entry').last();
+    await expect(lastEntry).toBeVisible();
+    const summary = reading.getByRole('status').filter({ hasText: `${records}:` });
+    await expect(summary).toHaveCount(1);
+    for (const element of [reading.getByRole('heading', { name: original, exact: true }), summary,
+      reading.locator('.frequency-details summary')]) {
+      await expect(element).toBeVisible();
+      const resultBox = await lastEntry.boundingBox(), detailBox = await element.boundingBox();
+      expect(resultBox && detailBox && detailBox.y >= resultBox.y + resultBox.height).toBeTruthy();
+    }
+    await expect(reading.locator('.frequency-details summary')).toHaveText(details);
+  }
+  await page.locator('.frequency-details summary').click();
+  await expect(page.locator('.frequency-details')).toContainText('CC BY-SA 4.0');
+  await expect(page.locator('.frequency-details')).toContainText('100');
+});
+
 test('notebook frequency labels include zero and both product thresholds without changing notes', async ({ page }) => {
   const rows = entries.map((entry, index) => ({ ...record, id: index + 1, headword: entry.key, notes: `note ${index}` }));
   await nativeFixture(page, { vocabulary_list: [{ value: rows }], frequency_lookup: [{ value: { source, metric: 'freqlemfilms2', entries } }] });
@@ -15,7 +46,8 @@ test('notebook frequency labels include zero and both product thresholds without
   for (const [index, label] of ['低频', '低频', '中频', '中频', '高频'].entries()) {
     const row = page.locator('.vocabulary-list li').nth(index);
     await expect(row.locator('.frequency-badge')).toHaveText(label);
-    await expect(row).toContainText(`note ${index}`);
+    await row.getByRole('button').click();
+    await expect(page.getByLabel('独立笔记', { exact: true })).toHaveValue(`note ${index}`);
   }
 });
 
@@ -99,16 +131,16 @@ for (const [name, entry] of [
   await expect(page.locator('.vocabulary-list button')).toBeEnabled();
 });
 
-for (const theme of ['white', 'sepia', 'dark']) for (const [locale, labels] of [
+for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const [locale, labels] of [
   ['zh', ['低频', '中频', '高频', '暂无词频']], ['en', ['Low frequency', 'Medium frequency', 'High frequency', 'Frequency unavailable']],
   ['fr', ['Fréquence faible', 'Fréquence moyenne', 'Fréquence élevée', 'Fréquence indisponible']],
 ] as const) test(`${locale} frequency text and contrast in ${theme}`, async ({ page }) => {
   const values = [entries[0]!, entries[2]!, entries[4]!, { key: 'suis', lemma: null, per_million: null, reason: 'ambiguous', candidates: ['suivre', 'être'], parts: [] }];
   await nativeFixture(page, { vocabulary_list: [{ value: values.map((entry, index) => ({ ...record, id: index + 1, headword: entry.key })) }],
     frequency_lookup: [{ value: { source, metric: 'freqlemfilms2', entries: values } }] });
-  await page.goto('/'); await page.getByLabel('显示主题').selectOption(theme);
+  await page.goto('/'); await chooseInterface(page, 'theme', theme);
   await page.getByRole('button', { name: '笔记', exact: true }).click();
-  await page.getByLabel('界面语言').selectOption(locale);
+  await chooseInterface(page, 'locale', locale);
   await expect(page.locator('.frequency-badge')).toHaveText([...labels]);
   const contrasts = await page.locator('.frequency-badge').evaluateAll((badges) => {
     const rgb = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
@@ -121,7 +153,7 @@ for (const theme of ['white', 'sepia', 'dark']) for (const [locale, labels] of [
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     });
   });
-  expect(contrasts.every((value) => value >= 4.5)).toBe(true);
-  if ((locale === 'en' && theme === 'white') || (locale === 'zh' && theme === 'sepia') || (locale === 'fr' && theme === 'dark'))
+  expect(contrasts.every((value) => value >= 4.5), JSON.stringify(contrasts)).toBe(true);
+  if ((locale === 'en' && theme === 'neo_ink') || (locale === 'zh' && theme === 'e_ink') || (locale === 'fr' && theme === 'gray_eink'))
     await page.screenshot({ path: `test-results/frequency-${locale}-${theme}.png`, fullPage: true });
 });

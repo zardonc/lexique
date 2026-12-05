@@ -8,7 +8,7 @@
 
 范围包括导航与信息层级、版式与内容密度、字体与间距、共用组件、三语与主题一致性，以及窄窗口、键盘操作和可访问性。加载、空白、错误、未保存修改及恢复状态一并细化；保留已有功能、学习数据和明确保存／联网边界。每批以确认后的设计及适用的浏览器／Windows 原生流程验收，其他平台仍按原门槛执行。
 
-2026-12-02：新 UI 重构规格与 4 批次实施计划已冻结，锁定 `lexique-md3e-polished.html` 蓝本（保留原生窗口框架）、Tailwind CSS + `shadcn/ui` 单一主组件底座、三套新主题（`neo_ink` 默认、`e_ink`、`gray_eink`，全面替换旧主题枚举）、运行时零外部 CDN（轻量拉丁子集字体 + 原创自绘中式水墨山水 WebP）及 6 类 GPU 合成层动效边界，详见 [UI 重构规格](ui-rebuild-spec.md)与 [UI 重构分批实施计划](ui-rebuild-plan.md)。当前尚未进入代码开发。
+2026-12-02：新 UI 重构规格与 4 批次实施计划已冻结，锁定 `lexique-md3e-polished.html` 蓝本（保留原生窗口框架）、Tailwind CSS + `shadcn/ui` 单一主组件底座、三套新主题（`neo_ink` 默认、`e_ink`、`gray_eink`，全面替换旧主题枚举）、运行时零外部 CDN（轻量拉丁子集字体 + 用户指定的宋代画风水墨山水 WebP）及 6 类 GPU 合成层动效边界，详见 [UI 重构规格](ui-rebuild-spec.md)与 [UI 重构分批实施计划](ui-rebuild-plan.md)。Batch 1–4 已完成开发；Batch 4 完成七组设置、单选卡片、WPM 滑块与公共弹窗，Windows release 构建和原生偏好保存／离开保护／重启保持检查通过，综合回归见[验证记录](verification.md)。断网验收按用户要求暂缓；其他平台、干净机器与发行验收仍待完成。
 
 ## 当前后续顺序
 
@@ -19,7 +19,7 @@
 | 1：Windows x64 已验收 | 共用 [WPM 设置](speech-preferences.md)：80–240、步长 20、默认 180，试听／保存／所有已接入发音入口／重启恢复 | 两声线基准、端点人工试听与用户干净系统报告通过，见 [#56](evidence/issue-56/README.md)；学习与音频身份保留 |
 | 2：Windows x64 已验收 | Lexique 3.83 `freqlemfilms2` 词性去重合计 → 生词列表及详情颜色／标签 | 完整来源／CC BY-SA 4.0 通知、原始样本、100／10 及未知状态、原生恢复与开发包通过，见 [#57](evidence/issue-57/README.md)；不代替 CEFR |
 | 3：Windows x64 已验收，系统选词 | 应用内及其他应用选区 → 翻译模块核对 → 明确离线查词；前 5,000 字截断 | [#58 证据](evidence/issue-58/README.md)：真实全局键、网页／编辑器、焦点／保存保护及恢复；PDF API 不支持明确列出，其他平台执行暂缓 |
-| 4：Windows x64 已验收，屏幕 OCR | 其他应用框选 → 自动本地 OCR／预览 → 可编辑原文／选词 → 同一查词链路；图片导入／粘贴 | [#59 证据](evidence/issue-59/README.md)：固定完整运行库／法语数据、125%／175% 双屏与负坐标、禁网、错误／取消、快捷键保存及学习数据保持；其他平台暂缓 |
+| 4：Windows x64 已验收，屏幕 OCR | 其他应用框选 → 自动本地 OCR／预览 → 可编辑原文／选词 → 同一查词链路；UI Batch 2 移除图片上传／粘贴图片入口 | [#59 证据](evidence/issue-59/README.md)：固定完整运行库／法语数据、125%／175% 双屏与负坐标、禁网、错误／取消、快捷键保存及学习数据保持；Batch 2 原生窗口待复验，其他平台暂缓 |
 | 5：D1／D3 Windows x64 已验收，语法／分类已实现 | [#9 D1／D3](evidence/issue-9/README.md)：多 MDX 标签／按需正文、当前词典的显式动词原形选择；[语法与分类](grammar-notes-classification-design.md)已接入；继续 D2 完整摘要／分级及通用导入导出 | D2 默认词典／CEFR 来源仍须准入；#9 保持 `needs-triage`，D4 已由 #21／#22 接入；C2 的语法／分类已批准，其余 C1–C4 范围未整体批准；例句朗读／摘录见 #64–#66 |
 | 6：M4 | 普通翻译与 OpenAI 兼容服务；另行冻结同步协议，再接本地原子 outbox、Drive、OneDrive | 服务与同步可独立交付；JSONL／outbox 细节仍是提案，按下述 S0–S5 冻结和验证，应用内管理数据取代可人工编辑 Sheets |
 | 7：M5 | Windows／macOS × x64／ARM64 × 完整版／Lite 共八种发行物，统一使用 Supertonic 3 | 本次首期输入、词频与 WPM 各目标实际验收；模型许可、完整资源、干净机器首装禁网、Lite 下载后禁网、签名／公证及依赖门槛 |

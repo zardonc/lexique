@@ -47,7 +47,7 @@ class Worker:
         self.barrier, self.error, self.audio = barrier, error, audio
         self.calls = []
 
-    def __call__(self, text, voice):
+    def __call__(self, text, voice, language="fr"):
         self.calls.append((text, voice))
         if self.barrier:
             self.barrier.reach(self.barrier.point)

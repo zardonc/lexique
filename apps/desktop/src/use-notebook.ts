@@ -101,24 +101,23 @@ export function useNotebook(runtime: RuntimeAdapter) {
   const [conflict, setConflict] = useState<VocabularyRecord | null>(null);
   const [existing, setExisting] = useState<VocabularyRecord | null>(null);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const operation = useRef<SaveRequest | null>(null); const saving = useRef(false);
   // A failed response can hide a committed update, even when input returns to its original text.
-  function clear() { excerpts.cancelExcerpt(); setEditor(null); setConflict(null); setExisting(null); setError(''); setSaved(false); operation.current = null; }
+  function clear() { excerpts.cancelExcerpt(); setEditor(null); setConflict(null); setExisting(null); setError(''); operation.current = null; }
   function open(record: VocabularyRecord) { clear(); setEditor(acceptRecord(record)); }
   function collect(lookup: DictionaryLookup) {
     clear(); setEditor({ snapshot: snapshotFromLookup(lookup), record: null, notes: '', category_ids: [], example_fr: '', example_zh: '', example_sense: null, more_examples: [] });
   }
-  const excerpts = useExcerpt(editor, setEditor, { open, collect, changed: () => { setSaved(false); setExisting(null); } });
+  const excerpts = useExcerpt(editor, setEditor, { open, collect, changed: () => { setExisting(null); } });
   function applyResult(result: SaveResult, payload: ReturnType<typeof savePayload>) {
     setVersion((value) => value + 1);
     if (result.outcome === 'existing') { setExisting(result.record); return false; }
     if (result.outcome === 'conflict' || !samePayload({ ...savePayload(acceptRecord(result.record)), id: payload.id, revision: payload.revision, operation: '' }, payload)) {
       setConflict(result.record); return false;
     }
-    setEditor(acceptRecord(result.record)); setSaved(true); operation.current = null;
+    setEditor(acceptRecord(result.record)); operation.current = null;
     return true;
   }
   async function save() {
@@ -129,7 +128,7 @@ export function useNotebook(runtime: RuntimeAdapter) {
     if (!previous || !samePayload(previous, payload)) {
       operation.current = { ...payload, operation: crypto.randomUUID() };
     }
-    saving.current = true; setBusy(true); setError(''); setSaved(false);
+    saving.current = true; setBusy(true); setError('');
     try {
       const result = await runtime.saveVocabulary(operation.current!, editor.snapshot.reference?.dictionary_id);
       if (!result) throw new Error('Native notebook storage unavailable');
@@ -138,11 +137,11 @@ export function useNotebook(runtime: RuntimeAdapter) {
     } catch (cause) { setError(errorMessage(cause)); return false; }
     finally { saving.current = false; setBusy(false); }
   }
-  return { ...excerpts, preservesExcerpt: Boolean(excerpts.excerpt || hasExcerptSource(editor)), editor, conflict, existing, error, audioError: '', saved, busy, dirty: excerpts.excerptPending || hasUnsavedNotes(editor, operation.current), meaningRequired: editor !== null && needsExampleSense(editor), version, save, clear, open, collect,
-    refresh: () => refreshVocabulary(runtime, editor?.record ?? null, { open, setBusy, setError }), editCategories: (category_ids: readonly number[]) => { setEditor((value) => value && { ...value, category_ids }); setSaved(false); setExisting(null); },
-    edit: (notes: string) => { setEditor((value) => value && { ...value, notes }); setSaved(false); setExisting(null); },
-    editExample: (field: 'example_fr' | 'example_zh', text: string) => { setEditor((value) => value && { ...value, [field]: text, ...(value.snapshot.import_source ? { example_source: undefined, example_sense: null } : {}) }); setSaved(false); setExisting(null); },
-    editSense: (example_sense: number | null) => { setEditor((value) => value && { ...value, example_sense }); setSaved(false); setExisting(null); }, editMore: (examples: VocabularyRecord['more_examples']) => { setEditor((value) => value && { ...value, more_examples: editMoreExamples(value, examples) }); setSaved(false); setExisting(null); },
+  return { ...excerpts, preservesExcerpt: Boolean(excerpts.excerpt || hasExcerptSource(editor)), editor, conflict, existing, error, audioError: '', busy, dirty: excerpts.excerptPending || hasUnsavedNotes(editor, operation.current), meaningRequired: editor !== null && needsExampleSense(editor), version, save, clear, open, collect,
+    refresh: () => refreshVocabulary(runtime, editor?.record ?? null, { open, setBusy, setError }), editCategories: (category_ids: readonly number[]) => { setEditor((value) => value && { ...value, category_ids }); setExisting(null); },
+    edit: (notes: string) => { setEditor((value) => value && { ...value, notes }); setExisting(null); },
+    editExample: (field: 'example_fr' | 'example_zh', text: string) => { setEditor((value) => value && { ...value, [field]: text, ...(value.snapshot.import_source ? { example_source: undefined, example_sense: null } : {}) }); setExisting(null); },
+    editSense: (example_sense: number | null) => { setEditor((value) => value && { ...value, example_sense }); setExisting(null); }, editMore: (examples: VocabularyRecord['more_examples']) => { setEditor((value) => value && { ...value, more_examples: editMoreExamples(value, examples) }); setExisting(null); },
     adopt: () => { if (conflict) open(conflict); },
     back: () => setConflict(null),
   };

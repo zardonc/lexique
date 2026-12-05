@@ -245,9 +245,9 @@ fn preferences(connection: &Connection, timeline_a: bool) {
                 storage::InterfaceLocale::En
             },
             theme: if timeline_a {
-                storage::InterfaceTheme::Sepia
+                storage::InterfaceTheme::EInk
             } else {
-                storage::InterfaceTheme::Dark
+                storage::InterfaceTheme::GrayEink
             },
         },
     )

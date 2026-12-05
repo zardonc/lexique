@@ -13,7 +13,7 @@ def request(line):
     if len(line) > MAX_FRAME or not line.endswith(b"\n"):
         raise ValueError("Invalid speech frame length")
     value = json.loads(line)
-    if not isinstance(value, dict) or set(value) != {"id", "text", "voice"}:
+    if not isinstance(value, dict) or set(value) != {"id", "text", "voice", "language"}:
         raise ValueError("Invalid speech frame fields")
     if type(value["id"]) is not int or not 0 < value["id"] <= 9_007_199_254_740_991:
         raise ValueError("Invalid speech request identity")
@@ -22,6 +22,8 @@ def request(line):
         raise ValueError("Invalid speech text")
     if value["voice"] not in ("female", "male"):
         raise ValueError("Invalid speech voice")
+    if value["language"] not in ("fr", "en"):
+        raise ValueError("Invalid speech language")
     return value
 
 
@@ -46,7 +48,7 @@ def response(stream):
     elif "error" in value:
         valid = set(value) == {"id", "voice", "error", "retryable", "audio_bytes"} and isinstance(value["error"], str) and bool(value["error"]) and type(value["retryable"]) is bool and size == 0
     else:
-        valid = set(value) == {"id", "voice", "language", "generated_at", "audio_bytes"} and value["language"] == "fr" and type(value["generated_at"]) is int and value["generated_at"] >= 0 and size > 0
+        valid = set(value) == {"id", "voice", "language", "generated_at", "audio_bytes"} and value["language"] in ("fr", "en") and type(value["generated_at"]) is int and value["generated_at"] >= 0 and size > 0
     if not valid or type(value.get("id")) is not int or not 0 <= value["id"] <= 9_007_199_254_740_991 or (value["id"] and value.get("voice") not in ("female", "male")):
         raise ValueError("Invalid speech response identity")
     audio = stream.read(size)
@@ -72,13 +74,13 @@ def serve(synthesize, source, destination, capacity=3):
     def execute(value):
         try:
             try:
-                audio = synthesize(value["text"], value["voice"])
+                audio = synthesize(value["text"], value["voice"], value["language"])
                 if not isinstance(audio, bytes) or not audio.startswith(b"OggS") or not 0 < len(audio) <= MAX_AUDIO:
                     raise ValueError("Invalid generated speech audio")
             except Exception as error:
                 send({"id": value["id"], "voice": value["voice"], "error": str(error)[:2048], "retryable": not isinstance(error, (ValueError, OSError))})
             else:
-                send({"id": value["id"], "voice": value["voice"], "language": "fr", "generated_at": int(time.time())}, audio)
+                send({"id": value["id"], "voice": value["voice"], "language": value["language"], "generated_at": int(time.time())}, audio)
         finally:
             slots.release()
 

@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useEffect, useRef, useState } from 'react';
 import type { Locale } from './content';
 import type { RetainedCopy } from './platform/backup';
@@ -25,7 +26,7 @@ export function RetainedCopies({ runtime, copies, locale }: {
     {copies.map((copy) => <div key={copy.id}><h4>{text.kinds[copy.kind]}</h4><dl className="backup-result">
       <div><dt>{text.path}</dt><dd>{copy.path}</dd></div>
       <div><dt>{text.size}</dt><dd>{copy.byteLength.toLocaleString(language)} {text.bytes}</dd></div>
-    </dl><button disabled={opening} onClick={() => { void open(copy); }}>{text.open}</button></div>)}
+    </dl><Button disabled={opening} onClick={() => { void open(copy); }}>{text.open}</Button></div>)}
     {error && <p role="alert">{text.openFailed}: {error}</p>}
   </section>;
 }
