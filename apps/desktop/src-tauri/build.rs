@@ -32,6 +32,10 @@ fn main() {
         "resources/freedict-fra-eng-mdx-0.4.1",
         "resources/backup-dependencies",
         "scripts/freedict_mdx.py",
+        "target/desktop-dictionary-sample/report.json",
+        "target/desktop-core-pilot/report.json",
+        "target/desktop-conjugation-v6-stats/report.json",
+        "target/desktop-frequency-v1/report.json",
         "LICENSE",
     ] {
         println!("cargo:rerun-if-changed={}", root.join(source).display());

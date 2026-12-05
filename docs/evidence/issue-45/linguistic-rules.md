@@ -36,10 +36,45 @@ tense-dependent endings, rather than a single subtraction from the infinitive.
 
 The CLI checks retain `paie/paye`, accent/stem changes in `mangeais`, `mangeons`
 and `plaçais`, feminine/plural participles, `lave-toi`, `sois-toi lavé` and
-`en se lavant`. No pronoun, auxiliary in mode 3, or whole-word substitute enters
-an ending span. Every third-group/irregular identity has a null ending in every
-cell, including recognizable endings. Modes 1 and 2 use the verbal/main spans
-for every category.
+`en se lavant`. Pronouns and auxiliaries never enter the main word's ending
+span. Supported third-group identities use the common tense rules and the
+admitted present, passé simple, subjonctif imparfait, imperative and infinitive
+families. A candidate must match the actual complete word; unmatched irregular
+forms keep a null ending. Lexical exceptions override these families and retain
+strict suffix validation. Past participles use lexical overrides or an admitted
+lemma's participle class. The shared table records 392 third-group bases under
+`é/i/u/s/t/ï/û`, classified from the pinned complete masculine participle forms,
+independently of compressed storage models. Agreement endings belong to that
+class: `acquis` uses `s` in both masculine numbers while `servis` uses `is`;
+`acquises` uses `ses`, `due` uses `ue`, and `allée` uses `ée`. Both admitted
+`reparcouri/reparcouru` and `lui/luit` alternatives retain their own classes.
+Lexical rules preserve invariable `lui/relui/nui` across agreement slots and the
+`absous/absoute` class's `s/te` alternation.
+No class supplies a word missing from the admitted source. Complete resource
+builds validate every applicable suffix against the actual spelling.
+Unconfirmed identities remain uncolored. Present `met`, `bat`, `vêt` and their
+derivatives retain their stem consonant; `prend` and `vainc` have no separate
+ending to color. The source-only `st` under `être` remains queryable and plain.
+
+Lefff `v2` and `v-être`, checked against the OQLF present table above, supply the
+irregular `avoir` and `être` spellings. `avoir` uses present `ai/s/a/ons/ez/ont`;
+its `eu/eue/eus/eues` participles use `u/ue/us/ues`. `être` uses present
+`s/s/t/mes/tes/ont`. Their subjunctive and imperative rules preserve the
+distinct `aie/ait/ayons` and `sois/soit/soyons` endings. Lefff `v-prendre`
+supplies the separate `s/se/s/ses` past-participle family.
+
+`j’ai eu` has verbal `[2,7)`, main `[5,7)` and ending `[6,7)`: Ending colors
+only `u`; Stem+ending colors `ai e` green and `u` separately with an underline.
+`tu as` has ending `[4,5)`: `a` is green and `s` is independently underlined.
+Both Python and Rust use these identical rules, independently of storage cuts.
+
+The UI prototype uses `être`: `j’ai été` has verbal `[2,8)`, main `[5,8)` and
+ending `[7,8)`. Its admitted past participle uses the lexical `é` family in both
+Python and Rust, including compound expressions. Off displays plain text;
+Ending colors and underlines only `é`; Stem+ending gives `ai ét` a pale green
+background and leaves the red underlined `é` outside it. Subjects and reflexive
+pronouns remain plain. The persisted `main`, `ending`, and `verbal` keys select
+these three display modes respectively.
 
 ## Classification and retained source forms
 

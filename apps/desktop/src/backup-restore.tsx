@@ -1,4 +1,5 @@
 import { Button } from './components/ui/button';
+import { WindowTitlebar } from './window-titlebar';
 import { useEffect, useRef, useState } from 'react';
 import type { Locale } from './content';
 import type { BackupPreviewStatus, RawPendingRequest, RestoreStatus, StartupStatus } from './platform/backup';
@@ -137,7 +138,7 @@ export function RestoreScreen({ runtime, restore, startup }: {
   const copies = restoreCopies(status, startup.status);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  return <div className="app startup-shell" data-theme="neo_ink"><main aria-labelledby="restore-heading">
+  return <div className="app startup-shell" data-theme="neo_ink"><WindowTitlebar runtime={runtime} locale={restore.locale} /><main aria-labelledby="restore-heading">
     <h1 id="restore-heading" ref={heading} tabIndex={-1}>{failure ? text.failed : text.title}</h1>
     {failure ? <p role="alert">{failure}</p> : <><p role="status">{label}</p><progress aria-label={label} /></>}
     {status && <p>{status.preview.filename}</p>}

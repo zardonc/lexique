@@ -38,6 +38,51 @@ fn matched<'a>(table: &'a Table, key: &str) -> Vec<&'a Cell> {
 }
 
 #[test]
+fn prototype_avoir_and_third_group_ranges_keep_the_ending_outside_the_stem() {
+    for (lemma, expression, ending) in [
+        ("avoir", "j’ai", [2, 4]),
+        ("avoir", "tu as", [4, 5]),
+        ("avoir", "j’ai eu", [6, 7]),
+        ("avoir", "tu as eu", [7, 8]),
+        ("être", "j’étais", [4, 7]),
+        ("être", "je serai", [5, 8]),
+        ("prendre", "je prends", [8, 9]),
+        ("prendre", "j’ai pris", [8, 9]),
+        ("faire", "j’ai fait", [8, 9]),
+        ("voir", "j’ai vu", [6, 7]),
+        ("acquérir", "j’ai acquis", [10, 11]),
+        ("devoir", "j’ai dû", [6, 7]),
+    ] {
+        let result = query(expression);
+        let cells = matched(table(&result, lemma), expression);
+        assert!(!cells.is_empty(), "{expression}");
+        for cell in cells {
+            let spans = &cell.coloring[expression];
+            assert_eq!(spans.ending, Some(ending), "{expression}");
+            assert_eq!(spans.main[1], ending[1], "{expression}");
+        }
+    }
+    for (lemma, expression) in [("mettre", "il met"), ("prendre", "il prend")] {
+        let result = query(expression);
+        assert_eq!(
+            matched(table(&result, lemma), expression)[0].coloring[expression].ending,
+            None
+        );
+    }
+}
+
+#[test]
+fn prototype_etre_compound_preserves_subject_and_participle_ending_ranges() {
+    let result = query("ai été");
+    let verb = table(&result, "être");
+    let cell = matched(verb, "ai été")[0];
+    let spans = &cell.coloring["j’ai été"];
+    assert_eq!(spans.verbal, [[2, 8]]);
+    assert_eq!(spans.main, [5, 8]);
+    assert_eq!(spans.ending, Some([7, 8]));
+}
+
+#[test]
 fn compact_models_preserve_ambiguity_variants_nullable_agreement_and_order() {
     let result = query("suis");
     assert_eq!(result.query, "suis");

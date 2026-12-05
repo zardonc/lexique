@@ -14,6 +14,10 @@ for (const voice of ['female', null]) {
     await page.locator('.vocabulary-list button').click();
     await page.getByRole('button', { name: '查看听音卡', exact: true }).click();
     const card = page.getByRole('dialog', { name: '听音卡', exact: true });
+    const replay = card.getByRole('button', { name: '重播', exact: true });
+    await expect(replay).toHaveText('');
+    await expect(replay.locator('svg')).toHaveClass(/lucide-volume2/);
+    await expect(replay).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     expect(await page.locator('audio').evaluate((element: HTMLAudioElement) => element.playbackRate)).toBeCloseTo(1.607968168, 7);
     expect(await page.locator('audio').evaluate((element: HTMLAudioElement) => element.preservesPitch)).toBe(true);
     if (voice === null) await expect(card).toContainText('旧音频声线未知，按默认女声基准近似播放。');

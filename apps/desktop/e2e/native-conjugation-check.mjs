@@ -216,7 +216,7 @@ async function checkOrder(page) {
   assert.deepEqual(priority, ['P', 'PC', 'I', 'F', 'C', 'S', 'PQP']);
   const match = page.locator('[data-tense=PQP] .conjugation-expression[data-matched=true]');
   await expect(match).toHaveText(['nous avions lavé']);
-  await expect(match.locator('.conjugation-colored')).toHaveText(['lavé']);
+  await expect(match.locator('.conjugation-colored')).toHaveCount(0);
   await expect(match).toHaveCSS('text-decoration-line', 'underline');
   for (const query of ['falloir', 'se laver']) {
     await input.fill(query); await input.press('Enter');
@@ -224,7 +224,7 @@ async function checkOrder(page) {
     await expect(page.locator('.conjugation-block')).toHaveCount(23);
     assert.deepEqual(await renderedOrder(page), custom);
     if (query === 'falloir') await expect(page.locator('[data-tense=Y]')).toContainText('不适用（已验证）');
-    await expect(page.getByRole('button', { name: '主要动词', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '关', exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
   await page.screenshot({ path: join(destination, 'block-order.png') });
   return { custom, priority, verbs: ['laver', 'falloir', 'se laver'], keyboard: true };
@@ -253,7 +253,7 @@ async function orderFailures(page, custom) {
       await expect(controls.getByRole('alert')).toContainText('Invalid saved conjugation block order');
       await expect(controls.getByRole('combobox')).toBeDisabled();
       await expect(reset).toBeDisabled();
-      await expect(page.getByRole('button', { name: '主要动词', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: '关', exact: true })).toHaveAttribute('aria-pressed', 'true');
     } finally {
       preferenceSql(`c.execute("UPDATE app_metadata SET value=? WHERE key='conjugation-block-order'", (json.dumps(${JSON.stringify(custom)}),))`);
     }
@@ -273,20 +273,22 @@ async function orderFailures(page, custom) {
   await controls.getByRole('button', { name: '重新读取区块顺序', exact: true }).click();
   await page.locator('.conjugation-coloring').getByRole('button', { name: '重新读取着色偏好', exact: true }).click();
   await expect(controls.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '主要动词', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '关', exact: true })).toHaveAttribute('aria-pressed', 'true');
   assert.deepEqual(await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('conjugation_block_order', { order: null })), custom);
   assert.deepEqual(await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('conjugation_preferences', { preferences: null })), { mode: 'main' });
 }
 async function checkColoring(page) {
   const input = page.getByLabel('法语动词或简单变位词形');
-  const modes = ['完整动词部分', '主要动词', '主要动词词尾'];
+  const modes = ['词根+词尾', '关', '词尾'];
   const checks = [];
   for (const [query, expected] of [
-    ['nous avions lavé', [['avions lavé'], ['lavé'], ['é']]],
-    ['lavais', [['lavais'], ['lavais'], ['ais']]],
-    ['sois-toi lavé', [['sois', 'lavé'], ['lavé'], ['é']]],
-    ['en se lavant', [['lavant'], ['lavant'], ['ant']]],
-    ['va-t’en', [['va'], ['va'], []]],
+    ['nous avions lavé', [['avions lav', 'é'], [], ['é']]],
+    ['lavais', [['lav', 'ais'], [], ['ais']]],
+    ['sois-toi lavé', [['sois', 'lav', 'é'], [], ['é']]],
+    ['en se lavant', [['lav', 'ant'], [], ['ant']]],
+    ['j’ai eu', [['ai e', 'u'], [], ['u']]],
+    ['tu as', [['a', 's'], [], ['s']]],
+    ['va-t’en', [['va'], [], []]],
   ]) {
     await input.fill(query); await input.press('Enter');
     const match = page.locator('.conjugation-expression[data-matched=true]').first();
@@ -299,7 +301,7 @@ async function checkColoring(page) {
       await expect(match).toHaveCSS('text-decoration-line', 'underline');
       await expect(page.locator('.conjugation-block[data-priority=true]')).toHaveCount(7);
     }
-    if (query === 'va-t’en') await expect(page.locator('.conjugation-table .conjugation-colored')).toHaveCount(0);
+    if (query === 'va-t’en') await expect(match.locator('.conjugation-colored')).toHaveCount(0);
     checks.push({ query, verbal: expected[0], main: expected[1], ending: expected[2] });
   }
   await input.fill('se laver'); await input.press('Enter');
@@ -308,7 +310,7 @@ async function checkColoring(page) {
   await expect(variants.locator('.conjugation-colored')).toHaveText(['ée', 'ées', 'é', 'és']);
   await page.getByRole('button', { name: modes[1], exact: true }).click();
   await input.fill('finir'); await input.press('Enter');
-  await expect(page.locator('.conjugation-expression[data-matched=true] .conjugation-colored')).toHaveText(['finir']);
+  await expect(page.locator('.conjugation-expression[data-matched=true] .conjugation-colored')).toHaveCount(0);
   await page.screenshot({ path: join(destination, 'coloring.png') });
   return checks;
 }
@@ -320,10 +322,10 @@ function preferenceSql(source, ...parameters) {
 }
 async function preferenceFailures(page) {
   const controls = page.locator('.conjugation-coloring');
-  const main = page.getByRole('button', { name: '主要动词', exact: true });
+  const main = page.getByRole('button', { name: '关', exact: true });
   preferenceSql(`c.execute("CREATE TRIGGER issue45_preference_write_failure BEFORE INSERT ON app_metadata WHEN NEW.key='conjugation-preferences' BEGIN SELECT RAISE(ABORT, 'Coloring preference storage is read-only'); END")`);
   try {
-    await page.getByRole('button', { name: '完整动词部分', exact: true }).click();
+    await page.getByRole('button', { name: '词根+词尾', exact: true }).click();
     await expect(controls.getByRole('alert')).toContainText('read-only');
     await expect(main).toHaveAttribute('aria-pressed', 'true');
     assert.deepEqual(await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('conjugation_preferences', { preferences: null })), { mode: 'main' });
@@ -345,7 +347,7 @@ async function preferenceFailures(page) {
   await expect(controls.getByRole('alert')).toHaveCount(0);
   preferenceSql(`c.execute('ALTER TABLE app_metadata RENAME TO issue45_unavailable_preferences')`);
   try {
-    await page.getByRole('button', { name: '完整动词部分', exact: true }).click();
+    await page.getByRole('button', { name: '词根+词尾', exact: true }).click();
     await expect(controls.getByRole('alert')).toContainText('no such table: app_metadata');
     await expect(main).toHaveAttribute('aria-pressed', 'true');
     await page.reload(); await page.getByRole('button', { name: '动词变位', exact: true }).click();
@@ -423,12 +425,12 @@ async function conjugationSearch(page, key) {
 }
 async function navigationBrowse(page) {
   await dictionarySearch(page, 'laver');
-  const forward = page.getByRole('button', { name: 'Open conjugation: laver', exact: true });
+  const forward = page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true });
   await forward.focus(); await forward.press('Enter');
   await expect(page.locator('.conjugation-table h3')).toHaveText('laver');
   await expect(page.locator('.conjugation-table h3')).toBeFocused();
   await expect(page.locator('.conjugation-block')).toHaveCount(23);
-  await page.getByRole('button', { name: 'Main verb', exact: true }).click();
+  await page.getByRole('button', { name: 'Off', exact: true }).click();
   await page.getByLabel('Block to move', { exact: true }).selectOption('PQP');
   await page.getByRole('button', { name: 'Move later', exact: true }).click();
   const custom = ['P', 'PC', 'I', 'F', 'C', 'S', 'J', 'PQP', ...defaultOrder.slice(8)];
@@ -444,7 +446,7 @@ async function navigationBrowse(page) {
   await expect(page.locator('.conjugation-table')).toHaveCount(0);
   await choices.getByRole('button', { name: /^être/ }).click();
   await page.getByRole('button', { name: 'Open dictionary: être', exact: true }).click();
-  await page.getByRole('button', { name: 'Open conjugation: être', exact: true }).click();
+  await page.getByRole('button', { name: 'Conjugation+↗: être', exact: true }).click();
   await expect(choices.getByRole('button')).toHaveCount(2);
   await expect(page.locator('.conjugation-table h3')).toHaveText('être');
   await expect(page.getByLabel('French verb or simple form')).toHaveValue('suis');
@@ -452,7 +454,7 @@ async function navigationBrowse(page) {
   await expect(page.locator('.conjugation-table h3')).toHaveText('s’adapter');
   await page.getByRole('button', { name: 'Open dictionary: s’adapter', exact: true }).click();
   await expect(page.getByLabel('French word or phrase')).toHaveValue('s’adapter');
-  await page.getByRole('button', { name: 'Open conjugation: s’adapter', exact: true }).click();
+  await page.getByRole('button', { name: 'Conjugation+↗: s’adapter', exact: true }).click();
   await expect(page.getByLabel('French verb or simple form')).toHaveValue(" S'ADAPTER ");
   await conjugationSearch(page, 'se laver');
   await expect(page.locator('.dictionary-link')).toHaveText('No corresponding dictionary verb entry.');
@@ -462,8 +464,8 @@ async function navigationBrowse(page) {
   await dictionarySearch(page, 'faire l’amour');
   await expect(page.locator('.conjugation-link')).toHaveText('No verified conjugation link for this dictionary verb.');
   await dictionarySearch(page, 'laver');
-  for (const [locale, theme, open, close] of [['zh', 'e_ink', '打开动词变位: laver', '打开词典: laver'],
-    ['fr', 'neo_ink', 'Ouvrir la conjugaison: laver', 'Ouvrir le dictionnaire: laver'], ['en', 'gray_eink', 'Open conjugation: laver', 'Open dictionary: laver']]) {
+  for (const [locale, theme, open, close] of [['zh', 'e_ink', '变位+↗: laver', '打开词典: laver'],
+    ['fr', 'neo_ink', 'Conjugaison+↗: laver', 'Ouvrir le dictionnaire: laver'], ['en', 'gray_eink', 'Conjugation+↗: laver', 'Open dictionary: laver']]) {
     await chooseInterface(page, 'locale', locale);
     await chooseInterface(page, 'theme', theme);
     await page.getByRole('button', { name: open, exact: true }).click();
@@ -484,11 +486,11 @@ async function navigationResources(page) {
         if (resource === 'conjugation') await dictionarySearch(page, 'laver');
         else await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
         await expect(page.locator(resource === 'conjugation' ? '.dictionary-original' : '.conjugation-table').getByRole('alert')).toContainText(state);
-        await expect(page.getByRole('button', { name: resource === 'conjugation' ? 'Open conjugation: laver' : 'Open dictionary: laver', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: resource === 'conjugation' ? 'Conjugation+↗: laver' : 'Open dictionary: laver', exact: true })).toHaveCount(0);
       }
     } finally { await unlink(database).catch((error) => { if (error.code !== 'ENOENT') throw error; }); await rename(saved, database); }
     await dictionarySearch(page, 'laver');
-    await page.getByRole('button', { name: 'Open conjugation: laver', exact: true }).click();
+    await page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Open dictionary: laver', exact: true })).toBeEnabled();
   }
 }
@@ -496,7 +498,7 @@ async function navigationEdits(page) {
   const before = await snapshot(page);
   await dictionarySearch(page, 'laver'); await page.getByRole('button', { name: 'View existing record', exact: true }).click();
   const notes = page.getByLabel('Personal notes', { exact: true }); await notes.fill('native pending edit');
-  const link = page.getByRole('button', { name: 'Open conjugation: laver', exact: true }); await link.click();
+  const link = page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true }); await link.click();
   const dialog = page.getByRole('dialog', { name: 'You have unsaved changes' });
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
   await expect(notes).toHaveValue('native pending edit'); await link.click();
@@ -543,8 +545,8 @@ async function navigationAcceptance(page) {
   assert.deepEqual(outcomes, ['existing', 'conflict']); assert.deepEqual(await snapshot(page), after);
   await page.screenshot({ path: join(destination, 'navigation-conjugation.png') });
   await close(page); page = await start(); await chooseInterface(page, 'locale', 'en');
-  await dictionarySearch(page, 'laver'); await page.getByRole('button', { name: 'Open conjugation: laver', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await dictionarySearch(page, 'laver'); await page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
   assert.deepEqual(await renderedOrder(page), custom); assert.deepEqual(await snapshot(page), after);
   assert.deepEqual(await hashes(join(destination, 'Lexique-data/temp/speech')), audio);
   await page.screenshot({ path: join(destination, 'navigation-restart.png') });
@@ -722,7 +724,7 @@ async function freshPackageAcceptance(page, firstLaunchMs) {
   assert.equal(normal.version, slow.version);
   assert.equal(await page.evaluate(async () => { const players = Reflect.get(window, 'expressionPlayers'); return JSON.stringify(await players.at(-1).bytes) === JSON.stringify(await players.at(-2).bytes); }), true);
   await page.evaluate((preferences) => window.__TAURI_INTERNALS__.invoke('speech_preferences', { preferences }), before.preferences);
-  const ending = page.getByRole('button', { name: 'Main verb ending', exact: true });
+  const ending = page.getByRole('button', { name: 'Ending', exact: true });
   await ending.focus(); await ending.press('Space');
   await expect(ending).toHaveAttribute('aria-pressed', 'true');
   await conjugationSearch(page, 'nous avions lavé');
@@ -735,13 +737,13 @@ async function freshPackageAcceptance(page, firstLaunchMs) {
   await close(page); page = await start();
   await chooseInterface(page, 'locale', 'en');
   await conjugationSearch(page, 'finir');
-  await expect(page.getByRole('button', { name: 'Main verb ending', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Ending', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.conjugation-expression[data-matched=true] .conjugation-colored')).toHaveText(['ir']);
   assert.deepEqual(await renderedOrder(page), custom);
   await conjugationSearch(page, 'aller');
   await expect(page.locator('.conjugation-table h3')).toHaveText('aller');
-  await expect(page.locator('.conjugation-table .conjugation-colored')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Main verb ending', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.conjugation-expression[data-matched=true] .conjugation-colored')).toHaveText(['er']);
+  await expect(page.getByRole('button', { name: 'Ending', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const reset = page.getByRole('button', { name: 'Reset block order', exact: true });
   await reset.focus(); await reset.press('Space');
   await expect(page.locator('.conjugation-block').nth(6)).toHaveAttribute('data-tense', 'PQP');
@@ -756,7 +758,7 @@ async function freshPackageAcceptance(page, firstLaunchMs) {
   await writeFile(join(destination, 'report.json'), JSON.stringify({ status: 'PASS', freshPackage: true, firstLaunchMs, webview,
     firstLaunchLearningRecords: 0, ...alternatives, voiceSpeed: { slow, normal, sameAudio: true, restored: before.preferences },
     navigation: ['dictionary to conjugation', 'conjugation to dictionary'], languages: ['zh', 'fr', 'en'], themes: ['e_ink', 'neo_ink', 'gray_eink'],
-    preferences: { mode: 'ending', customOrder: custom, restoredAcrossVerbs: true, thirdGroupUncolored: true, resetRestored: true },
+    preferences: { mode: 'ending', customOrder: custom, restoredAcrossVerbs: true, thirdGroupEndings: true, resetRestored: true },
     retention, implicitSaves: 0, implicitCards: 0, offlineAcceptance: 'Pending user test with network blocked' }, null, 2));
   await close(page); console.log('Native fresh package: PASS');
 }
@@ -765,7 +767,7 @@ try {
   let page = await start();
   if (freshPackage) { await freshPackageAcceptance(page, performance.now() - started); } else if (speechOnly) { await speechAcceptance(page); } else if (navigationOnly) { await navigationAcceptance(page); } else {
   const { before, audio, results, timings, coloring, blockOrder } = await check(page), modesRestored = [];
-  for (const [mode, label, expected] of [['main', '主要动词', 'lavé'], ['verbal', '完整动词部分', 'avions lavé'], ['ending', '主要动词词尾', 'é']]) {
+  for (const [mode, label, expected] of [['main', '关', []], ['verbal', '词根+词尾', ['avions lav', 'é']], ['ending', '词尾', ['é']]]) {
     await page.getByRole('button', { name: label, exact: true }).click();
     await expect(page.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await close(page); page = await start();
@@ -775,7 +777,7 @@ try {
     await expect(page.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.getByLabel('法语动词或简单变位词形').fill('nous avions lavé');
     await page.getByRole('button', { name: '查询变位', exact: true }).click();
-    await expect(page.locator('[data-tense=PQP] .conjugation-expression[data-matched=true] .conjugation-colored')).toHaveText([expected]);
+    await expect(page.locator('[data-tense=PQP] .conjugation-expression[data-matched=true] .conjugation-colored')).toHaveText(expected);
     assert.deepEqual(await renderedOrder(page), blockOrder.custom);
     modesRestored.push(mode);
   }

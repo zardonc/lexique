@@ -17,6 +17,16 @@ export const conjugationTitles: Readonly<Record<ConjugationTense, string>> = {
   G: 'Participe présent', K: 'Participe passé', KP: 'Participe composé',
   GP: 'Gérondif présent', GPP: 'Gérondif passé',
 };
+export const conjugationMoods = [
+  { id: 'indicatif', title: 'Indicatif', tenses: ['P', 'PC', 'I', 'F', 'PQP', 'J', 'PA', 'FA'] },
+  { id: 'conditionnel', title: 'Conditionnel', tenses: ['C', 'CP'] },
+  { id: 'subjonctif', title: 'Subjonctif', tenses: ['S', 'SP', 'T', 'SQP'] },
+  { id: 'imperatif', title: 'Impératif', tenses: ['Y', 'YP'] },
+  { id: 'infinitif', title: 'Infinitif', tenses: ['W', 'WP'] },
+  { id: 'participe', title: 'Participe', tenses: ['G', 'K', 'KP'] },
+  { id: 'gerondif', title: 'Gérondif', tenses: ['GP', 'GPP'] },
+] as const satisfies readonly { readonly id: string; readonly title: string; readonly tenses: readonly ConjugationTense[] }[];
+export type ConjugationMood = 'all' | typeof conjugationMoods[number]['id'];
 const priority = new Set<ConjugationTense>(defaultConjugationOrder.slice(0, 7));
 const persons = ['1s', '2s', '3s', '1p', '2p', '3p'] as const;
 const subjects: Readonly<Record<string, readonly string[]>> = {
@@ -94,20 +104,22 @@ function Block({ code, table, query, text, mode, runtime, locale, onStart }: {
     : <p>{table.verb.blocks?.[code] === 'missing' ? text.absent : text.unconfirmed}</p>;
 }
 
-export function ConjugationBlocks({ table, query, text, mode, order, runtime, locale }: {
+export function ConjugationBlocks({ table, query, text, mode, mood = 'all', order, runtime, locale }: {
   readonly table: ConjugationTable; readonly query: string; readonly text: ConjugationText;
   readonly mode: ConjugationMode; readonly order: ConjugationOrder;
+  readonly mood?: ConjugationMood;
   readonly runtime: RuntimeAdapter; readonly locale: Locale;
 }) {
   const activeSpeech = useRef<(() => void) | null>(null);
   function startSpeech(cancel: () => void) { activeSpeech.current?.(); activeSpeech.current = cancel; }
   const other = table.cells.filter((cell) => cell.tense === null);
+  const tenses: readonly ConjugationTense[] | undefined = conjugationMoods.find((item) => item.id === mood)?.tenses;
   return <>
-    <div className="conjugation-blocks">{order.map((code) => <section className="conjugation-block"
+    <div className="conjugation-blocks">{order.filter((code) => !tenses || tenses.includes(code)).map((code) => <section className="conjugation-block"
     key={code} data-tense={code} data-priority={priority.has(code)} aria-labelledby={`tense-${code}`}>
     <header><h4 lang="fr" id={`tense-${code}`}>{conjugationTitles[code]}</h4>{priority.has(code) && <small>★ {text.priority}</small>}</header>
     <Block code={code} table={table} query={query} text={text} mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />
-  </section>)}</div>{other.length > 0 && <section><h4>{text.other}</h4>{groupCells(other).map(([key, values]) =>
+  </section>)}</div>{mood === 'all' && other.length > 0 && <section><h4>{text.other}</h4>{groupCells(other).map(([key, values]) =>
     <SourceCell key={key} cells={values} query={query} text={text} raw mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />)}</section>}
   {!table.verb.pronominal && <p className="dictionary-hint">{text.agreement}</p>}<p className="dictionary-hint">{text.historical}</p></>;
 }

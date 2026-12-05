@@ -59,9 +59,9 @@ test('speech controls stack at narrow width and show the selected preset', async
 
 test('whitespace global query does not submit or leave the current page', async ({ page }) => {
   await nativeFixture(page); await page.goto('/'); await page.locator('.sidebar [data-page="2"]').click();
-  const query = page.getByLabel('全局查词或变位');
+  const query = page.locator('.command-bar input');
   await query.fill('   ');
-  await expect(page.getByRole('button', { name: '全局词典查询', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '查词', exact: true })).toBeDisabled();
   await query.press('Enter');
   await expect(page.getByRole('tab', { name: '生词', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup'))).toHaveLength(0);

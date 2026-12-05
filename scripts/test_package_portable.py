@@ -82,6 +82,9 @@ class PortableTests(unittest.TestCase):
                         self.root / "target/release/conjugation/freedict-fra-eng-0.4.1")
         self.write("scripts/freedict_mdx.py", (repository / "scripts/freedict_mdx.py").read_bytes())
         self.write("LICENSE", b"project license")
+        for data in (b"verified dictionary", b"reviewed core dictionary", b"verified conjugation", b"verified frequency"):
+            binary.extend(hashlib.sha256(data).hexdigest().encode("ascii"))
+        self.write("target/release/lexique-desktop.exe", binary)
 
     def write(self, name, content):
         path = self.root / name
@@ -91,6 +94,19 @@ class PortableTests(unittest.TestCase):
     def files(self):
         return {p.relative_to(self.root).as_posix(): p.read_bytes()
                 for p in self.root.rglob("*") if p.is_file()}
+
+    def test_stale_executable_checksums_prevent_delivery(self):
+        executable = self.root / "target/release/lexique-desktop.exe"
+        binary = executable.read_bytes()
+        for index, data in enumerate((b"verified dictionary", b"reviewed core dictionary", b"verified conjugation", b"verified frequency")):
+            with self.subTest(resource=data):
+                output = self.root / f"target/stale-{index}"
+                checksum = hashlib.sha256(data).hexdigest().encode("ascii")
+                executable.write_bytes(binary.replace(checksum, b"0" * 64))
+                with self.assertRaisesRegex(ValueError, "Executable .* checksum differs"):
+                    package(self.root, output_directory=output)
+                self.assertFalse(output.exists())
+                executable.write_bytes(binary)
 
     def test_reviewed_core_and_offline_materials_are_delivered_without_unrelated_files(self):
         self.write("target/release/dictionary/core-pilot-79/private-extra.txt", b"unrelated private input")

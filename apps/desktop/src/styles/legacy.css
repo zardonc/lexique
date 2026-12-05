@@ -15,7 +15,6 @@
 .conjugation-expression { display: block; overflow-wrap: anywhere; line-height: 1.7; }
 .conjugation-expression button { margin-inline-start: 8px; vertical-align: middle; min-width: 44px; min-height: 44px; }
 .conjugation-expression[data-matched='true'] { font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.conjugation-colored { color: var(--verb-color); font-style: italic; }
 .conjugation-coloring, .conjugation-order { margin: 18px 0; }
 .conjugation-coloring button, .conjugation-order button, .conjugation-order select { min-height: 44px; }
 .conjugation-coloring button[aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }

@@ -14,9 +14,12 @@ import { TranslationPanel, useTranslation } from './translation-panel';
 import { ExampleSpeech } from './example-speech';
 import { notebookMessages } from './notebook-content';
 import { Button } from './components/ui/button';
+import { TableProperties, ArrowRight } from 'lucide-react';
+import { conjugationMessages } from './conjugation-content';
 
 function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
   const [raw, setRaw] = useState('');
+  const [key, setKey] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DictionaryLookup | null>();
   const [error, setError] = useState<DictionaryFailure>();
@@ -32,7 +35,7 @@ function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
     if (!dictionaryQuery.safeParse(key).success) {
       setError({ code: 'invalid_query', message: '' }); setResult(undefined); setLoading(false); return;
     }
-    setLoading(true); setResult(undefined); setError(undefined);
+    setKey(key); setLoading(true); setResult(undefined); setError(undefined);
     try { const response = await runtime.lookupDictionary(key); if (request.current === identity) setResult(response); }
     catch (cause: unknown) { if (request.current === identity) setError(dictionaryFailure(cause)); }
     finally { if (request.current === identity) setLoading(false); }
@@ -45,13 +48,14 @@ function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
     else setRaw(selection.kind === 'captured' ? selection.text : '');
   }, [selection, runtime]);
   useEffect(() => () => { request.current++; }, []);
-  return { raw, loading, result, error, failure, edit, lookup, cancel };
+  return { raw, key, loading, result, error, failure, edit, lookup, cancel };
 }
 
-function InputResults({ input, locale, runtime, onDictionary }: {
+function InputResults({ input, locale, runtime, onDictionary, onConjugation }: {
   readonly input: ReturnType<typeof useInputLookup>; readonly locale: Locale;
   readonly runtime: RuntimeAdapter;
   readonly onDictionary: (view: DictionaryView) => void;
+  readonly onConjugation: (key: string) => void;
 }) {
   const text = lookupInputMessages[locale], dictionaryText = messages[locale].dictionary;
   const { result, error, failure } = input;
@@ -60,7 +64,10 @@ function InputResults({ input, locale, runtime, onDictionary }: {
     {error && <p role="alert">{dictionaryText[error.code]} {error.message}</p>}
     {result === null && <p role="status">{dictionaryText.preview}</p>}
     {result && <section className="dictionary-original"><DictionaryResults result={result} text={dictionaryText} runtime={runtime} />
-      {result.entries[0] && <button onClick={() => onDictionary({ result, ordinal: result.entries[0]!.ordinal })}>{text.full}</button>}
+      {result.entries[0] && <div className="translation-lookup-actions">
+        <Button variant="outline" onClick={() => onConjugation(input.key)}><TableProperties size={17} aria-hidden="true" />{conjugationMessages[locale].openConjugation}<ArrowRight size={16} aria-hidden="true" /></Button>
+        <a href="#main-content" onClick={(event) => { event.preventDefault(); onDictionary({ result, ordinal: result.entries[0]!.ordinal }); }}>{text.full}</a>
+      </div>}
     </section>}
   </>;
 }
@@ -90,9 +97,10 @@ function lookupDisabled(loading: boolean, capturing: boolean, valid: boolean) {
   return loading || capturing || !valid;
 }
 
-export function LookupInputPanel({ runtime, locale, selection, onCancel, onDictionary, onSettings, visible }: {
+export function LookupInputPanel({ runtime, locale, selection, onCancel, onDictionary, onConjugation, onSettings, visible }: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly selection?: SelectionEvent;
   readonly onCancel: () => void; readonly onDictionary: (view: DictionaryView) => void; readonly onSettings: () => void; readonly visible: boolean;
+  readonly onConjugation: (key: string) => void;
 }) {
   const text = lookupInputMessages[locale], dictionaryText = messages[locale].dictionary;
   const input = useInputLookup(runtime, selection), field = useRef<HTMLTextAreaElement>(null);
@@ -123,6 +131,6 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
     </form>
     <TranslationPanel translation={translation} locale={locale} raw={raw} onSettings={onSettings} runtime={runtime} onSelection={query.target} visible={visible} /></div>
     {capturing && <p role="status">{text.capturing}</p>}
-    <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} />
+    <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} onConjugation={onConjugation} />
   </div>;
 }

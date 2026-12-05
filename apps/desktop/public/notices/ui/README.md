@@ -12,6 +12,10 @@
 - `tailwind-merge` 2.6.2，MIT：[许可全文](tailwind-merge-MIT.txt)。
 - Noto Serif 与 JetBrains Mono 的 Fontsource 5.3.0 拉丁字体，SIL OFL 1.1：
   [Noto Serif 许可](noto-serif-OFL.txt)、[JetBrains Mono 许可](jetbrains-mono-OFL.txt)。
+- Ma Shan Zheng，Copyright 2018 The Ma Shan Zheng Project Authors，SIL OFL 1.1：
+  [许可全文](ma-shan-zheng-OFL.txt)。用于水墨主题的中文及数字。
+- Quintessential，Copyright 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI)，SIL OFL 1.1：
+  [许可全文](quintessential-OFL.txt)。用于水墨主题的英语／法语及 Latin Extended 字符。
 
 Tailwind CSS 3.4.19、PostCSS 8.5.34、Autoprefixer 10.7.1 仅在构建期运行，均为 MIT；
 版本及完整依赖固定于 `pnpm-lock.yaml`。运行时不加载第三方 CDN。

@@ -58,7 +58,7 @@ test('expression playback sends the complete displayed text and exposes generati
   const calls = await page.evaluate(() => window.testNative.calls);
   expect(calls.filter((call) => call.command === 'speech_preview').map((call) => call.args)).toEqual([{ text: 'nous avions lavé' }]);
   expect(calls.filter((call) => ['vocabulary_save', 'review_add', 'review_add_batch', 'speech_generate', 'review_rate'].includes(call.command))).toHaveLength(0);
-  await expect(page.getByRole('button', { name: 'Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 for (const [query, result, expressions] of [

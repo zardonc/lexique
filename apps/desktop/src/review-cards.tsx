@@ -191,7 +191,8 @@ export function ListeningCard({ record, text, runtime, audio, onPlayback, card, 
         {error && <p role="alert">{text.playbackError}: {error}</p>}
         {revealed && <div className="review-answer"><h3 lang="fr">{record.headword}</h3><Answer record={record} text={text} runtime={runtime} /></div>}
         {revealed && <ReviewRating id={card.id} runtime={runtime} text={text} enabled={played} onBusyChange={setRatingBusy} onSuccess={() => { close(); onRated?.(); }} />}
-        <div className="actions"><button onClick={() => { void play(); }}>{text.replay}</button>
+        <div className="actions"><Button className="review-audio-control" variant="ghost" size="icon" aria-label={text.replay} title={text.replay}
+          onClick={() => { void play(); }}><Volume2 size={18} aria-hidden="true" /></Button>
           {!revealed && <button onClick={() => setRevealed(true)}>{text.reveal}</button>}
           <button disabled={ratingBusy} onClick={() => { close(); onSkip?.(); }}>{text.skip}</button></div>
       </section>

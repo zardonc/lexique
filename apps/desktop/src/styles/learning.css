@@ -11,10 +11,14 @@
 .notebook button, .notebook select { max-width: 100%; white-space: normal; }
 .notebook input:not([type='checkbox']), .notebook select { width: 100%; }
 .notebook .actions { gap: 8px; margin-block: 12px; }
+.notebook-pagination label { display: flex; align-items: center; flex-basis: 100%; gap: 8px; }
+.notebook-pagination select { width: auto; }
 .notebook .actions > label { min-width: 0; }
 .notebook-exchange { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
 .notebook-exchange > section { width: 100%; }
 .notebook-exchange > section > button { margin: 0 6px 6px 0; }
+.notebook-exchange .actions { margin: 0; gap: 8px; }
+.notebook-exchange button[data-format] { margin: 0 6px 8px 0; }
 .notebook-exchange p, .notebook-exchange details { font-size: 12px; color: var(--lx-muted); }
 .vocabulary-list { margin-block: 16px; gap: 0; max-height: 480px; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .vocabulary-list li { gap: 8px; border-bottom: var(--lx-border-width) solid var(--lx-border); padding-block: 4px; }
@@ -57,7 +61,7 @@
 .queue-review-card > h3 { margin-block: 20px 32px; }
 .queue-review-card .grammar-text { white-space: pre-wrap; }
 .queue-review-card > p:first-child { text-align: center; font-size: 12px; color: var(--lx-muted); }
-.queue-review-card > .review-audio-control { display: flex; width: 72px; height: 72px; border-radius: var(--lx-radius-pill); margin: 24px auto 32px; }
+.queue-review-card > .review-audio-control { display: flex; width: 72px; height: 72px; margin: 24px auto 32px; }
 .review-answer { padding-block: 16px; border-top: var(--lx-border-width) solid var(--lx-border); animation: lx-enter var(--lx-dur-med) var(--lx-ease); overflow-wrap: anywhere; line-height: 1.8; }
 .review-answer h3 { font-family: var(--lx-font-serif); font-size: 28px; }
 .review-answer dl { grid-template-columns: 100px minmax(0, 1fr); }

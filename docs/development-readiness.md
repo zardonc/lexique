@@ -6,7 +6,9 @@
 
 2026-12-02，UI Batch 1–4 接入已核验的 shadcn/ui MIT 源码与 Radix Tabs／Dialog／Slider 原语，
 Tailwind 3.4 构建链及类名工具；class-variance-authority 保留 Apache-2.0 原文。
-随包字体仅为 Noto Serif／JetBrains Mono 的 OFL 拉丁子集（共 72,740 字节），
+随包字体为 Noto Serif／JetBrains Mono 的 OFL 拉丁子集，以及 2026-12-03 新增的
+Ma Shan Zheng 完整中文／数字字形及 Quintessential Latin Extended 古典手写字体
+（均为 SIL OFL 1.1；运行时字体总计 3,396,968 字节，字体预算为 3.4 MB），
 水墨底图按用户要求替换为其提供并声明无版权限制的宋代画风山水图，保留原构图，
 导出为 171,050 字节 WebP；不采用原型内嵌的来源未登记位图。
 固定版本、源码路径和分发通知见 [UI 台账](ui-rebuild-plan.md#第三方组件与动效采用台账实施期填写)

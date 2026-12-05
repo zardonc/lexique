@@ -1,0 +1,5952 @@
+{
+  "lemma": "avoir",
+  "verb": {
+    "group": 3,
+    "group_status": "supported",
+    "auxiliaries": [
+      {
+        "lemma": "avoir",
+        "use": "intransitive; transitive"
+      }
+    ],
+    "auxiliary_status": "supported",
+    "ordinary_status": "supported",
+    "usage_labels": [
+      "intransitive",
+      "transitive"
+    ],
+    "source": {
+      "resource": "grammalecte-2.3.0",
+      "entry": "dVerb/avoir",
+      "raw_type": "0ait____a",
+      "syntax": {
+        "resource": "lefff-syntax",
+        "entries": [
+          {
+            "file": "v_new.ilex",
+            "line": 22,
+            "entry": "avoir___possess",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn,Obj:(cla|sn)>",
+            "macros": "cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 23,
+            "entry": "avoir___have_to",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn,Obj:à-sinf>",
+            "macros": "@CtrlSujObj,cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 24,
+            "entry": "avoir___beat",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn,Obj:(cla|seréc|sn)>",
+            "macros": "cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 25,
+            "entry": "avoir___lv",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn>",
+            "macros": "cat=v,lightverb=avoir",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 26,
+            "entry": "avoir___be_Qty_Adj",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn,Obj:(cla|sn)>",
+            "macros": "cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 27,
+            "entry": "avoir___have",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn,Obj:(cla|sn),Loc:loc-sn>",
+            "macros": "cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 28,
+            "entry": "avoir___there_is",
+            "pattern": "v2",
+            "frame": "<Obj:(cla|sn|scompl)>",
+            "macros": "@pseudo-y,cat=v",
+            "constructions": "%actif_impersonnel"
+          },
+          {
+            "file": "v.ilex",
+            "line": 476,
+            "entry": "avoir",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn>",
+            "macros": "cat=v,lightverb=avoir",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v.ilex",
+            "line": 478,
+            "entry": "avoir",
+            "pattern": "v2",
+            "frame": "<Obj:(cla|scompl|sn)>",
+            "macros": "@pseudo-y,cat=v",
+            "constructions": "%actif_impersonnel"
+          },
+          {
+            "file": "v.ilex",
+            "line": 479,
+            "entry": "avoir",
+            "pattern": "v2",
+            "frame": "<Suj:cln|scompl|sinf|sn,Obj:(cla|sn)>",
+            "macros": "cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          },
+          {
+            "file": "v.ilex",
+            "line": 480,
+            "entry": "avoir",
+            "pattern": "v2",
+            "frame": "<Suj:cln|sn,Obj:à-sinf>",
+            "macros": "@CtrlSujObj,cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          }
+        ]
+      }
+    },
+    "correction": null,
+    "blocks": {
+      "G": "supported",
+      "K": "supported",
+      "P": "supported",
+      "I": "supported",
+      "J": "supported",
+      "F": "supported",
+      "C": "supported",
+      "S": "supported",
+      "T": "supported",
+      "Y": "supported",
+      "W": "supported",
+      "PC": "supported",
+      "PQP": "supported",
+      "PA": "supported",
+      "FA": "supported",
+      "CP": "supported",
+      "SP": "supported",
+      "SQP": "supported",
+      "YP": "supported",
+      "WP": "supported",
+      "KP": "supported",
+      "GPP": "supported",
+      "GP": "supported"
+    }
+  },
+  "meanings": {
+    "status": "available",
+    "senses": [
+      {
+        "source_entry": 1970,
+        "source_sense": 1,
+        "headword": "avoir",
+        "use": "ordinary",
+        "labels": [],
+        "glosses": [
+          "have",
+          "have got"
+        ]
+      },
+      {
+        "source_entry": 1970,
+        "source_sense": 2,
+        "headword": "avoir",
+        "use": "ordinary",
+        "labels": [],
+        "glosses": [
+          "wear"
+        ]
+      }
+    ]
+  },
+  "cells": [
+    {
+      "source_line": 86079,
+      "form": "aurions",
+      "lemma": "avoir",
+      "raw_tag": "C1p",
+      "tense": "C",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous aurions"
+      ],
+      "coloring": {
+        "aurions": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            2,
+            7
+          ]
+        },
+        "nous aurions": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            5,
+            12
+          ],
+          "ending": [
+            7,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 85999,
+      "form": "aurais",
+      "lemma": "avoir",
+      "raw_tag": "C12s",
+      "tense": "C",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aurais"
+      ],
+      "coloring": {
+        "aurais": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "j’aurais": {
+          "verbal": [
+            [
+              2,
+              8
+            ]
+          ],
+          "main": [
+            2,
+            8
+          ],
+          "ending": [
+            4,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 86017,
+      "form": "auriez",
+      "lemma": "avoir",
+      "raw_tag": "C2p",
+      "tense": "C",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous auriez"
+      ],
+      "coloring": {
+        "auriez": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "vous auriez": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 85999,
+      "form": "aurais",
+      "lemma": "avoir",
+      "raw_tag": "C12s",
+      "tense": "C",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu aurais"
+      ],
+      "coloring": {
+        "aurais": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "tu aurais": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            5,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 85997,
+      "form": "auraient",
+      "lemma": "avoir",
+      "raw_tag": "C3p",
+      "tense": "C",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils auraient",
+        "elles auraient"
+      ],
+      "coloring": {
+        "auraient": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            0,
+            8
+          ],
+          "ending": [
+            2,
+            8
+          ]
+        },
+        "ils auraient": {
+          "verbal": [
+            [
+              4,
+              12
+            ]
+          ],
+          "main": [
+            4,
+            12
+          ],
+          "ending": [
+            6,
+            12
+          ]
+        },
+        "elles auraient": {
+          "verbal": [
+            [
+              6,
+              14
+            ]
+          ],
+          "main": [
+            6,
+            14
+          ],
+          "ending": [
+            8,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 86001,
+      "form": "aurait",
+      "lemma": "avoir",
+      "raw_tag": "C3s",
+      "tense": "C",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il aurait",
+        "elle aurait",
+        "on aurait"
+      ],
+      "coloring": {
+        "aurait": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "il aurait": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            5,
+            9
+          ]
+        },
+        "elle aurait": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        },
+        "on aurait": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            5,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aurions eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous aurions eu"
+      ],
+      "coloring": {
+        "aurions eu": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "nous aurions eu": {
+          "verbal": [
+            [
+              5,
+              15
+            ]
+          ],
+          "main": [
+            13,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aurais eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aurais eu"
+      ],
+      "coloring": {
+        "aurais eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "j’aurais eu": {
+          "verbal": [
+            [
+              2,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "auriez eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous auriez eu"
+      ],
+      "coloring": {
+        "auriez eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "vous auriez eu": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aurais eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu aurais eu"
+      ],
+      "coloring": {
+        "aurais eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "tu aurais eu": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "auraient eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils auraient eu",
+        "elles auraient eu"
+      ],
+      "coloring": {
+        "auraient eu": {
+          "verbal": [
+            [
+              0,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "ils auraient eu": {
+          "verbal": [
+            [
+              4,
+              15
+            ]
+          ],
+          "main": [
+            13,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "elles auraient eu": {
+          "verbal": [
+            [
+              6,
+              17
+            ]
+          ],
+          "main": [
+            15,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aurait eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il aurait eu",
+        "elle aurait eu",
+        "on aurait eu"
+      ],
+      "coloring": {
+        "aurait eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "il aurait eu": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "elle aurait eu": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "on aurait eu": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 86082,
+      "form": "aurons",
+      "lemma": "avoir",
+      "raw_tag": "F1p",
+      "tense": "F",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous aurons"
+      ],
+      "coloring": {
+        "aurons": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "nous aurons": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 85995,
+      "form": "aurai",
+      "lemma": "avoir",
+      "raw_tag": "F1s",
+      "tense": "F",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aurai"
+      ],
+      "coloring": {
+        "aurai": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "j’aurai": {
+          "verbal": [
+            [
+              2,
+              7
+            ]
+          ],
+          "main": [
+            2,
+            7
+          ],
+          "ending": [
+            4,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 86008,
+      "form": "aurez",
+      "lemma": "avoir",
+      "raw_tag": "F2p",
+      "tense": "F",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous aurez"
+      ],
+      "coloring": {
+        "aurez": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "vous aurez": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 86006,
+      "form": "auras",
+      "lemma": "avoir",
+      "raw_tag": "F2s",
+      "tense": "F",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu auras"
+      ],
+      "coloring": {
+        "auras": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "tu auras": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 86084,
+      "form": "auront",
+      "lemma": "avoir",
+      "raw_tag": "F3p",
+      "tense": "F",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils auront",
+        "elles auront"
+      ],
+      "coloring": {
+        "auront": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "ils auront": {
+          "verbal": [
+            [
+              4,
+              10
+            ]
+          ],
+          "main": [
+            4,
+            10
+          ],
+          "ending": [
+            6,
+            10
+          ]
+        },
+        "elles auront": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            6,
+            12
+          ],
+          "ending": [
+            8,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 85993,
+      "form": "aura",
+      "lemma": "avoir",
+      "raw_tag": "F3s",
+      "tense": "F",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il aura",
+        "elle aura",
+        "on aura"
+      ],
+      "coloring": {
+        "aura": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        },
+        "il aura": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            5,
+            7
+          ]
+        },
+        "elle aura": {
+          "verbal": [
+            [
+              5,
+              9
+            ]
+          ],
+          "main": [
+            5,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        },
+        "on aura": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            5,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aurons eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous aurons eu"
+      ],
+      "coloring": {
+        "aurons eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "nous aurons eu": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aurai eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aurai eu"
+      ],
+      "coloring": {
+        "aurai eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "j’aurai eu": {
+          "verbal": [
+            [
+              2,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aurez eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous aurez eu"
+      ],
+      "coloring": {
+        "aurez eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "vous aurez eu": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "auras eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu auras eu"
+      ],
+      "coloring": {
+        "auras eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "tu auras eu": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "auront eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils auront eu",
+        "elles auront eu"
+      ],
+      "coloring": {
+        "auront eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "ils auront eu": {
+          "verbal": [
+            [
+              4,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "elles auront eu": {
+          "verbal": [
+            [
+              6,
+              15
+            ]
+          ],
+          "main": [
+            13,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aura eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il aura eu",
+        "elle aura eu",
+        "on aura eu"
+      ],
+      "coloring": {
+        "aura eu": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "il aura eu": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "elle aura eu": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "on aura eu": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 91557,
+      "form": "ayant",
+      "lemma": "avoir",
+      "raw_tag": "G",
+      "tense": "G",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "ayant"
+      ],
+      "coloring": {
+        "ayant": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "en ayant",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/gerund",
+      "tense": "GP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "en ayant"
+      ],
+      "coloring": {
+        "en ayant": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "en ayant eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "GPP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "en ayant eu"
+      ],
+      "coloring": {
+        "en ayant eu": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 90954,
+      "form": "avions",
+      "lemma": "avoir",
+      "raw_tag": "I1p",
+      "tense": "I",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous avions"
+      ],
+      "coloring": {
+        "avions": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "nous avions": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 90129,
+      "form": "avais",
+      "lemma": "avoir",
+      "raw_tag": "I12s",
+      "tense": "I",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’avais"
+      ],
+      "coloring": {
+        "avais": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "j’avais": {
+          "verbal": [
+            [
+              2,
+              7
+            ]
+          ],
+          "main": [
+            2,
+            7
+          ],
+          "ending": [
+            4,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 90829,
+      "form": "aviez",
+      "lemma": "avoir",
+      "raw_tag": "I2p",
+      "tense": "I",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous aviez"
+      ],
+      "coloring": {
+        "aviez": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "vous aviez": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 90129,
+      "form": "avais",
+      "lemma": "avoir",
+      "raw_tag": "I12s",
+      "tense": "I",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu avais"
+      ],
+      "coloring": {
+        "avais": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "tu avais": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 90127,
+      "form": "avaient",
+      "lemma": "avoir",
+      "raw_tag": "I3p",
+      "tense": "I",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils avaient",
+        "elles avaient"
+      ],
+      "coloring": {
+        "avaient": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            2,
+            7
+          ]
+        },
+        "ils avaient": {
+          "verbal": [
+            [
+              4,
+              11
+            ]
+          ],
+          "main": [
+            4,
+            11
+          ],
+          "ending": [
+            6,
+            11
+          ]
+        },
+        "elles avaient": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            6,
+            13
+          ],
+          "ending": [
+            8,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 90131,
+      "form": "avait",
+      "lemma": "avoir",
+      "raw_tag": "I3s",
+      "tense": "I",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il avait",
+        "elle avait",
+        "on avait"
+      ],
+      "coloring": {
+        "avait": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "il avait": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        },
+        "elle avait": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        },
+        "on avait": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 253559,
+      "form": "eûmes",
+      "lemma": "avoir",
+      "raw_tag": "J1p",
+      "tense": "J",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous eûmes"
+      ],
+      "coloring": {
+        "eûmes": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            1,
+            5
+          ]
+        },
+        "nous eûmes": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            6,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248435,
+      "form": "eus",
+      "lemma": "avoir",
+      "raw_tag": "J12s",
+      "tense": "J",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’eus"
+      ],
+      "coloring": {
+        "eus": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "j’eus": {
+          "verbal": [
+            [
+              2,
+              5
+            ]
+          ],
+          "main": [
+            2,
+            5
+          ],
+          "ending": [
+            3,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 253563,
+      "form": "eûtes",
+      "lemma": "avoir",
+      "raw_tag": "J2p",
+      "tense": "J",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous eûtes"
+      ],
+      "coloring": {
+        "eûtes": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            1,
+            5
+          ]
+        },
+        "vous eûtes": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            6,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248435,
+      "form": "eus",
+      "lemma": "avoir",
+      "raw_tag": "J12s",
+      "tense": "J",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu eus"
+      ],
+      "coloring": {
+        "eus": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "tu eus": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248273,
+      "form": "eurent",
+      "lemma": "avoir",
+      "raw_tag": "J3p",
+      "tense": "J",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils eurent",
+        "elles eurent"
+      ],
+      "coloring": {
+        "eurent": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            1,
+            6
+          ]
+        },
+        "ils eurent": {
+          "verbal": [
+            [
+              4,
+              10
+            ]
+          ],
+          "main": [
+            4,
+            10
+          ],
+          "ending": [
+            5,
+            10
+          ]
+        },
+        "elles eurent": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            6,
+            12
+          ],
+          "ending": [
+            7,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248462,
+      "form": "eut",
+      "lemma": "avoir",
+      "raw_tag": "J3s",
+      "tense": "J",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il eut",
+        "elle eut",
+        "on eut"
+      ],
+      "coloring": {
+        "eut": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "il eut": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        },
+        "elle eut": {
+          "verbal": [
+            [
+              5,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            6,
+            8
+          ]
+        },
+        "on eut": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248106,
+      "form": "eues",
+      "lemma": "avoir",
+      "raw_tag": "Kfp",
+      "tense": "K",
+      "person": null,
+      "number": "p",
+      "gender": "f",
+      "expressions": [
+        "eues"
+      ],
+      "coloring": {
+        "eues": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            1,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248436,
+      "form": "eus",
+      "lemma": "avoir",
+      "raw_tag": "Kmp",
+      "tense": "K",
+      "person": null,
+      "number": "p",
+      "gender": "m",
+      "expressions": [
+        "eus"
+      ],
+      "coloring": {
+        "eus": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248103,
+      "form": "eue",
+      "lemma": "avoir",
+      "raw_tag": "Kfs",
+      "tense": "K",
+      "person": null,
+      "number": "s",
+      "gender": "f",
+      "expressions": [
+        "eue"
+      ],
+      "coloring": {
+        "eue": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248069,
+      "form": "eu",
+      "lemma": "avoir",
+      "raw_tag": "Kms",
+      "tense": "K",
+      "person": null,
+      "number": "s",
+      "gender": "m",
+      "expressions": [
+        "eu"
+      ],
+      "coloring": {
+        "eu": {
+          "verbal": [
+            [
+              0,
+              2
+            ]
+          ],
+          "main": [
+            0,
+            2
+          ],
+          "ending": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ayant eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "KP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "ayant eu"
+      ],
+      "coloring": {
+        "ayant eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 91201,
+      "form": "avons",
+      "lemma": "avoir",
+      "raw_tag": "P1p",
+      "tense": "P",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous avons"
+      ],
+      "coloring": {
+        "avons": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "nous avons": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 64384,
+      "form": "ai",
+      "lemma": "avoir",
+      "raw_tag": "P1s",
+      "tense": "P",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’ai"
+      ],
+      "coloring": {
+        "ai": {
+          "verbal": [
+            [
+              0,
+              2
+            ]
+          ],
+          "main": [
+            0,
+            2
+          ],
+          "ending": [
+            0,
+            2
+          ]
+        },
+        "j’ai": {
+          "verbal": [
+            [
+              2,
+              4
+            ]
+          ],
+          "main": [
+            2,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 90806,
+      "form": "avez",
+      "lemma": "avoir",
+      "raw_tag": "P2p",
+      "tense": "P",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous avez"
+      ],
+      "coloring": {
+        "avez": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        },
+        "vous avez": {
+          "verbal": [
+            [
+              5,
+              9
+            ]
+          ],
+          "main": [
+            5,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 80993,
+      "form": "as",
+      "lemma": "avoir",
+      "raw_tag": "P2s",
+      "tense": "P",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu as"
+      ],
+      "coloring": {
+        "as": {
+          "verbal": [
+            [
+              0,
+              2
+            ]
+          ],
+          "main": [
+            0,
+            2
+          ],
+          "ending": [
+            1,
+            2
+          ]
+        },
+        "tu as": {
+          "verbal": [
+            [
+              3,
+              5
+            ]
+          ],
+          "main": [
+            3,
+            5
+          ],
+          "ending": [
+            4,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 362211,
+      "form": "ont",
+      "lemma": "avoir",
+      "raw_tag": "P3p",
+      "tense": "P",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils ont",
+        "elles ont"
+      ],
+      "coloring": {
+        "ont": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            0,
+            3
+          ]
+        },
+        "ils ont": {
+          "verbal": [
+            [
+              4,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            4,
+            7
+          ]
+        },
+        "elles ont": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            6,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "a",
+      "lemma": "avoir",
+      "raw_tag": "P3s",
+      "tense": "P",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il a",
+        "elle a",
+        "on a"
+      ],
+      "coloring": {
+        "a": {
+          "verbal": [
+            [
+              0,
+              1
+            ]
+          ],
+          "main": [
+            0,
+            1
+          ],
+          "ending": [
+            0,
+            1
+          ]
+        },
+        "il a": {
+          "verbal": [
+            [
+              3,
+              4
+            ]
+          ],
+          "main": [
+            3,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        },
+        "elle a": {
+          "verbal": [
+            [
+              5,
+              6
+            ]
+          ],
+          "main": [
+            5,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "on a": {
+          "verbal": [
+            [
+              3,
+              4
+            ]
+          ],
+          "main": [
+            3,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eûmes eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous eûmes eu"
+      ],
+      "coloring": {
+        "eûmes eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "nous eûmes eu": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eus eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’eus eu"
+      ],
+      "coloring": {
+        "eus eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "j’eus eu": {
+          "verbal": [
+            [
+              2,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eûtes eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous eûtes eu"
+      ],
+      "coloring": {
+        "eûtes eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "vous eûtes eu": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eus eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu eus eu"
+      ],
+      "coloring": {
+        "eus eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "tu eus eu": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eurent eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils eurent eu",
+        "elles eurent eu"
+      ],
+      "coloring": {
+        "eurent eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "ils eurent eu": {
+          "verbal": [
+            [
+              4,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "elles eurent eu": {
+          "verbal": [
+            [
+              6,
+              15
+            ]
+          ],
+          "main": [
+            13,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eut eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il eut eu",
+        "elle eut eu",
+        "on eut eu"
+      ],
+      "coloring": {
+        "eut eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "il eut eu": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "elle eut eu": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "on eut eu": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avons eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous avons eu"
+      ],
+      "coloring": {
+        "avons eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "nous avons eu": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ai eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’ai eu"
+      ],
+      "coloring": {
+        "ai eu": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            3,
+            5
+          ],
+          "ending": [
+            4,
+            5
+          ]
+        },
+        "j’ai eu": {
+          "verbal": [
+            [
+              2,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avez eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous avez eu"
+      ],
+      "coloring": {
+        "avez eu": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "vous avez eu": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "as eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu as eu"
+      ],
+      "coloring": {
+        "as eu": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            3,
+            5
+          ],
+          "ending": [
+            4,
+            5
+          ]
+        },
+        "tu as eu": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ont eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils ont eu",
+        "elles ont eu"
+      ],
+      "coloring": {
+        "ont eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "ils ont eu": {
+          "verbal": [
+            [
+              4,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "elles ont eu": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "a eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il a eu",
+        "elle a eu",
+        "on a eu"
+      ],
+      "coloring": {
+        "a eu": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            2,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        },
+        "il a eu": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "elle a eu": {
+          "verbal": [
+            [
+              5,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "on a eu": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avions eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous avions eu"
+      ],
+      "coloring": {
+        "avions eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "nous avions eu": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avais eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’avais eu"
+      ],
+      "coloring": {
+        "avais eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "j’avais eu": {
+          "verbal": [
+            [
+              2,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aviez eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous aviez eu"
+      ],
+      "coloring": {
+        "aviez eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "vous aviez eu": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avais eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu avais eu"
+      ],
+      "coloring": {
+        "avais eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "tu avais eu": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avaient eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils avaient eu",
+        "elles avaient eu"
+      ],
+      "coloring": {
+        "avaient eu": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "ils avaient eu": {
+          "verbal": [
+            [
+              4,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "elles avaient eu": {
+          "verbal": [
+            [
+              6,
+              16
+            ]
+          ],
+          "main": [
+            14,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avait eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il avait eu",
+        "elle avait eu",
+        "on avait eu"
+      ],
+      "coloring": {
+        "avait eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "il avait eu": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "elle avait eu": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "on avait eu": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 91570,
+      "form": "ayons",
+      "lemma": "avoir",
+      "raw_tag": "S1p",
+      "tense": "S",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous ayons",
+        "que nous ayons"
+      ],
+      "coloring": {
+        "ayons": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "nous ayons": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        },
+        "que nous ayons": {
+          "verbal": [
+            [
+              9,
+              14
+            ]
+          ],
+          "main": [
+            9,
+            14
+          ],
+          "ending": [
+            11,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 64450,
+      "form": "aie",
+      "lemma": "avoir",
+      "raw_tag": "S1s",
+      "tense": "S",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aie",
+        "que j’aie"
+      ],
+      "coloring": {
+        "aie": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            2,
+            3
+          ]
+        },
+        "j’aie": {
+          "verbal": [
+            [
+              2,
+              5
+            ]
+          ],
+          "main": [
+            2,
+            5
+          ],
+          "ending": [
+            4,
+            5
+          ]
+        },
+        "que j’aie": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 91566,
+      "form": "ayez",
+      "lemma": "avoir",
+      "raw_tag": "S2p",
+      "tense": "S",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous ayez",
+        "que vous ayez"
+      ],
+      "coloring": {
+        "ayez": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        },
+        "vous ayez": {
+          "verbal": [
+            [
+              5,
+              9
+            ]
+          ],
+          "main": [
+            5,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        },
+        "que vous ayez": {
+          "verbal": [
+            [
+              9,
+              13
+            ]
+          ],
+          "main": [
+            9,
+            13
+          ],
+          "ending": [
+            11,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 64455,
+      "form": "aies",
+      "lemma": "avoir",
+      "raw_tag": "S2s",
+      "tense": "S",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu aies",
+        "que tu aies"
+      ],
+      "coloring": {
+        "aies": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        },
+        "tu aies": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            5,
+            7
+          ]
+        },
+        "que tu aies": {
+          "verbal": [
+            [
+              7,
+              11
+            ]
+          ],
+          "main": [
+            7,
+            11
+          ],
+          "ending": [
+            9,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 64453,
+      "form": "aient",
+      "lemma": "avoir",
+      "raw_tag": "S3p",
+      "tense": "S",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils aient",
+        "qu’ils aient",
+        "elles aient",
+        "qu’elles aient"
+      ],
+      "coloring": {
+        "aient": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "ils aient": {
+          "verbal": [
+            [
+              4,
+              9
+            ]
+          ],
+          "main": [
+            4,
+            9
+          ],
+          "ending": [
+            6,
+            9
+          ]
+        },
+        "qu’ils aient": {
+          "verbal": [
+            [
+              7,
+              12
+            ]
+          ],
+          "main": [
+            7,
+            12
+          ],
+          "ending": [
+            9,
+            12
+          ]
+        },
+        "elles aient": {
+          "verbal": [
+            [
+              6,
+              11
+            ]
+          ],
+          "main": [
+            6,
+            11
+          ],
+          "ending": [
+            8,
+            11
+          ]
+        },
+        "qu’elles aient": {
+          "verbal": [
+            [
+              9,
+              14
+            ]
+          ],
+          "main": [
+            9,
+            14
+          ],
+          "ending": [
+            11,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 65121,
+      "form": "ait",
+      "lemma": "avoir",
+      "raw_tag": "S3s",
+      "tense": "S",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il ait",
+        "qu’il ait",
+        "elle ait",
+        "qu’elle ait",
+        "on ait",
+        "qu’on ait"
+      ],
+      "coloring": {
+        "ait": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            2,
+            3
+          ]
+        },
+        "il ait": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "qu’il ait": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "elle ait": {
+          "verbal": [
+            [
+              5,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "qu’elle ait": {
+          "verbal": [
+            [
+              8,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "on ait": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "qu’on ait": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ayons eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous ayons eu",
+        "que nous ayons eu"
+      ],
+      "coloring": {
+        "ayons eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "nous ayons eu": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            11,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "que nous ayons eu": {
+          "verbal": [
+            [
+              9,
+              17
+            ]
+          ],
+          "main": [
+            15,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aie eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aie eu",
+        "que j’aie eu"
+      ],
+      "coloring": {
+        "aie eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "j’aie eu": {
+          "verbal": [
+            [
+              2,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "que j’aie eu": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ayez eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous ayez eu",
+        "que vous ayez eu"
+      ],
+      "coloring": {
+        "ayez eu": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "vous ayez eu": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "que vous ayez eu": {
+          "verbal": [
+            [
+              9,
+              16
+            ]
+          ],
+          "main": [
+            14,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aies eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu aies eu",
+        "que tu aies eu"
+      ],
+      "coloring": {
+        "aies eu": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "tu aies eu": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "que tu aies eu": {
+          "verbal": [
+            [
+              7,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aient eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils aient eu",
+        "qu’ils aient eu",
+        "elles aient eu",
+        "qu’elles aient eu"
+      ],
+      "coloring": {
+        "aient eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "ils aient eu": {
+          "verbal": [
+            [
+              4,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "qu’ils aient eu": {
+          "verbal": [
+            [
+              7,
+              15
+            ]
+          ],
+          "main": [
+            13,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "elles aient eu": {
+          "verbal": [
+            [
+              6,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "qu’elles aient eu": {
+          "verbal": [
+            [
+              9,
+              17
+            ]
+          ],
+          "main": [
+            15,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ait eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il ait eu",
+        "qu’il ait eu",
+        "elle ait eu",
+        "qu’elle ait eu",
+        "on ait eu",
+        "qu’on ait eu"
+      ],
+      "coloring": {
+        "ait eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "il ait eu": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "qu’il ait eu": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "elle ait eu": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "qu’elle ait eu": {
+          "verbal": [
+            [
+              8,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "on ait eu": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "qu’on ait eu": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eussions eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous eussions eu",
+        "que nous eussions eu"
+      ],
+      "coloring": {
+        "eussions eu": {
+          "verbal": [
+            [
+              0,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "nous eussions eu": {
+          "verbal": [
+            [
+              5,
+              16
+            ]
+          ],
+          "main": [
+            14,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        },
+        "que nous eussions eu": {
+          "verbal": [
+            [
+              9,
+              20
+            ]
+          ],
+          "main": [
+            18,
+            20
+          ],
+          "ending": [
+            19,
+            20
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eusse eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’eusse eu",
+        "que j’eusse eu"
+      ],
+      "coloring": {
+        "eusse eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "j’eusse eu": {
+          "verbal": [
+            [
+              2,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "que j’eusse eu": {
+          "verbal": [
+            [
+              6,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eussiez eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous eussiez eu",
+        "que vous eussiez eu"
+      ],
+      "coloring": {
+        "eussiez eu": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "vous eussiez eu": {
+          "verbal": [
+            [
+              5,
+              15
+            ]
+          ],
+          "main": [
+            13,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "que vous eussiez eu": {
+          "verbal": [
+            [
+              9,
+              19
+            ]
+          ],
+          "main": [
+            17,
+            19
+          ],
+          "ending": [
+            18,
+            19
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eusses eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu eusses eu",
+        "que tu eusses eu"
+      ],
+      "coloring": {
+        "eusses eu": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "tu eusses eu": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "que tu eusses eu": {
+          "verbal": [
+            [
+              7,
+              16
+            ]
+          ],
+          "main": [
+            14,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eussent eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils eussent eu",
+        "qu’ils eussent eu",
+        "elles eussent eu",
+        "qu’elles eussent eu"
+      ],
+      "coloring": {
+        "eussent eu": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            8,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "ils eussent eu": {
+          "verbal": [
+            [
+              4,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "qu’ils eussent eu": {
+          "verbal": [
+            [
+              7,
+              17
+            ]
+          ],
+          "main": [
+            15,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        },
+        "elles eussent eu": {
+          "verbal": [
+            [
+              6,
+              16
+            ]
+          ],
+          "main": [
+            14,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        },
+        "qu’elles eussent eu": {
+          "verbal": [
+            [
+              9,
+              19
+            ]
+          ],
+          "main": [
+            17,
+            19
+          ],
+          "ending": [
+            18,
+            19
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "eût eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il eût eu",
+        "qu’il eût eu",
+        "elle eût eu",
+        "qu’elle eût eu",
+        "on eût eu",
+        "qu’on eût eu"
+      ],
+      "coloring": {
+        "eût eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "il eût eu": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "qu’il eût eu": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "elle eût eu": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            9,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "qu’elle eût eu": {
+          "verbal": [
+            [
+              8,
+              14
+            ]
+          ],
+          "main": [
+            12,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "on eût eu": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            7,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "qu’on eût eu": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            10,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248454,
+      "form": "eussions",
+      "lemma": "avoir",
+      "raw_tag": "T1p",
+      "tense": "T",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous eussions",
+        "que nous eussions"
+      ],
+      "coloring": {
+        "eussions": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            0,
+            8
+          ],
+          "ending": [
+            1,
+            8
+          ]
+        },
+        "nous eussions": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            5,
+            13
+          ],
+          "ending": [
+            6,
+            13
+          ]
+        },
+        "que nous eussions": {
+          "verbal": [
+            [
+              9,
+              17
+            ]
+          ],
+          "main": [
+            9,
+            17
+          ],
+          "ending": [
+            10,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248446,
+      "form": "eusse",
+      "lemma": "avoir",
+      "raw_tag": "T1s",
+      "tense": "T",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’eusse",
+        "que j’eusse"
+      ],
+      "coloring": {
+        "eusse": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            1,
+            5
+          ]
+        },
+        "j’eusse": {
+          "verbal": [
+            [
+              2,
+              7
+            ]
+          ],
+          "main": [
+            2,
+            7
+          ],
+          "ending": [
+            3,
+            7
+          ]
+        },
+        "que j’eusse": {
+          "verbal": [
+            [
+              6,
+              11
+            ]
+          ],
+          "main": [
+            6,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248452,
+      "form": "eussiez",
+      "lemma": "avoir",
+      "raw_tag": "T2p",
+      "tense": "T",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous eussiez",
+        "que vous eussiez"
+      ],
+      "coloring": {
+        "eussiez": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            1,
+            7
+          ]
+        },
+        "vous eussiez": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            5,
+            12
+          ],
+          "ending": [
+            6,
+            12
+          ]
+        },
+        "que vous eussiez": {
+          "verbal": [
+            [
+              9,
+              16
+            ]
+          ],
+          "main": [
+            9,
+            16
+          ],
+          "ending": [
+            10,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248450,
+      "form": "eusses",
+      "lemma": "avoir",
+      "raw_tag": "T2s",
+      "tense": "T",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu eusses",
+        "que tu eusses"
+      ],
+      "coloring": {
+        "eusses": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            1,
+            6
+          ]
+        },
+        "tu eusses": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            4,
+            9
+          ]
+        },
+        "que tu eusses": {
+          "verbal": [
+            [
+              7,
+              13
+            ]
+          ],
+          "main": [
+            7,
+            13
+          ],
+          "ending": [
+            8,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 248448,
+      "form": "eussent",
+      "lemma": "avoir",
+      "raw_tag": "T3p",
+      "tense": "T",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils eussent",
+        "qu’ils eussent",
+        "elles eussent",
+        "qu’elles eussent"
+      ],
+      "coloring": {
+        "eussent": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            1,
+            7
+          ]
+        },
+        "ils eussent": {
+          "verbal": [
+            [
+              4,
+              11
+            ]
+          ],
+          "main": [
+            4,
+            11
+          ],
+          "ending": [
+            5,
+            11
+          ]
+        },
+        "qu’ils eussent": {
+          "verbal": [
+            [
+              7,
+              14
+            ]
+          ],
+          "main": [
+            7,
+            14
+          ],
+          "ending": [
+            8,
+            14
+          ]
+        },
+        "elles eussent": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            6,
+            13
+          ],
+          "ending": [
+            7,
+            13
+          ]
+        },
+        "qu’elles eussent": {
+          "verbal": [
+            [
+              9,
+              16
+            ]
+          ],
+          "main": [
+            9,
+            16
+          ],
+          "ending": [
+            10,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 253561,
+      "form": "eût",
+      "lemma": "avoir",
+      "raw_tag": "T3s",
+      "tense": "T",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il eût",
+        "qu’il eût",
+        "elle eût",
+        "qu’elle eût",
+        "on eût",
+        "qu’on eût"
+      ],
+      "coloring": {
+        "eût": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "il eût": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        },
+        "qu’il eût": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        },
+        "elle eût": {
+          "verbal": [
+            [
+              5,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            6,
+            8
+          ]
+        },
+        "qu’elle eût": {
+          "verbal": [
+            [
+              8,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            9,
+            11
+          ]
+        },
+        "on eût": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        },
+        "qu’on eût": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 91145,
+      "form": "avoir",
+      "lemma": "avoir",
+      "raw_tag": "W",
+      "tense": "W",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "avoir"
+      ],
+      "coloring": {
+        "avoir": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "avoir eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "WP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "avoir eu"
+      ],
+      "coloring": {
+        "avoir eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 91571,
+      "form": "ayons",
+      "lemma": "avoir",
+      "raw_tag": "Y1p",
+      "tense": "Y",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ayons"
+      ],
+      "coloring": {
+        "ayons": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 91567,
+      "form": "ayez",
+      "lemma": "avoir",
+      "raw_tag": "Y2p",
+      "tense": "Y",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ayez"
+      ],
+      "coloring": {
+        "ayez": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 64451,
+      "form": "aie",
+      "lemma": "avoir",
+      "raw_tag": "Y2s",
+      "tense": "Y",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "aie"
+      ],
+      "coloring": {
+        "aie": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            2,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ayons eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "YP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ayons eu"
+      ],
+      "coloring": {
+        "ayons eu": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "ayez eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "YP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ayez eu"
+      ],
+      "coloring": {
+        "ayez eu": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            5,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 52665,
+      "form": "aie eu",
+      "lemma": "avoir",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "YP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "aie eu"
+      ],
+      "coloring": {
+        "aie eu": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        }
+      }
+    }
+  ]
+}

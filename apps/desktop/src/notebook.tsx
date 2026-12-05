@@ -87,7 +87,7 @@ function PageControls({ page, count, capacity, changePage, changeCapacity, text 
   readonly changePage: (value: number) => void; readonly changeCapacity: (value: number) => void;
 }) {
   const pages = Math.max(1, Math.ceil(count / capacity));
-  return <div className="actions"><label>{text.pageSize}<select value={capacity} onChange={(event) => changeCapacity(Number(event.target.value))}>
+  return <div className="actions notebook-pagination"><label>{text.pageSize}<select value={capacity} onChange={(event) => changeCapacity(Number(event.target.value))}>
     {[20, 50, 100].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
     <button disabled={page === 0} onClick={() => changePage(page - 1)}>{text.previousPage}</button>
     <span>{page + 1}/{pages}</span><button disabled={page + 1 >= pages} onClick={() => changePage(page + 1)}>{text.nextPage}</button></div>;

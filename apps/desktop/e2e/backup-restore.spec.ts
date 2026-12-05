@@ -9,7 +9,7 @@ test('unresolved startup recovery gates every learning mount and supports close'
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '需要恢复学习数据', exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('Restore journal cannot be read');
-  expect(await page.evaluate(() => window.testNative.calls.filter((call) => !call.command.startsWith('plugin:event|')).map((call) => call.command))).toEqual(['startup_status']);
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => !call.command.startsWith('plugin:event|') && !call.command.startsWith('plugin:window|')).map((call) => call.command))).toEqual(['startup_status']);
   expect(await page.evaluate(() => localStorage.getItem('lexique-pending-rating-88'))).toBe('original request');
   await page.evaluate(() => window.testNative.close());
   await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'finish_close'))).toBe(true);
@@ -25,7 +25,7 @@ test('committed restore clears all known pending requests before native acknowle
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'backup_restore_cleanup_begin'))).toBe(true);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('lexique-pending-')).length)).toBe(4);
-  expect(await page.evaluate(() => window.testNative.calls.filter((call) => !call.command.startsWith('plugin:event|')).map((call) => call.command))).toEqual(['startup_status', 'backup_restore_cleanup_begin']);
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => !call.command.startsWith('plugin:event|') && !call.command.startsWith('plugin:window|')).map((call) => call.command))).toEqual(['startup_status', 'backup_restore_cleanup_begin']);
   await page.evaluate(() => window.testNative.release('cleanup-begin'));
   await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'backup_restore_cleanup_complete'))).toBe(true);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('lexique-pending-')))).toEqual([]);

@@ -1,4 +1,5 @@
 import { Button } from './components/ui/button';
+import { WindowTitlebar } from './window-titlebar';
 import { useEffect, useRef, useState } from 'react';
 import type { Locale } from './content';
 import { messages } from './content';
@@ -190,7 +191,7 @@ export function StartupScreen({ runtime, startup, restore }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { heading.current?.focus(); document.documentElement.lang = locale === 'zh' ? 'zh-CN' : locale; }, [label, locale]);
-  return <div className="app startup-shell" data-theme="neo_ink"><main aria-labelledby="startup-heading">
+  return <div className="app startup-shell" data-theme="neo_ink"><WindowTitlebar runtime={runtime} locale={locale} /><main aria-labelledby="startup-heading">
     <select aria-label={messages[locale].language} value={locale} onChange={(event) => setLocale(event.target.value as Locale)}>
       <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option>
     </select>

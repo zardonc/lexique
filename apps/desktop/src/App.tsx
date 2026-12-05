@@ -34,6 +34,9 @@ import { errorMessage } from './platform/vocabulary';
 import { SettingsShell } from './settings-shell';
 import { CommandBar } from './command-bar';
 import { ToastProvider, useToast } from './components/ui/toast';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { conjugationMessages } from './conjugation-content';
+import { WindowTitlebar } from './window-titlebar';
 
 const languageTags = { zh: 'zh-CN', en: 'en', fr: 'fr' } as const;
 
@@ -47,8 +50,11 @@ interface HeaderProps {
 
 function Header({ text, preferences, onLocal, selectionError, navigation }: HeaderProps) {
   const notify = useToast();
+  const conjugationText = conjugationMessages[preferences.value.locale];
+  const currentKey = navigation.page === 1 ? navigation.conjugation.key : navigation.page === 0
+    ? navigation.dictionaryRequest?.key ?? navigation.dictionaryKey : undefined;
   useEffect(() => { if (preferences.state === 'saved') notify(preferences.text.saved); }, [preferences.state, preferences.text.saved, notify]);
-  return <header className="topbar"><CommandBar text={text} selectionLabel={lookupInputMessages[preferences.value.locale].local}
+  return <header className="topbar"><CommandBar text={text} conjugationText={conjugationText} conjugationPage={navigation.page === 1} currentKey={currentKey} selectionLabel={lookupInputMessages[preferences.value.locale].local}
     onLocal={onLocal} onDictionary={navigation.searchDictionary} onConjugation={navigation.searchConjugation} />
     <div className="interface-preferences-state" id="interface-preferences-state">
     <p aria-live="polite">{preferences.message}</p>
@@ -116,7 +122,7 @@ function LearningPage({ runtime, state, onDetail }: { readonly runtime: RuntimeA
   if (page === 0) return <DictionaryPanel runtime={runtime} text={text.dictionary} notebookText={notebookText} version={notebook.version}
     preserveExcerpt={notebook.preservesExcerpt} locale={locale} initial={navigation.dictionary} request={navigation.dictionaryRequest} onConjugation={navigation.openConjugation}
     onExcerpt={(result, record) => { const start = () => { grammar.clear(); notebook.beginExcerpt(result, record); }; if (notebook.editor?.snapshot.headword === result.entries[0]?.key && !notebook.excerpt && !notebook.busy) start(); else guard.request(start); }} onCollect={(result) => scopeChange(() => { notebook.collect(result); notify(notebookText.draftReady); })}
-    onOpen={(record) => scopeChange(() => notebook.open(record))} beforeSearch={navigation.beforeSearch} />;
+    onOpen={(record) => scopeChange(() => notebook.open(record))} beforeSearch={navigation.beforeSearch} onQuery={navigation.setDictionaryKey} />;
   if (page === 1) return <ConjugationPanel runtime={runtime} locale={locale} initial={navigation.conjugation} request={navigation.conjugationRequest} onChange={navigation.setConjugation} onDictionary={navigation.openDictionary} />;
   if (page === 2) return <NotebookPage runtime={runtime} state={state} onDetail={onDetail} />;
   if (page === 3) return <ReviewQueuePanel runtime={runtime} locale={locale} text={notebookText} />;
@@ -171,6 +177,7 @@ function LearningContent({ runtime, state, restore }: {
     <fieldset className="backup-controls" disabled={backupPaused || notesBusy}>
       <LearningPanels runtime={runtime} state={state} />
       {inputOpened && <div hidden={page !== 5}><LookupInputPanel runtime={runtime} locale={locale} selection={selection.input} onCancel={selection.cancel} onDictionary={navigation.openDictionaryResult}
+        onConjugation={navigation.searchConjugation}
         onSettings={() => { setSettingsGroup('services'); navigation.changePage(7); }} visible={page === 5} /></div>}
       <BatchProgress batch={batch} text={notebookText} />
     </fieldset>
@@ -180,11 +187,16 @@ function LearningContent({ runtime, state, restore }: {
 function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeAdapter; readonly startup: StartupStatus; readonly restore: FormalRestore }) {
   const state = useLearningState(runtime);
   const { preferences, locale, theme, collapsed, backupPaused, notesBusy, text, notebookText, editor, guard, navigation, page, selection } = state;
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return <ExampleSpeechGroup><div className="app" data-theme={theme} data-collapsed={collapsed}>
+    {theme === 'neo_ink' && <span className="ink-inscription" lang="zh" aria-hidden="true">博观而约取</span>}
     <ToastProvider locale={locale}>
     <a className="skip-link" href="#main-content">{text.skip}</a>
-    <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} onToggle={state.toggleCollapsed} />
-    <div className="workspace"><fieldset className="backup-controls" disabled={backupPaused || notesBusy}><Header text={text} preferences={preferences} navigation={navigation} onLocal={selection.local} selectionError={selection.error} /></fieldset>
+    <div className="app-header"><WindowTitlebar runtime={runtime} locale={locale}>
+      <Button className="nav-toggle" variant="ghost" size="icon" disabled={backupPaused || notesBusy} aria-label={collapsed ? text.expand : text.collapse} aria-expanded={!collapsed} onClick={state.toggleCollapsed}><ToggleIcon size={18} aria-hidden="true" /></Button>
+    </WindowTitlebar><fieldset className="backup-controls" disabled={backupPaused || notesBusy}><Header text={text} preferences={preferences} navigation={navigation} onLocal={selection.local} selectionError={selection.error} /></fieldset></div>
+    <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} />
+    <div className="workspace">
       <main id="main-content" tabIndex={-1}>
         <h1 id="main-page-heading">{text.modules[page]}</h1><StartupFeedback runtime={runtime} status={startup} locale={locale} />
         <LearningContent runtime={runtime} state={state} restore={restore} /><RuntimeStatusPanel runtime={runtime} text={text} />

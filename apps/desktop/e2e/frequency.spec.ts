@@ -9,6 +9,36 @@ const source = { title: 'Lexique 3.83', version: '3.83', attribution: 'Boris New
 const entries = [0, 9.99, 10, 99.99, 100].map((per_million, index) => ({ key: `mot ${index}`, lemma: `mot ${index}`,
   per_million, reason: null, candidates: [`mot ${index}`], parts: [{ part_of_speech: 'NOM', per_million, reason: null }] }));
 
+test('lookup source details and record summary follow every dictionary result in all locales', async ({ page }) => {
+  const entry = { ...entries[4]!, key: 'école', lemma: 'école', candidates: ['école'] };
+  await nativeFixture(page, { frequency_lookup: [{ value: { source, metric: 'freqlemfilms2', entries: [entry] } }] });
+  await page.goto('/');
+  await page.getByLabel('法语词或词组').fill('école');
+  await page.getByRole('button', { name: '查词', exact: true }).click();
+  for (const [locale, original, records, details] of [
+    ['zh', '词典原文', '词条记录', '词频数值与来源'],
+    ['en', 'Dictionary text', 'Entry records', 'Frequency values and source'],
+    ['fr', 'Texte du dictionnaire', 'Entrées', 'Valeurs et source de fréquence'],
+  ] as const) {
+    await chooseInterface(page, 'locale', locale);
+    const reading = page.locator('.lookup-reading');
+    const lastEntry = reading.locator('.dictionary-entry').last();
+    await expect(lastEntry).toBeVisible();
+    const summary = reading.getByRole('status').filter({ hasText: `${records}:` });
+    await expect(summary).toHaveCount(1);
+    for (const element of [reading.getByRole('heading', { name: original, exact: true }), summary,
+      reading.locator('.frequency-details summary')]) {
+      await expect(element).toBeVisible();
+      const resultBox = await lastEntry.boundingBox(), detailBox = await element.boundingBox();
+      expect(resultBox && detailBox && detailBox.y >= resultBox.y + resultBox.height).toBeTruthy();
+    }
+    await expect(reading.locator('.frequency-details summary')).toHaveText(details);
+  }
+  await page.locator('.frequency-details summary').click();
+  await expect(page.locator('.frequency-details')).toContainText('CC BY-SA 4.0');
+  await expect(page.locator('.frequency-details')).toContainText('100');
+});
+
 test('notebook frequency labels include zero and both product thresholds without changing notes', async ({ page }) => {
   const rows = entries.map((entry, index) => ({ ...record, id: index + 1, headword: entry.key, notes: `note ${index}` }));
   await nativeFixture(page, { vocabulary_list: [{ value: rows }], frequency_lookup: [{ value: { source, metric: 'freqlemfilms2', entries } }] });
@@ -123,7 +153,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const [locale, label
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     });
   });
-  expect(contrasts.every((value) => value >= 4.5)).toBe(true);
+  expect(contrasts.every((value) => value >= 4.5), JSON.stringify(contrasts)).toBe(true);
   if ((locale === 'en' && theme === 'neo_ink') || (locale === 'zh' && theme === 'e_ink') || (locale === 'fr' && theme === 'gray_eink'))
     await page.screenshot({ path: `test-results/frequency-${locale}-${theme}.png`, fullPage: true });
 });

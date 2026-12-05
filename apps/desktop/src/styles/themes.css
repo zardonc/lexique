@@ -2,6 +2,8 @@
 @font-face { font-family: 'Noto Serif'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/noto-serif-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/jetbrains-mono-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Ma Shan Zheng'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/ma-shan-zheng-full.woff2') format('woff2'); unicode-range: U+0030-0039, U+2E80-9FFF, U+F900-FAFF, U+FF00-FFEF; }
+@font-face { font-family: 'Quintessential'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/quintessential-latin-ext.ttf') format('truetype'); }
 
 .app {
   --lx-font-ui: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
@@ -15,16 +17,29 @@
   --lx-text: #1d1a16; --lx-muted: #5a5145; --lx-subtle: #7c7162;
   --lx-primary: #ae362a; --lx-on-primary: #fffbf6; --lx-primary-container: #f2dbd4; --lx-on-primary-container: #6e1c14;
   --lx-border: #d4c8b3; --lx-positive: #3c5941; --lx-positive-bg: #dfeae0; --lx-warning: #a63c2e; --lx-warning-bg: #f4e0da;
+  --lx-conjugation-stem: #e0e7dc; --lx-conjugation-on-stem: #283a2a;
   --lx-shadow: 0 4px 18px rgba(56, 42, 24, 0.055);
   --paper: var(--lx-bg); --surface: var(--lx-surface); --sidebar: var(--lx-rail); --ink: var(--lx-text);
   --muted: var(--lx-muted); --line: var(--lx-border); --hover: var(--lx-surface-high); --verb-color: var(--lx-positive);
   --dur-fast: var(--lx-dur-fast); --dur-med: var(--lx-dur-med);
   font-family: var(--lx-font-ui);
-  background: var(--lx-bg); color: var(--lx-text); color-scheme: light;
+  background: var(--lx-bg); color: var(--lx-text); color-scheme: light; isolation: isolate;
 }
 .app[data-theme='neo_ink'] {
-  background-image: linear-gradient(rgba(242, 236, 224, 0.72), rgba(242, 236, 224, 0.86)), url('../assets/ink-landscape.webp');
+  --lx-bg: #f7f5ef; --lx-rail: rgba(240, 237, 230, 0.94); --lx-surface: rgba(252, 251, 247, 0.96);
+  --lx-surface-low: #f0ede5; --lx-surface-high: #e7e2d8; --lx-border: #d8d2c7;
+  background-image:
+    radial-gradient(ellipse 68% 72% at 55% 48%, rgba(247, 245, 239, 0.84) 0%, rgba(247, 245, 239, 0.62) 58%, rgba(247, 245, 239, 0.36) 100%),
+    linear-gradient(180deg, rgba(247, 245, 239, 0.78) 0%, rgba(247, 245, 239, 0.42) 30%, rgba(247, 245, 239, 0.56) 100%),
+    linear-gradient(rgba(247, 245, 239, 0.7), rgba(247, 245, 239, 0.7)),
+    url('../assets/ink-landscape.webp');
   background-size: cover; background-position: center; background-attachment: fixed;
+}
+.app[data-theme='neo_ink'] .workspace { padding-right: 48px; }
+.ink-inscription { position: fixed; right: 12px; bottom: 24px; z-index: -1; margin: 0; writing-mode: vertical-rl; font: 400 34px/1.3 'Ma Shan Zheng', serif; letter-spacing: 0.18em; color: var(--lx-text); opacity: 0.32; pointer-events: none; user-select: none; }
+@media (max-width: 820px) {
+  .app[data-theme='neo_ink'] .workspace { padding-right: 28px; }
+  .ink-inscription { right: 10px; font-size: 24px; }
 }
 .app[data-theme='e_ink'] {
   --lx-dur-fast: 60ms; --lx-dur-med: 100ms; --lx-entry-offset: 0px; --lx-ease: linear;
@@ -32,18 +47,23 @@
   --lx-text: #0a0a0a; --lx-muted: #444440; --lx-subtle: #666660;
   --lx-primary: #0a0a0a; --lx-on-primary: #fff; --lx-primary-container: #0a0a0a; --lx-on-primary-container: #fff;
   --lx-border: #c9c9c2; --lx-positive: #0a0a0a; --lx-positive-bg: #eaeae4; --lx-warning: #0a0a0a; --lx-warning-bg: #efefea; --lx-shadow: none;
+  --lx-conjugation-stem: #e7e7e1; --lx-conjugation-on-stem: #0a0a0a;
 }
 .app[data-theme='gray_eink'] {
   --lx-dur-fast: 140ms; --lx-dur-med: 210ms;
   --lx-bg: #eaeae5; --lx-rail: #e2e2dc; --lx-surface: #f6f6f2; --lx-surface-low: #ecece6; --lx-surface-high: #dfdfd8;
   --lx-text: #181a19; --lx-muted: #4b4e4a; --lx-subtle: #6c706a;
   --lx-primary: #224b59; --lx-on-primary: #f7fafa; --lx-primary-container: #d5e4ea; --lx-on-primary-container: #15343e;
-  --lx-border: #cbcbc2; --lx-positive: #2b593f; --lx-positive-bg: #dce8e0; --lx-warning: #a14538; --lx-warning-bg: #f2e3df;
+  --lx-border: #cbcbc2; --lx-positive: #2b593f; --lx-positive-bg: #dce8e0; --lx-warning: #943d31; --lx-warning-bg: #f2e3df;
   --lx-shadow: 0 2px 10px rgba(20, 26, 24, 0.045);
+  --lx-conjugation-stem: #dfe2dc; --lx-conjugation-on-stem: #202421;
 }
 
 .app h2, .app .brand-copy strong, .app .dictionary-entry h3, .app .conjugation-table h3 { font-family: var(--lx-font-serif); }
+.app #main-page-heading { line-height: 1.25; }
+.app[data-theme='neo_ink'] :is(#main-page-heading, .titlebar-brand strong, .sidebar .nav-label, .nav-group-title, .settings-menu button, .interface-settings h3) { font-family: 'Ma Shan Zheng', 'Quintessential', 'PingFang SC', 'Microsoft YaHei', serif; font-weight: 400; }
 .app .ipa, .app [lang='und'], .app .runtime-cache dd { font-family: var(--lx-font-mono); }
+.app .frequency-badge, .app .cefr-badge { font-family: var(--lx-font-ui); }
 .app .frequency-badge[data-band='high'] { color: var(--lx-positive); }
 .app .frequency-badge[data-band='medium'] { color: var(--lx-primary); }
 .app .frequency-badge[data-band='low'] { color: var(--lx-warning); }
@@ -55,10 +75,10 @@
 .lx-pulse { animation: lx-pulse 1s var(--lx-ease) infinite; }
 .lx-button { transition: transform var(--lx-dur-fast) var(--lx-ease), opacity var(--lx-dur-fast) var(--lx-ease); }
 .lx-button:active:not(:disabled) { transform: scale(0.97); }
-.app[data-theme='neo_ink'] .sidebar, .app[data-theme='neo_ink'] .topbar, .app[data-theme='neo_ink'] .page-content { backdrop-filter: blur(6px); }
+.app[data-theme='neo_ink'] .sidebar { backdrop-filter: blur(6px); }
 @media (prefers-reduced-transparency: reduce) {
-  .app[data-theme='neo_ink'] { --lx-rail: rgba(250, 246, 238, 0.94); --lx-surface: rgba(250, 246, 238, 0.94); background-image: none; }
-  .app[data-theme='neo_ink'] .sidebar, .app[data-theme='neo_ink'] .topbar, .app[data-theme='neo_ink'] .page-content { backdrop-filter: none; }
+  .app[data-theme='neo_ink'] { --lx-rail: #f0ede6; --lx-surface: #fcfbf7; background-image: none; }
+  .app[data-theme='neo_ink'] .sidebar { backdrop-filter: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .app { --lx-dur-fast: 0ms; --lx-dur-med: 0ms; --lx-entry-offset: 0px; }

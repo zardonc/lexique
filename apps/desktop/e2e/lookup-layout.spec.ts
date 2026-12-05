@@ -26,7 +26,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       await expect(page.locator('.dictionary').getByRole('alert')).toHaveCount(0);
       if (theme === 'e_ink') {
         await expect(page.getByRole('tab', { selected: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
-        await expect(page.locator('.lookup-actions .speech-action button')).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(page.locator('.lookup-actions .speech-action button')).toHaveCSS('color', 'rgb(10, 10, 10)');
       }
       const reading = await page.locator('.lookup-reading').boundingBox();
       const aside = await page.locator('.lookup-aside').boundingBox();

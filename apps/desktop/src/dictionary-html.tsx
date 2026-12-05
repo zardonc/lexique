@@ -11,7 +11,7 @@ function inlineStyle(element: HTMLElement) {
     .map(([property, value]) => `${property}:${value}`).join(';');
 }
 
-function htmlDocument(html: string) {
+function sanitizedTemplate(html: string) {
   const template = document.createElement('template');
   template.innerHTML = html;
   for (const element of template.content.querySelectorAll('*')) {
@@ -23,6 +23,17 @@ function htmlDocument(html: string) {
     }
     if (style) element.setAttribute('style', style);
   }
+  return template;
+}
+
+export function dictionaryHtmlText(html: string) {
+  const template = sanitizedTemplate(html);
+  for (const element of template.content.querySelectorAll('div,p,br,li,td,dt,dd,h1,h2,h3,h4,h5,h6')) element.append(' ');
+  return template.content.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+}
+
+function htmlDocument(html: string) {
+  const template = sanitizedTemplate(html);
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>body{font:16px/1.6 system-ui,sans-serif;color:#222;background:#fff;margin:12px;overflow-wrap:anywhere}table{max-width:100%}pre{white-space:pre-wrap}</style></head><body>${template.innerHTML}</body></html>`;
 }
 

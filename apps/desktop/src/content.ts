@@ -6,7 +6,8 @@ export type Theme = 'e_ink' | 'neo_ink' | 'gray_eink';
 export const messages = {
   zh: {
     subtitle: '法语词典与复习', language: '界面语言', theme: '显示主题',
-    themes: ['电子墨水', '新中式水墨', '灰阶电子墨水'], collapse: '收起导航', expand: '展开导航',
+    themes: ['新中式水墨', '电子墨水', '灰阶电子墨水'], collapse: '收起导航', expand: '展开导航',
+    window: { controls: '窗口控制', minimize: '最小化窗口', maximize: '最大化窗口', restore: '还原窗口', close: '关闭窗口', failed: '窗口操作失败' },
     navigationGroups: ['查词与解析', '学习', '待接入'], command: '全局查词或变位', commandConjugation: '全局动词变位查询',
     commandLookup: '全局词典查询',
     settingsGroups: ['界面', '词典与资源', '语音', '复习', '快捷键与 OCR', '服务', '备份与恢复'],
@@ -35,7 +36,8 @@ export const messages = {
   },
   en: {
     subtitle: 'French dictionary & review', language: 'Interface language', theme: 'Display theme',
-    themes: ['E-Ink', 'Neo-Ink', 'Grayscale E-Ink'], collapse: 'Collapse navigation', expand: 'Expand navigation',
+    themes: ['Neo-Ink', 'E-Ink', 'Grayscale E-Ink'], collapse: 'Collapse navigation', expand: 'Expand navigation',
+    window: { controls: 'Window controls', minimize: 'Minimize window', maximize: 'Maximize window', restore: 'Restore window', close: 'Close window', failed: 'Window operation failed' },
     navigationGroups: ['Look up & analyse', 'Learn', 'Coming later'], command: 'Global word or conjugation lookup', commandConjugation: 'Global conjugation search',
     commandLookup: 'Global dictionary search',
     settingsGroups: ['Interface', 'Dictionaries & resources', 'Speech', 'Review', 'Shortcuts & OCR', 'Services', 'Backup & restore'],
@@ -65,7 +67,8 @@ export const messages = {
   },
   fr: {
     subtitle: 'Dictionnaire et révision', language: 'Langue de l’interface', theme: 'Thème d’affichage',
-    themes: ['Encre électronique', 'Encre chinoise', 'Encre électronique grise'], collapse: 'Réduire la navigation', expand: 'Développer la navigation',
+    themes: ['Encre chinoise', 'Encre électronique', 'Encre électronique grise'], collapse: 'Réduire la navigation', expand: 'Développer la navigation',
+    window: { controls: 'Commandes de fenêtre', minimize: 'Réduire la fenêtre', maximize: 'Agrandir la fenêtre', restore: 'Restaurer la fenêtre', close: 'Fermer la fenêtre', failed: 'Échec de l’opération de fenêtre' },
     navigationGroups: ['Chercher et analyser', 'Apprendre', 'À venir'], command: 'Recherche globale de mot ou de conjugaison', commandConjugation: 'Recherche globale de conjugaison',
     commandLookup: 'Recherche dans les dictionnaires',
     settingsGroups: ['Interface', 'Dictionnaires et ressources', 'Voix', 'Révision', 'Raccourcis et OCR', 'Services', 'Sauvegarde et restauration'],

@@ -1,7 +1,7 @@
 import type { Locale, Messages, Theme } from './content';
 import type { useInterfacePreferences } from './use-interface-preferences';
 
-const themes: readonly Theme[] = ['e_ink', 'neo_ink', 'gray_eink'];
+const themes: readonly Theme[] = ['neo_ink', 'e_ink', 'gray_eink'];
 const locales: readonly Locale[] = ['zh', 'en', 'fr'];
 const localeNames = ['中文', 'English', 'Français'] as const;
 

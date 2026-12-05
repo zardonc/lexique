@@ -10,7 +10,7 @@ test('editable translation text uses the dictionary and opens the full result', 
   await page.getByRole('button', { name: '查询输入', exact: true }).click();
   await expect(page.getByText('学校', { exact: true })).toBeVisible();
   await expect(page.getByLabel('原文', { exact: true })).toHaveValue('école');
-  await page.getByRole('button', { name: '打开完整词典结果', exact: true }).click();
+  await page.getByRole('link', { name: '打开完整词典结果', exact: true }).click();
   await expect(page.getByRole('heading', { name: '词典', exact: true })).toBeVisible();
   await expect(page.getByLabel('法语词或词组')).toHaveValue('école');
   await expect(page.getByRole('button', { name: '加入生词本', exact: true })).toBeEnabled();

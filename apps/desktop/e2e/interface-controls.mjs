@@ -18,9 +18,9 @@ export async function chooseInterface(page, choice, value) {
   if (previous === '7' && group) await page.locator(`[data-settings-group="${group}"]`).click();
   else if (previous !== null) {
     await page.locator(`.sidebar [data-page="${previous}"]`).click();
-    if (query) {
+    if (query && (previous === '0' || previous === '1')) {
       await search.fill(query);
-      await page.locator(previous === '0' ? '.dictionary-search button' : '.conjugation form button').click();
+      await page.locator(previous === '0' ? '.command-lookup' : '.command-conjugation').click();
     }
   }
 }

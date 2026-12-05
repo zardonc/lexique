@@ -39,11 +39,14 @@ def form_spans(cell, verb):
 
 
 def inflection(cell, verb, main):
-    if verb["group_status"] != "supported" or verb["group"] not in (1, 2):
+    if verb["group_status"] != "supported":
         return None
     tense = "K" if cell["tense"] in COMPOUND else "G" if cell["tense"] == "GP" else cell["tense"]
     base = verb.get("pronominal", {}).get("base", cell["lemma"])
-    family = RULES["lexical"].get(base, {}).get(tense, RULES["groups"][str(verb["group"])].get(tense, RULES["common"].get(tense, {})))
+    family = RULES["lexical"].get(base, {}).get(tense)
+    lexical = family is not None
+    if family is None:
+        family = RULES["groups"].get(str(verb["group"]), {}).get(tense, RULES["common"].get(tense, {}))
     if cell["tense"] in COMPOUND or tense in ("W", "G"):
         slot = "_"
     elif tense == "K":
@@ -51,11 +54,17 @@ def inflection(cell, verb, main):
     else:
         slot = (cell["person"] or "") + (cell["number"] or "")
     endings = family.get(slot, [])
+    if tense == "K" and verb["group"] == 3 and not lexical:
+        classes = [suffix for suffix, lemmas in RULES["participle_classes"].items() if base in lemmas]
+        endings = [ending for suffix in classes for ending in RULES["participle_endings"][suffix].get(slot, [])]
+        lexical = bool(classes)
     word = cell["form"][main[0]:main[1]]
     if source_only(cell, verb, main):
         return None
+    if tense == "P" and slot == "3s" and any(base.endswith(value) for value in RULES["stem_final_present"]):
+        return None
     ending = next((value for value in endings if word.endswith(value)), None)
-    if endings and ending is None:
+    if endings and ending is None and (verb["group"] in (1, 2) or lexical):
         raise ValueError(f"Unvalidated regular conjugation ending: {cell['lemma']} {cell['tense']} {cell['form']}")
     return [main[1] - len(ending), main[1]] if ending else None
 
@@ -63,7 +72,7 @@ def inflection(cell, verb, main):
 def source_only(cell, verb, main):
     base = verb.get("pronominal", {}).get("base", cell["lemma"])
     return (cell["tense"] in ("P", "I", "J", "F", "C", "S", "T", "Y") and (cell["person"] is None or cell["number"] is None)
-            or cell["form"][main[0]:main[1]] in RULES["source_only_participles"].get(base, []))
+            or cell["form"][main[0]:main[1]] in RULES["source_only_forms"].get(base, []))
 
 
 def coloring(cell, verb):

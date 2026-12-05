@@ -28,6 +28,8 @@ test('grouped navigation, command bar and settings stay keyboard accessible', as
   await expect(page.getByRole('heading', { name: '闪卡复习', exact: true })).toBeVisible();
   await expect(page.getByText('浏览器预览无法读取复习队列。')).toBeVisible();
   await openSettings(page);
+  await expect(page.locator('input[name="interface-theme"]').first()).toHaveValue('neo_ink');
+  await expect(page.locator('input[name="interface-theme"]').first()).toHaveAccessibleName('新中式水墨');
   const tabs = page.locator('.settings-menu');
   await expect(tabs.getByRole('tab')).toHaveCount(7);
   await tabs.getByRole('tab', { name: '界面', exact: true }).focus();
@@ -37,6 +39,9 @@ test('grouped navigation, command bar and settings stay keyboard accessible', as
   await expect(page.getByRole('group', { name: '界面语言', exact: true })).toBeVisible();
   await page.getByRole('radio', { name: 'Français', exact: true }).check();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expect(page.locator('input[name="interface-theme"]').first()).toHaveAccessibleName('Encre chinoise');
+  await page.getByRole('radio', { name: 'English', exact: true }).check();
+  await expect(page.locator('input[name="interface-theme"]').first()).toHaveAccessibleName('Neo-Ink');
   await page.getByRole('radio', { name: '中文', exact: true }).check();
   await page.getByRole('link', { name: '跳到主要内容' }).focus();
   await page.keyboard.press('Enter');
@@ -51,26 +56,26 @@ for (const viewport of [{ width: 1180, height: 800 }, { width: 360, height: 600 
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/');
     const lookup = page.locator('.command-lookup'), conjugation = page.locator('.command-conjugation');
-    await expect(conjugation).toHaveAccessibleName('全局动词变位查询');
+    await expect(conjugation).toHaveAccessibleName('查询变位');
     await expect(conjugation.locator('svg')).toHaveClass(/lucide-table-properties/);
     await expect(page.locator('.sidebar button[data-page="1"] svg')).toHaveClass(/lucide-table-properties/);
     const lookupBox = await lookup.boundingBox(), conjugationBox = await conjugation.boundingBox();
-    expect(lookupBox).toMatchObject({ width: 40, height: 40 });
-    expect(conjugationBox).toMatchObject({ width: 40, height: 40 });
+    expect(lookupBox).toMatchObject({ width: 44, height: 44 });
+    expect(conjugationBox).toMatchObject({ width: 66, height: 44 });
     await openSettings(page);
     await page.evaluate(async () => {
       await Promise.all([document.fonts.load('400 16px "Noto Serif"'), document.fonts.load('600 16px "Noto Serif"'),
         document.fonts.load('400 16px "JetBrains Mono"'), document.fonts.load('600 16px "JetBrains Mono"')]);
     });
-    const geometry = () => page.locator('.sidebar, .topbar, main, .command-capsule').evaluateAll((items) => items.map((item) => {
-      const { x, y, width, height } = item.getBoundingClientRect(); return { x, y, width, height };
+    const geometry = () => page.locator('.sidebar, .topbar, .workspace, .command-capsule').evaluateAll((items) => items.map((item) => {
+      const { x, y, width } = item.getBoundingClientRect(); return { x, y, width };
     }));
-    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator('.workspace').evaluate((element) => element.scrollTo(0, 0));
     const baseline = await geometry();
     for (const theme of ['e_ink', 'neo_ink', 'gray_eink']) {
       await page.locator(`input[name="interface-theme"][value="${theme}"]`).click();
       await expect(page.locator('.app')).toHaveAttribute('data-theme', theme);
-      await page.evaluate(() => scrollTo(0, 0));
+      await page.locator('.workspace').evaluate((element) => element.scrollTo(0, 0));
       expect(await geometry()).toEqual(baseline);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/shell-${viewport.width}-${theme}.png`, animations: 'disabled' });
@@ -86,10 +91,10 @@ test('compact navigation expands over the canvas and reduced motion disables tra
   await expect(page.locator('.app')).toHaveAttribute('data-collapsed', 'true');
   const width = await page.locator('main').evaluate((item) => item.getBoundingClientRect().width);
   await page.getByRole('button', { name: '展开导航' }).click();
-  await expect(page.locator('.sidebar .brand-copy')).toBeVisible();
+  await expect(page.locator('.sidebar .nav-label').first()).toBeVisible();
   expect(await page.locator('main').evaluate((item) => item.getBoundingClientRect().width)).toBe(width);
   await page.getByRole('button', { name: '收起导航' }).click();
-  await expect(page.locator('.sidebar .brand-copy')).toBeHidden();
+  await expect(page.locator('.sidebar .nav-label').first()).toBeHidden();
   await expect(page.locator('.nav-active')).toHaveCSS('transition-duration', '0s');
   await expect(page.locator('.lx-enter').first()).toHaveCSS('animation-name', 'none');
 });

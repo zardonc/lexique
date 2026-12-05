@@ -158,13 +158,13 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 
 变位查询复用 `RuntimeAdapter` 和 `lexique-dictionary` 资源 crate，通过仅授予本地 main 窗口的 `conjugation_lookup` 读取固定 `conjugation/conjugation.sqlite3`；请求只接受 1–512 UTF-8 字节的非空、无控制字符原始词形，不接受路径。构建时验证格式 6 的资源并固定摘要；运行时与词典共用校验字节、只读 SQLite 快照和参数化查询，在资源模块内展开共享简单变位模型，再按已准入规则构造复合／代词式、主语、省音和配合表达。CLI、原生和前端统一按 NFC、小写、直撇号转弯撇号及 Unicode 空白折叠比较查询，保留重音和原始查询；反查先以归一后的模型后缀寻找兼容词干，最终比较完整生成形式／表达。前端的响应校验、匹配数和逐表达高亮使用同一比较规则；没有物化表达索引。返回全部候选的源格与元数据，前端用 Zod 校验身份和结构。此命令不打开用户库。前端按法语词元排序并独立计算候选数和逻辑匹配格数，保留源拼写、标签及不确定状态。10.50 MiB 数据库使用 16 MiB 原生快照上限；170 个模型、源行锚点及 zlib 元数据保留全部 10,781 个普通／代词式身份。两种资源通过构建入口与 portable 打包一起放到可执行文件旁，保留各自许可、八份 MIT 转换源码及 LGPL-LR 词尾规则。格式 5 原物及用户学习数据均保留；全量等价和存储契约见[变位存储](conjugation-storage.md)，查询验证见 [#44 证据](evidence/issue-44/README.md)。
 
-#45 在完整生成形式和表达上返回 `coloring`：`verbal`、`main` 与可空的 `ending` 范围按原始文字的 Unicode 字符计数，终点不包含在范围内。Python 与 Rust 使用独立的 `scripts/conjugation_endings.json`，不从压缩模型的 cut／suffix 推断词尾；第三组及未确认组别的所有词尾均为空。Zod 校验范围、表达键及整类排除。资源准备改用 `target/desktop-conjugation-v6-color/`，对应资源和 reader 一起重建，旧目录保留。
+#45 在完整生成形式和表达上返回 `coloring`：`verbal`、`main` 与可空的 `ending` 范围按原始文字的 Unicode 字符计数，终点不包含在范围内。Python 与 Rust 使用独立的 `scripts/conjugation_endings.json`，不从压缩模型的 cut／suffix 推断词尾；支持的第三组采用共用时态及已准入的简单式词尾规则，词汇例外优先。过去分词根据已有完整阳性形式准入 392 个原形的 `é/i/u/s/t/ï/û` 词尾类别，并保留配合及原始变体。未匹配的第三组词形和未确认组别不推断词尾。Zod 校验范围、表达键及未确认组别排除。资源准备使用 `target/desktop-conjugation-v6-stats/`，对应资源和 reader 一起重建，旧交付包保留。
 
 2026-11-07 CLI 校验在既有单次加载缓存内复用已排序形态槽，每条释义解析一次，保留全部来源、数据库和释义校验。新准备目录为 `target/desktop-conjugation-v6-cli/`，数据库与 #49 已验收包逐字节相同；此前生成目录与交付包保留。完整时序与边界见 [CLI 延迟验证](evidence/issue-49/cli-latency.md)。
 
 当前准备使用 `target/desktop-conjugation-v6-stats/`，保留上述目录和已验收 ZIP。构建事务内通过仅回滚的 savepoint 计量 stem 表释放页，使用 SQLite 标准页大小／空闲页统计，适用于没有可选 `dbstat` 表的 SQLite；资源格式、最终数据字节、数值报告和用户学习边界保持不变。构建、打包、夹具和 CI 使用同一准备目录；执行与审查见 [#38 收尾](evidence/issue-38/README.md)。
 
-受限 `conjugation_preferences` 命令复用 `RuntimeAdapter` 与现有 SQLite `app_metadata` JSON 偏好，键为 `conjugation-preferences`，只接受 `verbal`／`main`／`ending`。仅配置不存在时使用默认 `ending`；损坏配置、读写和存储失败明确返回错误。前端保存成功才切换模式，读取失败禁用选择并提供重读，浏览器预览显示不保存提示。偏好不提高 schema 17，也不修改词汇、卡片、进度或音频；详见 [#45 证据](evidence/issue-45/README.md)。
+受限 `conjugation_preferences` 命令复用 `RuntimeAdapter` 与现有 SQLite `app_metadata` JSON 偏好，键为 `conjugation-preferences`，只接受 `verbal`／`main`／`ending`。界面依次呈现“关”（`main`）、“词尾”（`ending`）、“词根+词尾”（`verbal`）；沿用持久键，词根背景不包含单独着色的词尾。仅配置不存在时使用默认 `ending`；损坏配置、读写和存储失败明确返回错误。前端保存成功才切换模式，读取失败禁用选择并提供重读，浏览器预览显示不保存提示。偏好不提高 schema 17，也不修改词汇、卡片、进度或音频；详见 [#45 证据](evidence/issue-45/README.md)。
 
 #46 的受限 `conjugation_block_order` 命令沿用同一数据库边界，将完整 23 区块代码数组保存到独立的 `app_metadata['conjugation-block-order']`。Rust 反序列化和前端 Zod 均要求每个已约定代码恰好一次；只有偏好不存在时返回默认顺序，非法或损坏设置明确失败。着色的原有 JSON 契约和键保持不变，两项保存互不覆盖，schema 17 不变。前端按已保存顺序排列完整表，不丢弃缺陷动词的不适用区块；七个重点标记绑定时态身份，匹配及着色仍绑定原格与表达。浏览器预览明确不保存，原生重启、重置及故障恢复见 [#46 证据](evidence/issue-46/README.md)。
 

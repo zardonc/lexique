@@ -109,6 +109,11 @@ test('listening hides all answer content and reduced motion disables reveals', a
   await page.goto('/'); await page.locator('.sidebar [data-page="3"]').click();
   const card = page.locator('.queue-review-card');
   await expect(card.getByRole('button', { name: '重播', exact: true })).toHaveCount(1);
+  const replay = card.getByRole('button', { name: '重播', exact: true });
+  await expect(replay).toHaveText('');
+  await expect(replay).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await replay.hover();
+  await expect(replay).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(card).not.toContainText(record.headword);
   await expect(card).not.toContainText('e.kɔl');
   await expect(card).not.toContainText('学校');

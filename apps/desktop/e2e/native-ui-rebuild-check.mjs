@@ -16,6 +16,18 @@ async function invoke(command, args = {}) {
 }
 try {
   page = await fixture.start(); page.setDefaultTimeout(8000);
+  assert.equal(await invoke('plugin:window|is_decorated', { label: 'main' }), false);
+  const title = await page.locator('.titlebar-brand strong').boundingBox(), toggle = await page.locator('.nav-toggle').boundingBox();
+  assert.ok(toggle.x + toggle.width < title.x);
+  await page.getByRole('button', { name: '最大化窗口', exact: true }).click();
+  assert.equal(await invoke('plugin:window|is_maximized', { label: 'main' }), true);
+  await page.getByRole('button', { name: '还原窗口', exact: true }).click();
+  assert.equal(await invoke('plugin:window|is_maximized', { label: 'main' }), false);
+  await page.locator('.window-titlebar').dblclick({ position: { x: 300, y: 20 } });
+  await expect(page.getByRole('button', { name: '还原窗口', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '还原窗口', exact: true }).click();
+  await page.screenshot({ path: join(destination, 'native-titlebar.png'), animations: 'disabled' });
+  evidence.checks.push('Integrated undecorated titlebar, left navigation toggle, maximize and native double-click restore');
   await openSettings(page, 'speech');
   const slider = page.getByRole('slider', { name: '朗读语速' });
   await expect(page.getByRole('button', { name: '保存语音偏好', exact: true })).toBeEnabled();
@@ -38,6 +50,10 @@ try {
   await expect(dialog.getByRole('button', { name: 'Keep editing', exact: true })).toBeFocused();
   await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0); await expect(settings).toBeFocused();
   assert.equal((await invoke('vocabulary_list', { query: '', sort: 'updated-desc' }))[0].notes, request.notes);
+  await page.getByRole('button', { name: 'Close window', exact: true }).click();
+  await expect(dialog).toBeVisible(); await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+  assert.equal((await invoke('vocabulary_list', { query: '', sort: 'updated-desc' }))[0].notes, request.notes);
+  evidence.checks.push('Custom close button retained the native unsaved-note guard');
   await settings.press('Enter'); await dialog.getByRole('button', { name: 'Save and leave', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const records = await invoke('vocabulary_list', { query: '', sort: 'updated-desc' });
@@ -50,6 +66,9 @@ try {
   assert.deepEqual(await invoke('speech_preferences'), { voice: 'female', wpm: 240 });
   assert.deepEqual(await invoke('vocabulary_list', { query: '', sort: 'updated-desc' }), records);
   evidence.checks.push('Native restart retained preferences and the complete saved record');
+  await page.getByRole('button', { name: 'Minimize window', exact: true }).click();
+  assert.equal(await invoke('plugin:window|is_minimized', { label: 'main' }), true);
+  evidence.checks.push('Custom minimize button minimized the native window');
   await fixture.stop(true);
   evidence.passed = true;
 } catch (error) {
