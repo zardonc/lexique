@@ -189,7 +189,6 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
   const { preferences, locale, theme, collapsed, backupPaused, notesBusy, text, notebookText, editor, guard, navigation, page, selection } = state;
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return <ExampleSpeechGroup><div className="app" data-theme={theme} data-collapsed={collapsed}>
-    {theme === 'neo_ink' && <span className="ink-inscription" lang="zh" aria-hidden="true">博观而约取</span>}
     <ToastProvider locale={locale}>
     <a className="skip-link" href="#main-content">{text.skip}</a>
     <div className="app-header"><WindowTitlebar runtime={runtime} locale={locale}>
@@ -198,7 +197,7 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
     <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} />
     <div className="workspace">
       <main id="main-content" tabIndex={-1}>
-        <h1 id="main-page-heading">{text.modules[page]}</h1><StartupFeedback runtime={runtime} status={startup} locale={locale} />
+        {page !== 5 && <h1 id="main-page-heading">{text.modules[page]}</h1>}<StartupFeedback runtime={runtime} status={startup} locale={locale} />
         <LearningContent runtime={runtime} state={state} restore={restore} /><RuntimeStatusPanel runtime={runtime} text={text} />
       </main>
     </div>

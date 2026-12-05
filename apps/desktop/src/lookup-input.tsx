@@ -9,13 +9,14 @@ import type { DictionaryFailure, DictionaryLookup } from './platform/dictionary'
 import type { RuntimeAdapter } from './platform/runtime';
 import { selectionText, type SelectionEvent } from './platform/selection';
 import { useOcrInput } from './use-ocr-input';
-import { OcrInput } from './ocr-input';
-import { TranslationPanel, useTranslation } from './translation-panel';
-import { ExampleSpeech } from './example-speech';
+import { OcrCapture, OcrInput } from './ocr-input';
+import { TranslationOutput, TranslationPanel, TranslationService, TranslationSpeech, useTranslation } from './translation-panel';
 import { notebookMessages } from './notebook-content';
 import { Button } from './components/ui/button';
-import { TableProperties, ArrowRight } from 'lucide-react';
+import { BookOpen, Eraser, X } from 'lucide-react';
 import { conjugationMessages } from './conjugation-content';
+import { dictionaryVerb } from './conjugation-navigation';
+import { SpeechButton } from './speech-button';
 
 function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
   const [raw, setRaw] = useState('');
@@ -48,7 +49,9 @@ function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
     else setRaw(selection.kind === 'captured' ? selection.text : '');
   }, [selection, runtime]);
   useEffect(() => () => { request.current++; }, []);
-  return { raw, key, loading, result, error, failure, edit, lookup, cancel };
+  return { raw, key, loading, result, error, failure, edit, lookup, cancel,
+    open: loading || result !== undefined || !!error || !!failure,
+    close: () => { cancel(); setResult(undefined); setError(undefined); setFailure(undefined); } };
 }
 
 function InputResults({ input, locale, runtime, onDictionary, onConjugation }: {
@@ -59,17 +62,20 @@ function InputResults({ input, locale, runtime, onDictionary, onConjugation }: {
 }) {
   const text = lookupInputMessages[locale], dictionaryText = messages[locale].dictionary;
   const { result, error, failure } = input;
-  return <>
+  return <aside className="translation-lookup-card dictionary-original" aria-label={text.query}>
+    <Button className="translation-card-close" variant="ghost" size="icon" aria-label={text.close} title={text.close} onClick={input.close}><X size={18} aria-hidden="true" /></Button>
+    {input.loading && <p role="status">{dictionaryText.loading}</p>}
     {failure && <p role="alert">{text[failure.code]} {failure.message}</p>}
     {error && <p role="alert">{dictionaryText[error.code]} {error.message}</p>}
     {result === null && <p role="status">{dictionaryText.preview}</p>}
-    {result && <section className="dictionary-original"><DictionaryResults result={result} text={dictionaryText} runtime={runtime} />
+    {result && <>{result.entries[0] && <SpeechButton word={result.entries[0].key} runtime={runtime} text={notebookMessages[locale]} />}
+      <DictionaryResults result={result} text={dictionaryText} runtime={runtime} compact />
       {result.entries[0] && <div className="translation-lookup-actions">
-        <Button variant="outline" onClick={() => onConjugation(input.key)}><TableProperties size={17} aria-hidden="true" />{conjugationMessages[locale].openConjugation}<ArrowRight size={16} aria-hidden="true" /></Button>
         <a href="#main-content" onClick={(event) => { event.preventDefault(); onDictionary({ result, ordinal: result.entries[0]!.ordinal }); }}>{text.full}</a>
+        {result.entries.some(dictionaryVerb) && <Button variant="outline" onClick={() => onConjugation(input.key)}>{conjugationMessages[locale].dictionaryAction}</Button>}
       </div>}
-    </section>}
-  </>;
+    </>}
+  </aside>;
 }
 
 function sourceLanguage(translation: ReturnType<typeof useTranslation>) {
@@ -79,7 +85,7 @@ function sourceLanguage(translation: ReturnType<typeof useTranslation>) {
 
 function SourceSpeech({ translation, raw, runtime, locale, visible }: { readonly translation: ReturnType<typeof useTranslation>; readonly raw: string; readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly visible: boolean }) {
   const ready = !translation.busy && (!translation.result || translation.complete);
-  return visible && ready && sourceLanguage(translation) === 'fr' ? <ExampleSpeech key={`${translation.settings?.preferences.source_language}-${translation.busy}-${translation.saving}`} value={raw} runtime={runtime} text={notebookMessages[locale]} /> : null;
+  return visible && ready ? <TranslationSpeech key={`${translation.settings?.preferences.source_language}-${translation.busy}-${translation.saving}`} value={raw} language={sourceLanguage(translation)} runtime={runtime} locale={locale} /> : null;
 }
 
 function useQuerySelection(raw: string, selection?: SelectionEvent) {
@@ -102,7 +108,7 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
   readonly onCancel: () => void; readonly onDictionary: (view: DictionaryView) => void; readonly onSettings: () => void; readonly visible: boolean;
   readonly onConjugation: (key: string) => void;
 }) {
-  const text = lookupInputMessages[locale], dictionaryText = messages[locale].dictionary;
+  const text = lookupInputMessages[locale];
   const input = useInputLookup(runtime, selection), field = useRef<HTMLTextAreaElement>(null);
   const translation = useTranslation(runtime, locale, { raw: input.raw, visible });
   useEffect(() => { if (!visible && translation.busy) translation.cancel(); }, [visible]);
@@ -116,21 +122,28 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
   const resolvedSource = sourceLanguage(translation);
   useEffect(() => { query.setTarget(''); }, [translation.result, translation.busy, selectedLanguage]);
   return <div className="lookup-input">
-    <OcrInput ocr={ocr} locale={locale} onCancel={onCancel} onStart={translation.cancel} />
-    <div className="translation-workspace"><form className="translation-source" onSubmit={(event) => { event.preventDefault(); void input.lookup(query.selected); }}>
-      <label htmlFor="lookup-input-raw">{text.raw}</label>
+    <header className="translation-heading">{visible && <h1 id="main-page-heading">{messages[locale].modules[5]}</h1>}<TranslationService translation={translation} locale={locale} onSettings={onSettings} /></header>
+    <div className="translation-workspace" data-lookup={input.open}><div className="translation-editor">
+    <TranslationPanel translation={translation} locale={locale} raw={raw}>
+      <OcrCapture ocr={ocr} locale={locale} onCancel={onCancel} onStart={translation.cancel} />
+      <Button variant="ghost" size="icon" aria-label={text.query} title={text.query} disabled={lookupDisabled(input.loading, capturing, query.valid)} onClick={() => void input.lookup(query.selected)}><BookOpen size={18} aria-hidden="true" /></Button>
+      {(input.loading || capturing) && <Button variant="outline" onClick={() => { input.cancel(); onCancel(); }}>{text.cancel}</Button>}
+    </TranslationPanel>
+    <OcrInput ocr={ocr} locale={locale} />
+    <form className="translation-source" onSubmit={(event) => { event.preventDefault(); void input.lookup(query.selected); }}>
+      <label className="sr-only" htmlFor="lookup-input-raw">{text.raw}</label>
       <textarea ref={field} id="lookup-input-raw" lang={resolvedSource} rows={4} value={raw} required
         autoCapitalize="none" autoCorrect="off" spellCheck={false}
         onSelect={(event) => query.source(event.currentTarget)}
         onChange={(event) => { query.clear(); ocr.stop(); if (selection) onCancel(); edit(event.target.value); }} />
-      <SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} />
-      <p className="dictionary-hint">{text.hint}</p>
+      <div className="translation-source-footer"><div className="translation-micro-actions"><SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} /></div>
+        <div className="translation-source-tools"><Button variant="ghost" size="icon" aria-label={text.clear} title={text.clear} disabled={!raw} onClick={() => { query.clear(); ocr.cancel(); onCancel(); edit(''); }}><Eraser size={18} aria-hidden="true" /></Button>
+          <span className="translation-count" aria-label={text.hint}>{[...raw].length.toLocaleString(locale)} / {(5000).toLocaleString(locale)}</span></div>
+      </div>
       {raw && !query.valid && <p>{text.long}</p>}
-      <div className="actions"><Button type="submit" disabled={lookupDisabled(input.loading, capturing, query.valid)}>{input.loading ? dictionaryText.loading : text.query}</Button>
-        {(input.loading || capturing) && <Button variant="outline" onClick={() => { input.cancel(); onCancel(); }}>{text.cancel}</Button>}</div>
     </form>
-    <TranslationPanel translation={translation} locale={locale} raw={raw} onSettings={onSettings} runtime={runtime} onSelection={query.target} visible={visible} /></div>
     {capturing && <p role="status">{text.capturing}</p>}
-    <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} onConjugation={onConjugation} />
+    <TranslationOutput translation={translation} locale={locale} runtime={runtime} onSelection={query.target} visible={visible} /></div>
+    {input.open && <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} onConjugation={onConjugation} />}</div>
   </div>;
 }

@@ -19,8 +19,8 @@
 
 Tailwind CSS 3.4.19、PostCSS 8.5.34、Autoprefixer 10.7.1 仅在构建期运行，均为 MIT；
 版本及完整依赖固定于 `pnpm-lock.yaml`。运行时不加载第三方 CDN。
-水墨背景为用户提供的 `Misty Song Dynasty Mountain Landscape.png`，用户于 2026-12-02
-声明无版权限制；保留原构图并压缩为本地 WebP，不标记为项目原创或重新授予 MIT 许可。
+水墨背景为用户于 2026-12-04 提供并授权使用的 `Misty Song Dynasty Landscape with Fisherman.png`；
+保留原构图并压缩为本地 WebP，不标记为项目原创或重新授予 MIT 许可。
 项目代码修改沿用项目 MIT；第三方源码与字体保留各自许可。
 
 Dialog 的非 Radix 运行依赖：

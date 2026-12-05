@@ -39,17 +39,23 @@ function linkedVerb(entry: DictionaryLookup['entries'][number], result: Dictiona
     && (previous?.result?.tables.some((table) => table.lemma === previous.selected && expressionMatches(table.lemma, entry.key)) ?? false);
 }
 
-export function DictionaryResults({ result, text, runtime, navigation, metadata = true, title }: {
+function DictionaryGrammar({ entry, compact }: { readonly entry: DictionaryLookup['entries'][number]; readonly compact: boolean }) {
+  const core = compact ? entry.core_senses?.[0] : undefined;
+  return <p className="dictionary-grammar"><span className="ipa">{core?.ipa ?? entry.pronunciations.join(' · ')}</span> {core?.pos ?? entry.grammar.join(' · ')}</p>;
+}
+
+export function DictionaryResults({ result, text, runtime, navigation, metadata = true, title, compact = false }: {
   readonly result: DictionaryLookup; readonly text: Messages['dictionary'];
   readonly runtime?: RuntimeAdapter;
   readonly navigation?: DictionaryNavigation; readonly metadata?: boolean;
   readonly title?: string;
+  readonly compact?: boolean;
 }) {
   return <>
     {result.entries.map((entry) => <article className="dictionary-entry" key={entry.ordinal} data-ordinal={entry.ordinal}>
       <h3 lang="fr" tabIndex={-1}>{entry.key}</h3>
-      <p className="dictionary-grammar"><span className="ipa">{entry.pronunciations.join(' · ')}</span> {entry.grammar.join(' · ')}</p>
-      {entry.core_senses?.length ? entry.core_senses.map((sense) => <CoreSenseContent key={sense.sense_id} sense={sense} text={text.core} runtime={runtime ?? navigation?.runtime} />)
+      <DictionaryGrammar entry={entry} compact={compact} />
+      {entry.core_senses?.length ? compact ? <ol className="dictionary-senses">{entry.core_senses.map((sense) => <li key={sense.sense_id}><p lang="zh">{sense.meaning_zh}</p><p lang="fr">{sense.definition_fr}</p></li>)}</ol> : entry.core_senses.map((sense) => <CoreSenseContent key={sense.sense_id} sense={sense} text={text.core} runtime={runtime ?? navigation?.runtime} />)
         : entry.html === undefined ? <Senses senses={entry.senses} /> : <DictionaryHtml html={entry.html} title={result.source.title} />}
     </article>)}
     {title && <h3>{title}</h3>}

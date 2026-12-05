@@ -11,14 +11,15 @@ export function ExampleSpeechGroup({ children }: { readonly children: ReactNode 
   return <Playback.Provider value={(next) => { cancel.current?.(); cancel.current = next; }}>{children}</Playback.Provider>;
 }
 
-export function ExampleSpeech({ value, runtime, text }: {
+export function ExampleSpeech({ value, runtime, text, language = 'fr' }: {
   readonly value: string; readonly runtime: RuntimeAdapter; readonly text: NotebookText;
+  readonly language?: 'fr' | 'en';
 }) {
   const onStart = useContext(Playback);
   const spoken = value.normalize('NFC').replace(/[\r\n\t]|[^\S\p{Cc}]/gu, ' ').replace(/ +/gu, ' ').replace(/^ | $/gu, '');
   const error = /\p{Cc}/u.test(spoken) ? text.exampleSpeechControl
     : [...spoken].length > 200 ? text.exampleSpeechLimit : '';
   if (!spoken) return null;
-  return <><SpeechButton key={value} word={spoken} runtime={runtime} text={{ ...text, playWord: text.playExample }}
+  return <><SpeechButton key={`${language}:${value}`} word={spoken} language={language} runtime={runtime} text={{ ...text, playWord: text.playExample }}
     disabled={!!error} onStart={onStart} />{error && <span role="status">{error}</span>}</>;
 }

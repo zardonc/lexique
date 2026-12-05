@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
 import type { TranslationPreferences, TranslationResult, TranslationSettings } from './platform/translation';
 import { translationError } from './translation-errors';
 import { ExampleSpeech } from './example-speech';
 import { notebookMessages } from './notebook-content';
-import { ArrowLeftRight, Copy } from 'lucide-react';
+import { ArrowLeftRight, Copy, Volume2 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useToast } from './components/ui/toast';
 
@@ -19,6 +20,18 @@ const languageNames = { zh: { fr: '法语', 'zh-CN': '简体中文', en: '英语
 const unconfiguredMessages = { zh: '服务未配置', en: 'Service is not configured', fr: 'Service non configuré' } as const;
 const openaiNames = { zh: 'OpenAI 兼容服务', en: 'OpenAI-compatible', fr: 'Service compatible OpenAI' } as const;
 type Language = typeof languages[number];
+const speechMessages = {
+  zh: { play: '朗读文本', chinese: '暂不支持中文语音。' },
+  en: { play: 'Read text aloud', chinese: 'Chinese speech is not supported yet.' },
+  fr: { play: 'Lire le texte', chinese: 'La synthèse vocale en chinois n’est pas encore disponible.' },
+} as const;
+
+export function TranslationSpeech({ value, language, runtime, locale }: { readonly value: string; readonly language: string | undefined; readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const notify = useToast(), text = speechMessages[locale];
+  if (!value.trim() || !language) return null;
+  if (language === 'fr' || language === 'en') return <ExampleSpeech value={value} language={language} runtime={runtime} text={notebookMessages[locale]} />;
+  return <Button variant="ghost" size="icon" aria-label={text.play} title={text.play} onClick={() => notify(text.chinese)}><Volume2 size={18} aria-hidden="true" /></Button>;
+}
 
 export function useTranslation(runtime: RuntimeAdapter, locale: Locale, { raw, visible }: { readonly raw: string; readonly visible: boolean }) {
   const [settings, setSettings] = useState<TranslationSettings | null>();
@@ -56,14 +69,14 @@ function LanguageControls({ translation, locale, preferences }: { readonly trans
     if (field === 'source_language' && (value === 'auto' || languages.some((item) => item === value))) void translation.change({ ...preferences, source_language: value as TranslationPreferences['source_language'] });
     if (field === 'target_language' && languages.some((item) => item === value)) void translation.change({ ...preferences, target_language: value as Language });
   }
-  return <div className="actions">
-    <label>{text.source}<select value={preferences.source_language} disabled={saving} onChange={(event) => changeLanguage('source_language', event.target.value)}><option value="auto">{text.auto}</option>{languages.map((value) => <option key={value} value={value}>{languageNames[locale][value]}</option>)}</select></label>
-    <label>{text.target}<select value={preferences.target_language} disabled={saving} onChange={(event) => changeLanguage('target_language', event.target.value)}>{languages.map((value) => <option key={value} value={value}>{languageNames[locale][value]}</option>)}</select></label>
+  return <div className="translation-languages">
+    <label><span className="sr-only">{text.source}</span><select value={preferences.source_language} disabled={saving} onChange={(event) => changeLanguage('source_language', event.target.value)}><option value="auto">{text.auto}</option>{languages.map((value) => <option key={value} value={value}>{languageNames[locale][value]}</option>)}</select></label>
     <Button variant="ghost" size="icon" aria-label={text.swap} title={text.swap} disabled={saving || preferences.source_language === 'auto'} onClick={() => { if (preferences.source_language !== 'auto') void translation.change({ ...preferences, source_language: preferences.target_language, target_language: preferences.source_language }); }}><ArrowLeftRight size={18} aria-hidden="true" /></Button>
+    <label><span className="sr-only">{text.target}</span><select value={preferences.target_language} disabled={saving} onChange={(event) => changeLanguage('target_language', event.target.value)}>{languages.map((value) => <option key={value} value={value}>{languageNames[locale][value]}</option>)}</select></label>
   </div>;
 }
 
-function TranslationOutput({ translation, locale, runtime, onSelection, visible }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly runtime: RuntimeAdapter; readonly onSelection: (value: string) => void; readonly visible: boolean }) {
+export function TranslationOutput({ translation, locale, runtime, onSelection, visible }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly runtime: RuntimeAdapter; readonly onSelection: (value: string) => void; readonly visible: boolean }) {
   const notify = useToast();
   const text = labels[locale], { result, status } = translation;
   const output = useRef<HTMLPreElement>(null);
@@ -76,8 +89,11 @@ function TranslationOutput({ translation, locale, runtime, onSelection, visible 
     return () => document.removeEventListener('selectionchange', update);
   }, [onSelection, translation.complete]);
   function select(node: HTMLElement) { const selection = window.getSelection(); if (translation.complete && selection && node.contains(selection.anchorNode) && node.contains(selection.focusNode)) onSelection(selection.toString()); }
-  return <>{result && <section><h3>{text.result}</h3><p>{result.source === 'auto' ? text.auto : languageNames[locale][result.source]} → {languageNames[locale][result.target]}</p><pre ref={output} lang={result.target} tabIndex={0} onMouseUp={(event) => select(event.currentTarget)} onKeyUp={(event) => select(event.currentTarget)}>{result.text}</pre>{visible && translation.complete && result.target === 'fr' && <ExampleSpeech value={result.text} runtime={runtime} text={notebookMessages[locale]} />}{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}<Button variant="ghost" size="icon" aria-label={text.copy} title={text.copy} disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => { translation.setStatus(''); notify(text.copied); }).catch(() => translation.setStatus('clipboard_error'))}><Copy size={18} aria-hidden="true" /></Button></section>}
-    {status && <p role="status">{text.error}: {translationError(locale, status)}</p>}</>;
+  return <section className="translation-output" aria-label={text.result}>{result && <><pre ref={output} lang={result.target} tabIndex={0} onMouseUp={(event) => select(event.currentTarget)} onKeyUp={(event) => select(event.currentTarget)}>{result.text}</pre>
+    <div className="translation-micro-actions">{visible && translation.complete && <TranslationSpeech value={result.text} language={result.target} runtime={runtime} locale={locale} />}
+      <Button variant="ghost" aria-label={text.copy} title={text.copy} disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => { translation.setStatus(''); notify(text.copied); }).catch(() => translation.setStatus('clipboard_error'))}><Copy size={18} aria-hidden="true" /><span className="translation-micro-label">{locale === 'zh' ? '复制' : locale === 'fr' ? 'Copier' : 'Copy'}</span></Button>
+    </div>{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}</>}
+    {status && <p role="status">{text.error}: {translationError(locale, status)}</p>}</section>;
 }
 
 function openaiReadiness(preferences: TranslationPreferences, keyState: TranslationSettings['keys']['openai_compatible']) {
@@ -101,19 +117,19 @@ function serviceState(settings: TranslationSettings, locale: Locale) {
   return { available, reason, destination };
 }
 
-function LoadedTranslation({ translation, locale, raw, onSettings, settings, runtime, onSelection, visible }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly raw: string; readonly onSettings: () => void; readonly settings: TranslationSettings; readonly runtime: RuntimeAdapter; readonly onSelection: (value: string) => void; readonly visible: boolean }) {
-  const text = labels[locale], { busy, saving } = translation;
-  const preferences = settings.preferences;
+export function TranslationService({ translation, locale, onSettings }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly onSettings: () => void }) {
+  const { settings, status } = translation, text = labels[locale];
+  if (settings === null) return <p className="service-destination">{text.preview}</p>;
+  if (!settings) return status ? <p role="alert">{text.error}: {translationError(locale, status)}</p> : null;
   const { available, reason, destination } = serviceState(settings, locale);
-  return <section className="translation-pane"><LanguageControls translation={translation} locale={locale} preferences={preferences} /><p className="service-destination">{available ? destination : <>{reason} <Button variant="outline" onClick={onSettings}>{text.settings}</Button></>}</p>
-    <div className="actions"><Button disabled={!available || busy || saving || !raw.trim()} onClick={() => void translation.translate()}>{translation.result && !translation.complete && !busy ? text.retry : text.translate}</Button>{busy && <Button variant="outline" onClick={translation.cancel}>{text.cancel}</Button>}</div>
-    <TranslationOutput translation={translation} locale={locale} runtime={runtime} onSelection={onSelection} visible={visible} />
-  </section>;
+  return <p className="service-destination">{available ? destination : <>{reason} <Button variant="outline" onClick={onSettings}>{text.settings}</Button></>}</p>;
 }
 
-export function TranslationPanel(props: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly raw: string; readonly onSettings: () => void; readonly runtime: RuntimeAdapter; readonly onSelection: (value: string) => void; readonly visible: boolean }) {
-  const { settings, status } = props.translation, text = labels[props.locale];
-  if (settings === null) return <p>{text.preview}</p>;
-  if (!settings) return status ? <p role="alert">{text.error}: {translationError(props.locale, status)}</p> : null;
-  return <LoadedTranslation {...props} settings={settings} />;
+export function TranslationPanel({ translation, locale, raw, children }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly raw: string; readonly children: ReactNode }) {
+  const { settings, busy, saving } = translation, text = labels[locale];
+  return <div className="translation-toolbar" role="group" aria-label={text.translate}>
+    {settings && <><LanguageControls translation={translation} locale={locale} preferences={settings.preferences} /><span className="translation-toolbar-divider" aria-hidden="true" /></>}
+    {children}
+    {settings && <div className="translation-submit"><Button disabled={!serviceState(settings, locale).available || busy || saving || !raw.trim()} onClick={() => void translation.translate()}>{translation.result && !translation.complete && !busy ? text.retry : text.translate}</Button>{busy && <Button variant="outline" onClick={translation.cancel}>{text.cancel}</Button>}</div>}
+  </div>;
 }

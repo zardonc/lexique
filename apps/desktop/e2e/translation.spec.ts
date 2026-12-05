@@ -304,7 +304,7 @@ test('looks up selections in both panes and preserves a completed translation', 
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').length)).toBeGreaterThan(1);
   await expect(page.getByText('学校', { exact: true }).first()).toBeVisible();
   await expect(page.getByLabel('播放例句: école française (机器合成语音)')).toBeVisible();
-  await page.getByRole('link', { name: '打开完整词典结果' }).click();
+  await page.getByRole('link', { name: '完整词条 ↗' }).click();
   await page.getByRole('button', { name: '翻译', exact: true }).click();
   await expect(source).toHaveValue('school house');
   await expect(target).toHaveText('école française');

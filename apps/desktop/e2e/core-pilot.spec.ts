@@ -94,12 +94,12 @@ test('core conjugation uses one headword action and keeps dictionary senses dist
   const auxiliary = page.locator('.lookup-aside .dictionary-conjugation[data-ordinal="1"]');
   const noun = page.locator('.lookup-aside .dictionary-conjugation[data-ordinal="2"]');
   const verb = page.locator('.lookup-aside .dictionary-conjugation[data-ordinal="3"]');
-  await expect(auxiliary.getByRole('button', { name: 'Conjugation+↗: être', exact: true })).toBeEnabled();
+  await expect(auxiliary.getByRole('button', { name: 'Conjugation↗: être', exact: true })).toBeEnabled();
   await expect(noun.getByRole('button', { name: /Open conjugation/ })).toHaveCount(0);
   await expect(verb).toHaveCount(0);
   await expect(page.locator('.lookup-aside .conjugation-link button')).toHaveCount(1);
-  await auxiliary.getByRole('button', { name: 'Conjugation+↗: être', exact: true }).focus();
-  await auxiliary.getByRole('button', { name: 'Conjugation+↗: être', exact: true }).press('Enter');
+  await auxiliary.getByRole('button', { name: 'Conjugation↗: être', exact: true }).focus();
+  await auxiliary.getByRole('button', { name: 'Conjugation↗: être', exact: true }).press('Enter');
   await expect(page.locator('.conjugation-table h3')).toHaveText('être');
   const links = page.locator('.dictionary-link button');
   await expect(links).toHaveCount(2);

@@ -1523,3 +1523,73 @@ Dialog 运行依赖许可和 tslib 0BSD／版权通知完整；react-remove-scro
 过程检查：最初原生脚本的输入定位不匹配，随后正确复现底层错误。打包回归首次运行发现局部变量覆盖包名，修正后 17 项通过。原生检查初次只复制词典、语音资源，补齐变位与词频资源后继续；白底断言改为实际的 `.conjugation-block`，最终通过。浏览器首次连接时 E2E 服务已退出，独立预览服务上检查完成且未见脚本错误。
 
 限制：本轮未重复未变更的后端全量测试；其他平台、干净机器、完整离线及正式发行验收未执行。包未签名，Windows 仍需已有 WebView2。
+
+## 新中式暖纸遮罩测试包（2026-12-04）
+
+Windows x64 测试包包含用户提供的山水渔舟背景与暖黄色纸面，单层阅读遮罩不透明度为中央 96%、过渡 94%、边缘 90%。
+交付为 `target/portable-ink-reading-20261204/Lexique-0.1.0-windows-x64-portable-speech.zip`，216,337,263 字节，包含语音资源；
+打包器核对 1,250 个文件及程序与四类资源的配套校验值，ZIP SHA-256 为 `28b6ce2609f02b7c9c233e8134cbf96dc35c8c3c7c5a69690e1c94cea58e809e`。
+
+`pnpm desktop:build --no-bundle`、2 项原生夹具检查、17 项便携打包回归、3 项语音打包检查通过；
+命令与结果保存在 `target/build-ink-test-package.ps1`、`target/ink-package-build.log` 和 `target/ink-package-report.json`。
+使用包内 EXE 和独立空白数据目录进行原生检查，三份随包词典对 `avoir`、`être`、`école` 的 9 次查询成功，
+`avoir` 变位资源正常；WebView2 解码新背景并显示加深遮罩，重启保留新中式主题，学习记录为 0，程序正常退出。
+报告、原生截图及进程清理记录保存在 `target/ink-package-evidence/`，执行记录为 `target/ink-package-native-smoke.log`。
+
+根据用户明确删除旧测试包及数据的要求，已删除 4 个旧 UI 交付目录和 3 个原生验证副本，包含对应的 7 个 `Lexique-data`；
+旧截图、报告与源码状态记录保留在 `target/ink-package-evidence/`，删除清单为 `target/ink-package-cleanup.json`。
+新交付不包含运行数据；本轮生成的隔离验证副本及数据已清理。
+
+限制：未重复未变更的后端全量测试，未进行语音试听、其他平台、干净机器或整机离线验收；测试包未签名，运行仍需已有 WebView2。
+
+## 翻译画布与统一工具栏（2026-12-05）
+
+新中式、电子墨水和灰色墨水共享顶部语言／截图／翻译工具栏、上下原文与译文画布和 340px 查词卡。
+工作区收窄时查词卡移至下方；编辑区宽度不超过 560px 时，截图和复制操作仅显示图标并保留无障碍名称。
+长译文在工作区滚动，顶部工具栏保持可见；原文朗读、清空和字数统计以及译文朗读、复制与对应文本相邻。
+查词及查词卡的变位操作统一显示为 `变位↗`，查词卡仅对动词显示该操作。
+原文与译文均保留语音操作；中文文本点击后提示“暂不支持中文语音。”，不发起合成请求。
+法语与英语使用已有朗读按钮及长度限制；中文点击显示不支持提示，自动检测原文在语言确认后允许朗读。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/translation-speech-{lint,typecheck,build}.log`；保留既有主 JS 块超过 500 KB 的构建提示 |
+| 翻译与布局 E2E | 40 项通过，覆盖三主题、360／720／1024／1366px、语言切换、OCR 后翻译、取消和错误提示、复制、名词／动词查词卡、长译文滚动及中文原文／译文朗读提示；中文点击未调用语音合成；`target/translation-speech-e2e.log` |
+| 主题截图检查 | 三主题桌面与窄屏已查看；截图保存在 `target/translation-layout-evidence/` |
+| Impeccable 变更检测 | 无机械检测项；`target/translation-impeccable-detect.json` |
+
+浏览器验证使用模拟 IPC；原生 Windows 包验收见下节，真实外部翻译服务和语音试听仍未执行。
+
+## 翻译界面 Windows 测试包（2026-12-05）
+
+交付为 `target/portable-translation-ui-20261205/Lexique-0.1.0-windows-x64-portable-speech.zip`，216,341,631 字节，包含最新三主题翻译布局、文本语音按钮、中文语音提示及随包语音资源。
+打包器检查 1,250 个文件和程序／资源配套校验值，新交付不包含 `Lexique-data`。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 原生夹具与打包回归 | 2 项原生夹具、17 项便携打包和 3 项语音打包检查通过；`target/translation-ui-package-{fixtures,tests,speech-tests}.log` |
+| Windows x64 release 构建与打包 | 通过；`target/build-translation-ui-package.ps1`、`target/translation-ui-package-build.log`、`target/translation-ui-package-report.json` |
+| 包内程序原生验收 | 三份词典的 9 次查询、`avoir` 变位和三主题查词卡通过；使用本地 HTTP 测试服务完成 3 次真实原生翻译调用，中文语音提示正常；重启保留新中式主题，学习记录为 0；`target/translation-ui-package-native-smoke.log` |
+| 原生截图及清理 | 截图、报告及进程退出记录保存于 `target/translation-ui-package-evidence/`；删除 1 个旧 UI 包及其 1 个旧数据目录，同时清理本轮原生验证副本与数据；`target/translation-ui-package-cleanup.json` |
+
+此前 `portable-ink-reading-20261204` 包及对应测试记录、设置已删除。源码、历史验证证据和无关学习数据保留。
+限制：未重复未变更的后端全量测试，未验证真实外部翻译服务、语音试听、其他平台、干净机器或整机离线；测试包未签名，运行需要已有 WebView2。
+
+## 法英模型语音与文件按钮主题（2026-12-05）
+
+原文与译文支持法语、英语模型朗读，仅中文显示不支持提示；自动检测原文在确认语言前不显示朗读按钮。
+英语语言参数通过 IPC、语音任务和驻留模型传递，使用现有语音缓存的语言字段区分法英音频；既有法语调用保持默认语言。
+设置中的原生文件选择按钮使用主题颜色、圆角、悬停与禁用样式，覆盖 MDX 导入、重新关联和 CEFR 文件选择。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/speech-file-{lint,typecheck,build}.log`；保留既有主 JS 块超过 500 KB 的提示 |
+| 语音入口与翻译 E2E | 62 项通过；`target/speech-file-final-e2e.log`，涵盖词典、例句、变位、翻译原文及译文的既有调用 |
+| 三主题布局及语言状态 E2E | 23 项通过；`target/speech-file-final-layout.log`，覆盖法英朗读、中文提示、自动检测、文件按钮颜色、导入与窄屏；已查看三主题截图 |
+| Rust 格式、workspace 编译及语音单元测试 | 通过；3 项语音测试覆盖法英规格、缓存键隔离、帧验证及既有缓存恢复；`target/speech-file-rust-{fmt,check}.log`、`target/speech-file-native-tests.log` |
+| `pnpm rust:test:build`、`pnpm test:rust` | 通过；`target/speech-file-storage-{precompile,tests}.log`；预编译独立于执行，保留硬 60 秒执行限制 |
+| Python 语音协议与工具回归 | 4 项协议及 9 项基线工具检查通过；`scripts/test_speech_protocol.py`、`target/speech-file-tooling.log` |
+| 真实模型合成 | Windows x64 CPU 驻留模型分别生成法语、英语 Ogg 音频，16,760／17,728 字节；`target/speech-file-model.log`、`target/speech-file-{fr,en}.ogg` |
+| Impeccable 变更检测 | 无机械检测项；`target/speech-file-impeccable.json` |
+
+本次未重新打包、人工试听、验证其他平台或干净机器。英语播放速度沿用现有法语 WPM 基准，尚未进行英语速度标定。

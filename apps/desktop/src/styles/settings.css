@@ -7,6 +7,9 @@
 .settings-pane label { font-size: 14px; }
 .settings-pane label:has(> input:not([type='checkbox'], [type='radio'])), .settings-pane label:has(> select) { display: grid; gap: 8px; margin-block: 16px; }
 .settings-pane :is(input:not([type='checkbox'], [type='radio']), select) { width: 100%; min-width: 0; min-height: 44px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); padding: 10px 12px; color: var(--lx-text); background: var(--lx-surface-low); }
+.settings-pane input[type='file']::file-selector-button { min-height: 44px; margin-inline-end: 12px; padding: 8px 16px; border: var(--lx-border-width) solid var(--lx-primary); border-radius: var(--lx-radius-sm); background: var(--lx-primary); color: var(--lx-on-primary); font: inherit; cursor: pointer; }
+.settings-pane input[type='file']:not(:disabled)::file-selector-button:hover { background: var(--lx-primary-container); color: var(--lx-on-primary-container); }
+.settings-pane input[type='file']:disabled::file-selector-button { opacity: 0.5; cursor: default; }
 .settings-pane :is(input[type='checkbox'], input[type='radio']), .lx-dialog-content input[type='checkbox'] { accent-color: var(--lx-primary); width: 18px; height: 18px; flex-shrink: 0; }
 .settings-pane label:has(> input[type='checkbox']), .lx-dialog-content label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .settings-pane :is(fieldset, .speech-options) { min-width: 0; }

@@ -35,7 +35,7 @@ test('dictionary and conjugation share the selected verb while preserving colori
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill('laver');
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
-  const conjugation = page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true });
+  const conjugation = page.getByRole('button', { name: 'Conjugation↗: laver', exact: true });
   await expect(conjugation).toBeEnabled();
   await conjugation.focus(); await conjugation.press('Enter');
   await expect(page.locator('.conjugation-table h3')).toHaveText('laver');
@@ -86,7 +86,7 @@ test('returning through dictionary preserves access to all conjugation lookup ca
   await page.getByRole('group', { name: 'Matching verbs' }).getByRole('button', { name: /^suivre/ }).click();
   await page.getByRole('button', { name: 'Open dictionary: suivre', exact: true }).click();
   await expect(page.locator('.dictionary-entry h3')).toHaveText('suivre');
-  await page.getByRole('button', { name: 'Conjugation+↗: suivre', exact: true }).click();
+  await page.getByRole('button', { name: 'Conjugation↗: suivre', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Matching verbs' }).getByRole('button')).toHaveCount(2);
   await expect(page.locator('.conjugation-table h3')).toHaveText('suivre');
   await expect(page.getByLabel('French verb or simple form')).toHaveValue('suis');
@@ -126,7 +126,7 @@ test('dictionary links protect edits through stay, failed save, save and leave, 
   await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await page.getByRole('button', { name: 'View existing record', exact: true }).click();
   await page.getByLabel('Personal notes', { exact: true }).fill(saved.notes);
-  const link = page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true });
+  const link = page.getByRole('button', { name: 'Conjugation↗: laver', exact: true });
   await link.click();
   const dialog = page.getByRole('dialog', { name: 'You have unsaved changes' });
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
@@ -159,7 +159,7 @@ for (const outcome of ['existing', 'conflict'] as const) {
     await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
     await page.getByRole('button', { name: outcome === 'existing' ? 'Add to notebook' : 'View existing record', exact: true }).click();
     await page.getByLabel('Personal notes', { exact: true }).fill('my pending edit');
-    await page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true }).click();
+    await page.getByRole('button', { name: 'Conjugation↗: laver', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'You have unsaved changes' });
     await dialog.getByRole('button', { name: 'Save and leave' }).click();
     await expect(dialog).toContainText(outcome === 'existing' ? 'Already in notebook' : 'Another editor changed this record');
@@ -199,7 +199,7 @@ test('return navigation keeps the originating case and apostrophe-distinct learn
   await lookupResponses(page, { [original]: lookup }, { [original]: pronominal['elles se sont abstenues'] });
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill(original); await page.getByRole('button', { name: 'Look up', exact: true }).click();
-  await page.getByRole('button', { name: `Conjugation+↗: ${original}`, exact: true }).click();
+  await page.getByRole('button', { name: `Conjugation↗: ${original}`, exact: true }).click();
   await expect(page.locator('.conjugation-table h3')).toHaveText(canonical);
   await page.getByRole('button', { name: `Open dictionary: ${original}`, exact: true }).click();
   await page.getByRole('button', { name: 'View existing record', exact: true }).click();
@@ -216,8 +216,8 @@ test('ordinary dictionary entries do not invent pronominal relationships', async
   await lookupResponses(page, { laver }, { laver: { tables: [coloring.laver] }, 'se laver': pronominal['se laver'] });
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Conjugation+↗: se laver', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Conjugation↗: se laver', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Conjugation↗: laver', exact: true }).click();
   await page.getByLabel('French verb or simple form').fill('se laver');
   await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
   await expect(page.locator('.conjugation-table h3')).toHaveText('se laver');
@@ -238,7 +238,7 @@ for (const direction of ['dictionary', 'conjugation'] as const) {
     if (direction === 'dictionary') {
       await page.getByLabel('French word or phrase').fill('laver'); await page.getByRole('button', { name: 'Look up', exact: true }).click();
       await expect(page.locator('.lookup-aside').getByRole('alert')).toContainText('conjugation removed');
-      await expect(page.getByRole('button', { name: 'Conjugation+↗: laver', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Conjugation↗: laver', exact: true })).toHaveCount(0);
     } else {
       await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
       await page.getByLabel('French verb or simple form').fill('laver'); await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
@@ -274,9 +274,9 @@ test('navigation labels, keyboard destinations and preferences work in all langu
   await lookupResponses(page, { laver }, { laver: { tables: [coloring.laver] } });
   await page.goto('/'); await page.getByLabel('法语词或词组').fill('laver'); await page.getByRole('button', { name: '查词', exact: true }).click();
   for (const [locale, theme, forward, back] of [
-    ['zh', 'neo_ink', '变位+↗: laver', '打开词典: laver'],
-    ['fr', 'e_ink', 'Conjugaison+↗: laver', 'Ouvrir le dictionnaire: laver'],
-    ['en', 'gray_eink', 'Conjugation+↗: laver', 'Open dictionary: laver'],
+    ['zh', 'neo_ink', '变位↗: laver', '打开词典: laver'],
+    ['fr', 'e_ink', 'Conjugaison↗: laver', 'Ouvrir le dictionnaire: laver'],
+    ['en', 'gray_eink', 'Conjugation↗: laver', 'Open dictionary: laver'],
   ]) {
     await chooseInterface(page, 'locale', locale);
     await chooseInterface(page, 'theme', theme);

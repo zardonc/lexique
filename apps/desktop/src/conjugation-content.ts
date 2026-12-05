@@ -4,7 +4,7 @@ const en = {
   preview: 'Browser preview cannot read bundled conjugation data. Open the desktop app.',
   noMatch: 'No exact source form found.', matches: 'matching cells', choices: 'Matching verbs',
   choose: 'Choose a verb to open its table.', group: 'Group', irregular: 'irregular', auxiliary: 'Auxiliary',
-  openConjugation: 'Open conjugation', dictionaryAction: 'Conjugation+↗', conjugationUnavailable: 'No verified conjugation link for this dictionary verb.',
+  openConjugation: 'Open conjugation', dictionaryAction: 'Conjugation↗', conjugationUnavailable: 'No verified conjugation link for this dictionary verb.',
   chooseConjugation: 'Choose the corresponding conjugation verb.', openDictionary: 'Open dictionary',
   dictionaryUnavailable: 'No corresponding dictionary verb entry.', chooseDictionary: 'Choose the corresponding dictionary entry.',
   linksPreview: 'Browser preview cannot verify dictionary–conjugation links.',
@@ -48,7 +48,7 @@ const fr: typeof en = {
   preview: 'L’aperçu navigateur ne peut pas lire les conjugaisons intégrées. Ouvrez l’application de bureau.',
   noMatch: 'Aucune forme source exacte trouvée.', matches: 'cellules correspondantes', choices: 'Verbes correspondants',
   choose: 'Choisissez un verbe pour ouvrir son tableau.', group: 'Groupe', irregular: 'irrégulier', auxiliary: 'Auxiliaire',
-  openConjugation: 'Ouvrir la conjugaison', dictionaryAction: 'Conjugaison+↗', conjugationUnavailable: 'Aucun lien de conjugaison vérifié pour ce verbe du dictionnaire.',
+  openConjugation: 'Ouvrir la conjugaison', dictionaryAction: 'Conjugaison↗', conjugationUnavailable: 'Aucun lien de conjugaison vérifié pour ce verbe du dictionnaire.',
   chooseConjugation: 'Choisissez le verbe correspondant.', openDictionary: 'Ouvrir le dictionnaire',
   dictionaryUnavailable: 'Aucune entrée verbale correspondante dans le dictionnaire.', chooseDictionary: 'Choisissez l’entrée correspondante du dictionnaire.',
   linksPreview: 'L’aperçu web ne peut pas vérifier les liens dictionnaire–conjugaison.',
@@ -88,7 +88,7 @@ const fr: typeof en = {
 };
 const zh: typeof en = {
   mood: '法语语式', allMoods: '全部语式',
-  openConjugation: '打开动词变位', dictionaryAction: '变位+↗', conjugationUnavailable: '此词典动词没有已验证的变位关联。',
+  openConjugation: '打开动词变位', dictionaryAction: '变位↗', conjugationUnavailable: '此词典动词没有已验证的变位关联。',
   chooseConjugation: '请选择对应的变位动词。', openDictionary: '打开词典',
   dictionaryUnavailable: '没有对应的词典动词词条。', chooseDictionary: '请选择对应的词典词条。',
   linksPreview: '浏览器预览无法验证词典与变位的关联。',

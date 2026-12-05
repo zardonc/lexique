@@ -439,7 +439,7 @@ fn read_frame(reader: &mut impl Read) -> Result<(Header, Vec<u8>), String> {
                         && header.generated_at.is_none()
                 }
                 None => {
-                    header.language.as_deref() == Some("fr")
+                    matches!(header.language.as_deref(), Some("fr" | "en"))
                         && header.audio_bytes > 0
                         && header.retryable.is_none()
                         && header.generated_at.is_some_and(|time| time >= 0)
@@ -478,7 +478,12 @@ fn validate_worker_spec(spec: &storage::SpeechSpec) -> Result<(), String> {
         "male" => storage::SpeechVoice::Male,
         _ => return Err(unsupported.into()),
     };
-    if spec != &storage::SpeechSpec::word(&spec.text, voice) {
+    let mut expected = storage::SpeechSpec::word(&spec.text, voice);
+    if !matches!(spec.language.as_str(), "fr" | "en") {
+        return Err(unsupported.into());
+    }
+    expected.language.clone_from(&spec.language);
+    if spec != &expected {
         return Err(unsupported.into());
     }
     Ok(())
@@ -595,7 +600,7 @@ impl Worker {
     }
     fn send(&mut self, id: u64, task: &storage::SpeechTask) -> Result<(), String> {
         let mut frame = serde_json::to_vec(
-            &serde_json::json!({"id":id,"text":task.spec.text,"voice":task.spec.voice}),
+            &serde_json::json!({"id":id,"text":task.spec.text,"voice":task.spec.voice,"language":task.spec.language}),
         )
         .map_err(|e| e.to_string())?;
         frame.push(b'\n');
@@ -950,7 +955,10 @@ impl Actor {
                         self.starting = None;
                     }
                 } else if let Some(running) = self.running.remove(&header.id) {
-                    if header.voice.as_deref() != Some(&running.task.spec.voice) {
+                    if header.voice.as_deref() != Some(&running.task.spec.voice)
+                        || (header.error.is_none()
+                            && header.language.as_deref() != Some(&running.task.spec.language))
+                    {
                         self.running.insert(header.id, running);
                         self.break_worker("Speech response identity mismatch", true)?;
                     } else if let Some(error) = header.error {
@@ -1553,7 +1561,26 @@ mod tests {
         [&(header.len() as u32).to_le_bytes()[..], &header, audio].concat()
     }
     #[test]
+    fn worker_specs_keep_languages_distinct_and_reject_unsupported_languages() {
+        let french = storage::SpeechSpec::word("Hello", storage::SpeechVoice::Female);
+        let mut english = storage::SpeechSpec::word("Hello", storage::SpeechVoice::Female);
+        english.language = "en".into();
+        assert!(validate_worker_spec(&french).is_ok());
+        assert!(validate_worker_spec(&english).is_ok());
+        assert_ne!(french.key().unwrap(), english.key().unwrap());
+        english.language = "zh-CN".into();
+        assert!(validate_worker_spec(&english).is_err());
+        english.language = "en".into();
+        english.steps = 1;
+        assert!(validate_worker_spec(&english).is_err());
+    }
+
+    #[test]
     fn private_frames_reject_unbounded_unknown_and_mismatched_payloads() {
+        assert!(read_frame(&mut &frame(
+            serde_json::json!({"id":1,"audio_bytes":4,"voice":"female","language":"en","generated_at":1000}),
+            b"OggS"
+        )[..]).is_ok());
         assert!(
             read_frame(
                 &mut &frame(

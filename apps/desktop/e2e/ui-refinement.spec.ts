@@ -40,16 +40,16 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
 
 test('translation lookup offers one conjugation action and preserves the selected query', async ({ page }) => {
   await nativeFixture(page, {
-    dictionary_lookup: [{ value: { ...dictionary, entries: [{ ...dictionary.entries[0], key: 'laver' }] } }],
+    dictionary_lookup: [{ value: { ...dictionary, entries: [{ ...dictionary.entries[0], key: 'laver', grammar: ['v'] }] } }],
     conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] } }],
     conjugation_preferences: [{ value: { mode: 'ending' } }], conjugation_block_order: [{ value: order }],
   });
   await page.goto('/'); await page.locator('.sidebar [data-page="5"]').click();
   await page.getByLabel('原文', { exact: true }).fill('laver');
-  await page.locator('.translation-source button[type="submit"]').click();
+  await page.getByRole('button', { name: '查询输入', exact: true }).click();
   const actions = page.locator('.translation-lookup-actions');
   await expect(actions.getByRole('button')).toHaveCount(1);
-  await actions.getByRole('button', { name: '打开动词变位', exact: true }).click();
+  await actions.getByRole('button', { name: '变位↗', exact: true }).click();
   await expect(page.locator('.conjugation-block')).toHaveCount(23);
   await expect(page.locator('.command-bar input')).toHaveValue('laver');
 });

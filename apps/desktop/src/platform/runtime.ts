@@ -181,7 +181,7 @@ export interface RuntimeAdapter extends Readonly<typeof notesRuntime>, Readonly<
   readonly reviewScope: (scope?: ReviewScope) => Promise<ReviewScope | null>;
   readonly reviewQueue: (skipped?: readonly number[]) => Promise<QueueView | null>;
   readonly generateSpeech: (id: number, regenerate?: boolean, operation?: string) => Promise<SpeechAudio | null>;
-  readonly previewSpeech: (text: string, voice?: SpeechPreferences['voice']) => Promise<SpeechAudio | null>;
+  readonly previewSpeech: (text: string, voice?: SpeechPreferences['voice'], language?: 'fr' | 'en') => Promise<SpeechAudio | null>;
   readonly cachedSpeech: (id: number) => Promise<SpeechAudio | null>;
   readonly onCloseRequested: (callback: () => void) => Promise<() => void>;
   readonly finishClose: () => Promise<void>;
@@ -486,9 +486,10 @@ export const runtime: RuntimeAdapter = {
     return speechAudioSchema.nullable()
       .parse(await invoke('speech_cached', { vocabularyId: z.number().int().positive().safe().parse(id) }));
   },
-  async previewSpeech(text, voice) {
+  async previewSpeech(text, voice, language = 'fr') {
     if (!isTauri()) return null;
     return speechAudioSchema.parse(await invoke('speech_preview', {
+      ...(language === 'fr' ? {} : { language }),
       text, ...(voice === undefined ? {} : { voice: speechVoiceSchema.parse(voice) }),
     }));
   },

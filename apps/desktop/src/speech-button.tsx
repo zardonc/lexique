@@ -5,8 +5,9 @@ import { errorMessage } from './platform/vocabulary';
 import { speechPlaybackRate } from './platform/speech';
 import type { SpeechPreferences } from './platform/speech';
 
-export function SpeechButton({ word, runtime, text, onStart, preferences: previewPreferences, disabled = false }: {
+export function SpeechButton({ word, runtime, text, onStart, preferences: previewPreferences, disabled = false, language = 'fr' }: {
   readonly word: string; readonly runtime: RuntimeAdapter;
+  readonly language?: 'fr' | 'en';
   readonly text: { readonly playWord: string; readonly machineVoice: string; readonly preview: string; readonly playbackError: string; readonly approximateSpeed: string };
   readonly onStart?: (cancel: () => void) => void;
   readonly preferences?: SpeechPreferences; readonly disabled?: boolean;
@@ -19,12 +20,12 @@ export function SpeechButton({ word, runtime, text, onStart, preferences: previe
   const objectUrl = useRef<string | null>(null);
   const request = useRef(0);
   function release() { player.current?.pause(); setPlaying(false); if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); objectUrl.current = null; }
-  useEffect(() => () => { request.current += 1; release(); }, [word]);
+  useEffect(() => () => { request.current += 1; release(); }, [word, language]);
   async function play() {
     const current = ++request.current;
     setBusy(true); setError(''); setApproximate(false);
     try {
-      const [audio, preferences] = await Promise.all([runtime.previewSpeech(word, previewPreferences?.voice),
+      const [audio, preferences] = await Promise.all([runtime.previewSpeech(word, previewPreferences?.voice, language),
         previewPreferences ? Promise.resolve(previewPreferences) : runtime.speechPreferences()]);
       if (current !== request.current) return;
       if (!audio || !preferences) throw new Error(text.preview);
@@ -34,6 +35,7 @@ export function SpeechButton({ word, runtime, text, onStart, preferences: previe
       const element = new Audio(url);
       player.current = element;
       element.preservesPitch = true;
+      // shortcut: English uses the French WPM baseline; calibrate when validating English playback speed.
       element.playbackRate = speechPlaybackRate(preferences.wpm, audio.voice);
       element.onplaying = () => { if (current === request.current) setPlaying(true); };
       element.onpause = () => { if (current === request.current) setPlaying(false); };
