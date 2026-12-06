@@ -184,6 +184,11 @@ pub fn start(app: &tauri::AppHandle, text: Option<String>) -> Result<(), String>
         let (sender, receiver) = mpsc::sync_channel(1);
         let worker_app = app.clone();
         std::thread::spawn(move || {
+            #[cfg(windows)]
+            let result = source
+                .read(|| current(&worker_app, request))
+                .and_then(validate);
+            #[cfg(not(windows))]
             let result = source.read().and_then(validate);
             worker_app
                 .state::<SelectionState>()

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('editor', 'focus', 'shortcut', 'position', 'bounds', 'drag', 'monitors', 'close', 'picker-windows', 'picker-controls', 'picker-select', 'picker-cancel')] [string] $Action,
+    [ValidateSet('editor', 'focus', 'select-all', 'shortcut', 'position', 'bounds', 'drag', 'monitors', 'close', 'picker-windows', 'picker-controls', 'picker-select', 'picker-cancel')] [string] $Action,
     [string] $Text = 'école',
     [string] $Title = 'Lexique selection editor',
     [int] $SourcePid = 0,
@@ -125,6 +125,15 @@ public static class NativeInputFixture {
             throw new Exception("Owned source " + sourceProcess + " lost foreground to " + foregroundProcess);
         }
     }
+    public static void SelectAll(string title, int process) {
+        FocusSource(title, process, false);
+        try {
+            keybd_event(0x11, 0, 0, UIntPtr.Zero); keybd_event(0x41, 0, 0, UIntPtr.Zero);
+        } finally {
+            keybd_event(0x41, 0, 2, UIntPtr.Zero); keybd_event(0x11, 0, 2, UIntPtr.Zero);
+        }
+        System.Threading.Thread.Sleep(120);
+    }
     public static void Shortcut(string title, byte key, int process, bool withShift, bool altOnly, bool ocrSample) {
         FocusSource(title, process, ocrSample);
         if(!altOnly) keybd_event(0x11, 0, 0, UIntPtr.Zero);
@@ -248,6 +257,9 @@ public static class NativeInputFixture {
                     GetWindowThreadProcessId(window, out var owner);
                     if(owner != process || !IsWindowVisible(window) || window == main) return true;
                     var parent = GetWindow(window, 4);
+                    if(parent == IntPtr.Zero && ClassName(window) == "#32770") {
+                        dialogs.Add(window); return true;
+                    }
                     for(var count = 0; parent != IntPtr.Zero && count < 16; count++) {
                         if(parent == main) { dialogs.Add(window); break; }
                         parent = GetWindow(parent, 4);
@@ -302,6 +314,7 @@ public static class NativeInputFixture {
 if ($Action.StartsWith('picker-')) { [NativeInputFixture]::Picker($Action, $SourcePid, $SourceExecutable, $Text, $FilenameControlId, $WaitMs) | ConvertTo-Json -Depth 6 -Compress }
 elseif ($Action -eq 'editor') { [NativeInputFixture]::Editor($Title, $Text, $OcrSample) }
 elseif ($Action -eq 'focus') { [NativeInputFixture]::FocusSource($Title, $SourcePid, $OcrSample) }
+elseif ($Action -eq 'select-all') { [NativeInputFixture]::SelectAll($Title, $SourcePid) }
 elseif ($Action -eq 'shortcut') { [NativeInputFixture]::Shortcut($Title, $Key, $SourcePid, $WithShift, $AltOnly, $OcrSample) }
 elseif ($Action -eq 'position') { [NativeInputFixture]::Position($Title, $X, $Y) }
 elseif ($Action -eq 'bounds') { [NativeInputFixture]::Bounds($Title, $SourcePid) }

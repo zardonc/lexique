@@ -2,9 +2,9 @@
 
 All notable changes to Lexique are documented in this file.
 
-## [v0.1.0-beta.1] - Unreleased (Pre-release)
+## [v0.1.0-beta.1] - 2026-12-06 (Pre-release)
 
-Candidate for the first public pre-release of Lexique, an offline-first French dictionary, verb conjugation, note-taking, and FSRS spaced-repetition desktop application built with Tauri 2, React, TypeScript, Rust, and SQLite.
+First public pre-release of Lexique for Windows 11 x64, an offline-first French dictionary, verb conjugation, note-taking, and FSRS spaced-repetition desktop application built with Tauri 2, React, TypeScript, Rust, and SQLite.
 
 ### Highlights & Implemented Features
 
@@ -28,6 +28,7 @@ Candidate for the first public pre-release of Lexique, an offline-first French d
 - **Translation, Global Selection & Offline Screen OCR**:
   - Global text selection shortcut and multi-monitor screen-region **offline French OCR** (Tesseract WASM) feeding directly into an editable text panel for explicit dictionary lookup.
   - Selection and screenshot shortcuts are recorded by pressing a key combination in Settings, with explicit saving and visible registration conflicts.
+  - Windows selection capture uses UI Automation and falls back to native Ctrl+C for applications without a selection interface, including Notepad++ and PromptOptimizer.
   - Windows selection captures webpage text when a child control keeps focus, and reads selections inside Lexique before updating the input panel.
   - Optional online translation via **DeepL** and **OpenAI-compatible** APIs (BYO credentials stored in native OS credential storage) with bilingual speech playback.
 - **Interface, Themes & Backup**:

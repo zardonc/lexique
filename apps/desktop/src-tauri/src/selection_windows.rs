@@ -1,13 +1,26 @@
+use std::time::{Duration, Instant};
+
 use windows::Win32::{
-    Foundation::HWND,
-    System::Com::{
-        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-        CoUninitialize,
+    Foundation::{HGLOBAL, HWND},
+    System::{
+        Com::{
+            CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+            CoUninitialize,
+        },
+        DataExchange::{
+            CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, OpenClipboard,
+        },
+        Memory::{GlobalLock, GlobalSize, GlobalUnlock},
     },
     UI::{
         Accessibility::{
             CUIAutomation, IUIAutomation, IUIAutomationTextPattern, UIA_E_NOTSUPPORTED,
             UIA_TextPatternId,
+        },
+        Input::KeyboardAndMouse::{
+            INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
+            VK_C, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL,
+            VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
         },
         WindowsAndMessaging::GetForegroundWindow,
     },
@@ -27,6 +40,76 @@ impl Drop for Apartment {
             CoUninitialize();
         }
     }
+}
+
+struct Clipboard;
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseClipboard();
+        }
+    }
+}
+
+fn key(code: VIRTUAL_KEY, up: bool) -> INPUT {
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: code,
+                dwFlags: if up {
+                    KEYEVENTF_KEYUP
+                } else {
+                    Default::default()
+                },
+                ..Default::default()
+            },
+        },
+    }
+}
+
+fn copy_keys() -> Vec<INPUT> {
+    // Mask Alt/Win menus before releasing the user's shortcut modifiers.
+    let mut inputs = vec![key(VIRTUAL_KEY(0xE8), false), key(VIRTUAL_KEY(0xE8), true)];
+    inputs.extend(
+        [
+            VK_CONTROL,
+            VK_LCONTROL,
+            VK_RCONTROL,
+            VK_SHIFT,
+            VK_LSHIFT,
+            VK_RSHIFT,
+            VK_MENU,
+            VK_LMENU,
+            VK_RMENU,
+            VK_LWIN,
+            VK_RWIN,
+        ]
+        .map(|code| key(code, true)),
+    );
+    inputs.extend([
+        key(VK_CONTROL, false),
+        key(VK_C, false),
+        key(VK_C, true),
+        key(VK_CONTROL, true),
+    ]);
+    inputs
+}
+
+fn clipboard_text(units: &[u16]) -> Result<String, SelectionError> {
+    let end = units
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(units.len());
+    char::decode_utf16(units[..end].iter().copied())
+        .take(MAX_TEXT)
+        .collect::<Result<String, _>>()
+        .map_err(|error| {
+            SelectionError::new(
+                "read_failed",
+                format!("Copied text is invalid UTF-16: {error}"),
+            )
+        })
 }
 
 fn failure(error: windows::core::Error) -> SelectionError {
@@ -59,12 +142,22 @@ impl Source {
         Ok(Self { window })
     }
 
-    pub fn read(self) -> Result<String, SelectionError> {
+    pub fn read(self, current: impl Fn() -> bool) -> Result<String, SelectionError> {
+        let deadline = Instant::now() + Duration::from_millis(1_800);
         unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED)
                 .ok()
                 .map_err(failure)?;
             let _apartment = Apartment;
+            match self.read_uia()? {
+                Some(text) => Ok(text),
+                None => self.copy(&current, deadline),
+            }
+        }
+    }
+
+    unsafe fn read_uia(&self) -> Result<Option<String>, SelectionError> {
+        unsafe {
             let automation: IUIAutomation =
                 CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).map_err(failure)?;
             let source = automation
@@ -112,9 +205,9 @@ impl Source {
                     }
                 })?;
             }
-            let pattern = pattern.ok_or_else(|| {
-                SelectionError::new("unsupported", "Source does not expose text selection")
-            })?;
+            let Some(pattern) = pattern else {
+                return Ok(None);
+            };
             let ranges = pattern.GetSelection().map_err(failure)?;
             let mut text = String::new();
             for index in 0..ranges.Length().map_err(failure)? {
@@ -133,7 +226,115 @@ impl Source {
                 }
             }
             self.check_focus()?;
-            Ok(text)
+            Ok(Some(text))
         }
+    }
+
+    fn copy(
+        &self,
+        current: &impl Fn() -> bool,
+        deadline: Instant,
+    ) -> Result<String, SelectionError> {
+        let check = || {
+            self.check_focus()?;
+            if !current() || Instant::now() >= deadline {
+                return Err(SelectionError::new(
+                    "read_failed",
+                    "Selection capture expired before copy completed",
+                ));
+            }
+            Ok(())
+        };
+        check()?;
+        let sequence = unsafe { GetClipboardSequenceNumber() };
+        let inputs = copy_keys();
+        check()?;
+        let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+        if sent != inputs.len() as u32 {
+            let releases = [
+                key(VK_C, true),
+                key(VK_CONTROL, true),
+                key(VIRTUAL_KEY(0xE8), true),
+            ];
+            unsafe {
+                SendInput(&releases, size_of::<INPUT>() as i32);
+            }
+            return Err(SelectionError::new(
+                "read_failed",
+                format!(
+                    "Could not send Ctrl+C ({sent} of {} key events)",
+                    inputs.len()
+                ),
+            ));
+        }
+        // shortcut: sources without a selection API may copy a line; add a selection check when the source exposes one.
+        let copy_deadline = deadline.min(Instant::now() + Duration::from_millis(500));
+        while Instant::now() < copy_deadline {
+            check()?;
+            unsafe {
+                if GetClipboardSequenceNumber() != sequence && OpenClipboard(None).is_ok() {
+                    let _clipboard = Clipboard;
+                    let handle = HGLOBAL(GetClipboardData(13).map_err(failure)?.0);
+                    let count = GlobalSize(handle) / size_of::<u16>();
+                    if count == 0 {
+                        return Err(SelectionError::new(
+                            "read_failed",
+                            "Copied Unicode text has no readable buffer",
+                        ));
+                    }
+                    let pointer = GlobalLock(handle).cast::<u16>();
+                    if pointer.is_null() {
+                        return Err(failure(windows::core::Error::from_thread()));
+                    }
+                    let result = clipboard_text(std::slice::from_raw_parts(
+                        pointer,
+                        count.min(MAX_TEXT * 2 + 1),
+                    ));
+                    let _ = GlobalUnlock(handle);
+                    check()?;
+                    return result;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Err(SelectionError::new(
+            "read_failed",
+            "Source did not provide readable clipboard text after Ctrl+C",
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copied_text_preserves_unicode_whitespace_and_scalar_limit() {
+        let text = "  côte\r\n😀  ";
+        let mut units: Vec<u16> = text.encode_utf16().collect();
+        units.extend([0, 65]);
+        assert_eq!(clipboard_text(&units).unwrap(), text);
+        let long: Vec<u16> = "😀".repeat(MAX_TEXT + 1).encode_utf16().collect();
+        assert_eq!(clipboard_text(&long).unwrap().chars().count(), MAX_TEXT);
+        assert_eq!(
+            clipboard_text(&[0xD800, 0]).unwrap_err().code,
+            "read_failed"
+        );
+    }
+
+    #[test]
+    fn copy_batch_clears_shortcut_modifiers_and_releases_copy_keys() {
+        let inputs = copy_keys();
+        let keys: Vec<_> = inputs
+            .iter()
+            .map(|input| unsafe { (input.Anonymous.ki.wVk, input.Anonymous.ki.dwFlags) })
+            .collect();
+        assert!(
+            keys[2..13]
+                .iter()
+                .all(|(_, flags)| *flags == KEYEVENTF_KEYUP)
+        );
+        assert_eq!(keys[keys.len() - 2], (VK_C, KEYEVENTF_KEYUP));
+        assert_eq!(keys[keys.len() - 1], (VK_CONTROL, KEYEVENTF_KEYUP));
     }
 }

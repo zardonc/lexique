@@ -13,11 +13,11 @@
 | Phase 2 | 完成 | 前后端检查及受影响用例复跑通过，历史音频、原型和指定缓存已清理 |
 | Phase 3 | 完成 | 产品文档、三语 README、七张实际原生界面截图、CHANGELOG；文档链接检查通过 |
 | Phase 4 | 完成 | 手动工作流已准备，Windows Lite／Full／独立语音包已生成并校验；Full／Lite 包的隔离原生检查通过 |
-| Phase 5 | 等待人工验收 | 尚未推送、触发发布 CI、创建或发布 Release |
+| Phase 5 | 发布中 | 用户已确认 Windows Full 包无已知问题并授权发布；固定语音 ZIP 本地导入已通过，资源发布后验证真实在线下载 |
 
-快捷键按键录入与来源选区读取修复后的 Windows Full／Lite 候选位于 `target/release-v0.1.0-beta.1-selection-fix/`，分别为 216,344,465／55,256,994 字节。
-两包的原生取词与发布检查通过，覆盖 Alt+D、文档父节点、Windows RichEdit 与应用内选区；Chrome 按用户要求跳过。
-独立语音包仍使用 `target/release-v0.1.0-beta.1/` 中的 161,779,218 字节交付；三个 ZIP 均附带 `.sha256`，旧应用包保留。
+当前完整测试包位于 `target/release-v0.1.0-beta.1-test-full/Lexique-0.1.0-beta.1-windows-x64-full.zip`，215,197,177 字节，附带 `.sha256`；程序与四类资源的校验值一致，包含离线语音。
+Full 包通过三份词典的 9 次查询、变位、离线语音合成播放、笔记复习与快捷键保存检查；Notepad++ 的 Alt+D、Ctrl+Alt+Shift+D 复制取词通过。用户确认 PromptOptimizer 也已正常；Chrome 按用户要求跳过。
+旧 Full／Lite、翻译测试包及关联测试数据已按要求清理。固定独立语音资源用于 Full 打包，发布工作流与资源版本保持一致；本次仅交付新的 Full 测试包。
 命令、检查结果与限制见 [验证记录](verification.md)。
 先按第 8 节验收 Windows 候选，确认后再按明确指令推进发布；macOS 两架构仍需 CI 和设备验收。
 

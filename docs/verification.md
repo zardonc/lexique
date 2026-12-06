@@ -1,5 +1,47 @@
 # 骨架验证记录
 
+## Windows 发布资源导入验收（2026-12-06）
+
+用户确认 Full 测试包无已知问题并授权发布。应用 ZIP 保持 215,197,177 字节及校验值 `1dcc00ddfc649270980ff2b3f0dc96d12c02fd7e8a273968d23d90587dddc758`。
+固定语音 ZIP 为 161,779,218 字节，SHA-256 为 `f9c73562d83d3c75164ee2ba3fee740931b2309aa2807da585f1d359276c2032`，与验收程序的构建配置一致。
+
+`node e2e/native-speech-pack-check.mjs <resources> <binary> <destination> local <archive>` 使用验收程序及隔离缺资源状态，真实文件选择器取消、损坏 ZIP 拒绝、正确 ZIP 导入、法英 Ogg Opus 合成及重启后的安装状态均通过；`target/selection-investigation/publish-speech-native-local-final.log`。
+原生夹具保留硬性 60 秒执行限制；无父窗口的标准文件选择器仍按测试进程、程序路径和控件验证归属。在线下载在固定资源发布后验证。
+
+## Windows Full 测试包与核心词典一致性（2026-12-06）
+
+交付为 `target/release-v0.1.0-beta.1-test-full/Lexique-0.1.0-beta.1-windows-x64-full.zip`，215,197,177 字节，包含词典、变位、词频、OCR 和离线语音；归档不含 `Lexique-data`。
+程序内核心词典校验值为 `e1f5dd4064b6b595e883db278da6e876250b837a5d5d0ff80850d2c2f7ed06be`，与本次生成及打包的资源一致。此前旧包的核心词典校验值为 `9a65546c1a19107afe0763d5fd57bb046eda3e2f3071208d661506b220dbf55d`；两者的 4,084 条 SQLite 导出语句相同，文件字节不同。程序与资源整体打包，保留运行时完整性检查，并注入发布流程固定的语音包校验配置。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 混用资源的原生回归 | 新程序配旧核心词典时精确返回 `corrupt: Resource checksum mismatch`；`target/selection-investigation/full-checksum-red-02.log` |
+| 构建及归档 | locked release 构建通过，启用 `tauri/custom-protocol`；四类资源报告及程序内校验值一致，1,250 个文件归档回读通过；`full-release-build.log`、`full-package-final.log` |
+| Full 原生验收 | 三份词典的 9 次查询确认各自来源；变位、真实 CPU 法语 Ogg Opus 合成与播放、笔记复习、三主题、界面语言及快捷键跨重启保存通过；`full-native-release-final.log` |
+| Full 复制取词 | Notepad++ 的 Alt+D、Ctrl+Alt+Shift+D 取词与剪贴板保留通过，无错误提示；`full-native-selection-final-03.log` |
+| 打包与夹具回归 | 18 项打包、2 项原生夹具检查及 lint 通过；`package-regression.log`、`full-fixtures-final.log`、`full-lint.log` |
+| 清理 | 删除旧应用包、ZIP、关联测试数据与原生验证副本；保留报告，不保留旧 `Lexique-data`。范围和结果记录于 `target/selection-investigation/full-package-cleanup.json` |
+
+本节简写日志均位于 `target/selection-investigation/`。取词测试期间外部 Turbo 窗口抢焦点的失败日志保留；独立运行并记录焦点变化后两组快捷键通过，未取消来源焦点检查。
+用户已确认 PromptOptimizer 与 Notepad++ 取词正常；本轮自动化复验覆盖 Notepad++。未重复未变更的后端全量测试，未验证 macOS、干净机器、整机离线或人工语音试听；测试包未签名。
+
+## Windows 无 TextPattern 来源的复制取词（2026-12-06）
+
+Windows 保留 UIA 读取；来源焦点控件及父链均没有 TextPattern 时，通过原生 Ctrl+C 获取新的剪贴板文字。复制成功后文字留在系统剪贴板，不恢复原内容。UIA 的空选区、密码拒读及来源校验失败继续直接返回。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| Notepad++ 真实错误复现 | 文件版本 8.9.6.4，独立设置目录及只读测试文件；Scintilla 有选区但无 TextPattern，修复前生产 `Source::read` 无法读取。`target/selection-investigation/notepad-copy-red.log` |
+| Notepad++ 原生复制回归 | 修复后连续三次读取 `bonjour`，29／32／29ms；其中一次 Ctrl／Shift／Alt 保持按下，复制后修饰键全部释放。`target/selection-investigation/notepad-copy-green.log` |
+| 取消及剪贴板占用 | 已取消请求没有改变剪贴板；剪贴板占用时返回读取错误且不接受旧文字，同份原生日志 |
+| Unicode 及按键批次 | 生产模块单元检查通过：重音／空白、补充平面字符、5,000 个 Unicode 标量限制、非法 UTF-16 和 Ctrl+C 按键释放 |
+| 完整应用复制链路 | `node e2e/native-selection-copy-check.mjs <resources> <binary> <notepad> <destination>` 通过 Alt+D 与 Ctrl+Alt+Shift+D 的 Notepad++ → 翻译原文及剪贴板保留检查。`target/selection-investigation/native-copy-packaged.log` |
+| 原有原生 UIA 回归 | Alt+D 下 7 项通过：焦点子控件文档选区、可编辑选区、Unicode 截断、密码拒读、空选区、RichEdit、Lexique 自身选区。`target/selection-investigation/native-uia.log` |
+| Rust 与文档检查 | rustfmt、锁定 workspace check、发行构建、3 项选区单元测试、`pnpm rust:test:build` 后 267 项后端测试、lint 与文档检查通过；保留原有硬性 60 秒执行上限。日志位于 `target/selection-investigation/` |
+| 发行资源加载及清理 | 首次直接 Cargo 构建的原生检查未进入断言，因没有启用发行资源协议而访问开发地址；启用 `tauri/custom-protocol` 重编译后上述检查通过。首次日志 `native-copy.log` 保留；两份原生 fixture 的 `cleanup.json` 均无剩余 host、worker 或 helper |
+
+用户已确认 PromptOptimizer 2.17.2 与 Notepad++ 在修改后取词正常；自动化复验覆盖 Notepad++。没有选区接口的来源可能在未选中文字时复制整行，使用前须明确选中文字；剪贴板历史／系统同步可能记录模拟复制。这些限制见[取词规格](selection-input.md)。
+
 ## Windows 来源选区读取修复（2026-12-06）
 
 Windows 焦点控件可能不提供 TextPattern，而选中文字位于它的文档父节点。

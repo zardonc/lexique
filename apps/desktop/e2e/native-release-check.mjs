@@ -18,7 +18,10 @@ await mkdir(screenshots, { recursive: true });
 const report = { passed: false, variant: full ? 'full' : 'lite', checks: [] };
 let page;
 async function invoke(command, args = {}) {
-  return page.evaluate(({ command, args }) => window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
+  return page.evaluate(async ({ command, args }) => {
+    try { return await window.__TAURI_INTERNALS__.invoke(command, args); }
+    catch (error) { throw new Error(typeof error === 'string' ? error : JSON.stringify(error)); }
+  }, { command, args });
 }
 async function capture(name) {
   if (!full) return;
@@ -39,14 +42,19 @@ try {
   await page.locator('.command-lookup').click();
   await expect(page.locator('.dictionary-entry').first()).toBeVisible();
   await capture('dictionary-neo-ink');
-  const lookup = await invoke('dictionary_lookup', { key: 'école', dictionaryId: 'builtin' });
-  assert.ok(lookup.entries.length > 0);
+  for (const dictionary_id of ['builtin-core', 'builtin', 'builtin-fra-eng']) {
+    for (const key of ['avoir', 'être', 'école']) {
+      const lookup = await invoke('dictionary_lookup', { key, dictionary_id });
+      assert.equal(lookup.dictionary_id, dictionary_id);
+      assert.ok(lookup.entries.length > 0, `${dictionary_id}: ${key}`);
+    }
+  }
   await page.locator('.sidebar [data-page="1"]').click();
   await page.locator('#conjugation-key').fill('avoir');
   await page.locator('.command-conjugation').click();
   await expect(page.locator('.conjugation-table')).toBeVisible();
   await capture('conjugation');
-  report.checks.push('Native version, bundled dictionary, conjugation and disabled navigation');
+  report.checks.push('Native version, nine lookups across all three bundled dictionaries, conjugation and disabled navigation');
   if (full) {
     const audio = await invoke('speech_preview', { text: 'école', voice: 'female' });
     assert.equal(Buffer.from(audio.bytes).subarray(0, 4).toString(), 'OggS');
