@@ -1,11 +1,66 @@
-"""Validate complete pre-release artifacts and extract the matching changelog."""
+"""Validate, reuse and publish pre-release artifacts while preserving existing archives."""
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
+REPOSITORY = 'zardonc/lexique'
+
+
+def release_assets(tag):
+    result = subprocess.run(['gh', 'api', f'repos/{REPOSITORY}/releases/tags/{tag}'], capture_output=True, text=True)
+    if result.returncode:
+        if 'HTTP 404' in result.stderr:
+            return None
+        raise RuntimeError(f'Release lookup failed: {result.stderr}')
+    return json.loads(result.stdout)['assets']
+
+
+def reuse(directory, tag):
+    directory.mkdir(parents=True, exist_ok=True)
+    for release_tag in [tag, 'speech-assets-v1']:
+        for asset in release_assets(release_tag) or []:
+            name = asset['name']
+            if name.startswith('Lexique-') and name.endswith(('.zip', '.dmg', '.sha256')):
+                subprocess.check_call(['gh', 'release', 'download', release_tag, '--repo', REPOSITORY,
+                                       '--pattern', name, '--dir', str(directory), '--clobber'])
+
+
+def publish(directory, tag, notes, draft):
+    speech = tag == 'speech-assets-v1'
+    files = sorted(path for path in directory.glob('Lexique-*')
+                   if path.is_file() and path.name.endswith(('.zip', '.dmg', '.sha256'))
+                   and path.name.startswith('Lexique-speech-') == speech)
+    assets = release_assets(tag)
+    names = {asset['name'] for asset in assets or []}
+    manifest = directory / 'speech-assets-manifest.json'
+    update_manifest = False
+    if speech:
+        current = json.loads(manifest.read_text())
+        if manifest.name in names:
+            previous = json.loads(subprocess.check_output(['gh', 'release', 'download', tag, '--repo', REPOSITORY,
+                                                          '--pattern', manifest.name, '--output', '-'], text=True))
+            entries = {item['file']: item for item in current['assets']}
+            for item in previous['assets']:
+                if entries.get(item['file']) != item:
+                    raise ValueError(f'Published speech assets are immutable: {item["file"]}')
+            update_manifest = previous != current
+        else:
+            files.append(manifest)
+    if assets is None:
+        command = ['gh', 'release', 'create', tag, '--repo', REPOSITORY, '--target', os.environ['GITHUB_SHA'],
+                   '--prerelease', '--title', f'Lexique {tag}', '--notes-file', str(notes)]
+        subprocess.check_call(command + (['--draft'] if draft else []) + list(map(str, files)))
+    else:
+        missing = [str(path) for path in files if path.name not in names]
+        if missing:
+            subprocess.check_call(['gh', 'release', 'upload', tag, '--repo', REPOSITORY, *missing])
+        if update_manifest:
+            subprocess.check_call(['gh', 'release', 'upload', tag, '--repo', REPOSITORY, str(manifest), '--clobber'])
 
 
 def validate(directory, tag):
@@ -36,5 +91,15 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--tag', required=True)
+    parser.add_argument('--action', choices=['validate', 'reuse', 'publish'], default='validate')
+    parser.add_argument('--notes', type=Path)
+    parser.add_argument('--draft', action='store_true')
     args = parser.parse_args()
-    validate(args.directory, args.tag)
+    if args.action == 'reuse':
+        reuse(args.directory, args.tag)
+    elif args.action == 'publish':
+        if args.notes is None:
+            parser.error('--notes is required for publication')
+        publish(args.directory, args.tag, args.notes, args.draft)
+    else:
+        validate(args.directory, args.tag)

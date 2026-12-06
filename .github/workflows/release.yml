@@ -17,10 +17,11 @@ on:
         description: Optional HTTPS URL for the already verified Windows speech ZIP
         type: string
       create_draft_release:
+        description: Create a draft or append missing assets to an existing pre-release
         type: boolean
         default: true
       publish_speech_assets:
-        description: Create the immutable speech-assets-v1 pre-release (never overwrite)
+        description: Publish missing speech platforms; preserve immutable ZIPs and extend their manifest
         type: boolean
         default: false
       human_verified:
@@ -151,20 +152,25 @@ jobs:
           pattern: '*-packages'
           path: target/release-artifacts
           merge-multiple: true
+      - name: Reuse already published immutable artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python scripts/release_artifacts.py target/release-artifacts --tag "$RELEASE_TAG" --action reuse
       - name: Verify the artifact matrix and create release notes
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: python scripts/release_artifacts.py target/release-artifacts --tag "$RELEASE_TAG"
-      - name: Create a draft pre-release after human acceptance
-        if: inputs.create_draft_release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease --title "Lexique $RELEASE_TAG" --notes-file target/release-artifacts/release-notes.md target/release-artifacts/*.dmg target/release-artifacts/Lexique-*.zip target/release-artifacts/*.sha256
       - name: Publish immutable speech assets after human acceptance
         if: inputs.publish_speech_assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create speech-assets-v1 --target "$GITHUB_SHA" --prerelease --title 'Lexique speech assets v1' --notes-file docs/speech-assets-release.md target/release-artifacts/Lexique-speech-*.zip target/release-artifacts/Lexique-speech-*.sha256 target/release-artifacts/speech-assets-manifest.json
+          python scripts/release_artifacts.py target/release-artifacts --tag speech-assets-v1 --action publish --notes docs/speech-assets-release.md
+      - name: Create or extend a pre-release after human acceptance
+        if: inputs.create_draft_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          python scripts/release_artifacts.py target/release-artifacts --tag "$RELEASE_TAG" --action publish --draft --notes target/release-artifacts/release-notes.md
