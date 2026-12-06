@@ -15,8 +15,8 @@
 | Phase 4 | 完成 | 手动工作流已准备，Windows Lite／Full／独立语音包已生成并校验；Full／Lite 包的隔离原生检查通过 |
 | Phase 5 | 等待人工验收 | 尚未推送、触发发布 CI、创建或发布 Release |
 
-Windows 交付物位于 `target/release-v0.1.0-beta.1/`，三个 ZIP 均附带 `.sha256`。
-Full 与 Lite 分别为 216,352,583／55,265,113 字节，独立语音包为 161,779,218 字节。
+快捷键按键录入修复后的 Windows Full／Lite 候选位于 `target/release-v0.1.0-beta.1-shortcut-fix/`，分别为 216,353,158／55,265,688 字节。
+独立语音包仍使用 `target/release-v0.1.0-beta.1/` 中的 161,779,218 字节交付；三个 ZIP 均附带 `.sha256`，旧应用包保留。
 命令、检查结果与限制见 [验证记录](verification.md)。
 先按第 8 节验收 Windows 候选，确认后再按明确指令推进发布；macOS 两架构仍需 CI 和设备验收。
 

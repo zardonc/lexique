@@ -4,7 +4,7 @@ import { cp, mkdir, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { expect } from '@playwright/test';
 import { native24Fixture } from './native-24-harness.mjs';
-import { chooseInterface } from './interface-controls.mjs';
+import { chooseInterface, openSettings } from './interface-controls.mjs';
 
 const [resources, binary, destination, screenshots] = process.argv.slice(2).map(path => resolve(path));
 assert.ok(resources && binary && destination && screenshots, 'Expected package, binary, isolated destination and screenshots directory');
@@ -87,6 +87,25 @@ try {
   await chooseInterface(page, 'theme', 'gray_eink');
   await capture('themes-gray-eink');
   report.checks.push('Translation input, three paper themes and English interface; screenshots contain only isolated demonstration data');
+  await openSettings(page, 'shortcuts');
+  const shortcuts = [
+    ['Selection shortcut', 'Save selection shortcut', 'selection_shortcut', 'Alt+s', 'Alt+S'],
+    ['Screenshot shortcut', 'Save screenshot shortcut', 'ocr_shortcut', 'Control+Alt+Shift+F8', 'Ctrl+Alt+Shift+F8'],
+  ];
+  for (const [label, save, command, keys, value] of shortcuts) {
+    const field = page.getByLabel(label, { exact: true });
+    await expect(field).toHaveAttribute('readonly', '');
+    await field.press(keys); await expect(field).toHaveValue(value);
+    await page.getByRole('button', { name: save, exact: true }).click();
+    await expect.poll(async () => (await invoke(command)).shortcut).toBe(value);
+    assert.equal((await invoke(command)).registered, true);
+  }
+  await fixture.stop(); page = await fixture.start();
+  for (const [, , command, , value] of shortcuts) {
+    const saved = await invoke(command);
+    assert.equal(saved.shortcut, value); assert.equal(saved.registered, true);
+  }
+  report.checks.push('Keyboard-recorded selection and OCR shortcuts registered natively and persisted across restart');
   report.passed = true;
 } finally {
   if (!report.passed && page && !page.isClosed()) await page.screenshot({ path: join(destination, 'failure.png') }).catch(() => {});

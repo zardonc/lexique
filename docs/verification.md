@@ -1,5 +1,32 @@
 # 骨架验证记录
 
+## 快捷键按键录入修复（2026-12-05）
+
+设置中的「取词快捷键」「截图快捷键」共用 `SelectionSettings`。
+原输入框仅监听文字 `onChange`，按下 Alt+S 后仍保持原值；现在使用只读输入框记录 `keydown`，
+生成符合原生解析契约的 Ctrl／Alt／Shift／Super 组合，禁止直接文字输入。
+单独修饰键、Shift 单键组合、输入法组合过程和长按重复事件不覆盖原值；Tab／Shift+Tab 保留焦点导航。
+保存仍需明确点击按钮，原有冲突提示和注册失败保留旧配置的行为不变。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 错误复现 | `pnpm test:e2e shortcut-recording.spec.ts --workers=1` 在两个实际输入框按下 Alt+S，均未得到 `Alt+S`；取词最小用例重复两次结果一致；`target/shortcut-red.log`、`target/shortcut-red-minimal.log` |
+| 键盘、保存冲突、OCR 与设置回归 | 44 项通过；`pnpm test:e2e shortcut-recording.spec.ts selection.spec.ts screen-capture.spec.ts settings-layout.spec.ts ui-followup.spec.ts --workers=3`；`target/shortcut-e2e-final.log` |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/shortcut-lint-final.log`、`target/shortcut-typecheck.log`、`target/shortcut-build.log` |
+| Windows native release 与打包 | 通过；`target/shortcut-native-build.log`、`target/shortcut-{lite,full}-report.json`；两包检查 188／1,250 个文件，旧交付保留 |
+| Full／Lite 原生包 | 键盘录入 Alt+S 与 Ctrl+Alt+Shift+F8，保存后真实系统注册成功，重启后仍注册且配置一致；词典、变位、笔记、复习及语音状态检查通过；`target/shortcut-native-{full,lite}.log` |
+| 原生进程清理 | 两份 `target/release-v0.1.0-beta.1/native-shortcut-{full,lite}/cleanup.json` 均为 hosts、workers 空数组及 helpers=0 |
+
+更新后的候选位于 `target/release-v0.1.0-beta.1-shortcut-fix/`，旧目录保留，不再作为此次修复的验收包：
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Lexique-0.1.0-beta.1-windows-x64-lite.zip` | 55,265,688 | `2d6f400e6fff6e6b3703a4b3dc3955563660ca8281b06fac6b5dda2846d2bac2` |
+| `Lexique-0.1.0-beta.1-windows-x64-full.zip` | 216,353,158 | `500be4cfc3847c716cf91ecc8bcf42f162e17167c462a67f6fb4c867ad8f229b` |
+
+独立语音包复用原交付，校验值不变。未重复未变更的 Rust 全量测试；未验证 macOS 实机及系统拦截的保留组合键。
+未推送分支、创建 Release 或触发发布工作流。
+
 ## v0.1.0-beta.1 发布候选准备（2026-12-05）
 
 基于 `main` 的 `1abe4b51103bcff8b4750fbe3348992c36004414`，工作分支为 `release/v0.1.0-beta.1`。

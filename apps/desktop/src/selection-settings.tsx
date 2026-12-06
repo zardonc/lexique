@@ -9,14 +9,17 @@ import { errorMessage } from './platform/vocabulary';
 
 const messages = {
   zh: { title: '取词', shortcut: '取词快捷键', save: '保存取词快捷键', current: '当前使用：', saved: '取词快捷键已保存。',
+    record: '点击输入框后按下组合键，例如 Alt+S。',
     loading: '正在读取快捷键…', retry: '重新读取', inactive: '取词快捷键未注册。请更换键位并保存。',
     hint: '在其他应用选中文字后按下此键，选中文字进入翻译模块。默认 Ctrl+Alt+Shift+D，可自定义；键位须包含 Control、Alt 或 Super（macOS 为 Command）。',
     preview: '浏览器预览：请在桌面应用中配置系统快捷键。' },
   en: { title: 'Selected-text input', shortcut: 'Selection shortcut', save: 'Save selection shortcut', current: 'Currently in use: ', saved: 'Selection shortcut saved.',
+    record: 'Focus the field and press a key combination, for example Alt+S.',
     loading: 'Loading shortcut…', retry: 'Reload', inactive: 'The selection shortcut is not registered. Choose another shortcut and save it.',
     hint: 'Select text in another app, then press this shortcut to send it to translation. Default: Ctrl+Alt+Shift+D; customize it with Control, Alt or Super (Command on macOS).',
     preview: 'Browser preview: configure system shortcuts in the desktop app.' },
   fr: { title: 'Capture du texte sélectionné', shortcut: 'Raccourci de sélection', save: 'Enregistrer le raccourci de sélection', current: 'Raccourci actif : ', saved: 'Raccourci de sélection enregistré.',
+    record: 'Cliquez dans le champ, puis appuyez sur une combinaison, par exemple Alt+S.',
     loading: 'Chargement du raccourci…', retry: 'Recharger', inactive: 'Le raccourci de sélection n’est pas enregistré. Choisissez-en un autre et enregistrez-le.',
     hint: 'Sélectionnez du texte dans une autre application, puis utilisez ce raccourci pour l’envoyer à la traduction. Par défaut : Ctrl+Alt+Shift+D ; personnalisez-le avec Control, Alt ou Super (Command sur macOS).',
     preview: 'Aperçu web : configurez les raccourcis système dans l’application de bureau.' },
@@ -84,8 +87,19 @@ export function SelectionSettings({ runtime, locale, ocr = false }: { readonly r
     <h3 id={title}>{text.title}</h3><p>{text.hint}</p>
     <ShortcutState settings={settings} text={text} />
     <form onSubmit={(event) => { event.preventDefault(); void settings.save().then((saved) => { if (saved) notify(text.saved); }); }}><label>{text.shortcut}
-      <Input value={shortcut} required maxLength={128} disabled={disabled} spellCheck={false} autoCapitalize="none"
-        onChange={(event) => { settings.setShortcut(event.target.value); settings.setError(''); settings.setPhase('ready'); }} /></label>
+      <Input value={shortcut} readOnly required maxLength={128} disabled={disabled} spellCheck={false} autoCapitalize="none"
+        aria-describedby={`${title}-record`} onKeyDown={(event) => {
+          const modifiers = Object.entries({ Ctrl: event.ctrlKey, Alt: event.altKey, Shift: event.shiftKey, Super: event.metaKey })
+            .filter(([, pressed]) => pressed).map(([name]) => name);
+          if (['Tab', 'Escape'].includes(event.key) && modifiers.every(name => name === 'Shift')) return;
+          event.preventDefault(); event.stopPropagation();
+          if (event.repeat || event.nativeEvent.isComposing || !event.code) return;
+          if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'Dead', 'Unidentified'].includes(event.key)) return;
+          if (modifiers.every(name => name === 'Shift')) return;
+          settings.setShortcut([...modifiers, event.code.replace(/^(Key|Digit)/, '')].join('+'));
+          settings.setError(''); settings.setPhase('ready');
+        }} /></label>
+      <p id={`${title}-record`}>{text.record}</p>
       <div className="actions"><Button type="submit" disabled={disabled}>{text.save}</Button></div></form>
     <Button disabled={busy} onClick={() => settings.setAttempt((value) => value + 1)}>{text.retry}</Button>
   </section>;
