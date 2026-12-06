@@ -40,11 +40,11 @@ test('shortcut conflicts stay visible and another shortcut can be saved', async 
   await page.goto('/');
   await openSettings(page, 'shortcuts');
   await expect(page.getByLabel('取词快捷键', { exact: true })).toHaveValue('Ctrl+Alt+Shift+D');
-  await page.getByLabel('取词快捷键', { exact: true }).fill('Ctrl+Alt+X');
+  await page.getByLabel('取词快捷键', { exact: true }).press('Control+Alt+x');
   await page.getByRole('button', { name: '保存取词快捷键', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'already registered' })).toBeVisible();
   await expect(page.getByText('当前使用：Ctrl+Alt+Shift+D', { exact: true })).toBeVisible();
-  await page.getByLabel('取词快捷键', { exact: true }).fill('Ctrl+Alt+K');
+  await page.getByLabel('取词快捷键', { exact: true }).press('Control+Alt+k');
   await page.getByRole('button', { name: '保存取词快捷键', exact: true }).click();
   await expect(page.getByText('取词快捷键已保存。', { exact: true })).toBeVisible();
   await expect(page.getByText('当前使用：Ctrl+Alt+K', { exact: true })).toBeVisible();

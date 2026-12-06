@@ -1,5 +1,141 @@
 # 骨架验证记录
 
+## Windows 发布资源导入验收（2026-12-06）
+
+用户确认 Full 测试包无已知问题并授权发布。应用 ZIP 保持 215,197,177 字节及校验值 `1dcc00ddfc649270980ff2b3f0dc96d12c02fd7e8a273968d23d90587dddc758`。
+固定语音 ZIP 为 161,779,218 字节，SHA-256 为 `f9c73562d83d3c75164ee2ba3fee740931b2309aa2807da585f1d359276c2032`，与验收程序的构建配置一致。
+
+`node e2e/native-speech-pack-check.mjs <resources> <binary> <destination> local <archive>` 使用验收程序及隔离缺资源状态，真实文件选择器取消、损坏 ZIP 拒绝、正确 ZIP 导入、法英 Ogg Opus 合成及重启后的安装状态均通过；`target/selection-investigation/publish-speech-native-local-final.log`。
+`online` 场景直接点击应用内下载按钮，从公开的 `speech-assets-v1` 地址匿名 HTTPS 下载，固定 ZIP 校验、安装、法英 Ogg Opus 合成与重启保持均通过；`target/selection-investigation/publish-speech-native-online-final.log`。
+原生夹具保留硬性 60 秒执行限制；无父窗口的标准文件选择器仍按测试进程、程序路径和控件验证归属。两个最终 fixture 的 host、worker 和 helper 均已退出。本次只发布 Windows x64 Full 与 Windows 固定语音资源；macOS 实机、干净机器及签名仍未验收。
+
+## Windows Full 测试包与核心词典一致性（2026-12-06）
+
+交付为 `target/release-v0.1.0-beta.1-test-full/Lexique-0.1.0-beta.1-windows-x64-full.zip`，215,197,177 字节，包含词典、变位、词频、OCR 和离线语音；归档不含 `Lexique-data`。
+程序内核心词典校验值为 `e1f5dd4064b6b595e883db278da6e876250b837a5d5d0ff80850d2c2f7ed06be`，与本次生成及打包的资源一致。此前旧包的核心词典校验值为 `9a65546c1a19107afe0763d5fd57bb046eda3e2f3071208d661506b220dbf55d`；两者的 4,084 条 SQLite 导出语句相同，文件字节不同。程序与资源整体打包，保留运行时完整性检查，并注入发布流程固定的语音包校验配置。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 混用资源的原生回归 | 新程序配旧核心词典时精确返回 `corrupt: Resource checksum mismatch`；`target/selection-investigation/full-checksum-red-02.log` |
+| 构建及归档 | locked release 构建通过，启用 `tauri/custom-protocol`；四类资源报告及程序内校验值一致，1,250 个文件归档回读通过；`full-release-build.log`、`full-package-final.log` |
+| Full 原生验收 | 三份词典的 9 次查询确认各自来源；变位、真实 CPU 法语 Ogg Opus 合成与播放、笔记复习、三主题、界面语言及快捷键跨重启保存通过；`full-native-release-final.log` |
+| Full 复制取词 | Notepad++ 的 Alt+D、Ctrl+Alt+Shift+D 取词与剪贴板保留通过，无错误提示；`full-native-selection-final-03.log` |
+| 打包与夹具回归 | 18 项打包、2 项原生夹具检查及 lint 通过；`package-regression.log`、`full-fixtures-final.log`、`full-lint.log` |
+| 清理 | 删除旧应用包、ZIP、关联测试数据与原生验证副本；保留报告，不保留旧 `Lexique-data`。范围和结果记录于 `target/selection-investigation/full-package-cleanup.json` |
+
+本节简写日志均位于 `target/selection-investigation/`。取词测试期间外部 Turbo 窗口抢焦点的失败日志保留；独立运行并记录焦点变化后两组快捷键通过，未取消来源焦点检查。
+用户已确认 PromptOptimizer 与 Notepad++ 取词正常；本轮自动化复验覆盖 Notepad++。未重复未变更的后端全量测试，未验证 macOS、干净机器、整机离线或人工语音试听；测试包未签名。
+
+## Windows 无 TextPattern 来源的复制取词（2026-12-06）
+
+Windows 保留 UIA 读取；来源焦点控件及父链均没有 TextPattern 时，通过原生 Ctrl+C 获取新的剪贴板文字。复制成功后文字留在系统剪贴板，不恢复原内容。UIA 的空选区、密码拒读及来源校验失败继续直接返回。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| Notepad++ 真实错误复现 | 文件版本 8.9.6.4，独立设置目录及只读测试文件；Scintilla 有选区但无 TextPattern，修复前生产 `Source::read` 无法读取。`target/selection-investigation/notepad-copy-red.log` |
+| Notepad++ 原生复制回归 | 修复后连续三次读取 `bonjour`，29／32／29ms；其中一次 Ctrl／Shift／Alt 保持按下，复制后修饰键全部释放。`target/selection-investigation/notepad-copy-green.log` |
+| 取消及剪贴板占用 | 已取消请求没有改变剪贴板；剪贴板占用时返回读取错误且不接受旧文字，同份原生日志 |
+| Unicode 及按键批次 | 生产模块单元检查通过：重音／空白、补充平面字符、5,000 个 Unicode 标量限制、非法 UTF-16 和 Ctrl+C 按键释放 |
+| 完整应用复制链路 | `node e2e/native-selection-copy-check.mjs <resources> <binary> <notepad> <destination>` 通过 Alt+D 与 Ctrl+Alt+Shift+D 的 Notepad++ → 翻译原文及剪贴板保留检查。`target/selection-investigation/native-copy-packaged.log` |
+| 原有原生 UIA 回归 | Alt+D 下 7 项通过：焦点子控件文档选区、可编辑选区、Unicode 截断、密码拒读、空选区、RichEdit、Lexique 自身选区。`target/selection-investigation/native-uia.log` |
+| Rust 与文档检查 | rustfmt、锁定 workspace check、发行构建、3 项选区单元测试、`pnpm rust:test:build` 后 267 项后端测试、lint 与文档检查通过；保留原有硬性 60 秒执行上限。日志位于 `target/selection-investigation/` |
+| 发行资源加载及清理 | 首次直接 Cargo 构建的原生检查未进入断言，因没有启用发行资源协议而访问开发地址；启用 `tauri/custom-protocol` 重编译后上述检查通过。首次日志 `native-copy.log` 保留；两份原生 fixture 的 `cleanup.json` 均无剩余 host、worker 或 helper |
+
+用户已确认 PromptOptimizer 2.17.2 与 Notepad++ 在修改后取词正常；自动化复验覆盖 Notepad++。没有选区接口的来源可能在未选中文字时复制整行，使用前须明确选中文字；剪贴板历史／系统同步可能记录模拟复制。这些限制见[取词规格](selection-input.md)。
+
+## Windows 来源选区读取修复（2026-12-06）
+
+Windows 焦点控件可能不提供 TextPattern，而选中文字位于它的文档父节点。
+此前只查询焦点控件，把空 COM 返回值误显示为“操作成功完成 (0x00000000)”的读取错误。
+现在沿 UI Automation 原始树查找最近的文字模式，确认节点属于捕获时的来源窗口后才读取选区；
+密码拒读、来源焦点检查及 5,000 个 Unicode 字符上限继续保留。
+
+取词请求先分配请求编号，读取完成后才发送结果和更新界面。
+此前 Pending 事件会先清空原文框，导致 Lexique 自身选区消失；截图与 OCR 仍沿用原有 Pending 事件。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 原生错误复现 | `node e2e/native-selection-focused-child-check.mjs <resources> <binary> <destination>` 在按钮保持焦点、文档文字被选中的独立窗口稳定失败；两次记录见 `target/selection-focused-child-red{,-02}.log`，第二次包含用户报告的完整错误 |
+| 应用内选区复现 | Alt+D 读取原文框选区失败；`target/selection-own-red.log`。该检查在读取前清空选区的实际原生事件路径上执行 |
+| Full／Lite 原生取词回归 | 两包各 7 项通过：焦点子控件的文档选区、可编辑文本、Unicode 截断、密码拒读、空选区、Windows RichEdit、Lexique 自身选区。Full 使用 Ctrl+Alt+Shift+F11，Lite 使用 Alt+D，均为普通 WebView2 启动；`target/selection-candidate-{full,lite}-regression.log` |
+| Full／Lite 原生发布检查 | 两包通过版本、词典、变位、笔记、复习、界面及快捷键真实注册／重启保存检查；Full 通过实际 CPU 法语 Ogg Opus 合成与播放，Lite 保留缺包状态；`target/selection-candidate-{full,lite}-release.log` |
+| Rust 格式、编译与测试 | 原生发布构建与格式检查通过；`pnpm rust:test:build` 后 `pnpm test:rust` 通过 267 项；桌面库单独预编译后选区单元检查 1 项通过，运行器保持硬性 60 秒上限；`target/selection-fix-build-final.log`、`target/selection-rust-{format,precompile,tests}.log`、`target/selection-desktop-{precompile,tests}-final.log` |
+| `pnpm lint`、`pnpm test:docs`、`git diff --check` | 通过；`target/selection-lint-final.log`、`target/selection-docs-final.log` |
+| 原生进程清理 | 四组候选检查及两个取词来源窗口的 `cleanup.json` 均为 hosts、workers 空数组及 helpers=0；位于 `target/release-v0.1.0-beta.1/native-selection-{candidate,release}-{full,lite}/` |
+
+当前人工验收候选位于 `target/release-v0.1.0-beta.1-selection-fix/`：
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Lexique-0.1.0-beta.1-windows-x64-lite.zip` | 55,256,994 | `2a315d436ebc504de7c5dc0af35f694bb7cea1db94cc7807a4f45e94a9d84f75` |
+| `Lexique-0.1.0-beta.1-windows-x64-full.zip` | 216,344,465 | `6cba81b16dc183d4adbdcd3cec1818211b5aeabba2c3b01ca361515f3f5f51bd` |
+
+两包分别校验 188／1,250 个文件，独立语音包与旧交付保留。Chrome 按用户要求跳过；macOS 实机仍未验证。
+完整旧取词保留集成脚本因所选发布演示库缺少复习进度而未到达行为断言，不计入通过结果；`target/selection-native-final.log`。
+一次桌面库检查因重新链接触发运行器上限，完成独立预编译后的检查通过；`target/selection-desktop-tests.log`。
+未推送、创建 Release 或触发发布工作流。
+
+## 快捷键按键录入修复（2026-12-05）
+
+设置中的「取词快捷键」「截图快捷键」共用 `SelectionSettings`。
+原输入框仅监听文字 `onChange`，按下 Alt+S 后仍保持原值；现在使用只读输入框记录 `keydown`，
+生成符合原生解析契约的 Ctrl／Alt／Shift／Super 组合，禁止直接文字输入。
+单独修饰键、Shift 单键组合、输入法组合过程和长按重复事件不覆盖原值；Tab／Shift+Tab 保留焦点导航。
+保存仍需明确点击按钮，原有冲突提示和注册失败保留旧配置的行为不变。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 错误复现 | `pnpm test:e2e shortcut-recording.spec.ts --workers=1` 在两个实际输入框按下 Alt+S，均未得到 `Alt+S`；取词最小用例重复两次结果一致；`target/shortcut-red.log`、`target/shortcut-red-minimal.log` |
+| 键盘、保存冲突、OCR 与设置回归 | 44 项通过；`pnpm test:e2e shortcut-recording.spec.ts selection.spec.ts screen-capture.spec.ts settings-layout.spec.ts ui-followup.spec.ts --workers=3`；`target/shortcut-e2e-final.log` |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/shortcut-lint-final.log`、`target/shortcut-typecheck.log`、`target/shortcut-build.log` |
+| Windows native release 与打包 | 通过；`target/shortcut-native-build.log`、`target/shortcut-{lite,full}-report.json`；两包检查 188／1,250 个文件，旧交付保留 |
+| Full／Lite 原生包 | 键盘录入 Alt+S 与 Ctrl+Alt+Shift+F8，保存后真实系统注册成功，重启后仍注册且配置一致；词典、变位、笔记、复习及语音状态检查通过；`target/shortcut-native-{full,lite}.log` |
+| 原生进程清理 | 两份 `target/release-v0.1.0-beta.1/native-shortcut-{full,lite}/cleanup.json` 均为 hosts、workers 空数组及 helpers=0 |
+
+更新后的候选位于 `target/release-v0.1.0-beta.1-shortcut-fix/`，旧目录保留，不再作为此次修复的验收包：
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Lexique-0.1.0-beta.1-windows-x64-lite.zip` | 55,265,688 | `2d6f400e6fff6e6b3703a4b3dc3955563660ca8281b06fac6b5dda2846d2bac2` |
+| `Lexique-0.1.0-beta.1-windows-x64-full.zip` | 216,353,158 | `500be4cfc3847c716cf91ecc8bcf42f162e17167c462a67f6fb4c867ad8f229b` |
+
+独立语音包复用原交付，校验值不变。未重复未变更的 Rust 全量测试；未验证 macOS 实机及系统拦截的保留组合键。
+未推送分支、创建 Release 或触发发布工作流。
+
+## v0.1.0-beta.1 发布候选准备（2026-12-05）
+
+基于 `main` 的 `1abe4b51103bcff8b4750fbe3348992c36004414`，工作分支为 `release/v0.1.0-beta.1`。
+Windows x64 候选已打包，macOS 构建与设备验收尚未执行。未触发发布 CI，未创建或发布 GitHub Release。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/release-lint-final.log`、`target/release-typecheck-final.log`、`target/release-native-build.log`；保留既有主 JS 块超过 500 KB 提示 |
+| `pnpm test:e2e` 与受影响用例复跑 | 全量运行 633 项通过、11 项失败；禁用入口断言和清理后的音频夹具引用修正后，受影响的 16 项全部通过；`target/release-e2e.log`、`target/release-e2e-corrected.log` |
+| Rust 格式、编译、预编译与 `pnpm test:rust` | 格式与编译通过；独立预编译后的隔离运行 267 项通过，保留硬 60 秒执行限制；`target/release-rust-{fmt,check,precompile}.log`、`target/release-rust-isolated.log` |
+| `pnpm test:desktop:lib` | 全部分组通过，包含语音包原子安装与错误包回归、维护互斥、备份恢复及 Windows 原生路径；`target/release-desktop-lib-final.log`；3 个分组中的子进程入口按原设计忽略 |
+| `pnpm test:tooling` 与 `pnpm test:release` | 现有工具检查与新增的 4 项发布检查通过；`target/release-tooling.log`、`target/release-tests-final.log`；发布检查已接入 tooling 与 Windows 手动发布工作流 |
+| Windows Lite／Full 打包 | 两包逐文件资源校验通过，分别检查 188／1,250 个文件；`target/release-{lite,full}-report.json`；产物不包含学习数据 |
+| Full 原生包 | 隔离数据下验证版本、词典、变位、禁用侧栏、CPU 法语 Ogg Opus 合成、实际 WebView 播放、笔记保存及两张复习卡生成；`target/release-native-full-final-complete.log` |
+| Lite 原生包 | 词典、变位、笔记详情、已加载复习卡、三主题正常；未安装语音包时状态与原生错误明确；`target/release-native-lite-final-complete.log` |
+| 三语 README 与真实截图 | 七张原生截图位于 `docs/screenshots/`，使用隔离演示数据，未读取个人学习数据 |
+| 发布工作流 | YAML 解析及仅手动触发、人工作验门禁断言通过；macOS 固定来源锁与脚本测试通过；工作流未执行 |
+| `pnpm test:docs`、`pnpm test:docs:validator` 与 `git diff --cached --check` | 通过；625 份文档、4,783 个本地链接，零问题；`target/release-docs-check.log`、`target/release-docs-validator.log`、`target/release-diff-check.log` |
+| 清理 | 移除 400 个历史音频及 83 个 UI 原型文件，保留六个音频夹具；清理根目录与桌面目录的测试报告、`.uv-cache` 和 Python 字节码缓存；`target/release-cleanup-report.json`、`target/release-cache-cleanup.json` |
+
+产物均位于 `target/release-v0.1.0-beta.1/`：
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Lexique-0.1.0-beta.1-windows-x64-lite.zip` | 55,265,113 | `d9ba70d2e063da7ffa23076e3051ac5f3c368549f5adc359304a3924a2c8206a` |
+| `Lexique-0.1.0-beta.1-windows-x64-full.zip` | 216,352,583 | `08b2434f6dbc2639e19b078f024dc5c04c480bfa045a877126426832280d765b` |
+| `Lexique-speech-windows-x64-v1.zip` | 161,779,218 | `f9c73562d83d3c75164ee2ba3fee740931b2309aa2807da585f1d359276c2032` |
+
+限制：首次并发后端执行超过 60 秒，隔离复跑通过；资源争用只是推测，原日志保存在 `target/release-rust-tests.log`。
+补截截图时发生一次 WebView2 渲染器异常退出（`0xc0000005`），相同程序复查通过，原因未确认；保留 `target/release-v0.1.0-beta.1/native-full-02/lifecycle.jsonl`。
+未执行干净机器、整机断网、人工试听、系统原生 ZIP 选择器导入、真实外部翻译服务及 macOS 两架构验收。
+在线语音包下载须在独立资源发布后验证；候选程序未签名，需要已有 WebView2。
+人工验收步骤见 [发布准备计划](release-prep-v0.1.0-beta.1.md#8-人工验收清单)。
+
 ## UI 重构审查修复（2026-12-05）
 
 复合时态的重叠过去分词类别在 Python／Rust 中按类别键升序匹配，
@@ -285,7 +421,7 @@ Windows x64 已用真实 SQLite、原生保存选择器及完整备份／恢复�
 
 PR 更新运行 `scaffold checks`，`main` push 检查目标分支上的新提交，其他分支可手动运行。核对触发时记录事件、提交 SHA 和运行尝试次数。
 
-排查失败时用 `V03` 样本区分事务／竞争写入性能断言（100／250 ms）与 Rust runner 的 60 秒执行硬限。GitHub Actions job 超时另查 job 的 conclusion。比较同一提交的运行时，同时记录平台和实际争用结果。V03 日志入口见 [README](../README.md#检查与构建)。
+排查失败时用 `V03` 样本区分事务／竞争写入性能断言（100／250 ms）与 Rust runner 的 60 秒执行硬限。GitHub Actions job 超时另查 job 的 conclusion。比较同一提交的运行时，同时记录平台和实际争用结果。V03 日志入口见 [README](development.md#检查与构建)。
 
 ## V03 后端 CI 计时（PR #208）
 

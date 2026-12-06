@@ -152,6 +152,8 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 ### 取词、OCR、词频与 WPM
 
 - 选词与截屏位于桌面平台适配，复用 `RuntimeAdapter` 的输入校验和查询／导航生命周期。先取得来源应用选择，再切换焦点；快捷键冲突、权限拒绝及不可选来源明确返回状态。图片解码与屏幕坐标验证在平台入口完成，前端不获得任意文件系统或其他应用的持续读取权限。
+- Windows 取词沿焦点控件的 UI Automation 父节点查找 TextPattern，并在读取前确认节点属于捕获时的来源窗口；密码字段拒读。文字捕获先分配请求编号，完成读取后再发送结果，避免 Pending 导航及原文清空破坏应用内选区；截图与 OCR 保留原有 Pending 生命周期。
+- Windows 来源祖先链没有 TextPattern 时，使用同一读取 worker 模拟 Ctrl+C，处理快捷键修饰键并等待新的剪贴板序列号；复制前后校验来源窗口及请求有效性。已知空选区、密码及来源校验失败不进入复制。复制阶段限时 500ms，须在 1,800ms 内完成，外层两秒等待与未结束 worker 的占用保持。复制文字留在系统剪贴板，可能被系统历史／同步记录；不在应用库、日志或应用同步中保存。具体行为及无选区来源的整行复制限制见[取词规格](selection-input.md)。
 - 本地 CPU OCR 在 WebView Worker 中执行识别，使用本地 worker、六份 WASM 核心与完整法语数据；嵌套 worker 通过同源读取及 Blob URL 载入，CSP 仅为本地 worker 允许 `blob:`。原生 PNG／JPEG 解码与截图区域边界先验证，再返回可编辑文字；原文保留前 5,000 个 Unicode 字符，明确查词继续使用现有 1–512 UTF-8 字节入口。取消、新请求及离开页面使旧结果失效；截图和原文不写入用户库、日志或 outbox。固定资源与输入上限见[翻译输入规格](translation-inputs.md)及 [#59 证据](evidence/issue-59/README.md)。
 - 词频沿用资源与学习数据分离：受限 `frequency_lookup` 接受最多 100 个无控制字符、1–512 UTF-8 字节词头；平台解析固定 `frequency/frequency.sqlite3`，每批只校验并打开一个只读内存快照。按 `(NFC(lemme),cgram)` 去重合计，保留缺失／冲突及可靠原形要求；前端严格校验请求身份、数值与来源并只读取当前页／详情。资源及派生颜色不进入用户库或 outbox，不覆写摘要、笔记、卡片、FSRS 或音频，见[词频规格](word-frequency-colors.md)及 [#57](evidence/issue-57/README.md)。
 - WPM 偏好继续由现有语音设置边界保存到 `app_metadata`，目标 JSON 为声线与整数 `wpm`，范围 80–240、步长 20、默认 180。已有 normal／slow 分别读取为 180／100，旧声线兼容保留，损坏内容仍失败。播放换算按已知声线基准统一处理，速度不是合成规格或内容版本；未知旧声线使用明确的近似默认基准，详见[语音偏好](speech-preferences.md)。
@@ -273,3 +275,9 @@ storage 的 `import_learning_snapshot` 在一个立即事务中参数化写入�
 `startup_status`／`lexique-startup-status` 在学习对象建立前提供恢复状态。已提交 A 先等待 `backup_restore_cleanup_begin`；前端只删除所有 `lexique-pending-rating-*`、确切的 `lexique-pending-undo` 和 `lexique-pending-review-batch`，验证不存在后调用 `backup_restore_cleanup_complete`。原生持久确认、完成清理并初始化学习后才返回就绪；失败和重启继续保持入口关闭。订阅和缓存重新建立，已确认语音需求按既有取消、预算和原期限规则恢复。
 
 恢复前 `.lexique-backup`、原数据库及原音频位于 `retained-restores/<native identity>/`，独立于托管音频 GC 和暂存清理。前端展示原生记录的类型、路径和大小，打开目录只接受返回的副本 ID；七项新增命令仅授予本地主窗口。行为、实际子进程中断和平台限制见 [#73 证据](evidence/issue-73/README.md)。
+
+## 预发行语音包安装边界
+
+`speech_pack` 复用现有 reqwest、zip、storage SHA-256 与 cap-std 文件能力，不增加依赖或学习库迁移。Tauri 命令返回严格状态，ZIP 由原生文件选择器选取或从固定 HTTPS Release 地址下载；下载与展开均有上限，安装前验证构建时固定的 SHA-256。解压只接受 speech/ 下的普通文件和目录，拒绝路径穿越、重复名称、链接与特殊文件；在用户数据目录 resources/ 中暂存，完整验证后原子发布为 speech/。已有安装原样保留，失败删除本次暂存。安装期间使用维护准入、资源锁和 SpeechTasks 暂停边界；恢复后下一次 worker 启动重新解析资源，无需重启应用。
+
+Full 首先使用 resource_dir/speech；Lite 回退到可写数据目录 resources/speech。Windows 保留 runtime/python.exe、opusenc.dll 和 Win32 Job Object；macOS 使用可搬移的 runtime/bin/python3、libopusenc.dylib，后台缓存维护开放至 macOS，磁盘分配按 POSIX blocks 计量。macOS .app 保持只读。源锁、模型逐文件哈希与真实 CPU 合成烟测由构建脚本执行；该流程尚需 macOS runner 与实机验收。

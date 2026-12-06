@@ -1,6 +1,6 @@
 {
   "name": "lexique-workspace",
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
@@ -29,7 +29,8 @@
     "test:conjugation": "python -X utf8 -m unittest discover -s scripts -p test_conjugation_sample.py -v",
     "test:build-args": "node --test scripts/test-build-desktop.mjs",
     "test:native:fixtures": "node --test scripts/test-native-d2-fixtures.mjs",
-    "test:tooling": "pnpm test:native:fixtures && pnpm test:build-args && python -X utf8 -m unittest discover -s scripts -p test_package_portable.py -v && pnpm test:speech:portable && pnpm test:frequency && python -B -X utf8 -m unittest discover -s scripts -p test_check_sherpa.py -v",
+    "test:tooling": "pnpm test:native:fixtures && pnpm test:build-args && python -X utf8 -m unittest discover -s scripts -p test_package_portable.py -v && pnpm test:speech:portable && pnpm test:frequency && python -B -X utf8 -m unittest discover -s scripts -p test_check_sherpa.py -v && pnpm test:release",
+    "test:release": "python -B -X utf8 -m unittest discover -s scripts -p test_release*.py -v && python -B -X utf8 -m unittest discover -s scripts -p test_package_speech_pack.py -v",
     "test:sherpa": "python -B -X utf8 scripts/check_sherpa.py",
     "test:sherpa:smoke": "python -B -X utf8 scripts/check_sherpa.py --smoke",
     "test:speech:portable": "python -X utf8 -m unittest discover -s scripts -p test_speech_portable.py -v",

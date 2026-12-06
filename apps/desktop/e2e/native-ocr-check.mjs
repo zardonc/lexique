@@ -128,14 +128,14 @@ try {
   await openSettings(page, 'shortcuts');
   const selection = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('selection_shortcut', { shortcut: null }));
   if (selection.registered) {
-    await page.getByLabel('截图快捷键', { exact: true }).fill(selection.shortcut);
+    await page.getByLabel('截图快捷键', { exact: true }).press(selection.shortcut.replace(/\bCtrl\b/g, 'Control').replace(/\bSuper\b/g, 'Meta'));
     await page.getByRole('button', { name: '保存截图快捷键', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'another Lexique action' })).toBeVisible();
     const retained = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('ocr_shortcut', { shortcut: null }));
     assert.equal(retained.shortcut, initial.registered ? initial.shortcut : 'Ctrl+Alt+Shift+P');
     results.push({ check: 'selection and OCR shortcut conflict is visible and keeps the previous registration', passed: true });
   }
-  await page.getByLabel('截图快捷键', { exact: true }).fill('Ctrl+Alt+Shift+P');
+  await page.getByLabel('截图快捷键', { exact: true }).press('Control+Alt+Shift+p');
   await page.getByRole('button', { name: '保存截图快捷键', exact: true }).click();
   await expect(page.getByText('截图快捷键已保存。', { exact: true })).toBeVisible();
   const secondary = monitors.filter((monitor) => !monitor.primary);

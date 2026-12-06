@@ -1,0 +1,67 @@
+{
+  "python": {
+    "arm64": {
+      "name": "cpython-3.12.16+20261110-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.12.16%2B20261110-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "2f11b8aa3726bdbd87dd9eb76568412faddf4f47e26913fa45d6a2e424972acd"
+    },
+    "x64": {
+      "name": "cpython-3.12.16+20261110-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.12.16%2B20261110-x86_64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "b78a4c479f1964ec484880bee567568266f68da102269fb93a05fe8716b45f91"
+    }
+  },
+  "wheels": {
+    "arm64": [
+      {
+        "name": "sherpa_onnx-2.0.1-cp312-cp312-macosx_11_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/86/c2/5e090ae6ccecb0f744d6918745ec56c3ef22782a6fafd3624fb2e6089cf1/sherpa_onnx-2.0.1-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "89841ea2b253275f11135a232b671123f46a145536d82bf66cf07087fd93a4d1"
+      },
+      {
+        "name": "sherpa_onnx_core-2.0.1-py3-none-macosx_11_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/ec/81/5d7f89b4c3dc64e9100590609d5c168448fc379d89a08c6498aad46b6feb/sherpa_onnx_core-2.0.1-py3-none-macosx_11_0_arm64.whl",
+        "sha256": "82ab505a835e616f568ba6804555969e1b5699341d2b18eb27f0083b068b61ff"
+      },
+      {
+        "name": "numpy-2.5.4-cp312-cp312-macosx_11_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/ff/a9/bac826765e971d8e16e2064e9ac7525fd69b40ac17c905033a7f5442023f/numpy-2.5.4-cp312-cp312-macosx_11_0_arm64.whl",
+        "sha256": "b11e8fda06a7d69f15ebf542660b74466c2e51094800c1fb794f47ad4faeef17"
+      }
+    ],
+    "x64": [
+      {
+        "name": "sherpa_onnx-2.0.1-cp312-cp312-macosx_10_15_x86_64.whl",
+        "url": "https://files.pythonhosted.org/packages/05/ba/e93516b51b38a45fc0e48e16c1d49b5d0231c4881103fccd3d2059cb082c/sherpa_onnx-2.0.1-cp312-cp312-macosx_10_15_x86_64.whl",
+        "sha256": "cd4042ca4b7a92884546fc09c4403d08e6ce33b9ccf6769198a2b78393c8e4ae"
+      },
+      {
+        "name": "sherpa_onnx_core-2.0.1-py3-none-macosx_10_15_x86_64.whl",
+        "url": "https://files.pythonhosted.org/packages/6d/69/5e25f0c3aa933d679b0e377516bf9b5649cbc892d688a504096cd68963e6/sherpa_onnx_core-2.0.1-py3-none-macosx_10_15_x86_64.whl",
+        "sha256": "fe43986eff8ccdfbb7fc851ee1b40e6df9869ff14da2de6b70302872e555480d"
+      },
+      {
+        "name": "numpy-2.5.4-cp312-cp312-macosx_10_13_x86_64.whl",
+        "url": "https://files.pythonhosted.org/packages/d0/97/ba2074e92b7befea137e77ea8471e768bbd87c339b7e8c9f5a931949f977/numpy-2.5.4-cp312-cp312-macosx_10_13_x86_64.whl",
+        "sha256": "c6342f54c67093cae5c0227eb0eb772fdb79f2a2c37a6eb278b9909ee06aa356"
+      }
+    ]
+  },
+  "model": {
+    "name": "sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+    "sha256": "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427"
+  },
+  "sources": [
+    {
+      "name": "opus-1.6.1.tar.gz",
+      "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+      "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
+    },
+    {
+      "name": "libopusenc-0.3.tar.gz",
+      "url": "https://downloads.xiph.org/releases/opus/libopusenc-0.3.tar.gz",
+      "sha256": "f616d3aff9b2034547894ccb8ab56c36cf1a4acb0d922c5d7119f97bbe58642c"
+    }
+  ]
+}

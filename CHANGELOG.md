@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to Lexique are documented in this file.
+
+## [v0.1.0-beta.1] - 2026-12-06 (Pre-release)
+
+First public pre-release of Lexique for Windows 11 x64, an offline-first French dictionary, verb conjugation, note-taking, and FSRS spaced-repetition desktop application built with Tauri 2, React, TypeScript, Rust, and SQLite.
+
+### Highlights & Implemented Features
+
+- **Offline Multi-Source French Dictionary**:
+  - Bundled reviewed **Lexique FR–EN–ZH** core dictionary (`4,062` POS groups), **FreeDict French–Chinese**, and supplemental **FreeDict French–English** MDX.
+  - Custom **MDX** dictionary import (up to 15 user dictionaries, persistent tab order, on-demand sandboxed HTML rendering) and optional local **FLELex CEFR** level overlay import.
+  - Explicit verb lemma suggestions from conjugated forms and one-click round-trip navigation between dictionary entries and conjugation tables.
+- **Full Offline Verb Conjugation**:
+  - Lookup any inflected simple, compound, or pronominal verb form across 23 mood/tense blocks with accent- and apostrophe-tolerant matching.
+  - French mood filtering, three stem/ending highlighting modes, persistent custom block ordering, English verb glosses (partial coverage), and per-expression offline audio playback.
+- **Vocabulary & Grammar Notes**:
+  - Unified notebook with separate **Vocabulary** and **Grammar** tabs, shared multi-label categories, explicit save/unsaved-leave protection, search, and sorting.
+  - Lexique 3.83 subtitle word-frequency labels (`High` / `Medium` / `Low` / `Unknown`) and sentence excerpt provenance from dictionary entries.
+  - Batch import and export in **CSV**, **Markdown**, and **ZIP** formats.
+- **FSRS Spaced-Repetition Flashcards**:
+  - Powered by `fsrs-rs` 6.6.2 (deterministic native & WASM scheduling) with independent progress for **Recognition**, **Listening**, and **Grammar Q&A** cards.
+  - Configurable retention (70%–99%), daily new/review quotas, single-level undo across restarts, pause/resume, and bounded audio pre-generation/retention management.
+- **Offline Speech Synthesis (Supertonic 3 CPU)**:
+  - French female and male voices with shared 80–240 WPM playback speed, audition preview, and 48 kbit/s Ogg Opus caching for words, examples, and verb expressions.
+  - Available in **Full** builds out of the box, or installable into **Lite** builds via **Settings → Speech** (one-click download from `speech-assets-v1` or local `.zip` import).
+- **Translation, Global Selection & Offline Screen OCR**:
+  - Global text selection shortcut and multi-monitor screen-region **offline French OCR** (Tesseract WASM) feeding directly into an editable text panel for explicit dictionary lookup.
+  - Selection and screenshot shortcuts are recorded by pressing a key combination in Settings, with explicit saving and visible registration conflicts.
+  - Windows selection capture uses UI Automation and falls back to native Ctrl+C for applications without a selection interface, including Notepad++ and PromptOptimizer.
+  - Windows selection captures webpage text when a child control keeps focus, and reads selections inside Lexique before updating the input panel.
+  - Optional online translation via **DeepL** and **OpenAI-compatible** APIs (BYO credentials stored in native OS credential storage) with bilingual speech playback.
+- **Interface, Themes & Backup**:
+  - Trilingual UI (**English**, **简体中文**, **Français**) and three paper-inspired themes (**Neo-Ink**, **E-Ink**, **Grayscale E-Ink**) with zero runtime external CDN dependencies.
+  - Manual `.lexique-backup` full backup, preview, controlled restore, and standalone startup recovery.
+
+### Packages in This Pre-release
+
+- **Windows 11 (`x64`, portable `.zip`)**:
+  - `Lexique-0.1.0-beta.1-windows-x64-lite.zip` — core app without bundled offline TTS model.
+  - `Lexique-0.1.0-beta.1-windows-x64-full.zip` — core app with bundled offline TTS model.
+  - `Lexique-speech-windows-x64-v1.zip` — standalone offline speech pack (hosted under tag `speech-assets-v1`).
+- **macOS (`arm64` Apple Silicon & `x64` Intel, unsigned `.dmg`)**:
+  - `Lexique-0.1.0-beta.1-macos-arm64-lite.dmg` / `Lexique-0.1.0-beta.1-macos-arm64-full.dmg` + `Lexique-speech-macos-arm64-v1.zip`
+  - `Lexique-0.1.0-beta.1-macos-x64-lite.dmg` / `Lexique-0.1.0-beta.1-macos-x64-full.dmg` + `Lexique-speech-macos-x64-v1.zip`
+
+### Known Limitations & Testing Notes
+
+- **Pre-release & Unsigned Binaries**: Windows executables and macOS `.dmg` bundles are currently unsigned and unnotarized. Windows SmartScreen or macOS Gatekeeper may display a warning on first launch (on macOS, open via Right-Click → Open or System Settings → Privacy & Security).
+- **macOS Verification Status**: macOS `arm64` and `x64` build scripts and the manual GitHub Actions workflow include offline French synthesis smoke tests. The workflow has not been executed in this preparation run; native builds and physical Mac acceptance remain pending.
+- **Unimplemented Roadmap Modules**: **Topics** (`主题词汇`) and **Practice** (`练习`) remain visible as disabled entries in the sidebar and are not yet implemented. **Cloud Sync** (Google Drive / OneDrive), **MDD embedded media**, and the **Web/Browser review app** are planned for later releases.
+- **Windows WebView2 Requirement**: Windows 11 portable builds use the system Microsoft Edge WebView2 runtime and do not bundle or auto-download it.
+
+Resource downloads become available only after the immutable speech assets are published. This preparation run creates no GitHub Release.

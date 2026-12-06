@@ -7,6 +7,7 @@ import type { SpeechPreferences } from './platform/speech';
 import { SpeechButton } from './speech-button';
 import { notebookMessages } from './notebook-content';
 import { Slider } from './components/ui/slider';
+import { SpeechPackSettings } from './speech-pack-settings';
 
 const audition = 'Bonjour, nous apprenons le français ensemble.';
 
@@ -55,7 +56,7 @@ export function SpeechSettings({ runtime, locale }: { readonly runtime: RuntimeA
   const disabled = !loaded || state === 'saving';
   function chooseWpm(wpm: number) { setChoices({ ...choices, wpm }); setState('ready'); setError(''); }
   return <section className="speech-settings" aria-labelledby="speech-title">
-    <h3 id="speech-title">{text.title}</h3><p>{text.pending}</p>
+    <h3 id="speech-title">{text.title}</h3><p>{text.pending}</p><SpeechPackSettings runtime={runtime} locale={locale} />
     <div className="speech-options"><label>{text.voice}<select value={choices.voice} disabled={disabled}
       onChange={(event) => { const voice = event.target.value; if (voice === 'female' || voice === 'male') { setChoices({ ...choices, voice }); setState('ready'); setError(''); } }}>
       <option value="female">{text.female}</option><option value="male">{text.male}</option>

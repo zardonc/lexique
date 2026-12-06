@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=LEXIQUE_SPEECH_PACK_SHA256");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         // Library test hosts use the same Common Controls v6 APIs as the desktop binary.
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
@@ -224,6 +225,8 @@ fn main() {
             "speech_generate",
             "speech_preview",
             "speech_preferences",
+            "speech_pack_status",
+            "speech_pack_install",
             "backup_export_start",
             "backup_operation_status",
             "backup_operation_cancel",

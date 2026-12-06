@@ -2257,7 +2257,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "lexique-core"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2268,7 +2268,7 @@ dependencies = [
 
 [[package]]
 name = "lexique-desktop"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "accessibility-sys",
  "base64 0.23.1",
@@ -2300,7 +2300,7 @@ dependencies = [
 
 [[package]]
 name = "lexique-dictionary"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "flate2",
  "lexique-core",
@@ -2316,7 +2316,7 @@ dependencies = [
 
 [[package]]
 name = "lexique-storage"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "lexique-core",
  "rusqlite",

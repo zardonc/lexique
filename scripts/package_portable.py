@@ -18,12 +18,14 @@ from core_pilot import MATERIALS, read_json
 
 def package(root: Path, output_directory: Path | None = None, architecture: str = "x64",
             speech_bundle: Path | None = None, speech_encoder: Path | None = None,
-            speech_sources: Path | None = None):
+            speech_sources: Path | None = None, variant: str | None = None):
     speech_inputs = (speech_bundle, speech_encoder, speech_sources)
     if any(speech_inputs) and not all(speech_inputs):
         raise ValueError("Speech bundle, encoder, and sources must be supplied together")
     if all(speech_inputs) and architecture != "x64":
         raise ValueError("Speech development resources require Windows x64")
+    if variant not in (None, 'lite', 'full') or (variant is not None and (variant == 'full') != all(speech_inputs)):
+        raise ValueError('Full requires speech resources; Lite must not include speech resources')
     targets = {"x64": ("target/release", 0x8664),
                "arm64": ("target/aarch64-pc-windows-msvc/release", 0xAA64)}
     if architecture not in targets:
@@ -40,6 +42,8 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     config = json.loads((root / "apps/desktop/src-tauri/tauri.conf.json").read_text())
     suffix = "-speech" if all(speech_inputs) else ""
     name = f"Lexique-{config['version']}-windows-{architecture}-portable{suffix}"
+    if variant:
+        name = f"Lexique-{config['version']}-windows-{architecture}-{variant}"
     output = (output_directory if output_directory is not None else root / "target/portable") / name
     archive = output.parent / f"{name}.zip"
     checksum_path = archive.with_suffix(".zip.sha256")
@@ -216,6 +220,7 @@ if __name__ == "__main__":
     parser.add_argument("--speech-bundle", type=Path, help="Verified speech evidence bundle")
     parser.add_argument("--speech-encoder", type=Path, help="Fixed Windows x64 Opus encoder DLL")
     parser.add_argument("--speech-sources", type=Path, help="Directory containing fixed Opus source archives")
+    parser.add_argument("--variant", choices=('lite', 'full'), help='Pre-release package naming')
     args = parser.parse_args()
     print(json.dumps(package(Path(__file__).resolve().parent.parent, args.output_dir, args.architecture,
-                             args.speech_bundle, args.speech_encoder, args.speech_sources), indent=2))
+                             args.speech_bundle, args.speech_encoder, args.speech_sources, args.variant), indent=2))
