@@ -22,7 +22,9 @@ def prepare(output, os_name, arch, url=None):
         try:
             with urllib.request.urlopen(base + 'speech-assets-manifest.json', timeout=30) as stream:
                 manifest = json.load(stream)
-            checksum = next(item['sha256'] for item in manifest['assets'] if item['file'] == name)
+            checksum = next((item['sha256'] for item in manifest['assets'] if item['file'] == name), None)
+            if checksum is None:
+                return None
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 return None
