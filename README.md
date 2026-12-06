@@ -13,12 +13,51 @@ A French dictionary, conjugation reference, notebook and spaced repetition compa
 - **Notes and spaced repetition.** Vocabulary, examples and grammar notes with shared categories and CSV, Markdown and ZIP exchange. FSRS 6 schedules meaning, listening and grammar cards, with rating undo.
 - **Reading and translation.** Capture selected text, recognize screen regions with offline French OCR, and edit the original text. Configure your own DeepL or OpenAI compatible translation service.
 - **Offline voices.** Supertonic 3 runs on the CPU with French female and male voices. Words, examples and conjugations share approximate 80–240 WPM playback preferences.
-- **A quieter workspace.** English, Chinese and French interfaces, Neo-Ink, E-Ink and Grayscale E-Ink paper themes, explicit save protection, and local backup and restore.
+- **A quieter workspace.** English, Chinese and French interfaces, switchable paper themes, explicit save protection, and local backup and restore.
+
+### Feature tour (Neo-Ink theme)
+
+**Conjugation reference** — 23 mood and tense sections with match highlighting, coloring modes and custom block order:
 
 ![Conjugation reference](docs/screenshots/conjugation.png)
+
+**Vocabulary and grammar notes** — dual-pane editor with categories, frequency badges and CSV/Markdown/ZIP import and export:
+
 ![Vocabulary notebook](docs/screenshots/notebook.png)
+
+**Spaced repetition** — distraction-free FSRS 6 review stage for recognition, listening and grammar cards:
+
 ![Spaced repetition](docs/screenshots/flashcards.png)
+
+**Translation and offline OCR** — editable source text, screen-region French OCR and optional DeepL or OpenAI-compatible translation:
+
 ![Translation and OCR](docs/screenshots/translation-ocr.png)
+
+## Switchable paper themes
+
+Lexique supports switching between three built-in paper themes at any time under **Settings → Interface**, alongside **English**, **简体中文** and **Français** interface languages:
+
+| Theme | Look and behavior |
+| --- | --- |
+| **Neo-Ink** (default) | Warm rice-paper tones, subtle Song-style ink landscape backdrop and calligraphic heading accents. |
+| **E-Ink** | High-contrast monochrome paper surface with crisp borders, zero shadows and minimal transitions. |
+| **Grayscale E-Ink** | Layered warm-gray surfaces with restrained slate, moss and terracotta functional accents. |
+
+### E-Ink
+
+Dictionary lookup and vocabulary notes in the high-contrast **E-Ink** theme:
+
+![Dictionary in the E-Ink theme](docs/screenshots/themes-eink.png)
+
+![Vocabulary notebook in the E-Ink theme](docs/screenshots/themes-eink-notebook.png)
+
+### Grayscale E-Ink
+
+Dictionary lookup and **Settings → Interface** (language and theme switcher) in the **Grayscale E-Ink** theme:
+
+![Dictionary in the Grayscale E-Ink theme](docs/screenshots/themes-gray-eink.png)
+
+![Interface language and theme settings in the Grayscale E-Ink theme](docs/screenshots/themes-gray-eink-settings.png)
 
 ## Download and install
 
@@ -32,11 +71,9 @@ Download Lite or Full for Windows 11 x64 and macOS from [Lexique v0.1.0-beta.1](
 
 Lite and Full include the same dictionaries, conjugations, frequency and French OCR. Lite omits only the offline speech pack. Every download has a `.sha256` sidecar.
 
-**Windows:** extract the whole ZIP into a writable folder and open `Lexique.exe`. WebView2 is required. Keep `Lexique-data/` beside the executable when updating or moving the app, and close the app first.
-
-**macOS:** mount the DMG and drag Lexique to Applications. If macOS blocks the unsigned app, try opening it, then use System Settings → Privacy & Security → Open Anyway. Native CI builds and CPU speech synthesis are checked; GUI and device acceptance remain pending.
-
-If speech resources are missing, open Settings → Speech to download the matching platform ZIP or import it locally. Both application paths are verified on Windows; macOS GUI installation still needs device testing. Lexique checks the complete archive before extracting into your user resource directory. The immutable `speech-assets-v1` resources can be reused across app updates; Full already includes offline speech.
+- **Windows:** extract the whole ZIP into a writable folder and open `Lexique.exe`. WebView2 is required. Keep `Lexique-data/` beside the executable when updating or moving the app, and close the app first.
+- **macOS:** mount the DMG and drag Lexique to Applications. If macOS blocks the unsigned app, try opening it, then use System Settings → Privacy & Security → Open Anyway. Native CI builds and CPU speech synthesis are checked; GUI and device acceptance remain pending.
+- **Adding offline speech to Lite:** open **Settings → Speech** to download the matching platform ZIP or import it locally. Both application paths are verified on Windows; macOS GUI installation still needs device testing. Lexique checks the complete archive before extracting into your user resource directory. The immutable `speech-assets-v1` resources can be reused across app updates; Full already includes offline speech.
 
 ## Current limits
 

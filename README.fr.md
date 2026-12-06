@@ -13,12 +13,51 @@ Un dictionnaire français, des tableaux de conjugaison, un carnet de notes et la
 - **Notes et révision.** Vocabulaire, exemples et grammaire avec catégories communes et échanges CSV, Markdown et ZIP. FSRS 6 planifie les cartes de sens, d’écoute et de grammaire, avec annulation de la dernière évaluation.
 - **Lecture et traduction.** Capture de texte sélectionné, OCR français hors ligne sur une zone d’écran, texte original modifiable. Configurez votre service DeepL ou compatible OpenAI.
 - **Voix hors ligne.** Supertonic 3 fonctionne sur le processeur, avec voix française féminine et masculine. Mots, exemples et conjugaisons partagent une vitesse de lecture approximative de 80 à 240 WPM.
-- **Un espace de travail sobre.** Interface française, anglaise ou chinoise, Neo-Ink, E-Ink et Grayscale E-Ink, protection des modifications et sauvegarde locale avec restauration.
+- **Un espace de travail sobre.** Interface française, anglaise ou chinoise, thèmes papier interchangeables, protection des modifications et sauvegarde locale avec restauration.
+
+### Aperçu des modules (thème Neo-Ink)
+
+**Conjugaison** — 23 sections de modes et de temps, mise en évidence des correspondances, modes de coloration et ordre personnalisé :
 
 ![Conjugaison](docs/screenshots/conjugation.png)
+
+**Carnet de vocabulaire et de grammaire** — éditeur double volet avec catégories, indicateurs de fréquence et import/export CSV, Markdown et ZIP :
+
 ![Carnet de vocabulaire](docs/screenshots/notebook.png)
+
+**Révision espacée** — espace dédié FSRS 6 pour les cartes de reconnaissance, d’écoute et de grammaire :
+
 ![Révision espacée](docs/screenshots/flashcards.png)
+
+**Traduction et OCR hors ligne** — texte modifiable, OCR français par capture d’écran et traduction DeepL ou compatible OpenAI :
+
 ![Traduction et OCR](docs/screenshots/translation-ocr.png)
+
+## Thèmes papier interchangeables
+
+Lexique permet de basculer à tout moment entre trois thèmes papier intégrés depuis **Réglages → Interface**, indépendamment de la langue de l’interface (**Français**, **English** ou **简体中文**) :
+
+| Thème | Apparence et comportement |
+| --- | --- |
+| **Encre chinoise (Neo-Ink, par défaut)** | Teintes de papier de riz chaud, paysage à l’encre en arrière-plan et titres calligraphiques discrets. |
+| **Encre électronique (E-Ink)** | Surface monochrome à fort contraste, bordures nettes, sans ombres ni transitions superflues. |
+| **Encre électronique grise (Grayscale E-Ink)** | Surfaces gris chaud superposées avec accents fonctionnels sobres (ardoise, mousse et terre cuite). |
+
+### Encre électronique (E-Ink)
+
+Consultation du dictionnaire et carnet de notes avec le thème **E-Ink** à fort contraste :
+
+![Dictionnaire avec le thème E-Ink](docs/screenshots/themes-eink.png)
+
+![Carnet de vocabulaire avec le thème E-Ink](docs/screenshots/themes-eink-notebook.png)
+
+### Encre électronique grise (Grayscale E-Ink)
+
+Dictionnaire et panneau **Réglages → Interface** (sélecteur de langue et de thème) avec le thème **Grayscale E-Ink** :
+
+![Dictionnaire avec le thème Grayscale E-Ink](docs/screenshots/themes-gray-eink.png)
+
+![Paramètres de langue et de thème avec le thème Grayscale E-Ink](docs/screenshots/themes-gray-eink-settings.png)
 
 ## Télécharger et installer
 
@@ -32,11 +71,9 @@ Téléchargez les paquets Lite ou Full pour Windows 11 x64 et macOS dans [Lexiqu
 
 Lite et Full contiennent les mêmes dictionnaires, conjugaisons, fréquences et ressources OCR. Lite exclut uniquement le pack vocal. Chaque téléchargement est accompagné d’un fichier `.sha256`.
 
-**Windows :** décompressez tout le ZIP dans un dossier accessible en écriture, puis ouvrez `Lexique.exe`. WebView2 est nécessaire. Conservez le dossier voisin `Lexique-data/` lors d’une mise à jour ou d’un déplacement, après avoir fermé l’application.
-
-**macOS :** montez le DMG et glissez Lexique dans Applications. Si macOS bloque l’application non signée, tentez de l’ouvrir, puis utilisez Réglages Système → Confidentialité et sécurité → Ouvrir quand même. La construction native en CI et la synthèse vocale sur CPU sont vérifiées ; la validation de l’interface et sur appareil reste à effectuer.
-
-Si les ressources vocales manquent, ouvrez Réglages → Voix pour télécharger le ZIP de votre plateforme ou importer un ZIP local. Les deux parcours sont vérifiés sous Windows ; l’installation via l’interface macOS reste à tester sur appareil. Lexique vérifie l’archive entière avant de la décompresser dans le dossier utilisateur. Les ressources immuables `speech-assets-v1` sont réutilisables entre versions ; Full inclut déjà la voix hors ligne.
+- **Windows :** décompressez tout le ZIP dans un dossier accessible en écriture, puis ouvrez `Lexique.exe`. WebView2 est nécessaire. Conservez le dossier voisin `Lexique-data/` lors d’une mise à jour ou d’un déplacement, après avoir fermé l’application.
+- **macOS :** montez le DMG et glissez Lexique dans Applications. Si macOS bloque l’application non signée, tentez de l’ouvrir, puis utilisez Réglages Système → Confidentialité et sécurité → Ouvrir quand même. La construction native en CI et la synthèse vocale sur CPU sont vérifiées ; la validation de l’interface et sur appareil reste à effectuer.
+- **Ajouter la voix hors ligne à Lite :** ouvrez **Réglages → Voix** pour télécharger le ZIP de votre plateforme ou importer un ZIP local. Les deux parcours sont vérifiés sous Windows ; l’installation via l’interface macOS reste à tester sur appareil. Lexique vérifie l’archive entière avant de la décompresser dans le dossier utilisateur. Les ressources immuables `speech-assets-v1` sont réutilisables entre versions ; Full inclut déjà la voix hors ligne.
 
 ## Limites actuelles
 
