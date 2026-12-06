@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Locale } from './content';
@@ -146,7 +147,7 @@ function PreviewFeedback({ preview, locale, visible, blocked }: {
   useEffect(() => {
     if (visible && (failure || state === 'preview_ready' || state === 'cancelled')) feedback.current?.focus();
   }, [visible, failure, state]);
-  if (failure) return <p role="alert" tabIndex={-1} ref={feedback}>{text.failed}: {failure} <button disabled={blocked || preview.pending} onClick={() => { void preview.retry(); }}>{text.retry}</button></p>;
+  if (failure) return <p role="alert" tabIndex={-1} ref={feedback}>{text.failed}: {failure} <Button disabled={blocked || preview.pending} onClick={() => { void preview.retry(); }}>{text.retry}</Button></p>;
   if (state === 'preview_ready') return <p role="status" tabIndex={-1} ref={feedback}>{preview.cancelling ? text.cancelling : text.ready}</p>;
   if (state === 'cancelled') return <p role="status" tabIndex={-1} ref={feedback}>{text.cancelled}</p>;
   return null;
@@ -156,9 +157,9 @@ function PreviewActions({ preview, runtime, locale, blocked }: {
   readonly preview: ReturnType<typeof useBackupPreview>; readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly blocked: boolean;
 }) {
   const text = messages[locale];
-  return <div className="actions"><button disabled={preview.active || blocked || !runtime.backupAvailable()} onClick={() => { if (!blocked) void preview.start(); }}>{text.choose}</button>
-    {preview.status && <button disabled={preview.cancelling} onClick={() => { void preview.refresh(); }}>{text.check}</button>}
-    {canReadPreview(preview.status) && <button disabled={preview.cancelling} onClick={() => { void preview.cancel(); }}>{text.cancel}</button>}
+  return <div className="actions"><Button disabled={preview.active || blocked || !runtime.backupAvailable()} onClick={() => { if (!blocked) void preview.start(); }}>{text.choose}</Button>
+    {preview.status && <Button disabled={preview.cancelling} onClick={() => { void preview.refresh(); }}>{text.check}</Button>}
+    {canReadPreview(preview.status) && <Button disabled={preview.cancelling} onClick={() => { void preview.cancel(); }}>{text.cancel}</Button>}
   </div>;
 }
 

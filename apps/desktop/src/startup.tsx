@@ -1,3 +1,5 @@
+import { Button } from './components/ui/button';
+import { WindowTitlebar } from './window-titlebar';
 import { useEffect, useRef, useState } from 'react';
 import type { Locale } from './content';
 import { messages } from './content';
@@ -168,7 +170,7 @@ function useRecoveryClose(runtime: RuntimeAdapter) {
 export function RecoveryClose({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
   const closing = useRecoveryClose(runtime);
   return <>{closing.error && <p role="alert">{closing.error}</p>}
-    <button onClick={() => { void closing.close(); }}>{text[locale].close}</button></>;
+    <Button onClick={() => { void closing.close(); }}>{text[locale].close}</Button></>;
 }
 
 function startupLabel(status: StartupStatus | null, failure: string | null | undefined, locale: Locale) {
@@ -189,7 +191,7 @@ export function StartupScreen({ runtime, startup, restore }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { heading.current?.focus(); document.documentElement.lang = locale === 'zh' ? 'zh-CN' : locale; }, [label, locale]);
-  return <div className="app startup-shell" data-theme="white"><main aria-labelledby="startup-heading">
+  return <div className="app startup-shell" data-theme="neo_ink"><WindowTitlebar runtime={runtime} locale={locale} /><main aria-labelledby="startup-heading">
     <select aria-label={messages[locale].language} value={locale} onChange={(event) => setLocale(event.target.value as Locale)}>
       <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option>
     </select>
@@ -198,7 +200,7 @@ export function StartupScreen({ runtime, startup, restore }: {
     <RetainedCopies runtime={runtime} copies={startup.status?.retainedCopies ?? []} locale={locale} />
     {recoveryAvailable(startup) && <BackupSettings recovery runtime={runtime} locale={locale} restore={restore}
       visible beforeStart={immediately} onPause={setBusy} onResolved={noLearningResult} />}
-    <div className="actions"><button disabled={busy || startup.pending || !runtime.backupAvailable()} onClick={() => { void startup.retry(); }}>{restoreMessages[locale].retry}</button>
+    <div className="actions"><Button disabled={busy || startup.pending || !runtime.backupAvailable()} onClick={() => { void startup.retry(); }}>{restoreMessages[locale].retry}</Button>
       <RecoveryClose runtime={runtime} locale={locale} /></div>
   </main></div>;
 }

@@ -1,3 +1,4 @@
+import { chooseInterface, openSettings } from './interface-controls.mjs';
 /* global process, window, console, setTimeout, clearTimeout */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -244,7 +245,7 @@ async function enroll() {
 }
 async function backup() {
   const original = await words();
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('en'); await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await chooseInterface(page, 'locale', 'en'); await openSettings(page, 'backup');
   // Restore materializes default preference rows; persist the native baseline before comparing SQLite.
   for (const [command, argument] of [['review_settings', 'settings'], ['speech_preferences', 'preferences'], ['conjugation_preferences', 'preferences'], ['conjugation_block_order', 'order'], ['vocabulary_sort', 'sort'], ['grammar_sort', 'sort']]) {
     const value = await invoke(command, { [argument]: null }); await invoke(command, { [argument]: value });
@@ -350,7 +351,7 @@ async function grammarMarkdownFilenames() {
   for (const index of [0, 1]) await invoke('grammar_save', { request: { operation: `filename-${index}`, id: null, revision: null,
     title: 'CON.same/title', body: `body-${index}`, category_ids: [] } });
   const records = await grammars(), identities = readState(destination).grammar_exchange_identities;
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   const before = readState(destination), defaults = [];
   for (const index of [0, 1]) {
@@ -386,10 +387,10 @@ async function grammarZipSource() {
     ['zip-217-two', 'Même titre', 'Deuxième', 'Question', 'Réponse'],
     ['zip-217-three', 'Autre', 'Troisième', '', '']];
   python("import csv,json,sys\nwith open(sys.argv[1],'w',encoding='utf-8-sig',newline='') as f: csv.writer(f).writerows(json.loads(sys.argv[2]))", [input, JSON.stringify(rows)]);
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   await picker('导入语法 CSV', input);
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('button', { name: '确认导入', exact: true }).click();
   await expect(region.getByRole('status')).toContainText('导入已保存');
   const state = readState(destination);
@@ -420,10 +421,10 @@ async function grammarZipDestination() {
   const owned = relative(resolve('../../target/ticket-217'), zip);
   assert.ok(owned && !owned.startsWith('..') && !isAbsolute(owned));
   assert.equal((await grammars()).length, 0);
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   await picker('导入语法 Markdown ZIP', zip);
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('button', { name: '确认导入', exact: true }).click();
   await expect(region.getByRole('status')).toContainText('导入已保存');
   const identities = readState(destination).grammar_exchange_identities.map((row) => row.exchange_id).sort();
@@ -446,10 +447,10 @@ async function grammarZipInvalid() {
   assert.ok(owned && !owned.startsWith('..') && !isAbsolute(owned));
   const mixed = join(destination, 'mixed.zip');
   python("import sys,zipfile\nwith zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(sys.argv[2],'w') as out:\n for name in src.namelist():\n  data=src.read(name); out.writestr(name,data)\n  if b'zip-217-one' in data: out.writestr('conflict.md',data.replace('Même titre'.encode(),b'Changed title'))\n out.writestr('vocabulary.md','# Lexique note v1\\n## headword\\n```text\\nmot\\n```\\n')", [input, mixed]);
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   await picker('导入语法 Markdown ZIP', mixed);
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await expect(region).toContainText('conflict.md'); await expect(region).toContainText('vocabulary.md');
   await region.getByRole('checkbox', { name: '排除无效组：Même titre' }).check();
   await region.getByRole('checkbox', { name: '排除无效组：vocabulary.md' }).check();
@@ -477,11 +478,11 @@ async function grammarZipPaths() {
   const sentinel = join(destination, 'sentinel.md');
   await writeFile(sentinel, 'do not overwrite');
   python("import sys,zipfile\nwith zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(sys.argv[2],'w') as out:\n for i,name in enumerate(src.namelist()):\n  data=src.read(name); out.writestr('nested/../sentinel.md' if i==0 else 'nested/renamed-'+str(i)+'.md',data)\n  if b'zip-217-one' in data: out.writestr('nested/duplicate.md',data)", [input, zip]);
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   const before = readState(destination);
   await picker('导入语法 Markdown ZIP', zip);
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   compareLearning(readState(destination), before);
   await region.getByRole('button', { name: '确认导入', exact: true }).click();
   await expect(region.getByRole('status')).toContainText('导入已保存');
@@ -496,9 +497,9 @@ async function grammarZipConflicts() {
   const input = resolve(process.env.LEXIQUE_TICKET_217_ZIP || '');
   const archive = join(destination, 'conflicts.zip');
   python("import sys,zipfile\nwith zipfile.ZipFile(sys.argv[1]) as src, zipfile.ZipFile(sys.argv[2],'w') as out:\n data=next(src.read(n) for n in src.namelist() if b'zip-217-one' in src.read(n))\n for key,reverse in [('forward',False),('reverse',True)]:\n  a=data.replace(b'zip-217-one',key.encode()).replace('Même titre'.encode(),key.encode()); b=a.replace('été 中文'.encode(),b'different')\n  for i,entry in enumerate([b,a] if reverse else [a,b]): out.writestr(key+str(i)+'.md',entry)\n out.writestr('malformed.md','# Lexique grammar note v1\\n\\n## title\\n\\n```text\\nunclosed')\n out.writestr('valid.md',next(src.read(n) for n in src.namelist() if b'zip-217-three' in src.read(n)))", [input, archive]);
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
+  await chooseInterface(page, 'locale', 'zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   const before = readState(destination); await picker('导入语法 Markdown ZIP', archive);
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   for (const name of ['forward0.md', 'forward1.md', 'reverse0.md', 'reverse1.md', 'malformed.md']) await expect(region).toContainText(name);
   for (const name of ['forward', 'reverse', 'malformed.md']) await region.getByRole('checkbox', { name: `排除无效组：${name}`, exact: true }).check();
   compareLearning(readState(destination), before);
@@ -509,16 +510,16 @@ async function grammarZipConflicts() {
 
 async function grammarZipCorrupt() {
   const archive = join(destination, 'corrupt.zip'); await writeFile(archive, 'not a zip');
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
+  await chooseInterface(page, 'locale', 'zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   const before = readState(destination); await picker('导入语法 Markdown ZIP', archive);
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await expect(region.getByRole('alert')).not.toBeEmpty(); compareLearning(readState(destination), before);
   evidence.checks.push('corrupt ZIP produces visible error and leaves SQLite learning state unchanged');
 }
 
 async function grammarZipCollisions() {
   for (const [index, title] of ['Case/Name', 'case\\Name', 'case_name'].entries()) await invoke('grammar_save', { request: { operation: `collision-${index}`, id: null, revision: null, title, body: `body-${index}`, category_ids: [] } });
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
+  await chooseInterface(page, 'locale', 'zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   await page.getByRole('button', { name: '导出 CSV', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '导出语法笔记' }); await dialog.getByLabel('导出范围').selectOption('all');
   const zip = join(destination, 'collisions.zip'); await picker('保存 Markdown ZIP', zip, true); await expect(dialog.getByRole('status').last()).toHaveText('已导出');
@@ -534,7 +535,7 @@ async function grammarZipHistorySource() {
   await invoke('review_queue', { timezone: 'UTC', skipped: [] });
   await invoke('review_rate', { request: { operation: 'zip-history-source-rating', card_id: card.id, expected_revision: 0, rating: 'good', timezone: 'UTC' } });
   const state = readState(destination); assert.equal(state.ratings.length, 1); assert.ok(state.progress.length > 0);
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
+  await chooseInterface(page, 'locale', 'zh'); await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
   await page.getByRole('button', { name: '导出 CSV', exact: true }).click(); const dialog = page.getByRole('dialog', { name: '导出语法笔记' }); await dialog.getByLabel('导出范围').selectOption('all');
   await picker('保存 Markdown ZIP', join(destination, 'history.zip'), true); await expect(dialog.getByRole('status').last()).toHaveText('已导出');
   evidence.checks.push('source SQLite has real review progress and rating before native ZIP export');
@@ -547,9 +548,9 @@ async function grammarZipHistoryDestination() {
 }
 
 async function grammarBackup() {
-  await invoke('interface_preferences', { preferences: { locale: 'en', theme: 'white' } });
+  await invoke('interface_preferences', { preferences: { locale: 'en', theme: 'e_ink' } });
   await page.reload(); await expect(page.getByRole('banner')).toBeVisible();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page, 'backup');
   await invoke('review_auto_enroll', { enabled: false });
   for (const [command, argument] of [['review_settings', 'settings'], ['speech_preferences', 'preferences'], ['conjugation_preferences', 'preferences'], ['conjugation_block_order', 'order'], ['vocabulary_sort', 'sort'], ['grammar_sort', 'sort']]) {
     const value = await invoke(command, { [argument]: null }); await invoke(command, { [argument]: value });
@@ -590,10 +591,10 @@ async function grammarBackup() {
     const zip = resolve(process.env.LEXIQUE_TICKET_217_ZIP || '');
     const owned = relative(resolve('../../target/ticket-217'), zip);
     assert.ok(owned && !owned.startsWith('..') && !isAbsolute(owned));
-    await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+    await chooseInterface(page, 'locale', 'zh');
     await notebook(); await page.getByRole('tab', { name: '语法', exact: true }).click();
     await picker('导入语法 Markdown ZIP', zip);
-    const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+    const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
     await expect(region.getByText('内容相同，将跳过', { exact: true })).toHaveCount(3);
     await region.getByRole('button', { name: '确认导入', exact: true }).click();
     await expect(region.getByRole('status')).toContainText('导入已保存');
@@ -602,7 +603,7 @@ async function grammarBackup() {
   }
 }
 async function grammarVocabulary() {
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   const before = readState(destination), filename = join(destination, 'vocabulary.csv');
   await notebook(); await exportCsv(filename);
   const rows = python("import csv,json,sys\nwith open(sys.argv[1],encoding='utf-8-sig',newline='') as f: print(json.dumps(list(csv.DictReader(f)),ensure_ascii=False))", [filename]);
@@ -621,7 +622,7 @@ async function grammarVocabulary() {
   evidence.checks.push('T38: real vocabulary CSV export/import retains its four fields, provenance and no-card behavior while preserving existing vocabulary, grammar and all learning data');
 }
 async function grammarVocabularyMarkdown() {
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   const before = readState(destination), original = await words(), filename = join(destination, 'vocabulary.md');
   await notebook();
   await page.getByRole('searchbox', { name: '搜索词头、摘要或笔记' }).fill('or');

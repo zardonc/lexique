@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chooseInterface } from './interface-controls';
 import { nativeFixture, record } from './native-fixture';
 
 const all = { kind: 'all' };
@@ -229,10 +230,10 @@ for (const diagnostic of [
     await expect(page.getByText('当前范围：Voyage, École, 未分类')).toBeVisible();
     await expect(page.getByRole(diagnostic.error ? 'alert' : 'status').filter({ hasText: diagnostic.label })).toBeVisible();
     if (diagnostic.reason === 'empty_scope' || diagnostic.reason === 'paused') {
-      await page.getByRole('combobox', { name: '界面语言' }).selectOption('en');
+      await chooseInterface(page, 'locale', 'en');
       await expect(page.getByText('Applied scope: Voyage, École, Uncategorized')).toBeVisible();
       await expect(page.getByText(diagnostic.reason === 'paused' ? 'Review paused' : 'No enrolled vocabulary in this scope', { exact: true })).toBeVisible();
-      await page.getByRole('combobox', { name: 'Interface language' }).selectOption('fr');
+      await chooseInterface(page, 'locale', 'fr');
       await expect(page.getByText('Périmètre actuel : Voyage, École, Sans catégorie')).toBeVisible();
       await expect(page.getByText(diagnostic.reason === 'paused' ? 'Révisions suspendues' : 'Aucun vocabulaire inscrit dans ce périmètre', { exact: true })).toBeVisible();
     }
@@ -307,21 +308,23 @@ test('an obsolete delta cannot replace a card in the applied scope', async ({ pa
   await expect(card.getByRole('heading', { name: 'école' })).toHaveCount(0);
 });
 
-test('applied and pending scopes follow the English and French interface language', async ({ page }) => {
-  await nativeFixture(page, { learning_categories: [{ value: [{ id: 7, name: 'Voyage' }] }], review_queue: [{ value: first }] });
-  await page.goto('/');
-  await page.getByRole('button', { name: '闪卡复习', exact: true }).click();
-  await expect(page.getByRole('region', { name: '复习卡片' })).toBeVisible();
-  await page.getByRole('group', { name: '复习范围', exact: true }).getByRole('checkbox', { name: 'Voyage', exact: true }).check();
-  await page.getByRole('combobox', { name: '界面语言' }).selectOption('en');
-  await expect(page.getByRole('group', { name: 'Review scope', exact: true }).getByRole('checkbox', { name: 'Voyage', exact: true })).toBeChecked();
-  await expect(page.getByText('Applied scope: All reviews')).toBeVisible();
-  await expect(page.getByText('Applies after rating or skipping the current card: Voyage')).toBeVisible();
-  await page.getByRole('combobox', { name: 'Interface language' }).selectOption('fr');
-  await expect(page.getByRole('group', { name: 'Périmètre de révision', exact: true }).getByRole('checkbox', { name: 'Voyage', exact: true })).toBeChecked();
-  await expect(page.getByText('Périmètre actuel : Toutes les révisions')).toBeVisible();
-  await expect(page.getByText('S’appliquera après l’évaluation ou le passage de la carte actuelle : Voyage')).toBeVisible();
-});
+for (const [locale, group, applied, pending] of [
+  ['en', 'Review scope', 'Applied scope: All reviews', 'Applies after rating or skipping the current card: Voyage'],
+  ['fr', 'Périmètre de révision', 'Périmètre actuel : Toutes les révisions', 'S’appliquera après l’évaluation ou le passage de la carte actuelle : Voyage'],
+] as const) {
+  test(`${locale} applied and pending scopes retain their localized selection`, async ({ page }) => {
+    await nativeFixture(page, { learning_categories: [{ value: [{ id: 7, name: 'Voyage' }] }], review_queue: [{ value: first }],
+      interface_preferences: [{ value: { locale, theme: 'neo_ink' } }] });
+    await page.goto('/');
+    await page.locator('.sidebar [data-page="3"]').click();
+    await expect(page.locator('.queue-review-card')).toBeVisible();
+    const choice = page.getByRole('group', { name: group, exact: true }).getByRole('checkbox', { name: 'Voyage', exact: true });
+    await choice.check();
+    await expect(choice).toBeChecked();
+    await expect(page.getByText(applied)).toBeVisible();
+    await expect(page.getByText(pending)).toBeVisible();
+  });
+}
 
 test('malformed saved scope fails contract validation before any queue read', async ({ page }) => {
   await nativeFixture(page, { review_scope: [{ value: { ...voyage, category_ids: [7, 7] } }] });

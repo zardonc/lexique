@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { RuntimeAdapter } from './platform/runtime';
 import { errorMessage } from './platform/vocabulary';
 import type { NotebookText } from './notebook-content';
+import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog';
+import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
 
 export interface LeaveNotebook {
   readonly busy: boolean;
@@ -45,25 +48,27 @@ export function useLeaveGuard(runtime: RuntimeAdapter, notebook: LeaveNotebook, 
     return () => { disposed = true; unlisten?.(); window.removeEventListener('beforeunload', beforeUnload); };
   }, [runtime]);
   function leave() { setPending(null); notebook.clear(); pending?.(); }
-  async function saveLeave() { if (await notebook.save()) leave(); }
+  async function saveLeave() { const saved = await notebook.save(); if (saved) leave(); return saved; }
   return { request, pending: pending !== null, error, leave, saveLeave, stay: () => setPending(null) };
 }
 
 export function LeaveDialog({ guard, notebook, text }: {
   readonly guard: ReturnType<typeof useLeaveGuard>; readonly notebook: LeaveNotebook; readonly text: NotebookText;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (guard.pending) dialog.current?.showModal(); else dialog.current?.close(); }, [guard.pending]);
-  return <dialog ref={dialog} aria-labelledby="leave-heading" onCancel={(event) => { event.preventDefault(); guard.stay(); }}>
-    <h3 id="leave-heading">{text.leave}</h3>
+  const stay = useRef<HTMLButtonElement>(null);
+  const notify = useToast();
+  return <Dialog open={!!guard.pending} onOpenChange={(open) => { if (!open && !notebook.busy) guard.stay(); }}>
+    <DialogContent aria-describedby={undefined} onOpenAutoFocus={(event) => { event.preventDefault(); stay.current?.focus(); }}>
+    <DialogTitle>{text.leave}</DialogTitle>
     {notebook.excerptPending && <p role="alert">{text.pendingExcerpt}</p>}
     {notebook.meaningRequired && <p role="alert">{text.exampleSenseRequired}</p>}
     {notebook.error && <p role="alert">{text.saveError}: {notebook.error}</p>}
     {notebook.audioError && <p role="alert">{text.saved}. {text.listeningPending}: {notebook.audioError}</p>}
     {!!notebook.conflict && <p role="alert">{text.conflict}</p>}
     {!!notebook.existing && <p role="alert">{text.existing}</p>}
-    <div className="actions"><button disabled={notebook.busy || notebook.excerptPending} onClick={() => { void guard.saveLeave(); }}>{text.saveLeave}</button>
-      <button disabled={notebook.busy} onClick={guard.leave}>{text.discard}</button>
-      <button disabled={notebook.busy} onClick={guard.stay}>{text.stay}</button></div>
-  </dialog>;
+    <div className="actions"><Button disabled={notebook.busy || notebook.excerptPending} onClick={() => { void guard.saveLeave().then((saved) => { if (saved) notify(text.saved); }); }}>{text.saveLeave}</Button>
+      <Button variant="outline" disabled={notebook.busy} onClick={guard.leave}>{text.discard}</Button>
+      <Button ref={stay} variant="outline" disabled={notebook.busy} onClick={guard.stay}>{text.stay}</Button></div>
+    </DialogContent>
+  </Dialog>;
 }

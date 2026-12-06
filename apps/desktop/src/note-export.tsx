@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { Button } from './components/ui/button';
+import { useEffect, useState } from 'react';
 import type { RuntimeAdapter } from './platform/runtime';
 import type { NoteExportScope, NoteExportSnapshot } from './platform/note-export';
 import type { NoteExportText } from './note-export-content';
 import { errorMessage } from './platform/vocabulary';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './components/ui/dialog';
 import type { VocabularyRecord, VocabularySort } from './platform/vocabulary';
 import type { CategoryFilter } from './platform/notes';
 
@@ -22,18 +24,16 @@ function ExportCounts({ snapshot, text }: { readonly snapshot: NoteExportSnapsho
 function MarkdownSave({ single, disabled, text, save }: {
   readonly single: boolean; readonly disabled: boolean; readonly text: NoteExportText; readonly save: (format: 'markdown' | 'zip') => void;
 }) {
-  return <button disabled={disabled} onClick={() => save(single ? 'markdown' : 'zip')}>{single ? text.saveMarkdown : text.saveZip}</button>;
+  return <Button disabled={disabled} onClick={() => save(single ? 'markdown' : 'zip')}>{single ? text.saveMarkdown : text.saveZip}</Button>;
 }
 
 function ExportDialog({ runtime, scope, text, close, recordKind }: {
   readonly runtime: RuntimeAdapter; readonly scope: NoteExportScope; readonly text: NoteExportText; readonly close: () => void;
   readonly recordKind?: 'grammar';
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [selection, setSelection] = useState<NoteExportScope>(scope);
   const [snapshot, setSnapshot] = useState<NoteExportSnapshot>();
   const [error, setError] = useState(''), [result, setResult] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0);
-  useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     let cancelled = false;
     setSnapshot(undefined); setError(''); setResult('');
@@ -51,17 +51,17 @@ function ExportDialog({ runtime, scope, text, close, recordKind }: {
     catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   }
-  return <dialog ref={dialog} aria-label={text.heading} onCancel={(event) => { event.preventDefault(); if (!busy) close(); }}>
-    <h3>{text.heading}</h3><p>{text.detail}</p>
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}><DialogContent className="note-exchange-dialog">
+    <DialogTitle>{text.heading}</DialogTitle><DialogDescription>{text.detail}</DialogDescription>
     <ExportScope selection={selection} scope={scope} busy={busy} text={text} change={setSelection} />
     {snapshot ? <ExportCounts snapshot={snapshot} text={text} />
       : !error && <p role="status">{text.loading}</p>}
-    {error && <p role="alert">{error} <button disabled={busy} onClick={() => setRetry((value) => value + 1)}>{text.retry}</button></p>}
+    {error && <p role="alert">{error} <Button disabled={busy} onClick={() => setRetry((value) => value + 1)}>{text.retry}</Button></p>}
     {result && <p role="status">{result}</p>}
-    <div className="actions"><button disabled={busy || !snapshot?.records} onClick={() => { void save(); }}>{busy ? text.busy : text.save}</button>
+    <div className="actions"><Button disabled={busy || !snapshot?.records} onClick={() => { void save(); }}>{busy ? text.busy : text.save}</Button>
       <MarkdownSave single={scope.kind === 'single'} disabled={busy || !snapshot?.records} text={text} save={(format) => { void save(format); }} />
-      <button disabled={busy} onClick={close}>{text.close}</button></div>
-  </dialog>;
+      <Button disabled={busy} onClick={close}>{text.close}</Button></div>
+  </DialogContent></Dialog>;
 }
 
 export function NoteExport({ runtime, scope, text, disabled = false, recordKind }: {
@@ -69,8 +69,8 @@ export function NoteExport({ runtime, scope, text, disabled = false, recordKind 
   readonly recordKind?: 'grammar';
 }) {
   const [open, setOpen] = useState(false);
-  return <><button disabled={disabled} onClick={() => setOpen(true)}>{text.open}</button>
-    {scope.kind === 'single' && <button disabled={disabled} onClick={() => setOpen(true)}>{text.openMarkdown}</button>}
+  return <><Button disabled={disabled} onClick={() => setOpen(true)}>{text.open}</Button>
+    {scope.kind === 'single' && <Button disabled={disabled} onClick={() => setOpen(true)}>{text.openMarkdown}</Button>}
     {open && <ExportDialog runtime={runtime} scope={scope} text={text} recordKind={recordKind} close={() => setOpen(false)} />}</>;
 }
 

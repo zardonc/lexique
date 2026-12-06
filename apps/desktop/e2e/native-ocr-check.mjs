@@ -1,3 +1,4 @@
+import { chooseInterface, openSettings } from './interface-controls.mjs';
 /* global process, window, document, URL, fetch */
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
@@ -59,7 +60,7 @@ async function capture(monitor, key, name) {
   }));
   input('drag', '-X', String(source.x + 4), '-Y', String(source.y + 4),
     '-EndX', String(source.x + 824), '-EndY', String(source.y + 224));
-  await page.locator('.preferences select').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   await expect(page.getByRole('heading', { name: '翻译', exact: true })).toBeVisible();
   const preview = page.getByRole('img', { name: '截图预览', exact: true });
@@ -97,13 +98,9 @@ try {
   }));
   const before = snapshot();
   await page.getByRole('button', { name: '翻译', exact: true }).click();
-  await page.getByLabel('导入图片', { exact: true }).setInputFiles(resolve('e2e/fixtures/ocr-french.png'));
-  await expect(page.getByRole('img', { name: '截图预览', exact: true })).toBeVisible();
-  await expect(page.getByLabel('原文', { exact: true })).toHaveValue('');
-  await page.getByRole('button', { name: '识别文字', exact: true }).click();
-  await expect(page.getByLabel('原文', { exact: true })).toHaveValue(/Où est le café \?/, { timeout: 12_000 });
-  results.push({ check: 'packaged local WASM and French model recognize imported PNG with external requests blocked', passed: true });
-  await page.locator('.preferences select').first().selectOption('fr');
+  await expect(page.locator('.lookup-input input[type="file"]')).toHaveCount(0);
+  results.push({ check: 'translation exposes screen OCR without an image-upload entry', passed: true });
+  await chooseInterface(page, 'locale', 'fr');
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await page.getByRole('button', { name: 'Rechercher par capture', exact: true }).click();
   const localized = await overlays();
@@ -111,7 +108,7 @@ try {
   await localized[0].getByRole('button', { name: 'Annuler la capture', exact: true }).click();
   await expect.poll(() => page.context().browser().contexts().flatMap((context) => context.pages())
     .filter((candidate) => new URL(candidate.url()).searchParams.has('capture')).length).toBe(0);
-  await page.locator('.preferences select').first().selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   results.push({ check: 'screen button carries the French interface language to every overlay and native title; localized cancel closes all overlays', passed: true });
   const initial = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('ocr_shortcut', { shortcut: null }));
@@ -125,10 +122,10 @@ try {
   }
   const primary = monitors.find((monitor) => monitor.primary);
   assert.ok(primary);
-  await page.locator('.preferences select').first().selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await capture(primary, initial.registered ? 79 : 80, 'primary-default');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'shortcuts');
   const selection = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('selection_shortcut', { shortcut: null }));
   if (selection.registered) {
     await page.getByLabel('截图快捷键', { exact: true }).fill(selection.shortcut);
@@ -142,7 +139,7 @@ try {
   await page.getByRole('button', { name: '保存截图快捷键', exact: true }).click();
   await expect(page.getByText('截图快捷键已保存。', { exact: true })).toBeVisible();
   const secondary = monitors.filter((monitor) => !monitor.primary);
-  await page.locator('.preferences select').first().selectOption('fr');
+  await chooseInterface(page, 'locale', 'fr');
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   if (!secondary.length) {
     results.push({ check: 'secondary monitor with negative origin and independent scaling', status: 'skipped', reason: 'Only the primary monitor is currently connected' });

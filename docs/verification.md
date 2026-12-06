@@ -1,5 +1,164 @@
 # 骨架验证记录
 
+## UI 重构审查修复（2026-12-05）
+
+复合时态的重叠过去分词类别在 Python／Rust 中按类别键升序匹配，
+`inclus`、`occlus`、`reclus`、`résolus` 稳定选择 `s`。生成资源重新核验，
+变位数据库与原资源字节一致。翻译查词侧栏复用 `CoreSenseContent`，保留
+CEFR、名词性别及加载失败／重试；变位页显示机器语音与 Supertonic 3 标识。
+三主题内容区内边距一致，翻译工具栏与微操作至少 40px；已无引用的品牌、
+旧搜索框、例句样式与 `ma-shan-zheng-heading.ttf` 已移除。
+
+水墨底图保留 1536×1024 尺寸、构图与题字，WebP 为 178,970 字节，
+满足 `< 180 KB`；字体保持已确认的 3.4 MB 预算。资产、采用台账、
+`speech_preview.language` 和本地窗口权限用途已同步登记。
+关／词尾／词根+词尾（`main`／`ending`／`verbal`）、鼠标着色按钮 30px／触控 44px、
+暖纸色、径向阅读遮罩与移除统计提示均为已确认的界面调整，规格保持这些行为。
+第三组词尾、打包资源校验及法／英语音属于已确认的配套修复。
+重复导入界面结构与设置分组的类型细化保留为维护建议，本次未改模块边界。
+
+检查结果：
+
+- `pnpm lint`、`pnpm typecheck`、`pnpm build`、`git diff --check` 通过。
+- `pnpm test:e2e --workers=2`：641 项全量通过；相关文件的聚焦回归 69 项通过。
+  先前 CI 的 5 个失败已在本机复现，侧栏数据遗漏及失效断言已修正。
+  新的分词优先顺序、主题内边距、40px 翻译热区和可见语音披露回归均先失败后通过。
+- `pnpm rust:test:build` 后 `pnpm test:rust`：267 项通过，保留 60 秒执行硬限；
+  `cargo check --locked --workspace`、`cargo fmt --all --check` 通过，使用 MSVC 与锁定工具链。
+- `python -X utf8 -m unittest discover -s scripts -p test_conjugation_sample.py -v`：41 项通过。
+- `pnpm test:docs` 通过；三主题 1180×800／360×600 截图检查通过，水墨图压缩后仍可读。
+  Modern Web Guidance 的交互热区指导已核对；设计检测器保留既有匹配词形标记的单侧边线提示，
+  该标记属于功能规格中的非颜色匹配提示。
+
+本机日志为 `target/review242-{green-e2e,full-e2e,lint,typecheck,build,rust-build,rust-full,rust-check,python,docs}.log`，
+图像压缩记录为 `target/review242-compression.json`；旧生成资源保留于 `target/review242-conjugation-before/`。
+英文播放仍沿用法语声线 WPM 基准，尚未独立校准；本轮未重新人工听音、重打便携包或验收完整断网／其他平台 GUI。
+主 JS 为 808.75 KB（gzip 252.56 KB），构建保留大于 500 KB 的 chunk 提示。
+
+## 变位提示与查词附属信息（2026-12-04）
+
+变位页移除动词／匹配单元格总数和着色偏好保存成功提示，保留加载、
+无匹配、预览未保存和错误恢复提示。查词结果先显示词条、释义和例句，
+再显示“词典原文”、词条记录数及可展开的词频数值与来源。
+三语言、三主题及 360px 布局的 38 项相关浏览器检查通过；
+`pnpm lint`、`pnpm typecheck`、`pnpm build` 和 Windows locked release 构建通过。
+新包为 `target/portable-ui-details-20261204/`，1,250 个文件通过打包校验。
+隔离副本的原生检查确认提示移除、附属信息位置、词频展开及重启偏好恢复，
+学习记录为零，两个原生进程正常退出；报告为 `target/ui-details-native-20261204/report.json`。
+本次仅调整界面文案与顺序，未重跑后端／资源测试，也未重新验收完整断网与其他平台。
+
+## 第三组变位词尾与原型着色（2026-12-04）
+
+Python 与 Rust 共用已准入的第三组简单式规则、`avoir/être` 例外，以及
+392 个第三组原形的过去分词类别。配合词尾、原始变体、不变分词及词干末尾
+辅音分别按[语言规则](evidence/issue-45/linguistic-rules.md)处理；不使用压缩
+模型的公共前缀、cut 或 suffix 推断词尾。完整资源校验中，第三组 95,658 个
+单元格有 95,415 个独立词尾；零词尾、源数据特殊形式及未确认词形保持原色。
+第一、二组未确认词尾为零。资源格式和学习 schema 保持不变。
+
+`j’ai eu` 的词尾模式仅显示带下划线的主题色 `u`；词根+词尾模式以淡绿色
+标出 `ai e`，并将 `u` 单独着色。`tu as` 的 `a` 与 `s` 分开显示；
+主语／代词保持原色，关闭模式没有着色。三主题均通过检查。
+
+本轮相关浏览器回归累计 48 项通过，其中最终着色检查 12 项，覆盖
+`avoir` 简单式／复合式、`être` 原型及第三组过去分词配合。
+40 项完整 Python 资源测试、266 项预编译后端测试通过。
+`pnpm lint`、`pnpm typecheck`、`pnpm build`、`cargo fmt --all --check`、
+`pnpm test:docs` 及 Windows locked release 构建通过。
+后端执行保留 60 秒硬上限；早期并行验证曾超时，独立复跑及最终独立运行通过，
+超时原因未定位。日志为 `target/ui-avoir-*`。
+
+新完整语音便携包为 `target/portable-ui-coloring-20261204/`，ZIP 为
+216,280,175 字节，1,250 个文件通过打包校验，不包含学习数据。
+隔离副本的 Windows WebView 检查通过 `avoir` 六个人称的现在时词尾、
+复合式三模式、`faire/voir/acquérir/aller` 的过去分词、搜索及翻译单层主题
+焦点边框和重启偏好恢复。测试学习记录为零，两个原生进程正常退出。
+原生报告与截图位于 `target/ui-coloring-native-20261204/`。
+旧生成资源分别保留于 `target/desktop-conjugation-v6-stats-before-avoir-20261204/`
+及 `target/desktop-conjugation-v6-stats-before-third-participles-20261204/`；旧包保留。
+背景生成按用户要求跳过，由用户另行生成。完整断网及其他平台未重新验收。
+
+## 原型着色与单层输入焦点（2026-12-04）
+
+顶部搜索框与翻译原文输入框移除外层焦点 outline，保留单层边线，
+焦点边线使用当前主题主色。三主题的边线、outline 与阴影检查通过。
+变位页左侧放置语式与时态区块顺序，右侧放置紧凑的“关／词尾／词根+词尾”。
+三语标签同步缩短；鼠标控件为 30px，触控保留 44px 点击高度。
+`être` 的 `j’ai été` 使用明确的过去分词词尾规则：词尾模式只标出 `é`，
+词根+词尾模式以淡绿色背景标出 `ai ét`，并独立显示带下划线的主题色 `é`。
+主语／代词保持原色，关闭模式没有词语着色。Python 与 Rust 采用同一词汇规则；
+其他第三组词尾仍需明确规则，未确认部分保持原色。沿用持久偏好键，学习数据不迁移。
+53 项相关浏览器检查分批通过，覆盖着色、输入焦点、原有查询、排序、导航与发音；
+37 项 Python 资源检查、265 项预编译后端测试以及 Rust 格式检查通过。
+`pnpm lint`、`pnpm typecheck`、`pnpm build` 与 Windows locked release 构建通过。
+命令日志位于 `target/ui-prototype-*`，旧生成资源保留于
+`target/desktop-conjugation-v6-stats-before-prototype-20261204/`。
+新完整语音便携包位于 `target/portable-ui-prototype-20261204/`，ZIP 为
+216,273,921 字节，1,250 个文件通过打包校验，不包含学习数据。
+隔离副本的 Windows WebView 实际检查通过三种着色、正常关闭与重启偏好恢复、
+搜索及翻译单层主题色焦点；测试学习记录为零，两个原生进程均正常退出。
+原生报告与截图位于 `target/ui-prototype-native-20261204/`。
+背景重绘服务返回 403（该分组未开启图片生成），现有背景与题字暂时保留。
+完整断网与其他平台实机尚未重新验收。
+
+## 搜索焦点、变位配色与背景题字（2026-12-04）
+
+顶部搜索框点击和键盘焦点使用当前主题主色。变位表使用主题纸色与边线，
+动词部分使用原型的竹青／灰色底与对应文字色；词尾着色仍使用主题主色。
+相关词典候选缩为最多 240px，保留词头、音标及一行纯文本释义。
+词典右侧每个实际词头只有一个变位入口，三语文字为「变位+↗」、
+「Conjugation+↗」及「Conjugaison+↗」；多个变位身份仍在变位页明确选择。
+水墨主题右下角以现有本地 Ma Shan Zheng 字体竖排「博观而约取」，不参与交互。
+
+`pnpm lint`、`pnpm typecheck`、`pnpm build` 及相关浏览器回归 42 项通过。
+最终主题与共用页面检查 15 项通过，覆盖三主题／三语言、多候选选择、
+1366／820／720／360px 布局；相关紧凑布局与对比度检查通过。
+Impeccable 检测仅报告现有匹配格侧线；该线对应原型的匹配标记，予以保留。
+旧 UI 验证包与 22 个专属数据目录已按用户要求删除，清单保存在
+`target/ui-old-packages-and-data-cleanup-20261204.json`。
+Windows x64 验证包已从当前工作区重新构建，包含现有离线语音资源，位于
+`target/portable-ui-theme-polish-20261204/`。ZIP 大小 216,273,662 字节，
+1,250 个文件通过逐文件校验；ZIP 与解压目录的程序均与本轮 release 二进制一致，
+不含 `Lexique-data/`。目录准入 2 项与便携打包测试 17 项通过。
+本轮构建和交付日志为 `target/ui-validation-build-20261204.log`、
+`target/ui-validation-package-20261204.log` 与 `target/ui-validation-delivery-check-20261204.json`。
+未执行本轮原生界面／存储、其他平台或完整断网验收。
+
+## 导航、紧凑变位与水墨标题（2026-12-03）
+
+收起导航使用侧栏右下角的独立图标按钮，保持键盘操作及展开状态。
+顶部查变位使用圆角矩形与内凹阴影；变位元数据并排排列，23 个时态区块保持全部表达、
+匹配、排序及逐表达播放。相关词条的单候选与多候选均显示音标和两行摘要，
+MDX 摘要通过原有 HTML 清理路径提取纯文本，完整正文继续在隔离 iframe 中打开。
+共用播放按钮与听音卡重播均只显示 speaker 图标，保留焦点、播放状态和错误提示。
+
+水墨主题的页面标题与品牌字样使用随包的 Ma Shan Zheng 标题子集（15,360 字节，SIL OFL 1.1）；
+正文和按钮保留原字体，三主题使用相同标题行高。
+资源和许可见[离线资产](../apps/desktop/src/assets/README.md)。
+
+浏览器检查覆盖三主题文字／着色／启用控件的实际对比度（至少 4.5:1）、
+1366／1180 与 360px 布局、主题切换几何、键盘导航、纯图标的透明背景／悬停／焦点、
+词典往返、长 MDX 摘要及脚本移除、毛笔字体加载与本地资产请求。
+`pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:docs` 与 `git diff --check` 通过。
+`pnpm test:e2e --workers=4` 执行 588 项，587 项通过；
+三语言／三主题着色检查触发 30 秒总时限，未报告功能断言失败。
+`pnpm test:e2e conjugation-coloring.spec.ts --workers=1` 单独复验 7 项全部通过，
+其中该检查耗时 25.4 秒；未更改超时限制，全量超时原因尚未确定。
+最终相关布局／导航检查 28 项通过。完整本机日志为
+`target/ui-complete-e2e.log`、`target/ui-coloring-serial.log` 与 `target/ui-final-focused.log`。
+新 Windows x64 含语音便携包已由本轮源码重新构建，输出到
+`target/portable-ui-fixed-20261203/Lexique-0.1.0-windows-x64-portable-speech.zip`。
+原生目录准入 2 项、便携打包 16 项及含完整固定语音资源的打包 3 项通过；
+旧语音证据目录缺少模型的首次检查失败，改用清单哈希相同的完整暂存目录后通过。
+ZIP 共 1,250 个文件，逐文件哈希与无学习数据检查通过，大小为 213,011,739 字节；
+SHA-256 为 `23f1ab69f37235f4181505c098e88801cd2c6777f70581588a8e7a54aeab43fd`。
+隔离新数据目录的 Windows 原生检查通过：导航收起／展开、查变位内凹样式、23 个区块、
+真实相关词条摘要、三主题透明 speaker 按钮、本地毛笔字体加载与主题重启恢复。
+本次启动的测试进程已停止，包内不含测试数据。记录为
+`target/ui-package-native-build.log`、`target/ui-package-report.json`、
+`target/ui-package-native-smoke.log` 与 `target/issue-24/ui-fixed-package-smoke-20261203/ui-fixed-smoke.json`。
+本轮未重新验收真实语音合成／实播、整机离线和其他平台；既有记录保持原源码与验收身份。
+
 ## Windows x64 D2 便携候选验收（2026-11-29）
 
 候选源码 `c8905bc8c800d09102a3a18effc4361d2c6e57a9`、资源 `core-162-v1+gender-2`（格式 2）
@@ -1152,3 +1311,320 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 用户确认原词、句号和声线长度候选均无改善；句内截词虽正确完整，但保留句内读法，不满足独立词音要求。截词方案不接入，Pico 全面替换保持未通过人工验收；句子朗读获认可不代表词典单词朗读合格，详见[短词验收结论](evidence/tts-generation/pico-shortword-review-2026-11-30.md)。
 
 2026-12-01：用户确认 Pico FP32 原始孤立词仍读错，排除仅 INT8 量化或封装后处理因素；暂不考虑 KittenTTS 与 Supertonic 3 混用。补充使用 KittenTTS 2 Mini（ONNX int8 CPU，快照 `8e89ae2a718e`）生成 12 条独立词（Camille／Louis）与 24 条女声声线及句号对照（Camille／Chloe／Manon × 裸词／加句号），数值、回读与压缩包校验通过。人工听审确认 Mini 读音正确、男声基本通过，但女声中 `Chloe` 略有上扬（相对另两个较好），`Camille` 与 `Manon` 始终声调上扬且与句号无关。用户决定暂时不替换语音模型，保留本分支验证结论与文档，见[Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
+
+## UI 重构 Batch 1 开发验证（2026-12-02）
+
+[Batch 1](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 实现 Tailwind 3.4／shadcn 基础组件、三主题及默认 `neo_ink`、本地字体与水墨 WebP、可折叠分组导航、全局词典／变位查询和七组设置壳层。Tailwind 3 保留既有 Safari 15 构建目标；不代表已完成 Safari 实机验收。设置首次打开分组时读取数据，切换分组保留已打开面板的草稿；备份组件持续挂载，检查进度仍可在学习页面显示。全局查询沿用词典顺序、可见错误、离开保护与迟到响应隔离。
+
+| 命令／检查 | 本轮结果 |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | 通过，pnpm 11.25.0 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；构建仍提示主 JS 块超过 500 KB |
+| `pnpm rust:fmt`、`pnpm rust:check` | 通过；桌面编译保留现有未使用代码警告 |
+| `pnpm rust:test:build` → `pnpm test:rust` | 先独立预编译，再执行 264 项测试，全部通过，保留 60 秒硬限 |
+| 桌面库 release 预编译 → `node scripts/test-rust.mjs --desktop-lib dictionaries::restore_domain_tests:: --test-threads=1` | 7 项真实存储／恢复测试通过，执行 10.81 秒，保留 60 秒硬限 |
+| `pnpm test:e2e --workers=4 --max-failures=8` | 535 项全量测试通过，5.0 分钟 |
+| 12 个原生／共享验收脚本 `node --check` | 语法通过；旧主题及顶部设置入口已适配，未运行原生验收脚本 |
+| `pnpm test:docs` | 通过；日志 `target/ui-background/docs-deprecation.log` |
+| `Test-Documentation` 检查本批 6 份修改文档 | 通过，无本批断链 |
+| `git diff --check` | 通过 |
+
+浏览器检查使用本机 Edge，覆盖三主题在 `1180×800`／`360×600` 的相同几何布局、零横向溢出、本地字体和零外部 HTTP 请求，以及键盘页签、窄屏导航、减少动效和减少透明度。字体四份 WOFF2 共 72,740 字节，Batch 1 当时的 WebP 为 9,456 字节；现用用户原图压缩的 171,050 字节 WebP，均低于冻结预算；固定来源与分发许可见[资产记录](../apps/desktop/src/assets/README.md)。检查日志保留在忽略目录 `target/ui-batch1/`。
+
+旧 `white`／`sepia`／`dark` 偏好及包含这些主题值的备份会显式校验失败；不自动转换、重置或重写学习数据，也未新增损坏主题的重置界面。真实原生窗口、本轮整机断网、macOS、干净机器与发行验收未执行。Batch 2–4 的页面、设置控件与弹窗重构继续按原计划验收。
+
+### 中式水墨背景替换（2026-12-02）
+
+按用户要求，`neo_ink` 背景替换为其提供并声明无版权限制的 `Misty Song Dynasty Mountain Landscape.png`。
+原始 PNG 保留于[资产目录](../apps/desktop/src/assets/README.md)，维持 1536×1024 构图、题字、宋代画风笔触与宣纸纹理；
+仅以 Pillow quality 81／method 6 编码为 171,050 字节 WebP，低于 180,000 字节预算。
+原始附件与仓库 PNG 的 SHA-256 一致；WebP 解码与尺寸检查通过，生产构建输出同样为 171,050 字节。
+这张图的权限记录依据用户声明，未标记为项目原创或重新授予 MIT 许可；先前 9,456 字节 SVG 导出图已停用。
+
+本轮 `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pnpm test:e2e shell.spec.ts --workers=2` 的 6 项测试通过（10.0 秒），
+覆盖两种窗口尺寸下三主题布局、零外部请求、键盘操作及减少动效／透明度。已检查 1180×800 的实际应用截图。
+本批 7 份文档链接专项检查与 `git diff --check` 通过；文档全检通过。
+日志及截图保留在 `target/ui-background/`。背景替换批次未重跑全量 535 项或 Rust 测试，未执行原生窗口与整机断网验收；随后继续实施 Batch 2，见下节。
+
+## UI 重构 Batch 2 开发验证（2026-12-02）
+
+[Batch 2](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 完成词典主阅读区／辅助侧栏、独立译义行、来源弹窗与多源活动指示条；朗读按钮保留完整标签及 44px 热区，微脉冲只随实际播放状态出现。变位沿用既有偏好与排序持久化，接入分段控制和响应式 23 区块网格，保留非颜色匹配标识与逐表达发音。翻译接入原文／服务与译文双栏，移除图片上传和粘贴图片入口，保留截图 OCR、原文编辑、取消／重试、选词查词与 5,000 字截断。
+
+来源弹窗复用共享 Radix Dialog。词典 iframe 沙箱、原生图片／IPC 校验、学习数据与在线翻译逻辑沿用现有实现。电子墨水主题的活动页签和朗读按钮使用容器对应前景色，黑底白字／白图标回归通过。
+
+| 命令／检查 | 本轮结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；构建保留主 JS 块超过 500 KB 的提示 |
+| `pnpm test:e2e 'dictionary.*spec.ts' 'core-.*spec.ts' 'example-.*spec.ts' 'conjugation.*spec.ts' translation.spec.ts ocr.spec.ts selection.spec.ts screen-capture.spec.ts 'speech.*spec.ts' lookup-layout.spec.ts --workers=4 --max-failures=8` | 最终 177 项通过，2.6 分钟，使用本机 Edge；日志 `target/ui-batch2/acceptance.log` |
+| `lookup-layout.spec.ts` | 8 项通过：三主题 × 桌面／360px 布局及无横向溢出，来源弹窗焦点循环／Esc／返回焦点，键盘页签指示条与减少动效，真实音频播放／暂停脉冲 |
+| `pnpm test:e2e ocr.spec.ts selection.spec.ts screen-capture.spec.ts --workers=3 --max-failures=3` | 27 项通过，15.5 秒；日志 `target/ui-batch2/input-final.log` |
+| 原生词典、变位、OCR 验收脚本 `node --check` | 语法通过；入口与标签已适配，未执行原生验收脚本 |
+| `pnpm test:docs`、`git diff --check` | 通过 |
+
+自动化覆盖真实本地 OCR、损坏／缺失资源、错误／重试、取消与迟到响应、翻译不完整结果、词典沙箱隔离与输入截断。截图位于 `target/ui-batch2/`，已抽查桌面词典／翻译、电子墨水词典及窄窗变位；静态设计检测仅提示既有变位匹配边线，该边线作为非颜色标识保留。
+
+本批未改 Rust，未重跑后端测试或全部应用 E2E；Batch 1 的后端结果保留。真实原生窗口、整机断网、macOS、干净机器与发行验收未执行。随后完成 Batch 3，见下节；完整重构已提交至 PR #242。
+
+## UI 重构 Batch 3 开发验证（2026-12-02）
+
+[Batch 3](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 完成生词／语法笔记双栏与窄窗列表往返。列表保留选择框、词头／标题、词频／CEFR、本地保存状态和时间；正文保留在详情中。草稿往返保留并恢复编辑焦点，生词保存操作置于编辑器顶部；显式取消仍触发未保存保护。分类、批量操作、编辑冲突与语法笔记／问答卡独立保存沿用现有实现。
+
+导入预览、映射与导出统一使用共享 Radix Dialog 与焦点循环。Tab／Shift+Tab 在弹窗内循环，Escape 调用现有取消逻辑，取消失败保留预览，成功关闭恢复格式触发器焦点；预览内保留替换文件入口。复习采用居中舞台、transform／opacity 答案揭示与评分按压反馈；1–4 快捷键忽略编辑控件、修饰键和重复键，同步提交锁防止重复评分，下一张卡恢复揭示按钮焦点。听音卡只有一个主播放按钮，词头、IPA 与释义在揭示前不挂载。
+
+| 命令／检查 | 本轮结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；主 JS 749.25 KB，保留超过 500 KB 的构建提示；日志 `target/ui-batch3-{lint,typecheck,build}.log` |
+| `pnpm test:e2e '(notebook\|notes-classification\|grammar-.*\|note-.*\|review.*\|queue-.*\|automatic-queue\|learning-layout\|example-speech\|frequency\|core-preservation)[.]spec[.]ts' --workers=3` | 264 项最终全部通过；主体运行 263 项通过（3.8 分钟），词频专题复跑 17 项全部通过（16.3 秒）；日志 `target/ui-batch3-regression.log`、`target/ui-batch3-frequency.log` |
+| `learning-layout.spec.ts` | 9 项通过：三主题 × `1180×800`／`360×600` 布局、零横向溢出与零外部 HTTP 请求、草稿／取消保护、连续键盘评分与重复提交隔离、听音隐词／减少动效、导入焦点循环／取消失败恢复 |
+| `pnpm test:docs`、`git diff --check` | 通过 |
+
+浏览器检查使用本机 Edge 和既有原生适配器 fixture、本地 Opus 音频；覆盖导入提交与失败、保存冲突、分类、队列额度／到期／撤销、音频恢复及学习数据保持。截图保留于 `target/ui-batch3/{notebook,grammar,review}-{theme}-{1180,360}.png`，已抽查桌面笔记、窄窗语法与电子墨水复习。布局参考 Modern Web Guidance 的响应式设计／CSS 布局指导；实现复用已有组件、浏览器弹窗与主题 token，未新增依赖、持久化或 IPC 变更。
+
+本批未改 Rust，未重跑后端测试或全部应用 E2E；真实原生窗口、整机断网、macOS、干净机器与发行验收未执行。随后完成 Batch 4，见下节；完整重构已提交至 PR #242。
+
+## UI 重构 Batch 4 综合验证（2026-12-02）
+
+[Batch 4](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 完成七组设置与全局模态流程。界面语言／主题使用原生单选卡片，选择仍在保存成功后确认；语音接入 80–240、步长 20 的 WPM 滑块，保留预设、当前选择试听与显式保存。复用 Button／Input，统一词典、资源、复习、快捷键、服务与备份表单；服务密钥继续使用密码输入，切换分组保留草稿。启动／恢复视图和运行状态沿用现有状态机。
+
+来源、导入导出、离开保护、恢复确认、词典重连、语法／分类删除与手动复习弹窗统一接入 `shadcn/ui`／Radix Dialog。公共 Portal 位于应用主题根下，保持主题继承并避开阅读卡片的磨砂层；Radix 提供焦点约束，受控关闭继续调用原有取消／保存逻辑，忙碌时保留弹窗。离开与恢复确认初始焦点落在继续编辑／取消操作；恢复勾选在重新打开时重置。听音播放仍使用同一音频实例及迟到响应隔离，关闭弹窗停止播放。弹窗仅使用 transform／opacity 过渡，沿用减少动效规则。
+
+Dialog／Slider 参考固定 `shadcn/ui` 提交，并接入 MIT 的 `@radix-ui/react-dialog` 1.3.1／`@radix-ui/react-slider` 1.6.1；[采用台账](ui-rebuild-plan.md#第三方组件与动效采用台账实施期填写)与[随包许可](../apps/desktop/public/notices/ui/README.md)已更新。布局和焦点处理参考 Modern Web Guidance；本批未改变存储、IPC、凭据保存或调度实现。
+
+| 命令／检查 | 本轮结果 |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | 通过，pnpm 11.25.0 |
+| `pnpm lint`、`pnpm typecheck`、生产前端构建 | 通过；Windows 构建包含前端构建，主 JS 788.67 KB（gzip 247.67 KB），保留超过 500 KB 的提示 |
+| `pnpm rust:fmt`、`pnpm rust:check` | 通过；保留既有 3 项桌面库未使用代码警告 |
+| `pnpm rust:test:build` → `pnpm test:rust` | 独立预编译后，264 项测试全部通过，保留执行硬 60 秒限时 |
+| `pnpm test:e2e --workers=4 --max-failures=8` | 560 项全部通过，6.0 分钟；日志 `target/ui-batch4-full-e2e-acceptance.log` |
+| `settings-layout.spec.ts` | 8 项通过：三主题 × `1180×800`／`360×600` 的七组设置、零横向溢出、服务草稿与密钥脱敏、恢复焦点循环／Esc／勾选重置、离开保存失败与减少动效 |
+| `pnpm desktop:build --no-bundle` | Windows release 构建通过；二进制 `target/release/lexique-desktop.exe`，Rust release 编译 2 分 28 秒 |
+| [原生 UI 验收脚本](../apps/desktop/e2e/native-ui-rebuild-check.mjs) | 3 组检查通过：UI 保存 WPM／语言／主题；离开 Escape 保持原数据、显式保存写入真实 SQLite；正常关闭与重启后偏好及完整记录保持一致；两次正常退出均为 0 |
+| 原生脚本清理 | `target/issue-75/ui-batch4-native-20261202-final/cleanup.json` 确认 hosts／workers／helpers 均为空；脚本沿用已有 60 秒硬限与独立目录保护 |
+| 新设置样式与 Dialog／Slider／界面偏好的静态设计检测 | 通过，0 项；日志 `target/ui-batch4-design-detect.json` |
+| `pnpm test:docs`、`git diff --check`、`git diff --cached --check` | 通过；新增原生验收脚本已登记到 Git |
+
+三主题 × 两种尺寸的七组设置截图保留于 `target/ui-batch4/{group}-{theme}-{width}.png`，已抽查桌面界面偏好与窄窗电子墨水服务设置。原生执行命令为 `node e2e/native-ui-rebuild-check.mjs ../../target/acceptance-20261128/Lexique-0.1.0-windows-x64-portable ../../target/release/lexique-desktop.exe ../../target/issue-75/ui-batch4-native-20261202-final`，工作目录 `apps/desktop`；资源沿用既有包，使用本轮新构建的二进制与新建独立数据目录。原生结果、截图与生命周期记录位于该目录，汇总日志为 `target/ui-batch4-native-acceptance-final.log`。全部命令日志位于 `target/ui-batch4-*.log`。
+
+断网验收按用户要求暂缓；未执行整机网络阻断。原生检查覆盖偏好保存、离开保护和重启持久化，未重新执行全部原生导入／备份／音频验收场景；其他平台、干净机器、签名安装与发行验收仍未执行。
+
+## UI 重构交付检查（2026-12-02）
+
+Batch 1–4 按 [UI 规格](ui-rebuild-spec.md) 完成。交付检查修正复习评分快捷键的模态边界：在例句原文的来源弹窗中按 1–4 不再评分后台卡片，关闭弹窗后恢复评分；手动复习弹窗内的评分仍可使用快捷键。实现沿用公共 Dialog 的焦点边界，无新增依赖或持久化改动。
+
+| 命令／检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；主 JS 788.78 KB（gzip 247.71 KB），保留既有包体提示 |
+| `pnpm test:e2e learning-layout.spec.ts settings-layout.spec.ts review.spec.ts --workers=4` | 90 项通过，覆盖模态边界、手动双卡、听音取消、设置与草稿；日志 `target/ui-wrap-focused.log` |
+| `pnpm test:e2e learning-layout.spec.ts --grep 'source dialog\|keyboard ratings' --workers=1` | 最终代码的 2 项快捷键检查通过；日志 `target/ui-wrap-shortcuts-final.log` |
+| `pnpm desktop:build --no-bundle` | 最终 Windows x64 release 构建通过；日志 `target/ui-wrap-native-build.log` |
+| 原生 UI 验收脚本 | 最终二进制的 3 组保存／离开保护／重启检查通过，两次正常退出为 0；结果与清理记录位于 `target/issue-75/ui-wrap-native-20261202/`，日志 `target/ui-wrap-native-acceptance.log` |
+| `pnpm test:docs`、`git diff --check`、`git diff --cached --check` | 通过，638 份文档、4,768 个本地链接无问题；日志 `target/ui-wrap-docs.log` |
+
+既有 560 项全量浏览器回归、264 项后端测试与 Batch 4 原生持久化结果保留在上节。断网验证继续按用户要求暂缓。三主题使用新枚举；旧主题偏好及包含旧主题值的快照按规格拒绝，不做隐式转换。旧版本不接受新主题值，回退应用须使用与旧版本匹配的既有备份；本次未执行数据迁移。
+
+## UI 验证缺陷与 CI 修复（2026-12-02）
+
+PR #242 的 `0f75eb2` 已通过全部 11 项 GitHub CI 检查，包含全量前端 E2E 和四目标原生检查。
+窄窗法语标签可内部换行，笔记日期按存储毫秒解析，来源／例句原文保持整行布局；语音设置采用窄窗堆叠 Grid，预设按钮标明当前选项。
+非活动备份面板不暴露 tabpanel 语义或进入键盘顺序，后台检查进度仍可见；空白全局查询不提交，电子墨水 Dialog 不位移或缩放，常规按钮与 Select 至少 40px。
+词典主阅读卡复用词频与 CEFR，来源和变位入口位于侧栏；收藏、保存与复制采用共享通知，收藏提示明确为未保存草稿。
+
+| 命令／检查 | 最终结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；保留主 JS 块体积提示 |
+| `pnpm test:e2e ui-regressions.spec.ts backup-preview.spec.ts --workers=4` | 57 项通过（26.1 秒）；`target/ui-bugs-accessibility-final.log` |
+| 四组受影响 E2E | 85 项通过（53.8 秒）；`target/ui-bugs-affected-final.log` |
+| `pnpm desktop:build --no-bundle` | Windows x64 构建通过；`target/ui-bugs-native-build-final.log` |
+| 原生 UI 保存／离开保护／重启检查 | 3 组通过，两次退出为 0；`target/issue-75/ui-bugs-native-20261202-final/results.json` 为 passed，`cleanup.json` 的 hosts／workers 为空、helpers 为 0；`target/ui-bugs-native-acceptance-final.log` |
+| `pnpm test:docs`、`git diff --cached --check` | 通过；638 份文档、4,779 个本地链接 |
+
+截图测试使用 Playwright `testInfo.outputPath` 保留 CI 产物，本地证据保留于 `target/ui-bugs-*`。
+停用 SVG 与原生 dialog 专属 CSS 已清理，用户 PNG 原图保留。
+Dialog 运行依赖许可和 tslib 0BSD／版权通知完整；react-remove-scroll-bar 2.3.8 的源码归档来源限制见[随包通知](../apps/desktop/public/notices/ui/README.md)。
+
+限制：macOS Intel 曾在同一提交超过 Rust 60 秒执行硬限，重跑通过，原慢速原因尚未确认。本轮不改 Rust、存储或 IPC；断网验收按用户要求跳过，其他平台 GUI、干净机器及正式发行未验收。
+
+## UI 二次验证修正与清理（2026-12-02）
+
+词典释义摘要在查询结果变化时更新，输入下一次查询不会重复读取当前 CEFR 或闪烁等级。
+零匹配结果保留来源侧栏与归属弹窗；360px 词典页签保持单行横向滚动，活动指示条对齐。
+词频标记使用自然高度，语法标题复用 40px Input。
+
+语音、复习、取词、截图、翻译服务、词典及界面设置复用成功 Toast，保存后离开在实际保存成功后提示。
+失败、待确认和浏览器临时偏好不显示保存成功；翻译保存不可用时保留密钥输入和错误。
+通知不抢焦点，聚焦时暂停，失焦后重新保留完整 4 秒；返回设置不会重复提示旧的保存结果。
+无调用的笔记保存状态、原生 dialog 与侧栏样式已删除，采用台账补齐自编 Toast。
+
+| 命令／检查 | 最终结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck` | 通过；`target/ui-second-{lint,typecheck}-final.log` |
+| `pnpm test:e2e conjugation-speech.spec.ts ui-followup.spec.ts ui-regressions.spec.ts interface-preferences.spec.ts dictionary-relink.spec.ts grammar-notes.spec.ts --workers=4 --max-failures=3` | 69 项通过（1.0 分钟）；`target/ui-second-affected-final.log` |
+| `pnpm test:e2e --workers=4 --max-failures=3` | 全量 586 项通过（6.7 分钟）；`target/ui-second-full-final.log` |
+| `pnpm desktop:build --no-bundle` | 前端与 Windows x64 release 构建通过；主 JS 791.59 KB（gzip 248.54 KB），保留体积提示和既有 3 项 Rust 未使用代码警告；`target/ui-second-native-build-final.log` |
+| 从 `apps/desktop` 执行 `node e2e/native-ui-rebuild-check.mjs ../../target/acceptance-20261128/Lexique-0.1.0-windows-x64-portable ../../target/release/lexique-desktop.exe ../../target/issue-75/ui-second-native-20261202-final` | 3 组真实保存／离开保护／重启检查通过，两次退出为 0；结果为 passed，自有 hosts／workers 为空、helpers 为 0；`target/ui-second-native-acceptance-final.log` |
+| `pnpm test:docs`、`git diff --cached --check` | 通过；638 份文档、4,780 个本地链接；`target/ui-second-docs-final.log` |
+
+限制：本轮未改 Rust、数据库、IPC 或凭据存储，后端测试沿用既有证据。断网验收按用户要求跳过；Safari 15.4 的 CSS `@layer`／`:has()` 支持边界仍需确认，其他平台 GUI、干净机器和正式发行未验收。间接运行依赖源码归档来源限制仍见[随包通知](../apps/desktop/public/notices/ui/README.md)。
+
+## 页面非功能文案清理（2026-12-02）
+
+中英法界面保留各页功能标题，移除学习口号、重复页面介绍、装饰编号、品牌副标题、开发预览徽标、查询示例及笔记详情占位说明。
+复习按键提示由按钮内的数字与可访问快捷键表达；发音按钮保留机器语音标识，正文不重复显示引擎说明。
+翻译输入仅提示 5,000 字上限；状态、错误、评分含义、来源许可和保存／恢复影响说明保留。
+对应未使用文案、介绍组件和样式已清理，页面内容区关联到现有功能标题。
+
+| 命令／检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/ui-copy-{lint,typecheck,build}.log`；保留主 JS 块体积提示 |
+| `pnpm test:docs`、`git diff --cached --check` | 通过；638 份文档、4,780 个本地链接；`target/ui-copy-docs.log` |
+| `pnpm test:e2e --workers=4 --max-failures=3` | 全量 584 项通过（6.3 分钟）；`target/ui-copy-e2e-acceptance.log`；覆盖三主题／窄窗、三语字段、来源、保存保护、复习、设置和翻译 |
+
+限制：本轮仅改界面文案及其呈现，未重跑 Rust、Windows 原生和发行验收；既有存储与原生证据保留。断网验收继续按用户要求跳过。
+
+## 界面布局与阅读样式修正（2026-12-03）
+
+应用标题与导航开关位于顶栏最左侧，词典和变位复用顶部搜索；页面及搜索区域外层透明，导航右侧保留细分隔线。变位操作区包含三种高亮、默认全部的语式筛选、可折叠的上下移动列表与恢复默认顺序；移动后其他区块补位，保存失败保持原顺序。翻译查词后仅一个变位按钮，词典入口保留为链接。新中式主题选项排在第一项，中英法标签与保存值一致。
+
+按本轮用户补充修正，手写字体仅点缀标题和导航菜单；词典词头、释义、变位词形、翻译正文及输入／操作按钮保留易读字体。变位表采用白底、按行等高；完整／主要动词以淡色背景高亮，词尾以主题主色及下划线标记，保留原有着色范围。浅米白背景减轻黄色，淡淡山水继续可见。字体本地随包，中文／数字与法语变音符号字形已核对；运行时字体共 3,396,968 字节。
+
+| 命令／检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/ui-refinement/{lint,typecheck,build}-reading-final.log`，保留既有主 JS 块大于 500 KB 的体积提示 |
+| `pnpm test:e2e --workers=6` | 字体点缀／白底／背景调淡补充前，全量 599 项通过（4.6 分钟）；`target/ui-refinement/e2e-frozen-final.log` |
+| `pnpm test:e2e conjugation-compact.spec.ts conjugation-coloring.spec.ts shell.spec.ts ui-refinement.spec.ts lookup-layout.spec.ts --workers=4` | 最终补充修正后 36 项通过（33.2 秒）；覆盖三主题、三语着色与主题标签、8 个页面、1366／820／360px 布局、字体边界、白底、文字对比度、共享搜索及翻译跳转；`target/ui-refinement/reading-verified.log` |
+| 截图检查 | 已检查填充内容的词典／变位及窄窗设置；截图在 `apps/desktop/test-results/`，先前全量证据保留在 `target/ui-refinement/full-e2e-results/` |
+
+过程结果：第一次全量为 598 通过、1 项点击超时，日志同时记录页面重新加载，发生于修改主题文案期间；停止源码编辑后全量通过。阅读样式检查初次为 35 通过、1 项失败，原因是旧测试仍要求斜体；按原型直立高亮调整断言后 36 项通过。
+
+限制：本轮未改 Rust、存储、IPC 或凭据；未重跑 Windows 原生窗口框架、真实存储、其他平台 GUI、干净机器和发行验收。字体加载后断网切页检查仅证明浏览器字体可继续使用，不代表完整离线发行验收。最后一轮补充后执行受影响页面检查，未重复全量 599 项。
+
+## UI 修正版便携验证包（2026-12-03）
+
+用户要求创建新验证包后，当前未提交界面修改已重新构建为 Windows x64 release，并使用固定清单一致的语音资源副本打包。独立输出为 `target/portable-ui-refinement-20261203/Lexique-0.1.0-windows-x64-portable-speech.zip`；旧交付和学习数据保留。
+
+| 命令／检查 | 结果 |
+| --- | --- |
+| 初始化 MSVC x64、固定 Cargo／Python 后 `pnpm desktop:build --no-bundle` | 通过；`target/ui-refinement/native-build.log`，保留既有 JS 体积提示及 3 项 Rust 未使用代码警告 |
+| `pnpm test:native:fixtures` | 2 项通过；`target/ui-refinement/package-fixtures-verified.log`。首次命中 Windows Store Python 别名失败，改用已有 Python 3.12 后通过 |
+| `scripts/package_portable.py`，固定语音资源／编码器／源码参数及独立输出目录 | ZIP 215,142,681 字节，解压文件 529,197,527 字节，1,250 个文件通过逐项／归档校验；ZIP SHA-256 `2e4efffeb7799207d54eede9427654faf8cf342cd99cd8c74e8f9740b5265e1b`，旁附 `.zip.sha256`；详情 `target/ui-refinement/package.json` |
+| 从 `apps/desktop` 执行 `node e2e/native-ui-rebuild-check.mjs`，资源与可执行文件均来自新包，目标为独立 `target/issue-75/ui-refinement-native-20261203` | 3 组原生保存／离开保护／重启检查通过，两次退出为 0；`results.json` 为 passed，清理结果记录于 `cleanup.json`；日志 `target/ui-refinement/native-acceptance.log` |
+
+包内 `Lexique.exe` 与本轮 release 二进制 SHA-256 均为 `97ddaf227a7a184e2e92f5e40d07b2f6209ea04d6b8312cfb0e7b1de2f230b50`。原语音证据目录缺少模型文件，改用已有 `speech-stage` 完整副本；固定 inventory 和逐文件校验保持一致，未改模型。
+
+限制：这是未签名的 Windows x64 验证包，需已有 WebView2；本轮未进行干净机器、其他平台 GUI、完整离线与发行验收，未重复后端全量测试。原生检查使用隔离学习库，不触及用户现有数据。
+
+## 一体式标题栏与更新验证包（2026-12-04）
+
+按用户截图移除主窗口独立系统标题栏，应用自绘标题栏与主体共用连续背景、无分隔边框，导航收纳按钮置于 Lexique 标题左侧。启动／恢复界面保留相同窗口控制；浏览器隐藏原生窗口按钮。标准窗口操作通过既有 RuntimeAdapter 的可选原生窗口能力提供，权限限定在 main 窗口；关闭继续触发既有原生协调及未保存编辑保护。
+
+| 命令／检查 | 结果 |
+| --- | --- |
+| 标题栏回归复现 | 修改前，按钮位于标题右侧的几何断言失败；`target/ui-refinement/titlebar-baseline.log` |
+| `pnpm test:e2e titlebar.spec.ts shell.spec.ts ui-refinement.spec.ts --workers=4` | 21 项通过；三主题、8 页面、1366／820／360px 布局、窗口状态及失败提示；`target/ui-refinement/titlebar-focused-verified.log` |
+| `pnpm test:e2e backup-restore.spec.ts conjugation-coloring.spec.ts --workers=2` | 10 项通过；启动／恢复断言保留领域写入门槛，允许窗口状态读取；`target/ui-refinement/titlebar-recovery-verified.log` |
+| `pnpm test:e2e --workers=6` | 最终完整回归 603 项通过（4.4 分钟）；`target/ui-refinement/titlebar-full-verified.log` |
+| `pnpm lint`、`pnpm typecheck` | 最终通过；`target/ui-refinement/titlebar-{lint,types}-final.log` |
+| `pnpm desktop:build --no-bundle` | 当前标题栏及权限配置的 Windows x64 release 构建通过（4 分 15 秒）；`target/ui-refinement/titlebar-native-build.log`，保留既有 JS 体积提示及 3 项 Rust 未使用代码警告 |
+| `node e2e/native-ui-rebuild-check.mjs`，使用新包资源和二进制、隔离目标 `target/issue-75/titlebar-native-20261204` | 6 组原生检查通过：系统装饰已关闭、按钮几何顺序、最大化／还原、标题栏原生双击、关闭保存保护、设置保存、重启保持及最小化；两次退出为 0，清理结果 hosts／workers 为空、helpers 为 0；`target/ui-refinement/titlebar-native-acceptance.log` |
+
+新交付为 `target/portable-titlebar-20261204/Lexique-0.1.0-windows-x64-portable-speech.zip`，包含既有语音资源：215,119,546 字节，1,250 个文件通过内容／归档校验；ZIP SHA-256 为 `e264f5dd7c7fad9f3071a5cb65a3578c0a35ac70bc3271c823e634e507841956`，旁附校验文件。包内二进制 SHA-256 为 `8dbf43218720b92b3cbfb6200ef3c3692a7077b3bb7e4f2af8c977740f971b54`；详情 `target/ui-refinement/titlebar-package.json`。旧交付和用户数据保留。
+
+已查看真实包内程序的 `target/issue-75/titlebar-native-20261204/native-titlebar.png`；浏览器预览窗口与开发服务均已关闭。窗口拖动及双击使用已安装 Tauri 2.12.5 的原生 drag-region 实现，按钮区域保持可交互；布局检查参考 Modern Web Guidance 的跨尺寸及交互目标要求。
+
+过程结果：第一次全量 600 项通过、3 项失败；两项启动保护测试仍把窗口状态查询当作领域调用，修正断言后通过。另一项多语言变位流程达到 30 秒超时，单独复验及最终全量通过，原超时原因未确定。测试替身的窗口响应移到调用边界后满足既有复杂度限制，行为保持一致。
+
+限制：macOS／Linux 的自绘标题栏、干净机器、完整离线及发行验收未执行；包未签名，仍需系统已有 WebView2。本轮不改 Rust 业务逻辑、存储格式或用户数据，未重复后端全量测试。
+
+## 新中式背景与随包核心词典修复（2026-12-04）
+
+新中式主题采用原型的多层阅读遮罩：浅米白底色、纵向渐变和正文中央的径向遮罩。山水仍可见，正文区域的图案更淡；易读正文、点缀手写标题和白底变位区块保持一致。
+
+隔离运行此前标题栏包后，`avoir`、`être`、`école` 的核心词典查询均返回 `corrupt: Resource checksum mismatch`，另外两份随包词典成功。该程序嵌入核心校验值 `e1f5dd40…`，而随包资源及其报告为 `9a65546c…`；当前 Python 3.12.13／SQLite 3.50.4 重建同一来源得到前者。构建脚本现在跟踪四类资源的生成报告；打包复用现有资源校验值检查二进制中的编译常量，拒绝程序与资源不配套的交付，不修改学习数据或放宽运行时校验。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 旧包实际查询、旧程序打包拦截 | 复现核心 `corrupt`；旧程序在生成交付目录前被拒绝；`target/ui-refinement/dictionary-red2.log`、`package-real-red.log` |
+| Python 打包回归 | 17 项通过，包含四类旧编译校验值的拒绝路径；`target/ui-refinement/package-verified.log` |
+| lint、typecheck、Rust 格式检查 | 通过；`target/ui-refinement/background-lint-final.log`、`background-typecheck.log`、`resource-format.log`；新增原生检查脚本另经 ESLint 检查 |
+| `pnpm desktop:build --no-bundle` | Windows x64 release 及前端构建通过（2 分 12 秒）；`target/ui-refinement/background-resource-build.log`；保留既有构建体积提示和未使用代码警告 |
+| 四组界面 E2E | 30 项通过，覆盖三主题、360／820／1366 像素及各页面，含白底表格、正文字体和标题栏；`target/ui-refinement/background-ui.log` |
+| `node e2e/native-dictionary-resource-check.mjs` | 使用新包及独立数据目录；三份词典对三个词的 9 次查询成功，核心结果通过真实 UI 展示，`avoir` 的 23 个变位区块正常且表格白底；`target/ui-refinement/dictionary-native-acceptance.log` |
+
+新完整验证包为 `target/portable-background-dictionary-20261204/Lexique-0.1.0-windows-x64-portable-speech.zip`：215,119,445 字节，1,250 个文件经归档内容检查；ZIP SHA-256 为 `4633f2b287489c984416a1376ff0e5cc9cbd9b684d75b924d44fdee8c4f517ea`，二进制 SHA-256 为 `03bbdb521445cf51c7894a01d8a7df22eaac483025b49e8702c7b98beae9198e`。包内程序与四类资源校验值配套；详情 `target/ui-refinement/background-dictionary-package.json`。
+
+已查看真实原生词典与变位截图；最终隔离证据在 `target/issue-75/dictionary-background-acceptance-20261204/`。浏览器预览和本轮开发服务已关闭，原生测试退出并清理所有自有进程；现有交付及用户学习数据保留。
+
+过程检查：最初原生脚本的输入定位不匹配，随后正确复现底层错误。打包回归首次运行发现局部变量覆盖包名，修正后 17 项通过。原生检查初次只复制词典、语音资源，补齐变位与词频资源后继续；白底断言改为实际的 `.conjugation-block`，最终通过。浏览器首次连接时 E2E 服务已退出，独立预览服务上检查完成且未见脚本错误。
+
+限制：本轮未重复未变更的后端全量测试；其他平台、干净机器、完整离线及正式发行验收未执行。包未签名，Windows 仍需已有 WebView2。
+
+## 新中式暖纸遮罩测试包（2026-12-04）
+
+Windows x64 测试包包含用户提供的山水渔舟背景与暖黄色纸面，单层阅读遮罩不透明度为中央 96%、过渡 94%、边缘 90%。
+交付为 `target/portable-ink-reading-20261204/Lexique-0.1.0-windows-x64-portable-speech.zip`，216,337,263 字节，包含语音资源；
+打包器核对 1,250 个文件及程序与四类资源的配套校验值，ZIP SHA-256 为 `28b6ce2609f02b7c9c233e8134cbf96dc35c8c3c7c5a69690e1c94cea58e809e`。
+
+`pnpm desktop:build --no-bundle`、2 项原生夹具检查、17 项便携打包回归、3 项语音打包检查通过；
+命令与结果保存在 `target/build-ink-test-package.ps1`、`target/ink-package-build.log` 和 `target/ink-package-report.json`。
+使用包内 EXE 和独立空白数据目录进行原生检查，三份随包词典对 `avoir`、`être`、`école` 的 9 次查询成功，
+`avoir` 变位资源正常；WebView2 解码新背景并显示加深遮罩，重启保留新中式主题，学习记录为 0，程序正常退出。
+报告、原生截图及进程清理记录保存在 `target/ink-package-evidence/`，执行记录为 `target/ink-package-native-smoke.log`。
+
+根据用户明确删除旧测试包及数据的要求，已删除 4 个旧 UI 交付目录和 3 个原生验证副本，包含对应的 7 个 `Lexique-data`；
+旧截图、报告与源码状态记录保留在 `target/ink-package-evidence/`，删除清单为 `target/ink-package-cleanup.json`。
+新交付不包含运行数据；本轮生成的隔离验证副本及数据已清理。
+
+限制：未重复未变更的后端全量测试，未进行语音试听、其他平台、干净机器或整机离线验收；测试包未签名，运行仍需已有 WebView2。
+
+## 翻译画布与统一工具栏（2026-12-05）
+
+新中式、电子墨水和灰色墨水共享顶部语言／截图／翻译工具栏、上下原文与译文画布和 340px 查词卡。
+工作区收窄时查词卡移至下方；编辑区宽度不超过 560px 时，截图和复制操作仅显示图标并保留无障碍名称。
+长译文在工作区滚动，顶部工具栏保持可见；原文朗读、清空和字数统计以及译文朗读、复制与对应文本相邻。
+查词及查词卡的变位操作统一显示为 `变位↗`，查词卡仅对动词显示该操作。
+原文与译文均保留语音操作；中文文本点击后提示“暂不支持中文语音。”，不发起合成请求。
+法语与英语使用已有朗读按钮及长度限制；中文点击显示不支持提示，自动检测原文在语言确认后允许朗读。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/translation-speech-{lint,typecheck,build}.log`；保留既有主 JS 块超过 500 KB 的构建提示 |
+| 翻译与布局 E2E | 40 项通过，覆盖三主题、360／720／1024／1366px、语言切换、OCR 后翻译、取消和错误提示、复制、名词／动词查词卡、长译文滚动及中文原文／译文朗读提示；中文点击未调用语音合成；`target/translation-speech-e2e.log` |
+| 主题截图检查 | 三主题桌面与窄屏已查看；截图保存在 `target/translation-layout-evidence/` |
+| Impeccable 变更检测 | 无机械检测项；`target/translation-impeccable-detect.json` |
+
+浏览器验证使用模拟 IPC；原生 Windows 包验收见下节，真实外部翻译服务和语音试听仍未执行。
+
+## 翻译界面 Windows 测试包（2026-12-05）
+
+交付为 `target/portable-translation-ui-20261205/Lexique-0.1.0-windows-x64-portable-speech.zip`，216,341,631 字节，包含最新三主题翻译布局、文本语音按钮、中文语音提示及随包语音资源。
+打包器检查 1,250 个文件和程序／资源配套校验值，新交付不包含 `Lexique-data`。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 原生夹具与打包回归 | 2 项原生夹具、17 项便携打包和 3 项语音打包检查通过；`target/translation-ui-package-{fixtures,tests,speech-tests}.log` |
+| Windows x64 release 构建与打包 | 通过；`target/build-translation-ui-package.ps1`、`target/translation-ui-package-build.log`、`target/translation-ui-package-report.json` |
+| 包内程序原生验收 | 三份词典的 9 次查询、`avoir` 变位和三主题查词卡通过；使用本地 HTTP 测试服务完成 3 次真实原生翻译调用，中文语音提示正常；重启保留新中式主题，学习记录为 0；`target/translation-ui-package-native-smoke.log` |
+| 原生截图及清理 | 截图、报告及进程退出记录保存于 `target/translation-ui-package-evidence/`；删除 1 个旧 UI 包及其 1 个旧数据目录，同时清理本轮原生验证副本与数据；`target/translation-ui-package-cleanup.json` |
+
+此前 `portable-ink-reading-20261204` 包及对应测试记录、设置已删除。源码、历史验证证据和无关学习数据保留。
+限制：未重复未变更的后端全量测试，未验证真实外部翻译服务、语音试听、其他平台、干净机器或整机离线；测试包未签名，运行需要已有 WebView2。
+
+## 法英模型语音与文件按钮主题（2026-12-05）
+
+原文与译文支持法语、英语模型朗读，仅中文显示不支持提示；自动检测原文在确认语言前不显示朗读按钮。
+英语语言参数通过 IPC、语音任务和驻留模型传递，使用现有语音缓存的语言字段区分法英音频；既有法语调用保持默认语言。
+设置中的原生文件选择按钮使用主题颜色、圆角、悬停与禁用样式，覆盖 MDX 导入、重新关联和 CEFR 文件选择。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/speech-file-{lint,typecheck,build}.log`；保留既有主 JS 块超过 500 KB 的提示 |
+| 语音入口与翻译 E2E | 62 项通过；`target/speech-file-final-e2e.log`，涵盖词典、例句、变位、翻译原文及译文的既有调用 |
+| 三主题布局及语言状态 E2E | 23 项通过；`target/speech-file-final-layout.log`，覆盖法英朗读、中文提示、自动检测、文件按钮颜色、导入与窄屏；已查看三主题截图 |
+| Rust 格式、workspace 编译及语音单元测试 | 通过；3 项语音测试覆盖法英规格、缓存键隔离、帧验证及既有缓存恢复；`target/speech-file-rust-{fmt,check}.log`、`target/speech-file-native-tests.log` |
+| `pnpm rust:test:build`、`pnpm test:rust` | 通过；`target/speech-file-storage-{precompile,tests}.log`；预编译独立于执行，保留硬 60 秒执行限制 |
+| Python 语音协议与工具回归 | 4 项协议及 9 项基线工具检查通过；`scripts/test_speech_protocol.py`、`target/speech-file-tooling.log` |
+| 真实模型合成 | Windows x64 CPU 驻留模型分别生成法语、英语 Ogg 音频，16,760／17,728 字节；`target/speech-file-model.log`、`target/speech-file-{fr,en}.ogg` |
+| Impeccable 变更检测 | 无机械检测项；`target/speech-file-impeccable.json` |
+
+本次未重新打包、人工试听、验证其他平台或干净机器。英语播放速度沿用现有法语 WPM 基准，尚未进行英语速度标定。

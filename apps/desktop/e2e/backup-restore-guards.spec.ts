@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { nativeFixture, record } from './native-fixture';
@@ -23,12 +24,12 @@ test('whole-backup restore waits for cancelled or failed draft saves before conf
   await page.getByRole('button', { name: '查词', exact: true }).click();
   await page.getByRole('button', { name: '加入生词本', exact: true }).click();
   await page.getByLabel('独立笔记').fill('Current note');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   const dialog = page.getByRole('dialog', { name: '有尚未保存的修改', exact: true });
   await dialog.getByRole('button', { name: '继续编辑', exact: true }).click();
   await expect(page.getByLabel('独立笔记')).toHaveValue('Current note');
   expect(await nativeCalls(page, 'backup_restore_start')).toEqual([]);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'backup');
   await dialog.getByRole('button', { name: '保存后离开', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Draft disk unavailable');
   expect(await nativeCalls(page, 'backup_restore_start')).toEqual([]);

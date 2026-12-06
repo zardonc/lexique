@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls.mjs';
 /* global process, window, console, setTimeout, clearTimeout */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -134,7 +135,7 @@ async function notes() {
 
 async function backup() {
   const original = await grammar(), originalCategories = await invoke('learning_categories');
-  await page.getByRole('banner').getByRole('combobox').first().selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.evaluate(async () => {
     window.grammarBackupEvents = [];

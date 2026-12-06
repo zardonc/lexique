@@ -247,7 +247,7 @@ fn empty_snapshot_contains_the_complete_portable_contract() {
     );
     assert_eq!(
         value["preferences"]["interface"],
-        serde_json::json!({"locale": "zh", "theme": "white"})
+        serde_json::json!({"locale": "zh", "theme": "neo_ink"})
     );
     assert_eq!(
         value["preferences"]["speech"],

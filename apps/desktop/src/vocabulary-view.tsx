@@ -16,13 +16,14 @@ import { CategoryPicker } from './learning-categories';
 import type { LearningCategories } from './learning-categories';
 import { SavedNoteExport } from './note-export';
 import { CefrRecordBadge } from './cefr';
+import { useToast } from './components/ui/toast';
 
 export function VocabularySummary({ snapshot, text, frequency, runtime }: { readonly snapshot: VocabularySnapshot; readonly text: NotebookText; readonly frequency?: ReactNode; readonly runtime?: RuntimeAdapter }) {
   return <section className="vocabulary-summary" aria-label={text.summary}>
     <h3><span lang="fr">{snapshot.headword}</span> {frequency} <CefrRecordBadge headword={snapshot.headword} digest={snapshot.digest} runtime={runtime} text={text.core} /></h3>
     {!snapshot.digest.length && <p>{text.interchange.missing}</p>}
     {snapshot.digest.map((entry, index) => entry.core ? <CoreSenseContent key={index} sense={entry.core} text={text.core} runtime={runtime} /> : <dl key={index}>
-      <dt>{text.pronunciation}</dt><dd lang="fr">{entry.pronunciations.join(' · ') || text.missing}</dd>
+      <dt>{text.pronunciation}</dt><dd lang="fr" className="ipa">{entry.pronunciations.join(' · ') || text.missing}</dd>
       <dt>{text.grammar}</dt><dd>{entry.grammar.join(' · ') || text.missing}</dd>
       <dt>{text.translation}</dt><dd lang="zh">{entry.translation || text.missing}</dd>
     </dl>)}
@@ -64,9 +65,10 @@ function Conflict({ notebook, text, runtime }: { readonly notebook: Notebook; re
 function SaveActions({ notebook, text, overLimit }: {
   readonly notebook: Notebook; readonly text: NotebookText; readonly overLimit: boolean;
 }) {
+  const notify = useToast();
   return <div className="actions"><button disabled={notebook.excerptPending || overLimit || notebook.meaningRequired || notebook.busy || !notebook.dirty}
-    onClick={() => { void notebook.save(); }}>{notebook.busy ? text.saving : text.save}</button>
-    <span role="status">{notebook.saved ? text.saved : notebook.dirty ? text.unsaved : ''}</span>
+    onClick={() => { void notebook.save().then((saved) => { if (saved) notify(text.saved); }); }}>{notebook.busy ? text.saving : text.save}</button>
+    <span role="status">{notebook.dirty ? text.unsaved : ''}</span>
     {notebook.meaningRequired && <p role="alert" className="runtime-error">{text.exampleSenseRequired}</p>}</div>;
 }
 
@@ -127,7 +129,8 @@ export function VocabularyEditor({ notebook, text, viewExisting, runtime, onRevi
   const exampleOverLimit = exampleTooLong(notebook.editor);
   const overLimit = characterCount(notes) > 20_000 || exampleOverLimit;
   return <section className="vocabulary-editor" aria-label={text.edit}>
-    <p className="eyebrow">{text.fallback}</p>{notebook.editor.record
+    <SaveActions notebook={notebook} text={text} overLimit={overLimit} />
+    {notebook.editor.record
       ? <SavedVocabularySummary snapshot={snapshot} text={text} runtime={runtime} /> : <VocabularySummary snapshot={snapshot} text={text} runtime={runtime} />}
     <SpeechButton key={snapshot.headword} word={snapshot.headword} runtime={runtime} text={text} />
     <label htmlFor="personal-notes">{text.notes}</label>
@@ -140,7 +143,6 @@ export function VocabularyEditor({ notebook, text, viewExisting, runtime, onRevi
     <ExampleEditor key={snapshot.headword} notebook={notebook} text={text} runtime={runtime} />
     {notebook.error && <p role="alert">{text.saveError}: {notebook.error}</p>}
     {notebook.audioError && <p role="alert">{text.listeningPending}: {notebook.audioError}</p>}
-    <SaveActions notebook={notebook} text={text} overLimit={overLimit} />
     <SavedNoteExport runtime={runtime} text={text.exportText} record={notebook.editor.record} disabled={notebook.busy} />
     {notebook.editor.record && <ReviewCards key={`${notebook.editor.record.id}-${notebook.version}`} record={notebook.editor.record} runtime={runtime} text={text} onChanged={onReviewChanged} />}
     {notebook.existing && <p role="status">{text.existing} <button onClick={viewExisting}>{text.view}</button></p>}

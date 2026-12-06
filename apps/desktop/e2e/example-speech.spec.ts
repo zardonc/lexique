@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { nativeFixture, record } from './native-fixture';
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { notebookMessages } from '../src/notebook-content';
 
 const audio = { bytes: [...readFileSync(new URL('../../../docs/evidence/issue-15/audio/native-ecole-female.opus', import.meta.url))], voice: 'female' };
 const saved = { ...record, example_fr: 'Une école.', example_zh: '学校。', example_sense: 0,
@@ -114,19 +115,19 @@ test('example switch cancels pending speech, retry reads new WPM, edits and navi
   await expect.poll(() => page.evaluate(() => window.examplePlayers.at(-1)?.paused)).toBe(true);
 });
 
-test('example controls are localized and invalid audio can retry without changing the draft', async ({ page }) => {
-  await nativeFixture(page, { vocabulary_list: [{ value: [saved] }],
-    speech_preview: [{ value: { bytes: [79, 103, 103, 83], voice: 'female' } }, { value: audio }] });
-  await open(page);
-  for (const [locale, label] of [['en', 'Play example'], ['fr', 'Écouter l’exemple'], ['zh', '播放例句']] as const) {
-    await page.getByLabel(/界面语言|Interface language|Langue de l’interface/).selectOption(locale);
-    await expect(page.getByRole('button', { name: new RegExp(`${label}: Une école`) })).toBeVisible();
-  }
-  const button = page.getByRole('button', { name: /播放例句: Une école/ });
-  await button.focus(); await button.press('Space');
-  await expect(page.getByRole('alert').filter({ hasText: '播放失败' })).toBeVisible();
-  await button.click();
-  await expect.poll(() => page.evaluate(() => window.examplePlayers.at(-1)?.currentTime ?? 0)).toBeGreaterThan(0);
-  await expect(page.getByRole('alert').filter({ hasText: '播放失败' })).toHaveCount(0);
-  await expect(page.locator('#example-fr')).toHaveValue(saved.example_fr);
-});
+for (const [locale, label] of [['en', 'Play example'], ['fr', 'Écouter l’exemple'], ['zh', '播放例句']] as const) {
+  test(`${locale} example controls retry invalid audio without changing the draft`, async ({ page }) => {
+    await nativeFixture(page, { vocabulary_list: [{ value: [saved] }], interface_preferences: [{ value: { locale, theme: 'neo_ink' } }],
+      speech_preview: [{ value: { bytes: [79, 103, 103, 83], voice: 'female' } }, { value: audio }] });
+    await page.goto('/');
+    await page.locator('.sidebar [data-page="2"]').click();
+    await page.locator('.vocabulary-list button').click();
+    const button = page.getByRole('button', { name: new RegExp(`${label}: Une école`) });
+    await button.focus(); await button.press('Space');
+    await expect(page.getByRole('alert').filter({ hasText: notebookMessages[locale].playbackError })).toBeVisible();
+    await button.click();
+    await expect.poll(() => page.evaluate(() => window.examplePlayers.at(-1)?.currentTime ?? 0)).toBeGreaterThan(0);
+    await expect(page.getByRole('alert').filter({ hasText: notebookMessages[locale].playbackError })).toHaveCount(0);
+    await expect(page.locator('#example-fr')).toHaveValue(saved.example_fr);
+  });
+}

@@ -102,16 +102,16 @@ async function saveDraft(part: 'note' | 'card' | 'all', state: GrammarEditor, sa
 
 export function useGrammarNotebook(runtime: RuntimeAdapter) {
   const [editor, setEditor] = useState<GrammarEditor | null>(null), [conflict, setConflict] = useState<GrammarRecord | null>(null);
-  const [saved, setSaved] = useState(false), [version, setVersion] = useState(0), action = useGrammarOperation();
+  const [version, setVersion] = useState(0), action = useGrammarOperation();
   const changed = () => setVersion((value) => value + 1);
-  const callbacks: SaveCallbacks = { accept: (value) => { setEditor(value); setSaved(true); setConflict(null); changed(); },
-    conflict: (record) => { setConflict(record); setSaved(false); changed(); } };
+  const callbacks: SaveCallbacks = { accept: (value) => { setEditor(value); setConflict(null); changed(); },
+    conflict: (record) => { setConflict(record); changed(); } };
   const noteSave = useGrammarNoteSave(runtime, callbacks), cardSave = useGrammarCardSave(runtime, callbacks);
-  function clear() { setEditor(null); setConflict(null); setSaved(false); action.reset(); noteSave.clear(); cardSave.clear(); }
+  function clear() { setEditor(null); setConflict(null); action.reset(); noteSave.clear(); cardSave.clear(); }
   function open(record: GrammarRecord) { clear(); setEditor(acceptRecord(record)); }
   function create() { clear(); setEditor({ record: null, title: '', body: '', category_ids: [], card: null }); }
   function change(fields: Partial<Pick<GrammarEditor, 'title' | 'body' | 'category_ids' | 'card'>>) {
-    setEditor((value) => value && { ...value, ...fields }); setSaved(false); action.reset();
+    setEditor((value) => value && { ...value, ...fields }); action.reset();
   }
   function commit(part: 'note' | 'card' | 'all') {
     return editor ? action.run(() => saveDraft(part, editor, { note: noteSave, card: cardSave })) : Promise.resolve(false);
@@ -136,7 +136,7 @@ export function useGrammarNotebook(runtime: RuntimeAdapter) {
     });
   }
   const noteDirty = editor !== null && (changedNote(editor) || noteSave.pending), cardDirty = editor !== null && (changedCard(editor) || cardSave.pending);
-  return { editor, conflict, saved, busy: action.busy, error: action.error, dirty: noteDirty || cardDirty, noteDirty, cardDirty, version,
+  return { editor, conflict, busy: action.busy, error: action.error, dirty: noteDirty || cardDirty, noteDirty, cardDirty, version,
     clear, open, create, change, makeCard, refresh, remove, save: () => commit('all'), saveNote: () => commit('note'), saveCard: () => commit('card'),
     adopt: () => { if (conflict) open(conflict); }, back: () => setConflict(null) };
 }

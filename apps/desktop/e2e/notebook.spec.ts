@@ -1,3 +1,4 @@
+import { chooseInterface, openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { collect, nativeFixture, record } from './native-fixture';
 
@@ -137,7 +138,7 @@ test('review management exposes persisted auto enrollment and word pause', async
   await nativeFixture(page, { vocabulary_list: [{ value: [record] }],
     review_cards: [{ value: [{ id: 1, kind: 'recognition' }, { id: 2, kind: 'listening' }] }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'review');
   await page.getByLabel('今后收藏自动加入复习').check();
   await expect(page.getByLabel('今后收藏自动加入复习')).toBeChecked();
   await page.getByRole('button', { name: '笔记', exact: true }).click();
@@ -146,7 +147,7 @@ test('review management exposes persisted auto enrollment and word pause', async
   await expect(page.getByText('复习已暂停', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '恢复复习', exact: true }).click();
   await expect(page.getByRole('button', { name: '暂停复习', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'review');
   await expect(page.getByLabel('今后收藏自动加入复习')).toBeChecked();
 });
 
@@ -320,11 +321,11 @@ test('all sort directions persist through the adapter and notebook works in thre
     await expect.poll(() => page.evaluate((expected) => window.testNative.calls.filter((call) =>
       call.command === 'vocabulary_list').at(-1)?.args?.sort === expected, sort)).toBe(true);
   }
-  await page.getByLabel('界面语言').selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   await expect(page.getByRole('searchbox', { name: 'Search headwords, summaries or notes' })).toBeVisible();
-  await page.getByLabel('Interface language').selectOption('fr');
+  await chooseInterface(page, 'locale', 'fr');
   await expect(page.getByRole('searchbox', { name: 'Rechercher dans les mots, résumés ou notes' })).toBeVisible();
-  await page.getByLabel('Langue de l’interface').selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.vocabulary-list button').click();
   await expect(page.getByLabel('独立笔记', { exact: true })).toBeFocused();

@@ -33,16 +33,6 @@ export function useOcrInput(runtime: RuntimeAdapter, selection: SelectionEvent |
   }, [selection]);
   useEffect(() => { if (image && selection?.kind === 'image' && selection.recognize) recognize(); }, [image]);
   useEffect(() => () => { request.current++; worker.current?.terminate(); window.clearTimeout(timeout.current); }, []);
-  async function importImage(file: File) {
-    cancel(); const identity = request.current;
-    setBusy(true);
-    try {
-      if (!file.size || file.size > 16 * 1024 * 1024) throw new Error('PNG/JPEG: 1–16 MiB');
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (identity === request.current) await runtime.importOcrImage(bytes);
-    } catch (cause) { if (identity === request.current) setError(errorMessage(cause)); }
-    finally { if (identity === request.current) setBusy(false); }
-  }
   function screen() { cancel(); void runtime.captureScreen().catch((cause: unknown) => setError(errorMessage(cause))); }
   function recognize() {
     if (!image) return;
@@ -66,5 +56,5 @@ export function useOcrInput(runtime: RuntimeAdapter, selection: SelectionEvent |
       timeout.current = window.setTimeout(() => fail('OCR timed out after 30 seconds'), 30_000);
     } catch (cause) { fail(errorMessage(cause)); }
   }
-  return { image, busy, progress, confidence, error, empty, importImage, recognize, screen, stop, cancel };
+  return { image, busy, progress, confidence, error, empty, recognize, screen, stop, cancel };
 }

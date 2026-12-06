@@ -28,6 +28,7 @@ export async function nativeCalls(page: Page, command: string) {
 
 export async function selectBackup(page: Page) {
   await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.locator('[data-settings-group="backup"]').click();
   await page.getByRole('button', { name: '选择备份', exact: true }).click();
 }
 

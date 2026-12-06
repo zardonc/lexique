@@ -77,6 +77,10 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
         if hashlib.sha256((frequency / filename).read_bytes()).hexdigest() != expected:
             raise ValueError(f"Release frequency source or notice differs: {filename}")
     verify(root, conjugation / "freedict-fra-eng-0.4.1")
+    for resource_name, resource_report in (("dictionary", report), ("core dictionary", core_report),
+                                  ("conjugation", conjugation_report), ("frequency", frequency_report)):
+        if resource_report["sqlite_sha256"].encode("ascii") not in binary:
+            raise ValueError(f"Executable {resource_name} checksum differs from the prepared resource; rebuild before packaging")
     core_admission = core_report["admission"]
     core_description = (
         f"Lexique FR–EN–ZH is a reviewed development core: {core_admission['accepted_groups']:,} of 4,087 frozen POS groups.\n"

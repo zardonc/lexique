@@ -23,7 +23,7 @@ function CommittedProgress({ batch, text }: { readonly batch: BatchReview; reado
 }
 
 export function BatchProgress({ batch, text }: { readonly batch: BatchReview; readonly text: NotebookText }) {
-  return <section aria-label={text.batchProgress}>
+  return <section className="batch-progress" aria-label={text.batchProgress}>
     {batch.working && <p role="status">{text.saving}</p>}
     {batch.error && <p role="alert">{text.reviewError}: {batch.error}</p>}
     {batch.pending && <button disabled={batch.working} onClick={() => { void batch.retry(); }}>{text.retry}</button>}

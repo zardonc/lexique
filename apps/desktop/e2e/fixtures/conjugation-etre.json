@@ -1,0 +1,5952 @@
+{
+  "lemma": "être",
+  "verb": {
+    "group": 3,
+    "group_status": "supported",
+    "auxiliaries": [
+      {
+        "lemma": "avoir",
+        "use": "intransitive; transitive"
+      }
+    ],
+    "auxiliary_status": "supported",
+    "ordinary_status": "supported",
+    "usage_labels": [
+      "intransitive",
+      "transitive"
+    ],
+    "source": {
+      "resource": "grammalecte-2.3.0",
+      "entry": "dVerb/être",
+      "raw_type": "0ei_____a",
+      "syntax": {
+        "resource": "lefff-syntax",
+        "entries": [
+          {
+            "file": "v_new.ilex",
+            "line": 280,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sn>",
+            "macros": "cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 281,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sn,Att:sa|sn|cla>",
+            "macros": "@AttSuj,cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 282,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sn,Dloc:de-sn>",
+            "macros": "cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 283,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sn,Loc:loc-sn|y>",
+            "macros": "cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 284,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sn,Obl:à-sn>",
+            "macros": "cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 285,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln,Obl:tps-sn>",
+            "macros": "cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 286,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sn,Obj:cla|sn,Obl:pour-sn>",
+            "macros": "cat=v",
+            "constructions": "%actif,%passif,%ppp_employé_comme_adj"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 287,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sn,Obl:de-sn>",
+            "macros": "cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 288,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sinf|sn|scompl,Att:sa,Obl:(à-sinf)>",
+            "macros": "@AttSuj,cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 289,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|sinf|sn|scompl,Obl:à-sinf>",
+            "macros": "cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v_new.ilex",
+            "line": 290,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|scompl|sinf|sn,Att:à-sinf>",
+            "macros": "@AttSuj,cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v.ilex",
+            "line": 5711,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|scompl|sinf|sn,Att:(sa|à-sinf|à-sn)>",
+            "macros": "@AttSuj,cat=v",
+            "constructions": "%actif"
+          },
+          {
+            "file": "v.ilex",
+            "line": 5712,
+            "entry": "être",
+            "pattern": "v-être",
+            "frame": "<Suj:cln|scompl|sinf|sn,Att:(sn|scompl|de-sinf)>",
+            "macros": "@AttSuj,cat=v",
+            "constructions": "%actif"
+          }
+        ]
+      }
+    },
+    "correction": null,
+    "blocks": {
+      "G": "supported",
+      "K": "supported",
+      "P": "supported",
+      "I": "supported",
+      "J": "supported",
+      "F": "supported",
+      "C": "supported",
+      "S": "supported",
+      "T": "supported",
+      "Y": "supported",
+      "W": "supported",
+      "PC": "supported",
+      "PQP": "supported",
+      "PA": "supported",
+      "FA": "supported",
+      "CP": "supported",
+      "SP": "supported",
+      "SQP": "supported",
+      "YP": "supported",
+      "WP": "supported",
+      "KP": "supported",
+      "GPP": "supported",
+      "GP": "supported"
+    }
+  },
+  "meanings": {
+    "status": "available",
+    "senses": [
+      {
+        "source_entry": 8471,
+        "source_sense": 1,
+        "headword": "être",
+        "use": "ordinary",
+        "labels": [],
+        "glosses": [
+          "be"
+        ]
+      }
+    ]
+  },
+  "cells": [
+    {
+      "source_line": 470087,
+      "form": "serions",
+      "lemma": "être",
+      "raw_tag": "C1p",
+      "tense": "C",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous serions"
+      ],
+      "coloring": {
+        "serions": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            2,
+            7
+          ]
+        },
+        "nous serions": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            5,
+            12
+          ],
+          "ending": [
+            7,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469832,
+      "form": "serais",
+      "lemma": "être",
+      "raw_tag": "C12s",
+      "tense": "C",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "je serais"
+      ],
+      "coloring": {
+        "serais": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "je serais": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            5,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469967,
+      "form": "seriez",
+      "lemma": "être",
+      "raw_tag": "C2p",
+      "tense": "C",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous seriez"
+      ],
+      "coloring": {
+        "seriez": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "vous seriez": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469832,
+      "form": "serais",
+      "lemma": "être",
+      "raw_tag": "C12s",
+      "tense": "C",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu serais"
+      ],
+      "coloring": {
+        "serais": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "tu serais": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            5,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469830,
+      "form": "seraient",
+      "lemma": "être",
+      "raw_tag": "C3p",
+      "tense": "C",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils seraient",
+        "elles seraient"
+      ],
+      "coloring": {
+        "seraient": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            0,
+            8
+          ],
+          "ending": [
+            2,
+            8
+          ]
+        },
+        "ils seraient": {
+          "verbal": [
+            [
+              4,
+              12
+            ]
+          ],
+          "main": [
+            4,
+            12
+          ],
+          "ending": [
+            6,
+            12
+          ]
+        },
+        "elles seraient": {
+          "verbal": [
+            [
+              6,
+              14
+            ]
+          ],
+          "main": [
+            6,
+            14
+          ],
+          "ending": [
+            8,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469834,
+      "form": "serait",
+      "lemma": "être",
+      "raw_tag": "C3s",
+      "tense": "C",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il serait",
+        "elle serait",
+        "on serait"
+      ],
+      "coloring": {
+        "serait": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "il serait": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            5,
+            9
+          ]
+        },
+        "elle serait": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        },
+        "on serait": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            5,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aurions été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous aurions été"
+      ],
+      "coloring": {
+        "aurions été": {
+          "verbal": [
+            [
+              0,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "nous aurions été": {
+          "verbal": [
+            [
+              5,
+              16
+            ]
+          ],
+          "main": [
+            13,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aurais été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aurais été"
+      ],
+      "coloring": {
+        "aurais été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "j’aurais été": {
+          "verbal": [
+            [
+              2,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "auriez été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous auriez été"
+      ],
+      "coloring": {
+        "auriez été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "vous auriez été": {
+          "verbal": [
+            [
+              5,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aurais été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu aurais été"
+      ],
+      "coloring": {
+        "aurais été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "tu aurais été": {
+          "verbal": [
+            [
+              3,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "auraient été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils auraient été",
+        "elles auraient été"
+      ],
+      "coloring": {
+        "auraient été": {
+          "verbal": [
+            [
+              0,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "ils auraient été": {
+          "verbal": [
+            [
+              4,
+              16
+            ]
+          ],
+          "main": [
+            13,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        },
+        "elles auraient été": {
+          "verbal": [
+            [
+              6,
+              18
+            ]
+          ],
+          "main": [
+            15,
+            18
+          ],
+          "ending": [
+            17,
+            18
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aurait été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "CP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il aurait été",
+        "elle aurait été",
+        "on aurait été"
+      ],
+      "coloring": {
+        "aurait été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "il aurait été": {
+          "verbal": [
+            [
+              3,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "elle aurait été": {
+          "verbal": [
+            [
+              5,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "on aurait été": {
+          "verbal": [
+            [
+              3,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 470153,
+      "form": "serons",
+      "lemma": "être",
+      "raw_tag": "F1p",
+      "tense": "F",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous serons"
+      ],
+      "coloring": {
+        "serons": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "nous serons": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469828,
+      "form": "serai",
+      "lemma": "être",
+      "raw_tag": "F1s",
+      "tense": "F",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "je serai"
+      ],
+      "coloring": {
+        "serai": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "je serai": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469902,
+      "form": "serez",
+      "lemma": "être",
+      "raw_tag": "F2p",
+      "tense": "F",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous serez"
+      ],
+      "coloring": {
+        "serez": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "vous serez": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469836,
+      "form": "seras",
+      "lemma": "être",
+      "raw_tag": "F2s",
+      "tense": "F",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu seras"
+      ],
+      "coloring": {
+        "seras": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "tu seras": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 470155,
+      "form": "seront",
+      "lemma": "être",
+      "raw_tag": "F3p",
+      "tense": "F",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils seront",
+        "elles seront"
+      ],
+      "coloring": {
+        "seront": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "ils seront": {
+          "verbal": [
+            [
+              4,
+              10
+            ]
+          ],
+          "main": [
+            4,
+            10
+          ],
+          "ending": [
+            6,
+            10
+          ]
+        },
+        "elles seront": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            6,
+            12
+          ],
+          "ending": [
+            8,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 469826,
+      "form": "sera",
+      "lemma": "être",
+      "raw_tag": "F3s",
+      "tense": "F",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il sera",
+        "elle sera",
+        "on sera"
+      ],
+      "coloring": {
+        "sera": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        },
+        "il sera": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            5,
+            7
+          ]
+        },
+        "elle sera": {
+          "verbal": [
+            [
+              5,
+              9
+            ]
+          ],
+          "main": [
+            5,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        },
+        "on sera": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            5,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aurons été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous aurons été"
+      ],
+      "coloring": {
+        "aurons été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "nous aurons été": {
+          "verbal": [
+            [
+              5,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aurai été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aurai été"
+      ],
+      "coloring": {
+        "aurai été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "j’aurai été": {
+          "verbal": [
+            [
+              2,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aurez été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous aurez été"
+      ],
+      "coloring": {
+        "aurez été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "vous aurez été": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "auras été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu auras été"
+      ],
+      "coloring": {
+        "auras été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "tu auras été": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "auront été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils auront été",
+        "elles auront été"
+      ],
+      "coloring": {
+        "auront été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "ils auront été": {
+          "verbal": [
+            [
+              4,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "elles auront été": {
+          "verbal": [
+            [
+              6,
+              16
+            ]
+          ],
+          "main": [
+            13,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aura été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "FA",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il aura été",
+        "elle aura été",
+        "on aura été"
+      ],
+      "coloring": {
+        "aura été": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "il aura été": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "elle aura été": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "on aura été": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 546001,
+      "form": "étant",
+      "lemma": "être",
+      "raw_tag": "G",
+      "tense": "G",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "étant"
+      ],
+      "coloring": {
+        "étant": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "en étant",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/gerund",
+      "tense": "GP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "en étant"
+      ],
+      "coloring": {
+        "en étant": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "en ayant été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "GPP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "en ayant été"
+      ],
+      "coloring": {
+        "en ayant été": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 546788,
+      "form": "étions",
+      "lemma": "être",
+      "raw_tag": "I1p",
+      "tense": "I",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous étions"
+      ],
+      "coloring": {
+        "étions": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            2,
+            6
+          ]
+        },
+        "nous étions": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            7,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 545548,
+      "form": "étais",
+      "lemma": "être",
+      "raw_tag": "I12s",
+      "tense": "I",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’étais"
+      ],
+      "coloring": {
+        "étais": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "j’étais": {
+          "verbal": [
+            [
+              2,
+              7
+            ]
+          ],
+          "main": [
+            2,
+            7
+          ],
+          "ending": [
+            4,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 546672,
+      "form": "étiez",
+      "lemma": "être",
+      "raw_tag": "I2p",
+      "tense": "I",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous étiez"
+      ],
+      "coloring": {
+        "étiez": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "vous étiez": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 545548,
+      "form": "étais",
+      "lemma": "être",
+      "raw_tag": "I12s",
+      "tense": "I",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu étais"
+      ],
+      "coloring": {
+        "étais": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "tu étais": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 545531,
+      "form": "étaient",
+      "lemma": "être",
+      "raw_tag": "I3p",
+      "tense": "I",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils étaient",
+        "elles étaient"
+      ],
+      "coloring": {
+        "étaient": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            2,
+            7
+          ]
+        },
+        "ils étaient": {
+          "verbal": [
+            [
+              4,
+              11
+            ]
+          ],
+          "main": [
+            4,
+            11
+          ],
+          "ending": [
+            6,
+            11
+          ]
+        },
+        "elles étaient": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            6,
+            13
+          ],
+          "ending": [
+            8,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 545550,
+      "form": "était",
+      "lemma": "être",
+      "raw_tag": "I3s",
+      "tense": "I",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il était",
+        "elle était",
+        "on était"
+      ],
+      "coloring": {
+        "était": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            2,
+            5
+          ]
+        },
+        "il était": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        },
+        "elle était": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        },
+        "on était": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 271669,
+      "form": "fûmes",
+      "lemma": "être",
+      "raw_tag": "J1p",
+      "tense": "J",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous fûmes"
+      ],
+      "coloring": {
+        "fûmes": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            1,
+            5
+          ]
+        },
+        "nous fûmes": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            6,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270308,
+      "form": "fus",
+      "lemma": "être",
+      "raw_tag": "J12s",
+      "tense": "J",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "je fus"
+      ],
+      "coloring": {
+        "fus": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "je fus": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 271674,
+      "form": "fûtes",
+      "lemma": "être",
+      "raw_tag": "J2p",
+      "tense": "J",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous fûtes"
+      ],
+      "coloring": {
+        "fûtes": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            1,
+            5
+          ]
+        },
+        "vous fûtes": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            6,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270308,
+      "form": "fus",
+      "lemma": "être",
+      "raw_tag": "J12s",
+      "tense": "J",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu fus"
+      ],
+      "coloring": {
+        "fus": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "tu fus": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270195,
+      "form": "furent",
+      "lemma": "être",
+      "raw_tag": "J3p",
+      "tense": "J",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils furent",
+        "elles furent"
+      ],
+      "coloring": {
+        "furent": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            1,
+            6
+          ]
+        },
+        "ils furent": {
+          "verbal": [
+            [
+              4,
+              10
+            ]
+          ],
+          "main": [
+            4,
+            10
+          ],
+          "ending": [
+            5,
+            10
+          ]
+        },
+        "elles furent": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            6,
+            12
+          ],
+          "ending": [
+            7,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270621,
+      "form": "fut",
+      "lemma": "être",
+      "raw_tag": "J3s",
+      "tense": "J",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il fut",
+        "elle fut",
+        "on fut"
+      ],
+      "coloring": {
+        "fut": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "il fut": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        },
+        "elle fut": {
+          "verbal": [
+            [
+              5,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            6,
+            8
+          ]
+        },
+        "on fut": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 548089,
+      "form": "été",
+      "lemma": "être",
+      "raw_tag": "K",
+      "tense": "K",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "été"
+      ],
+      "coloring": {
+        "été": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            2,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "été",
+      "lemma": "être",
+      "raw_tag": "grammalecte",
+      "tense": "K",
+      "person": null,
+      "number": "s",
+      "gender": "m",
+      "expressions": [
+        "été"
+      ],
+      "coloring": {
+        "été": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            2,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ayant été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "KP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "ayant été"
+      ],
+      "coloring": {
+        "ayant été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 475041,
+      "form": "sommes",
+      "lemma": "être",
+      "raw_tag": "P1p",
+      "tense": "P",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous sommes"
+      ],
+      "coloring": {
+        "sommes": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            3,
+            6
+          ]
+        },
+        "nous sommes": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            8,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 484866,
+      "form": "suis",
+      "lemma": "être",
+      "raw_tag": "P1s",
+      "tense": "P",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "je suis"
+      ],
+      "coloring": {
+        "suis": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        },
+        "je suis": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 549181,
+      "form": "êtes",
+      "lemma": "être",
+      "raw_tag": "P2p",
+      "tense": "P",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous êtes"
+      ],
+      "coloring": {
+        "êtes": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            1,
+            4
+          ]
+        },
+        "vous êtes": {
+          "verbal": [
+            [
+              5,
+              9
+            ]
+          ],
+          "main": [
+            5,
+            9
+          ],
+          "ending": [
+            6,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "es",
+      "lemma": "être",
+      "raw_tag": "P2s",
+      "tense": "P",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu es"
+      ],
+      "coloring": {
+        "es": {
+          "verbal": [
+            [
+              0,
+              2
+            ]
+          ],
+          "main": [
+            0,
+            2
+          ],
+          "ending": [
+            1,
+            2
+          ]
+        },
+        "tu es": {
+          "verbal": [
+            [
+              3,
+              5
+            ]
+          ],
+          "main": [
+            3,
+            5
+          ],
+          "ending": [
+            4,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 475459,
+      "form": "sont",
+      "lemma": "être",
+      "raw_tag": "P3p",
+      "tense": "P",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils sont",
+        "elles sont"
+      ],
+      "coloring": {
+        "sont": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            1,
+            4
+          ]
+        },
+        "ils sont": {
+          "verbal": [
+            [
+              4,
+              8
+            ]
+          ],
+          "main": [
+            4,
+            8
+          ],
+          "ending": [
+            5,
+            8
+          ]
+        },
+        "elles sont": {
+          "verbal": [
+            [
+              6,
+              10
+            ]
+          ],
+          "main": [
+            6,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 479877,
+      "form": "st",
+      "lemma": "être",
+      "raw_tag": "P3p",
+      "tense": "P",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils st",
+        "elles st"
+      ],
+      "coloring": {
+        "st": {
+          "verbal": [
+            [
+              0,
+              2
+            ]
+          ],
+          "main": [
+            0,
+            2
+          ],
+          "ending": null
+        },
+        "ils st": {
+          "verbal": [
+            [
+              4,
+              6
+            ]
+          ],
+          "main": [
+            4,
+            6
+          ],
+          "ending": null
+        },
+        "elles st": {
+          "verbal": [
+            [
+              6,
+              8
+            ]
+          ],
+          "main": [
+            6,
+            8
+          ],
+          "ending": null
+        }
+      }
+    },
+    {
+      "source_line": 247107,
+      "form": "est",
+      "lemma": "être",
+      "raw_tag": "P3s",
+      "tense": "P",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il est",
+        "elle est",
+        "on est"
+      ],
+      "coloring": {
+        "est": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            2,
+            3
+          ]
+        },
+        "il est": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "elle est": {
+          "verbal": [
+            [
+              5,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "on est": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eûmes été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous eûmes été"
+      ],
+      "coloring": {
+        "eûmes été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "nous eûmes été": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eus été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’eus été"
+      ],
+      "coloring": {
+        "eus été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "j’eus été": {
+          "verbal": [
+            [
+              2,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eûtes été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous eûtes été"
+      ],
+      "coloring": {
+        "eûtes été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "vous eûtes été": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eus été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu eus été"
+      ],
+      "coloring": {
+        "eus été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "tu eus été": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eurent été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils eurent été",
+        "elles eurent été"
+      ],
+      "coloring": {
+        "eurent été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "ils eurent été": {
+          "verbal": [
+            [
+              4,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "elles eurent été": {
+          "verbal": [
+            [
+              6,
+              16
+            ]
+          ],
+          "main": [
+            13,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eut été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PA",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il eut été",
+        "elle eut été",
+        "on eut été"
+      ],
+      "coloring": {
+        "eut été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "il eut été": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "elle eut été": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "on eut été": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avons été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous avons été"
+      ],
+      "coloring": {
+        "avons été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "nous avons été": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ai été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’ai été"
+      ],
+      "coloring": {
+        "ai été": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "j’ai été": {
+          "verbal": [
+            [
+              2,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avez été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous avez été"
+      ],
+      "coloring": {
+        "avez été": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "vous avez été": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "as été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu as été"
+      ],
+      "coloring": {
+        "as été": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            5,
+            6
+          ]
+        },
+        "tu as été": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ont été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils ont été",
+        "elles ont été"
+      ],
+      "coloring": {
+        "ont été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "ils ont été": {
+          "verbal": [
+            [
+              4,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "elles ont été": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "a été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PC",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il a été",
+        "elle a été",
+        "on a été"
+      ],
+      "coloring": {
+        "a été": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            2,
+            5
+          ],
+          "ending": [
+            4,
+            5
+          ]
+        },
+        "il a été": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "elle a été": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "on a été": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avions été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous avions été"
+      ],
+      "coloring": {
+        "avions été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "nous avions été": {
+          "verbal": [
+            [
+              5,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avais été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’avais été"
+      ],
+      "coloring": {
+        "avais été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "j’avais été": {
+          "verbal": [
+            [
+              2,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aviez été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous aviez été"
+      ],
+      "coloring": {
+        "aviez été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "vous aviez été": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avais été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu avais été"
+      ],
+      "coloring": {
+        "avais été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "tu avais été": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avaient été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils avaient été",
+        "elles avaient été"
+      ],
+      "coloring": {
+        "avaient été": {
+          "verbal": [
+            [
+              0,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "ils avaient été": {
+          "verbal": [
+            [
+              4,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "elles avaient été": {
+          "verbal": [
+            [
+              6,
+              17
+            ]
+          ],
+          "main": [
+            14,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avait été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "PQP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il avait été",
+        "elle avait été",
+        "on avait été"
+      ],
+      "coloring": {
+        "avait été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "il avait été": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "elle avait été": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "on avait été": {
+          "verbal": [
+            [
+              3,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 478187,
+      "form": "soyons",
+      "lemma": "être",
+      "raw_tag": "S1p",
+      "tense": "S",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous soyons",
+        "que nous soyons"
+      ],
+      "coloring": {
+        "soyons": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            3,
+            6
+          ]
+        },
+        "nous soyons": {
+          "verbal": [
+            [
+              5,
+              11
+            ]
+          ],
+          "main": [
+            5,
+            11
+          ],
+          "ending": [
+            8,
+            11
+          ]
+        },
+        "que nous soyons": {
+          "verbal": [
+            [
+              9,
+              15
+            ]
+          ],
+          "main": [
+            9,
+            15
+          ],
+          "ending": [
+            12,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 473966,
+      "form": "sois",
+      "lemma": "être",
+      "raw_tag": "S1s",
+      "tense": "S",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "je sois",
+        "que je sois"
+      ],
+      "coloring": {
+        "sois": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        },
+        "je sois": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "que je sois": {
+          "verbal": [
+            [
+              7,
+              11
+            ]
+          ],
+          "main": [
+            7,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 478183,
+      "form": "soyez",
+      "lemma": "être",
+      "raw_tag": "S2p",
+      "tense": "S",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous soyez",
+        "que vous soyez"
+      ],
+      "coloring": {
+        "soyez": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            3,
+            5
+          ]
+        },
+        "vous soyez": {
+          "verbal": [
+            [
+              5,
+              10
+            ]
+          ],
+          "main": [
+            5,
+            10
+          ],
+          "ending": [
+            8,
+            10
+          ]
+        },
+        "que vous soyez": {
+          "verbal": [
+            [
+              9,
+              14
+            ]
+          ],
+          "main": [
+            9,
+            14
+          ],
+          "ending": [
+            12,
+            14
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 473967,
+      "form": "sois",
+      "lemma": "être",
+      "raw_tag": "S2s",
+      "tense": "S",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu sois",
+        "que tu sois"
+      ],
+      "coloring": {
+        "sois": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        },
+        "tu sois": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "que tu sois": {
+          "verbal": [
+            [
+              7,
+              11
+            ]
+          ],
+          "main": [
+            7,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 473881,
+      "form": "soient",
+      "lemma": "être",
+      "raw_tag": "S3p",
+      "tense": "S",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils soient",
+        "qu’ils soient",
+        "elles soient",
+        "qu’elles soient"
+      ],
+      "coloring": {
+        "soient": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            3,
+            6
+          ]
+        },
+        "ils soient": {
+          "verbal": [
+            [
+              4,
+              10
+            ]
+          ],
+          "main": [
+            4,
+            10
+          ],
+          "ending": [
+            7,
+            10
+          ]
+        },
+        "qu’ils soient": {
+          "verbal": [
+            [
+              7,
+              13
+            ]
+          ],
+          "main": [
+            7,
+            13
+          ],
+          "ending": [
+            10,
+            13
+          ]
+        },
+        "elles soient": {
+          "verbal": [
+            [
+              6,
+              12
+            ]
+          ],
+          "main": [
+            6,
+            12
+          ],
+          "ending": [
+            9,
+            12
+          ]
+        },
+        "qu’elles soient": {
+          "verbal": [
+            [
+              9,
+              15
+            ]
+          ],
+          "main": [
+            9,
+            15
+          ],
+          "ending": [
+            12,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 473972,
+      "form": "soit",
+      "lemma": "être",
+      "raw_tag": "S3s",
+      "tense": "S",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il soit",
+        "qu’il soit",
+        "elle soit",
+        "qu’elle soit",
+        "on soit",
+        "qu’on soit"
+      ],
+      "coloring": {
+        "soit": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        },
+        "il soit": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "qu’il soit": {
+          "verbal": [
+            [
+              6,
+              10
+            ]
+          ],
+          "main": [
+            6,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "elle soit": {
+          "verbal": [
+            [
+              5,
+              9
+            ]
+          ],
+          "main": [
+            5,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "qu’elle soit": {
+          "verbal": [
+            [
+              8,
+              12
+            ]
+          ],
+          "main": [
+            8,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "on soit": {
+          "verbal": [
+            [
+              3,
+              7
+            ]
+          ],
+          "main": [
+            3,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "qu’on soit": {
+          "verbal": [
+            [
+              6,
+              10
+            ]
+          ],
+          "main": [
+            6,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ayons été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous ayons été",
+        "que nous ayons été"
+      ],
+      "coloring": {
+        "ayons été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "nous ayons été": {
+          "verbal": [
+            [
+              5,
+              14
+            ]
+          ],
+          "main": [
+            11,
+            14
+          ],
+          "ending": [
+            13,
+            14
+          ]
+        },
+        "que nous ayons été": {
+          "verbal": [
+            [
+              9,
+              18
+            ]
+          ],
+          "main": [
+            15,
+            18
+          ],
+          "ending": [
+            17,
+            18
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aie été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’aie été",
+        "que j’aie été"
+      ],
+      "coloring": {
+        "aie été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "j’aie été": {
+          "verbal": [
+            [
+              2,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "que j’aie été": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ayez été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous ayez été",
+        "que vous ayez été"
+      ],
+      "coloring": {
+        "ayez été": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "vous ayez été": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "que vous ayez été": {
+          "verbal": [
+            [
+              9,
+              17
+            ]
+          ],
+          "main": [
+            14,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aies été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu aies été",
+        "que tu aies été"
+      ],
+      "coloring": {
+        "aies été": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        },
+        "tu aies été": {
+          "verbal": [
+            [
+              3,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "que tu aies été": {
+          "verbal": [
+            [
+              7,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aient été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils aient été",
+        "qu’ils aient été",
+        "elles aient été",
+        "qu’elles aient été"
+      ],
+      "coloring": {
+        "aient été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "ils aient été": {
+          "verbal": [
+            [
+              4,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "qu’ils aient été": {
+          "verbal": [
+            [
+              7,
+              16
+            ]
+          ],
+          "main": [
+            13,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        },
+        "elles aient été": {
+          "verbal": [
+            [
+              6,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "qu’elles aient été": {
+          "verbal": [
+            [
+              9,
+              18
+            ]
+          ],
+          "main": [
+            15,
+            18
+          ],
+          "ending": [
+            17,
+            18
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ait été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il ait été",
+        "qu’il ait été",
+        "elle ait été",
+        "qu’elle ait été",
+        "on ait été",
+        "qu’on ait été"
+      ],
+      "coloring": {
+        "ait été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "il ait été": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "qu’il ait été": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "elle ait été": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "qu’elle ait été": {
+          "verbal": [
+            [
+              8,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "on ait été": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "qu’on ait été": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eussions été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous eussions été",
+        "que nous eussions été"
+      ],
+      "coloring": {
+        "eussions été": {
+          "verbal": [
+            [
+              0,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "nous eussions été": {
+          "verbal": [
+            [
+              5,
+              17
+            ]
+          ],
+          "main": [
+            14,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        },
+        "que nous eussions été": {
+          "verbal": [
+            [
+              9,
+              21
+            ]
+          ],
+          "main": [
+            18,
+            21
+          ],
+          "ending": [
+            20,
+            21
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eusse été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "j’eusse été",
+        "que j’eusse été"
+      ],
+      "coloring": {
+        "eusse été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        },
+        "j’eusse été": {
+          "verbal": [
+            [
+              2,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "que j’eusse été": {
+          "verbal": [
+            [
+              6,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eussiez été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous eussiez été",
+        "que vous eussiez été"
+      ],
+      "coloring": {
+        "eussiez été": {
+          "verbal": [
+            [
+              0,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "vous eussiez été": {
+          "verbal": [
+            [
+              5,
+              16
+            ]
+          ],
+          "main": [
+            13,
+            16
+          ],
+          "ending": [
+            15,
+            16
+          ]
+        },
+        "que vous eussiez été": {
+          "verbal": [
+            [
+              9,
+              20
+            ]
+          ],
+          "main": [
+            17,
+            20
+          ],
+          "ending": [
+            19,
+            20
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eusses été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu eusses été",
+        "que tu eusses été"
+      ],
+      "coloring": {
+        "eusses été": {
+          "verbal": [
+            [
+              0,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "tu eusses été": {
+          "verbal": [
+            [
+              3,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "que tu eusses été": {
+          "verbal": [
+            [
+              7,
+              17
+            ]
+          ],
+          "main": [
+            14,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eussent été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils eussent été",
+        "qu’ils eussent été",
+        "elles eussent été",
+        "qu’elles eussent été"
+      ],
+      "coloring": {
+        "eussent été": {
+          "verbal": [
+            [
+              0,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            10,
+            11
+          ]
+        },
+        "ils eussent été": {
+          "verbal": [
+            [
+              4,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "qu’ils eussent été": {
+          "verbal": [
+            [
+              7,
+              18
+            ]
+          ],
+          "main": [
+            15,
+            18
+          ],
+          "ending": [
+            17,
+            18
+          ]
+        },
+        "elles eussent été": {
+          "verbal": [
+            [
+              6,
+              17
+            ]
+          ],
+          "main": [
+            14,
+            17
+          ],
+          "ending": [
+            16,
+            17
+          ]
+        },
+        "qu’elles eussent été": {
+          "verbal": [
+            [
+              9,
+              20
+            ]
+          ],
+          "main": [
+            17,
+            20
+          ],
+          "ending": [
+            19,
+            20
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "eût été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "SQP",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il eût été",
+        "qu’il eût été",
+        "elle eût été",
+        "qu’elle eût été",
+        "on eût été",
+        "qu’on eût été"
+      ],
+      "coloring": {
+        "eût été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        },
+        "il eût été": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "qu’il eût été": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        },
+        "elle eût été": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            9,
+            12
+          ],
+          "ending": [
+            11,
+            12
+          ]
+        },
+        "qu’elle eût été": {
+          "verbal": [
+            [
+              8,
+              15
+            ]
+          ],
+          "main": [
+            12,
+            15
+          ],
+          "ending": [
+            14,
+            15
+          ]
+        },
+        "on eût été": {
+          "verbal": [
+            [
+              3,
+              10
+            ]
+          ],
+          "main": [
+            7,
+            10
+          ],
+          "ending": [
+            9,
+            10
+          ]
+        },
+        "qu’on eût été": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            10,
+            13
+          ],
+          "ending": [
+            12,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270557,
+      "form": "fussions",
+      "lemma": "être",
+      "raw_tag": "T1p",
+      "tense": "T",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "nous fussions",
+        "que nous fussions"
+      ],
+      "coloring": {
+        "fussions": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            0,
+            8
+          ],
+          "ending": [
+            1,
+            8
+          ]
+        },
+        "nous fussions": {
+          "verbal": [
+            [
+              5,
+              13
+            ]
+          ],
+          "main": [
+            5,
+            13
+          ],
+          "ending": [
+            6,
+            13
+          ]
+        },
+        "que nous fussions": {
+          "verbal": [
+            [
+              9,
+              17
+            ]
+          ],
+          "main": [
+            9,
+            17
+          ],
+          "ending": [
+            10,
+            17
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270549,
+      "form": "fusse",
+      "lemma": "être",
+      "raw_tag": "T1s",
+      "tense": "T",
+      "person": "1",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "je fusse",
+        "que je fusse"
+      ],
+      "coloring": {
+        "fusse": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            1,
+            5
+          ]
+        },
+        "je fusse": {
+          "verbal": [
+            [
+              3,
+              8
+            ]
+          ],
+          "main": [
+            3,
+            8
+          ],
+          "ending": [
+            4,
+            8
+          ]
+        },
+        "que je fusse": {
+          "verbal": [
+            [
+              7,
+              12
+            ]
+          ],
+          "main": [
+            7,
+            12
+          ],
+          "ending": [
+            8,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270555,
+      "form": "fussiez",
+      "lemma": "être",
+      "raw_tag": "T2p",
+      "tense": "T",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "vous fussiez",
+        "que vous fussiez"
+      ],
+      "coloring": {
+        "fussiez": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            1,
+            7
+          ]
+        },
+        "vous fussiez": {
+          "verbal": [
+            [
+              5,
+              12
+            ]
+          ],
+          "main": [
+            5,
+            12
+          ],
+          "ending": [
+            6,
+            12
+          ]
+        },
+        "que vous fussiez": {
+          "verbal": [
+            [
+              9,
+              16
+            ]
+          ],
+          "main": [
+            9,
+            16
+          ],
+          "ending": [
+            10,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270553,
+      "form": "fusses",
+      "lemma": "être",
+      "raw_tag": "T2s",
+      "tense": "T",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "tu fusses",
+        "que tu fusses"
+      ],
+      "coloring": {
+        "fusses": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            1,
+            6
+          ]
+        },
+        "tu fusses": {
+          "verbal": [
+            [
+              3,
+              9
+            ]
+          ],
+          "main": [
+            3,
+            9
+          ],
+          "ending": [
+            4,
+            9
+          ]
+        },
+        "que tu fusses": {
+          "verbal": [
+            [
+              7,
+              13
+            ]
+          ],
+          "main": [
+            7,
+            13
+          ],
+          "ending": [
+            8,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 270551,
+      "form": "fussent",
+      "lemma": "être",
+      "raw_tag": "T3p",
+      "tense": "T",
+      "person": "3",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ils fussent",
+        "qu’ils fussent",
+        "elles fussent",
+        "qu’elles fussent"
+      ],
+      "coloring": {
+        "fussent": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            0,
+            7
+          ],
+          "ending": [
+            1,
+            7
+          ]
+        },
+        "ils fussent": {
+          "verbal": [
+            [
+              4,
+              11
+            ]
+          ],
+          "main": [
+            4,
+            11
+          ],
+          "ending": [
+            5,
+            11
+          ]
+        },
+        "qu’ils fussent": {
+          "verbal": [
+            [
+              7,
+              14
+            ]
+          ],
+          "main": [
+            7,
+            14
+          ],
+          "ending": [
+            8,
+            14
+          ]
+        },
+        "elles fussent": {
+          "verbal": [
+            [
+              6,
+              13
+            ]
+          ],
+          "main": [
+            6,
+            13
+          ],
+          "ending": [
+            7,
+            13
+          ]
+        },
+        "qu’elles fussent": {
+          "verbal": [
+            [
+              9,
+              16
+            ]
+          ],
+          "main": [
+            9,
+            16
+          ],
+          "ending": [
+            10,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 271672,
+      "form": "fût",
+      "lemma": "être",
+      "raw_tag": "T3s",
+      "tense": "T",
+      "person": "3",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "il fût",
+        "qu’il fût",
+        "elle fût",
+        "qu’elle fût",
+        "on fût",
+        "qu’on fût"
+      ],
+      "coloring": {
+        "fût": {
+          "verbal": [
+            [
+              0,
+              3
+            ]
+          ],
+          "main": [
+            0,
+            3
+          ],
+          "ending": [
+            1,
+            3
+          ]
+        },
+        "il fût": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        },
+        "qu’il fût": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        },
+        "elle fût": {
+          "verbal": [
+            [
+              5,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            6,
+            8
+          ]
+        },
+        "qu’elle fût": {
+          "verbal": [
+            [
+              8,
+              11
+            ]
+          ],
+          "main": [
+            8,
+            11
+          ],
+          "ending": [
+            9,
+            11
+          ]
+        },
+        "on fût": {
+          "verbal": [
+            [
+              3,
+              6
+            ]
+          ],
+          "main": [
+            3,
+            6
+          ],
+          "ending": [
+            4,
+            6
+          ]
+        },
+        "qu’on fût": {
+          "verbal": [
+            [
+              6,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            7,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 549184,
+      "form": "être",
+      "lemma": "être",
+      "raw_tag": "W",
+      "tense": "W",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "être"
+      ],
+      "coloring": {
+        "être": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            2,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "avoir été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "WP",
+      "person": null,
+      "number": null,
+      "gender": null,
+      "expressions": [
+        "avoir été"
+      ],
+      "coloring": {
+        "avoir été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 478188,
+      "form": "soyons",
+      "lemma": "être",
+      "raw_tag": "Y1p",
+      "tense": "Y",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "soyons"
+      ],
+      "coloring": {
+        "soyons": {
+          "verbal": [
+            [
+              0,
+              6
+            ]
+          ],
+          "main": [
+            0,
+            6
+          ],
+          "ending": [
+            3,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 478184,
+      "form": "soyez",
+      "lemma": "être",
+      "raw_tag": "Y2p",
+      "tense": "Y",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "soyez"
+      ],
+      "coloring": {
+        "soyez": {
+          "verbal": [
+            [
+              0,
+              5
+            ]
+          ],
+          "main": [
+            0,
+            5
+          ],
+          "ending": [
+            3,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 473968,
+      "form": "sois",
+      "lemma": "être",
+      "raw_tag": "Y2s",
+      "tense": "Y",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "sois"
+      ],
+      "coloring": {
+        "sois": {
+          "verbal": [
+            [
+              0,
+              4
+            ]
+          ],
+          "main": [
+            0,
+            4
+          ],
+          "ending": [
+            3,
+            4
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ayons été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "YP",
+      "person": "1",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ayons été"
+      ],
+      "coloring": {
+        "ayons été": {
+          "verbal": [
+            [
+              0,
+              9
+            ]
+          ],
+          "main": [
+            6,
+            9
+          ],
+          "ending": [
+            8,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "ayez été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "YP",
+      "person": "2",
+      "number": "p",
+      "gender": null,
+      "expressions": [
+        "ayez été"
+      ],
+      "coloring": {
+        "ayez été": {
+          "verbal": [
+            [
+              0,
+              8
+            ]
+          ],
+          "main": [
+            5,
+            8
+          ],
+          "ending": [
+            7,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "source_line": 245111,
+      "form": "aie été",
+      "lemma": "être",
+      "raw_tag": "ordinary/v1/avoir/intransitive; transitive",
+      "tense": "YP",
+      "person": "2",
+      "number": "s",
+      "gender": null,
+      "expressions": [
+        "aie été"
+      ],
+      "coloring": {
+        "aie été": {
+          "verbal": [
+            [
+              0,
+              7
+            ]
+          ],
+          "main": [
+            4,
+            7
+          ],
+          "ending": [
+            6,
+            7
+          ]
+        }
+      }
+    }
+  ]
+}

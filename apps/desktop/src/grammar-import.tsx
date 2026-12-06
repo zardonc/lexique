@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ImportPreviewDialog } from './components/ui/import-preview-dialog';
 import type { NotebookText } from './notebook-content';
 import type { RuntimeAdapter } from './platform/runtime';
 import type { GrammarImportMapping, GrammarImportPreview, GrammarImportResult } from './platform/grammar-import';
@@ -133,13 +134,23 @@ export function GrammarImport({ runtime, text, onSaved, onOpen, onPrepare }: {
   readonly onOpen: (record: ReviewRecord) => void; readonly onPrepare: (action: () => void) => void;
 }) {
   const state = useGrammarImport(runtime, onSaved, text), labels = text.grammarImport;
+  const triggers = useRef<HTMLDivElement>(null);
   return <section aria-label={labels.open}>
-    <button disabled={state.busy} onClick={() => onPrepare(() => state.select())}>{labels.open}</button>
-    <button disabled={state.busy} onClick={() => onPrepare(() => state.select('markdown'))}>{labels.markdown}</button>
-    <button disabled={state.busy} onClick={() => onPrepare(() => state.select('zip'))}>{labels.zip}</button><p>{labels.columns}</p>
-    <Mapping state={state} text={text} />
+    <div ref={triggers} hidden={!!state.preview}>
+    <button data-format="csv" disabled={state.busy} onClick={() => onPrepare(() => state.select())}>{labels.open}</button>
+    <button data-format="markdown" disabled={state.busy} onClick={() => onPrepare(() => state.select('markdown'))}>{labels.markdown}</button>
+    <button data-format="zip" disabled={state.busy} onClick={() => onPrepare(() => state.select('zip'))}>{labels.zip}</button><p>{labels.columns}</p>
+    {!state.preview && <Mapping state={state} text={text} />}
     {state.busy && <p>{text.interchange.busy}</p>}
-    {state.error && <p role="alert">{state.error}</p>}
-    <Preview state={state} text={text} /><Saved state={state} text={text} onOpen={onOpen} />
+    {!state.preview && state.error && <p role="alert">{state.error}</p>}
+    </div>
+    <ImportPreviewDialog open={!!state.preview} title={labels.open} busy={state.busy} onCancel={state.cancel}
+      onClosed={() => triggers.current?.querySelector<HTMLButtonElement>(`[data-format="${state.format}"]`)?.focus()}>
+      <h3>{labels.open}</h3><div className="actions"><button disabled={state.busy} onClick={() => state.select()}>{labels.open}</button>
+        <button disabled={state.busy} onClick={() => state.select('markdown')}>{labels.markdown}</button>
+        <button disabled={state.busy} onClick={() => state.select('zip')}>{labels.zip}</button></div><Mapping state={state} text={text} />
+      {state.error && <p role="alert">{state.error}</p>}<Preview state={state} text={text} />
+    </ImportPreviewDialog>
+    <Saved state={state} text={text} onOpen={onOpen} />
   </section>;
 }

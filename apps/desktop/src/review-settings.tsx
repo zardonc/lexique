@@ -1,3 +1,6 @@
+import { Input } from './components/ui/input';
+import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
 import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import type { ReviewSettings, RuntimeAdapter } from './platform/runtime';
@@ -12,6 +15,7 @@ const messages = {
 const autoLabels = { zh: '今后收藏自动加入复习', en: 'Automatically add future saved words to review', fr: 'Ajouter automatiquement les nouveaux mots aux révisions' } as const;
 
 function AutoEnroll({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const notify = useToast();
   const [value, setValue] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -23,7 +27,7 @@ function AutoEnroll({ runtime, locale }: { readonly runtime: RuntimeAdapter; rea
   }, [runtime]);
   async function update(enabled: boolean) {
     setBusy(true); setError('');
-    try { const result = await runtime.reviewAutoEnroll(enabled); if (result === null) throw new Error(messages[locale].preview); setValue(result); }
+    try { const result = await runtime.reviewAutoEnroll(enabled); if (result === null) throw new Error(messages[locale].preview); setValue(result); notify(messages[locale].saved); }
     catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   }
@@ -33,9 +37,9 @@ function AutoEnroll({ runtime, locale }: { readonly runtime: RuntimeAdapter; rea
 }
 
 export function ReviewSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
-  const text = messages[locale];
+  const text = messages[locale], notify = useToast();
   const [settings, setSettings] = useState<ReviewSettings | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'saved' | 'preview' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'preview' | 'error'>('loading');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -47,7 +51,7 @@ export function ReviewSettingsPanel({ runtime, locale }: { readonly runtime: Run
   async function save() {
     if (!settings) return;
     setStatus('saving'); setError('');
-    try { const value = await runtime.reviewSettings(settings); setSettings(value); setStatus(value ? 'saved' : 'preview'); }
+    try { const value = await runtime.reviewSettings(settings); setSettings(value); setStatus(value ? 'ready' : 'preview'); if (value) notify(text.saved); }
     catch (cause) { setError(errorMessage(cause)); setStatus('error'); }
   }
   const fields = [['retention_percent', text.retention, 70, 99], ['new_limit', text.newLimit, 0, 1_000_000], ['review_limit', text.reviewLimit, 0, 1_000_000]] as const;
@@ -55,14 +59,14 @@ export function ReviewSettingsPanel({ runtime, locale }: { readonly runtime: Run
     <h3 id="review-settings-title">{text.title}</h3>
     <AutoEnroll runtime={runtime} locale={locale} />
     {settings && <><h4>{text.daily}</h4><div className="speech-options">{fields.filter(([key]) => key !== 'retention_percent').map(([key, label, min, max]) => <label key={key}>{label}
-      <input type="number" min={min} max={max} step={1} value={settings[key]} disabled={status === 'saving'}
+      <Input type="number" min={min} max={max} step={1} value={settings[key]} disabled={status === 'saving'}
         onChange={(event) => { const value = event.currentTarget.valueAsNumber; setSettings({ ...settings, [key]: value }); setStatus('ready'); }} />
     </label>)}</div><label><input type="checkbox" checked={settings.new_cards_ignore_review_limit} disabled={status === 'saving'}
       onChange={(event) => { setSettings({ ...settings, new_cards_ignore_review_limit: event.currentTarget.checked }); setStatus('ready'); }} />{text.ignore}</label>
-    <div className="speech-options"><label>{text.retention}<input type="number" min={70} max={99} step={1} value={settings.retention_percent} disabled={status === 'saving'}
+    <div className="speech-options"><label>{text.retention}<Input type="number" min={70} max={99} step={1} value={settings.retention_percent} disabled={status === 'saving'}
       onChange={(event) => { setSettings({ ...settings, retention_percent: event.currentTarget.valueAsNumber }); setStatus('ready'); }} /></label></div>
-    <div className="actions"><button disabled={status === 'saving' || fields.some(([key, , min, max]) => !Number.isInteger(settings[key]) || settings[key] < min || settings[key] > max)} onClick={() => void save()}>{text.save}</button></div></>}
-    <p role="status">{status === 'loading' || status === 'saving' ? text.loading : status === 'preview' ? text.preview : status === 'saved' ? text.saved : ''}</p>
-    {error && <div role="alert">{text.error}: {error}{!settings && <button onClick={() => { setError(''); setStatus('loading'); setAttempt((value) => value + 1); }}>{text.retry}</button>}</div>}
+    <div className="actions"><Button disabled={status === 'saving' || fields.some(([key, , min, max]) => !Number.isInteger(settings[key]) || settings[key] < min || settings[key] > max)} onClick={() => void save()}>{text.save}</Button></div></>}
+    <p role="status">{status === 'loading' || status === 'saving' ? text.loading : status === 'preview' ? text.preview : ''}</p>
+    {error && <div role="alert">{text.error}: {error}{!settings && <Button onClick={() => { setError(''); setStatus('loading'); setAttempt((value) => value + 1); }}>{text.retry}</Button>}</div>}
   </section>;
 }
