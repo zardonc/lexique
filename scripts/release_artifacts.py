@@ -61,6 +61,7 @@ def publish(directory, tag, notes, draft):
             subprocess.check_call(['gh', 'release', 'upload', tag, '--repo', REPOSITORY, *missing])
         if update_manifest:
             subprocess.check_call(['gh', 'release', 'upload', tag, '--repo', REPOSITORY, str(manifest), '--clobber'])
+        subprocess.check_call(['gh', 'release', 'edit', tag, '--repo', REPOSITORY, '--notes-file', str(notes)])
 
 
 def validate(directory, tag):

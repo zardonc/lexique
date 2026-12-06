@@ -90,4 +90,4 @@ Tauri 2 / TypeScript / Rust / SQLite 为已接受的暂定方案 A。这里选�
 
 ## v0.1.0-beta.1 发布准备
 
-当前发布分支从 main 建立，不包含 Google Drive 同步分支。Windows 提供便携 Lite、Full 和独立语音 ZIP；macOS 已准备跨平台语音执行与手动原生构建／合成烟测流程，仍需 Mac 设备验收。Lite 只省略离线语音资源，词典、变位、词频和 OCR 与 Full 相同。固定 `speech-assets-v1` 地址仅在人工确认后发布资源；应用安装前验证构建固定的 ZIP SHA-256，不改写只读应用包。当前阶段交付本地 Windows 包供人工验收，未经确认不创建或发布 GitHub Release。详见[发布计划](release-prep-v0.1.0-beta.1.md)。
+发布准备与取词修复已合入 main，不包含 Google Drive 同步分支。Windows x64 便携 Lite／Full、macOS arm64／x64 未签名 Lite／Full DMG 和各平台独立语音 ZIP 已公开预发行。Windows 程序已人工验收，macOS 原生构建与法语 CPU 合成通过 CI，仍需 Mac GUI 和设备验收。Lite 只省略离线语音资源，词典、变位、词频和 OCR 与 Full 相同。固定 `speech-assets-v1` 的 ZIP 保持不可变；应用安装前验证构建固定的 SHA-256，不改写只读应用包。发布工作流仅手动触发，新增 Release 保持 Draft + Pre-release，已有 Release 只补充缺少的资产。详见[发布计划](release-prep-v0.1.0-beta.1.md)。

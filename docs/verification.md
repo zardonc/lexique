@@ -1,5 +1,22 @@
 # 骨架验证记录
 
+## 三平台预发行与手动发布工作流（2026-12-06）
+
+发布准备与取词修复通过 PR #243 合入 main，合并提交为 `21f40692dcd3f901e4a571179b12cbd3e9f94e1e`，包含已验收发布来源 `9b4dbb1`。原 Windows Full ZIP 与 Windows 语音 ZIP 保持原字节和校验值；本次补充 Windows Lite 及 macOS arm64／x64 的 Lite／Full、独立语音与校验文件。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| Windows Lite 打包 | 55,295,150 字节；SHA-256 `18fcfc97ea10e79c7d000dbd1189b48314a330dfc6469b9030f032f1fa4cf215`；188 个文件归档回读通过，词典资源与已验收程序一致，不含用户数据 |
+| Lite 原生下载 | `node e2e/native-speech-pack-check.mjs <Lite-resources> <accepted-binary> <fresh-fixture> online <fixed-speech-zip>` 通过生产匿名下载、固定校验、安装、法英 Ogg Opus 合成及重启状态保持；fixture 保留硬性 60 秒限制，host／worker／helper 清理通过 |
+| macOS 原生构建 | [手动 CI](https://github.com/zardonc/lexique/actions/runs/47684903846)，来源 `92fe4812ba4d45d56722c4a5c64dfef052abe926`；arm64 与 Intel x64 原生构建、Lite／Full DMG、Full 语音资源逐文件清单及法语 CPU Ogg Opus 合成通过；产物附带 `.sha256` |
+| 完整矩阵 | `python -B -X utf8 target/publish-v0.1.0-beta.1/verify_matrix.py` 校验六份应用包与三份语音包的全部 sidecar、三平台语音 ZIP CRC／清单、七个模型固定哈希、导入大小／路径／条目边界与 Mac Python 可执行位 |
+| 发布工作流 | `release.yml` 仅 `workflow_dispatch`；`human_verified=false` 不执行发布。已有公开资产复用，新应用保持 Draft + Pre-release；语音先于应用发布，旧 ZIP 不覆盖，平台清单保留原条目后扩展 |
+| 工作流回归 | `pnpm test:release`：10 项通过；覆盖首次 Mac 平台尚未发布、API 错误、完整矩阵、Draft、重复执行不覆盖、清单变更拒绝及手动触发约束。YAML 解析与人工验收门禁检查通过 |
+| 本地清理 | 发布后按 `target/publish-v0.1.0-beta.1/final-cleanup-plan.json` 核查并清理测试 fixture、重复解包／下载暂存及过期诊断二进制；报告与结果保留于同目录。已验收 Full 及用户数据、独有和未提交的 Drive worktree、资源生成输入及源码保留 |
+
+新增证据位于 `target/publish-v0.1.0-beta.1/`，含 `matrix-verification.json`、`windows-lite-provenance.json`、`verification/published-lite-online/` 与两份 Mac CPU 报告。
+工程准备及预发行交付完成；macOS GUI 下载／本地导入、播放、取词／OCR 权限、干净机器、签名与公证仍未验收。原 PR 的 Windows x64 后端 CI 超过 60 秒硬限，本轮不放宽该限制；既有本地后端结果与 Mac 原生 CI 分别保留。Chrome 验收继续按用户要求跳过。
+
 ## Windows 发布资源导入验收（2026-12-06）
 
 用户确认 Full 测试包无已知问题并授权发布。应用 ZIP 保持 215,197,177 字节及校验值 `1dcc00ddfc649270980ff2b3f0dc96d12c02fd7e8a273968d23d90587dddc758`。

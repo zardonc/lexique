@@ -22,21 +22,21 @@ A French dictionary, conjugation reference, notebook and spaced repetition compa
 
 ## Download and install
 
-Download the Windows 11 x64 Full package from [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Separate Windows speech resources are available in [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
+Download Lite or Full for Windows 11 x64 and macOS from [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Separate speech resources for each platform are available in [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
 
 | Platform | Lite | Full | Separate speech resources |
 | --- | --- | --- | --- |
-| Windows 11 x64 | Not published in this release | Portable ZIP with offline speech | Windows x64 speech ZIP |
-| macOS Apple Silicon arm64 | Pending device verification | Pending device verification | Not published |
-| macOS Intel x64 | Pending device verification | Pending device verification | Not published |
+| Windows 11 x64 | Portable ZIP | Portable ZIP with offline speech | Windows x64 speech ZIP |
+| macOS Apple Silicon arm64 | Unsigned DMG | Unsigned DMG with offline speech | macOS arm64 speech ZIP |
+| macOS Intel x64 | Unsigned DMG | Unsigned DMG with offline speech | macOS x64 speech ZIP |
 
 Lite and Full include the same dictionaries, conjugations, frequency and French OCR. Lite omits only the offline speech pack. Every download has a `.sha256` sidecar.
 
 **Windows:** extract the whole ZIP into a writable folder and open `Lexique.exe`. WebView2 is required. Keep `Lexique-data/` beside the executable when updating or moving the app, and close the app first.
 
-**macOS:** mount the DMG and drag Lexique to Applications. If macOS blocks the unsigned app, try opening it, then use System Settings → Privacy & Security → Open Anyway. macOS builds and device acceptance remain pending.
+**macOS:** mount the DMG and drag Lexique to Applications. If macOS blocks the unsigned app, try opening it, then use System Settings → Privacy & Security → Open Anyway. Native CI builds and CPU speech synthesis are checked; GUI and device acceptance remain pending.
 
-If speech resources are missing, open Settings → Speech to download and install the Windows ZIP or import it locally. Both paths are verified with the released Windows binary. Lexique checks the complete archive before extracting into your user resource directory. The immutable `speech-assets-v1` resources can be reused across app updates; Full already includes offline speech.
+If speech resources are missing, open Settings → Speech to download the matching platform ZIP or import it locally. Both application paths are verified on Windows; macOS GUI installation still needs device testing. Lexique checks the complete archive before extracting into your user resource directory. The immutable `speech-assets-v1` resources can be reused across app updates; Full already includes offline speech.
 
 ## Current limits
 

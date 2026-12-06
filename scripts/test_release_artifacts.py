@@ -46,17 +46,19 @@ class ReleaseArtifactsTests(unittest.TestCase):
             ]) as available, patch('subprocess.check_output', side_effect=lambda *args, **kwargs: json.dumps(remote)), patch('subprocess.check_call') as command:
                 remote = {'version': 1, 'assets': [old]}
                 release_artifacts.publish(directory, 'speech-assets-v1', directory / 'notes.md', False)
-                uploads = [call.args[0] for call in command.call_args_list]
+                uploads = [call.args[0] for call in command.call_args_list if call.args[0][2] == 'upload']
                 self.assertEqual(len(uploads), 2)
                 self.assertNotIn(str(directory / old['file']), uploads[0])
                 self.assertIn(str(directory / new['file']), uploads[0])
                 self.assertNotIn('--clobber', uploads[0])
                 self.assertEqual(uploads[1][-2:], [str(manifest), '--clobber'])
+                self.assertEqual(command.call_args.args[0][2], 'edit')
                 remote['assets'].append(new)
                 available.return_value.append({'name': new['file']})
                 command.reset_mock()
                 release_artifacts.publish(directory, 'speech-assets-v1', directory / 'notes.md', False)
-                command.assert_not_called()
+                self.assertEqual(command.call_count, 1)
+                self.assertEqual(command.call_args.args[0][2], 'edit')
                 old['sha256'] = 'c' * 64
                 command.reset_mock()
                 with self.assertRaisesRegex(ValueError, 'immutable'):

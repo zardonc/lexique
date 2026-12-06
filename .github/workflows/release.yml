@@ -148,6 +148,7 @@ jobs:
         with:
           python-version: '3.14.10'
       - uses: actions/download-artifact@v4
+        if: inputs.build_windows || inputs.build_macos
         with:
           pattern: '*-packages'
           path: target/release-artifacts
