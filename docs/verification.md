@@ -6,7 +6,8 @@
 固定语音 ZIP 为 161,779,218 字节，SHA-256 为 `f9c73562d83d3c75164ee2ba3fee740931b2309aa2807da585f1d359276c2032`，与验收程序的构建配置一致。
 
 `node e2e/native-speech-pack-check.mjs <resources> <binary> <destination> local <archive>` 使用验收程序及隔离缺资源状态，真实文件选择器取消、损坏 ZIP 拒绝、正确 ZIP 导入、法英 Ogg Opus 合成及重启后的安装状态均通过；`target/selection-investigation/publish-speech-native-local-final.log`。
-原生夹具保留硬性 60 秒执行限制；无父窗口的标准文件选择器仍按测试进程、程序路径和控件验证归属。在线下载在固定资源发布后验证。
+`online` 场景直接点击应用内下载按钮，从公开的 `speech-assets-v1` 地址匿名 HTTPS 下载，固定 ZIP 校验、安装、法英 Ogg Opus 合成与重启保持均通过；`target/selection-investigation/publish-speech-native-online-final.log`。
+原生夹具保留硬性 60 秒执行限制；无父窗口的标准文件选择器仍按测试进程、程序路径和控件验证归属。两个最终 fixture 的 host、worker 和 helper 均已退出。本次只发布 Windows x64 Full 与 Windows 固定语音资源；macOS 实机、干净机器及签名仍未验收。
 
 ## Windows Full 测试包与核心词典一致性（2026-12-06）
 

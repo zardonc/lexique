@@ -22,13 +22,13 @@
 
 ## 下载与安装
 
-`0.1.0-beta.1` 正在准备本地人工验收，尚未公开发布。通过验收后，下载入口为 [GitHub Releases](https://github.com/zardonc/lexique/releases)。
+Windows 11 x64 Full 完整包下载：[Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1)。独立 Windows 语音资源见 [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1)。
 
 | 平台 | Lite | Full | 独立语音资源 |
 | --- | --- | --- | --- |
-| Windows 11 x64 | 便携 ZIP | 便携 ZIP，内置离线语音 | Windows x64 语音 ZIP |
-| macOS Apple Silicon arm64 | 未签名 DMG | 未签名 DMG，内置离线语音 | macOS arm64 语音 ZIP |
-| macOS Intel x64 | 未签名 DMG | 未签名 DMG，内置离线语音 | macOS x64 语音 ZIP |
+| Windows 11 x64 | 本次未发布 | 便携 ZIP，内置离线语音 | Windows x64 语音 ZIP |
+| macOS Apple Silicon arm64 | 待实机验收 | 待实机验收 | 未发布 |
+| macOS Intel x64 | 待实机验收 | 待实机验收 | 未发布 |
 
 Lite 和 Full 包含相同的词典、变位、词频和法语 OCR 资源；Lite 只省略离线语音包。每个下载附带 `.sha256` 校验文件。
 
@@ -36,7 +36,7 @@ Lite 和 Full 包含相同的词典、变位、词频和法语 OCR 资源；Lite
 
 **macOS**：挂载 DMG，将 Lexique 拖入 Applications；若系统阻止未签名应用，先尝试打开，再到系统设置 → 隐私与安全性 → 仍要打开。macOS 构建和设备验收仍待执行。
 
-Lite 升级离线语音：在设置 → 语音中导入本平台的独立语音 ZIP；资源发布后也可主动下载并安装。应用校验完整 ZIP 后解压到用户资源目录，不修改 macOS `.app`。固定 `speech-assets-v1` 资源可供多次应用升级复用；发布前在线下载不可用。
+缺少语音资源时，在设置 → 语音中下载并安装 Windows ZIP，或导入本地 ZIP；两条路径均已用发布程序验证。应用校验完整 ZIP 后解压到用户资源目录。固定 `speech-assets-v1` 资源可供多次应用升级复用；Full 已内置离线语音。
 
 ## 当前边界
 

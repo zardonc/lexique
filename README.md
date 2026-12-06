@@ -22,13 +22,13 @@ A French dictionary, conjugation reference, notebook and spaced repetition compa
 
 ## Download and install
 
-`0.1.0-beta.1` is being prepared for local human acceptance and has not been published. After acceptance, packages will be available in [GitHub Releases](https://github.com/zardonc/lexique/releases).
+Download the Windows 11 x64 Full package from [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Separate Windows speech resources are available in [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
 
 | Platform | Lite | Full | Separate speech resources |
 | --- | --- | --- | --- |
-| Windows 11 x64 | Portable ZIP | Portable ZIP with offline speech | Windows x64 speech ZIP |
-| macOS Apple Silicon arm64 | Unsigned DMG | Unsigned DMG with offline speech | macOS arm64 speech ZIP |
-| macOS Intel x64 | Unsigned DMG | Unsigned DMG with offline speech | macOS x64 speech ZIP |
+| Windows 11 x64 | Not published in this release | Portable ZIP with offline speech | Windows x64 speech ZIP |
+| macOS Apple Silicon arm64 | Pending device verification | Pending device verification | Not published |
+| macOS Intel x64 | Pending device verification | Pending device verification | Not published |
 
 Lite and Full include the same dictionaries, conjugations, frequency and French OCR. Lite omits only the offline speech pack. Every download has a `.sha256` sidecar.
 
@@ -36,7 +36,7 @@ Lite and Full include the same dictionaries, conjugations, frequency and French 
 
 **macOS:** mount the DMG and drag Lexique to Applications. If macOS blocks the unsigned app, try opening it, then use System Settings → Privacy & Security → Open Anyway. macOS builds and device acceptance remain pending.
 
-To add speech to Lite, open Settings → Speech and import the ZIP for your platform. Once the assets are published, you can explicitly download and install them there. Lexique verifies the complete archive before extracting into your user resource directory, leaving the macOS `.app` intact. The immutable `speech-assets-v1` resources can be reused across app updates. Online downloads are unavailable before publication.
+If speech resources are missing, open Settings → Speech to download and install the Windows ZIP or import it locally. Both paths are verified with the released Windows binary. Lexique checks the complete archive before extracting into your user resource directory. The immutable `speech-assets-v1` resources can be reused across app updates; Full already includes offline speech.
 
 ## Current limits
 

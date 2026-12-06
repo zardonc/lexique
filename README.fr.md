@@ -22,13 +22,13 @@ Un dictionnaire français, des tableaux de conjugaison, un carnet de notes et la
 
 ## Télécharger et installer
 
-La version `0.1.0-beta.1` est en préparation pour une validation humaine locale et n’est pas encore publiée. Après validation, les fichiers seront disponibles dans [GitHub Releases](https://github.com/zardonc/lexique/releases).
+Téléchargez le paquet Full pour Windows 11 x64 dans [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Les ressources vocales Windows séparées sont disponibles dans [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
 
 | Plateforme | Lite | Full | Ressources vocales séparées |
 | --- | --- | --- | --- |
-| Windows 11 x64 | ZIP portable | ZIP portable avec voix hors ligne | ZIP vocal Windows x64 |
-| macOS Apple Silicon arm64 | DMG non signé | DMG non signé avec voix hors ligne | ZIP vocal macOS arm64 |
-| macOS Intel x64 | DMG non signé | DMG non signé avec voix hors ligne | ZIP vocal macOS x64 |
+| Windows 11 x64 | Non publié dans cette version | ZIP portable avec voix hors ligne | ZIP vocal Windows x64 |
+| macOS Apple Silicon arm64 | Validation sur appareil requise | Validation sur appareil requise | Non publié |
+| macOS Intel x64 | Validation sur appareil requise | Validation sur appareil requise | Non publié |
 
 Lite et Full contiennent les mêmes dictionnaires, conjugaisons, fréquences et ressources OCR. Lite exclut uniquement le pack vocal. Chaque téléchargement est accompagné d’un fichier `.sha256`.
 
@@ -36,7 +36,7 @@ Lite et Full contiennent les mêmes dictionnaires, conjugaisons, fréquences et 
 
 **macOS :** montez le DMG et glissez Lexique dans Applications. Si macOS bloque l’application non signée, tentez de l’ouvrir, puis utilisez Réglages Système → Confidentialité et sécurité → Ouvrir quand même. La construction et la validation sur Mac restent à effectuer.
 
-Pour ajouter la voix à Lite, ouvrez Réglages → Voix et importez le ZIP de votre plateforme. Après publication des ressources, vous pourrez aussi lancer leur téléchargement et leur installation. Lexique vérifie l’archive entière avant de la décompresser dans le dossier utilisateur, sans modifier le paquet `.app`. Les ressources immuables `speech-assets-v1` sont réutilisables entre versions. Le téléchargement en ligne sera disponible après publication.
+Si les ressources vocales manquent, ouvrez Réglages → Voix pour télécharger et installer le ZIP Windows ou importer un ZIP local. Les deux parcours ont été vérifiés avec le programme Windows publié. Lexique vérifie l’archive entière avant de la décompresser dans le dossier utilisateur. Les ressources immuables `speech-assets-v1` sont réutilisables entre versions ; Full inclut déjà la voix hors ligne.
 
 ## Limites actuelles
 

@@ -13,7 +13,7 @@
 | Phase 2 | 完成 | 前后端检查及受影响用例复跑通过，历史音频、原型和指定缓存已清理 |
 | Phase 3 | 完成 | 产品文档、三语 README、七张实际原生界面截图、CHANGELOG；文档链接检查通过 |
 | Phase 4 | 完成 | 手动工作流已准备，Windows Lite／Full／独立语音包已生成并校验；Full／Lite 包的隔离原生检查通过 |
-| Phase 5 | 发布中 | 用户已确认 Windows Full 包无已知问题并授权发布；固定语音 ZIP 本地导入已通过，资源发布后验证真实在线下载 |
+| Phase 5 | Windows 发布完成 | 用户验收的 Full 包用于公开 Pre-release，固定 Windows 语音资源已发布；应用内真实匿名下载与原生 ZIP 导入通过；macOS 未发布 |
 
 当前完整测试包位于 `target/release-v0.1.0-beta.1-test-full/Lexique-0.1.0-beta.1-windows-x64-full.zip`，215,197,177 字节，附带 `.sha256`；程序与四类资源的校验值一致，包含离线语音。
 Full 包通过三份词典的 9 次查询、变位、离线语音合成播放、笔记复习与快捷键保存检查；Notepad++ 的 Alt+D、Ctrl+Alt+Shift+D 复制取词通过。用户确认 PromptOptimizer 也已正常；Chrome 按用户要求跳过。
