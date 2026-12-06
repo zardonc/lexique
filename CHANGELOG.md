@@ -28,6 +28,7 @@ Candidate for the first public pre-release of Lexique, an offline-first French d
 - **Translation, Global Selection & Offline Screen OCR**:
   - Global text selection shortcut and multi-monitor screen-region **offline French OCR** (Tesseract WASM) feeding directly into an editable text panel for explicit dictionary lookup.
   - Selection and screenshot shortcuts are recorded by pressing a key combination in Settings, with explicit saving and visible registration conflicts.
+  - Windows selection captures webpage text when a child control keeps focus, and reads selections inside Lexique before updating the input panel.
   - Optional online translation via **DeepL** and **OpenAI-compatible** APIs (BYO credentials stored in native OS credential storage) with bilingual speech playback.
 - **Interface, Themes & Backup**:
   - Trilingual UI (**English**, **简体中文**, **Français**) and three paper-inspired themes (**Neo-Ink**, **E-Ink**, **Grayscale E-Ink**) with zero runtime external CDN dependencies.

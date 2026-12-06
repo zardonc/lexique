@@ -5,6 +5,7 @@ param(
     [int] $SourcePid = 0,
     [byte] $Key = 0x4B,
     [switch] $WithShift,
+    [switch] $AltOnly,
     [switch] $OcrSample,
     [int] $X = 30,
     [int] $Y = 30,
@@ -124,14 +125,14 @@ public static class NativeInputFixture {
             throw new Exception("Owned source " + sourceProcess + " lost foreground to " + foregroundProcess);
         }
     }
-    public static void Shortcut(string title, byte key, int process, bool withShift, bool ocrSample) {
+    public static void Shortcut(string title, byte key, int process, bool withShift, bool altOnly, bool ocrSample) {
         FocusSource(title, process, ocrSample);
-        keybd_event(0x11, 0, 0, UIntPtr.Zero);
+        if(!altOnly) keybd_event(0x11, 0, 0, UIntPtr.Zero);
         if(withShift) keybd_event(0x10, 0, 0, UIntPtr.Zero);
         keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(key, 0, 0, UIntPtr.Zero);
         keybd_event(key, 0, 2, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
         if(withShift) keybd_event(0x10, 0, 2, UIntPtr.Zero);
-        keybd_event(0x11, 0, 2, UIntPtr.Zero);
+        if(!altOnly) keybd_event(0x11, 0, 2, UIntPtr.Zero);
     }
     public static void Position(string title, int x, int y) {
         SetThreadDpiAwarenessContext(new IntPtr(-4));
@@ -301,7 +302,7 @@ public static class NativeInputFixture {
 if ($Action.StartsWith('picker-')) { [NativeInputFixture]::Picker($Action, $SourcePid, $SourceExecutable, $Text, $FilenameControlId, $WaitMs) | ConvertTo-Json -Depth 6 -Compress }
 elseif ($Action -eq 'editor') { [NativeInputFixture]::Editor($Title, $Text, $OcrSample) }
 elseif ($Action -eq 'focus') { [NativeInputFixture]::FocusSource($Title, $SourcePid, $OcrSample) }
-elseif ($Action -eq 'shortcut') { [NativeInputFixture]::Shortcut($Title, $Key, $SourcePid, $WithShift, $OcrSample) }
+elseif ($Action -eq 'shortcut') { [NativeInputFixture]::Shortcut($Title, $Key, $SourcePid, $WithShift, $AltOnly, $OcrSample) }
 elseif ($Action -eq 'position') { [NativeInputFixture]::Position($Title, $X, $Y) }
 elseif ($Action -eq 'bounds') { [NativeInputFixture]::Bounds($Title, $SourcePid) }
 elseif ($Action -eq 'monitors') { [NativeInputFixture]::Monitors() }

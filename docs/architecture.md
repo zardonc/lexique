@@ -152,6 +152,7 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 ### 取词、OCR、词频与 WPM
 
 - 选词与截屏位于桌面平台适配，复用 `RuntimeAdapter` 的输入校验和查询／导航生命周期。先取得来源应用选择，再切换焦点；快捷键冲突、权限拒绝及不可选来源明确返回状态。图片解码与屏幕坐标验证在平台入口完成，前端不获得任意文件系统或其他应用的持续读取权限。
+- Windows 取词沿焦点控件的 UI Automation 父节点查找 TextPattern，并在读取前确认节点属于捕获时的来源窗口；密码字段拒读。文字捕获先分配请求编号，完成读取后再发送结果，避免 Pending 导航及原文清空破坏应用内选区；截图与 OCR 保留原有 Pending 生命周期。
 - 本地 CPU OCR 在 WebView Worker 中执行识别，使用本地 worker、六份 WASM 核心与完整法语数据；嵌套 worker 通过同源读取及 Blob URL 载入，CSP 仅为本地 worker 允许 `blob:`。原生 PNG／JPEG 解码与截图区域边界先验证，再返回可编辑文字；原文保留前 5,000 个 Unicode 字符，明确查词继续使用现有 1–512 UTF-8 字节入口。取消、新请求及离开页面使旧结果失效；截图和原文不写入用户库、日志或 outbox。固定资源与输入上限见[翻译输入规格](translation-inputs.md)及 [#59 证据](evidence/issue-59/README.md)。
 - 词频沿用资源与学习数据分离：受限 `frequency_lookup` 接受最多 100 个无控制字符、1–512 UTF-8 字节词头；平台解析固定 `frequency/frequency.sqlite3`，每批只校验并打开一个只读内存快照。按 `(NFC(lemme),cgram)` 去重合计，保留缺失／冲突及可靠原形要求；前端严格校验请求身份、数值与来源并只读取当前页／详情。资源及派生颜色不进入用户库或 outbox，不覆写摘要、笔记、卡片、FSRS 或音频，见[词频规格](word-frequency-colors.md)及 [#57](evidence/issue-57/README.md)。
 - WPM 偏好继续由现有语音设置边界保存到 `app_metadata`，目标 JSON 为声线与整数 `wpm`，范围 80–240、步长 20、默认 180。已有 normal／slow 分别读取为 180／100，旧声线兼容保留，损坏内容仍失败。播放换算按已知声线基准统一处理，速度不是合成规格或内容版本；未知旧声线使用明确的近似默认基准，详见[语音偏好](speech-preferences.md)。

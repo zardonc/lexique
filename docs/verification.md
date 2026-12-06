@@ -1,5 +1,37 @@
 # 骨架验证记录
 
+## Windows 来源选区读取修复（2026-12-06）
+
+Windows 焦点控件可能不提供 TextPattern，而选中文字位于它的文档父节点。
+此前只查询焦点控件，把空 COM 返回值误显示为“操作成功完成 (0x00000000)”的读取错误。
+现在沿 UI Automation 原始树查找最近的文字模式，确认节点属于捕获时的来源窗口后才读取选区；
+密码拒读、来源焦点检查及 5,000 个 Unicode 字符上限继续保留。
+
+取词请求先分配请求编号，读取完成后才发送结果和更新界面。
+此前 Pending 事件会先清空原文框，导致 Lexique 自身选区消失；截图与 OCR 仍沿用原有 Pending 事件。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 原生错误复现 | `node e2e/native-selection-focused-child-check.mjs <resources> <binary> <destination>` 在按钮保持焦点、文档文字被选中的独立窗口稳定失败；两次记录见 `target/selection-focused-child-red{,-02}.log`，第二次包含用户报告的完整错误 |
+| 应用内选区复现 | Alt+D 读取原文框选区失败；`target/selection-own-red.log`。该检查在读取前清空选区的实际原生事件路径上执行 |
+| Full／Lite 原生取词回归 | 两包各 7 项通过：焦点子控件的文档选区、可编辑文本、Unicode 截断、密码拒读、空选区、Windows RichEdit、Lexique 自身选区。Full 使用 Ctrl+Alt+Shift+F11，Lite 使用 Alt+D，均为普通 WebView2 启动；`target/selection-candidate-{full,lite}-regression.log` |
+| Full／Lite 原生发布检查 | 两包通过版本、词典、变位、笔记、复习、界面及快捷键真实注册／重启保存检查；Full 通过实际 CPU 法语 Ogg Opus 合成与播放，Lite 保留缺包状态；`target/selection-candidate-{full,lite}-release.log` |
+| Rust 格式、编译与测试 | 原生发布构建与格式检查通过；`pnpm rust:test:build` 后 `pnpm test:rust` 通过 267 项；桌面库单独预编译后选区单元检查 1 项通过，运行器保持硬性 60 秒上限；`target/selection-fix-build-final.log`、`target/selection-rust-{format,precompile,tests}.log`、`target/selection-desktop-{precompile,tests}-final.log` |
+| `pnpm lint`、`pnpm test:docs`、`git diff --check` | 通过；`target/selection-lint-final.log`、`target/selection-docs-final.log` |
+| 原生进程清理 | 四组候选检查及两个取词来源窗口的 `cleanup.json` 均为 hosts、workers 空数组及 helpers=0；位于 `target/release-v0.1.0-beta.1/native-selection-{candidate,release}-{full,lite}/` |
+
+当前人工验收候选位于 `target/release-v0.1.0-beta.1-selection-fix/`：
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Lexique-0.1.0-beta.1-windows-x64-lite.zip` | 55,256,994 | `2a315d436ebc504de7c5dc0af35f694bb7cea1db94cc7807a4f45e94a9d84f75` |
+| `Lexique-0.1.0-beta.1-windows-x64-full.zip` | 216,344,465 | `6cba81b16dc183d4adbdcd3cec1818211b5aeabba2c3b01ca361515f3f5f51bd` |
+
+两包分别校验 188／1,250 个文件，独立语音包与旧交付保留。Chrome 按用户要求跳过；macOS 实机仍未验证。
+完整旧取词保留集成脚本因所选发布演示库缺少复习进度而未到达行为断言，不计入通过结果；`target/selection-native-final.log`。
+一次桌面库检查因重新链接触发运行器上限，完成独立预编译后的检查通过；`target/selection-desktop-tests.log`。
+未推送、创建 Release 或触发发布工作流。
+
 ## 快捷键按键录入修复（2026-12-05）
 
 设置中的「取词快捷键」「截图快捷键」共用 `SelectionSettings`。

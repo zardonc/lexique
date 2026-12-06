@@ -80,7 +80,7 @@ pub fn current(app: &tauri::AppHandle, request: u64) -> bool {
             == request
 }
 
-pub fn begin(app: &tauri::AppHandle) -> Result<u64, String> {
+fn next_request(app: &tauri::AppHandle) -> Result<u64, String> {
     if app
         .state::<crate::vocabulary::CloseAuthorization>()
         .permits_exit()
@@ -88,11 +88,15 @@ pub fn begin(app: &tauri::AppHandle) -> Result<u64, String> {
         return Err("Application is closing".into());
     }
     crate::ocr_capture::clear(app)?;
-    let request = app
+    Ok(app
         .state::<SelectionState>()
         .sequence
         .fetch_add(1, Ordering::SeqCst)
-        + 1;
+        + 1)
+}
+
+pub fn begin(app: &tauri::AppHandle) -> Result<u64, String> {
+    let request = next_request(app)?;
     app.emit_to(
         "main",
         "selection-input",
@@ -147,7 +151,8 @@ pub fn finish(
 
 pub fn start(app: &tauri::AppHandle, text: Option<String>) -> Result<(), String> {
     let state = app.state::<SelectionState>();
-    let request = begin(app)?;
+    // Pending navigates and clears the input, destroying selections inside our own WebView.
+    let request = next_request(app)?;
     if let Some(text) = text {
         return finish(app, request, validate(text));
     }

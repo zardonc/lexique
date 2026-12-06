@@ -4,7 +4,7 @@
 
 本文件冻结本次 Pre-release 发布前准备的全部确认决策（Q1–Q12）、工程边界、清理清单、文档改版方案、手动发布工作流设计及分阶段实施计划。**未经人工验证本地包确认，不创建或发布任何 GitHub Release。**
 
-## 执行状态（2026-12-05）
+## 执行状态（2026-12-06）
 
 | 阶段 | 状态 | 交付 |
 | --- | --- | --- |
@@ -15,7 +15,8 @@
 | Phase 4 | 完成 | 手动工作流已准备，Windows Lite／Full／独立语音包已生成并校验；Full／Lite 包的隔离原生检查通过 |
 | Phase 5 | 等待人工验收 | 尚未推送、触发发布 CI、创建或发布 Release |
 
-快捷键按键录入修复后的 Windows Full／Lite 候选位于 `target/release-v0.1.0-beta.1-shortcut-fix/`，分别为 216,353,158／55,265,688 字节。
+快捷键按键录入与来源选区读取修复后的 Windows Full／Lite 候选位于 `target/release-v0.1.0-beta.1-selection-fix/`，分别为 216,344,465／55,256,994 字节。
+两包的原生取词与发布检查通过，覆盖 Alt+D、文档父节点、Windows RichEdit 与应用内选区；Chrome 按用户要求跳过。
 独立语音包仍使用 `target/release-v0.1.0-beta.1/` 中的 161,779,218 字节交付；三个 ZIP 均附带 `.sha256`，旧应用包保留。
 命令、检查结果与限制见 [验证记录](verification.md)。
 先按第 8 节验收 Windows 候选，确认后再按明确指令推进发布；macOS 两架构仍需 CI 和设备验收。
