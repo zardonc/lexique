@@ -10,7 +10,7 @@ import { dictionarySchema, dictionaryQuery, dictionaryId, dictionaryCatalog, dic
 import type { DictionaryLookup, DictionaryCatalog, DictionaryRelink } from './dictionary';
 import { frequencyQuery, frequencySchema, type FrequencyLookup } from './frequency';
 import { cefrRuntime } from './cefr';
-import { speechAudioSchema, speechPreferencesSchema, speechVoiceSchema } from './speech';
+import { speechAudioSchema, speechPreferencesSchema, speechPackRuntime, speechVoiceSchema } from './speech';
 import type { SpeechAudio, SpeechPreferences } from './speech';
 import { readSelectionEvent, selectionText, shortcutStatusSchema, shortcutText } from './selection';
 import type { SelectionEvent, ShortcutStatus } from './selection';
@@ -119,7 +119,7 @@ const batchSchema = z.object({ operation: z.string().min(1).max(128), cancelled:
 export type BatchRequest = z.infer<typeof batchRequestSchema>;
 export type BatchStatus = z.infer<typeof batchSchema>;
 
-export interface RuntimeAdapter extends Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime> {
+export interface RuntimeAdapter extends Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime> {
   readonly startRestore: (operation: string, pendingRequests?: readonly RawPendingRequest[]) => Promise<RestoreStatus>;
   readonly restoreStatus: (operation: string) => Promise<RestoreStatus>;
   readonly onRestoreProgress: (callback: (status: RestoreStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
@@ -201,7 +201,7 @@ export const runtime: RuntimeAdapter = {
   ...noteImportRuntime,
   ...restoreRuntime,
   ...notesRuntime,
-  ...cefrRuntime,
+  ...cefrRuntime, ...speechPackRuntime,
   ...noteExportRuntime,
   backupAvailable: isTauri,
   async startBackup() {

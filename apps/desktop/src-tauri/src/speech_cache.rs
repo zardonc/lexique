@@ -1,4 +1,4 @@
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::time::{Duration, SystemTime};
 use std::{
     fs::File,
@@ -69,7 +69,7 @@ fn directory(database: &Path) -> Result<Dir, String> {
 
 pub fn report_error(_database: &Path, message: &str) {
     eprintln!("{message}");
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let result = (|| {
             let logs = create_child(&data_directory(_database)?, "logs")?;
@@ -79,7 +79,11 @@ pub fn report_error(_database: &Path, message: &str) {
                 .open_with("speech-cache.log", &options)
                 .map_err(|e| e.to_string())?;
             let metadata = file.metadata().map_err(|e| e.to_string())?;
-            if !metadata.is_file() || metadata.file_attributes() & 0x400 != 0 {
+            if !metadata.is_file() {
+                return Err("Invalid speech diagnostic file".to_string());
+            }
+            #[cfg(windows)]
+            if metadata.file_attributes() & 0x400 != 0 {
                 return Err("Invalid speech diagnostic file".to_string());
             }
             let time = SystemTime::now()
@@ -339,7 +343,7 @@ fn read_named_audio(dir: &Dir, name: &str, touch: bool) -> Result<AudioInspectio
     Ok(AudioInspection::Present(bytes))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn managed_name(name: &str) -> bool {
     if let Some(stem) = name
         .strip_prefix(".cpu-")
@@ -458,14 +462,14 @@ impl Default for CacheReport {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub struct Reconciler {
     dir: Dir,
     entries: cap_std::fs::ReadDir,
     pub report: CacheReport,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl Reconciler {
     pub fn new(database: &Path) -> Result<Self, String> {
         let dir = directory(database)?;
@@ -557,6 +561,11 @@ impl Reconciler {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                     Err(e) => return Err(e.to_string()),
                 };
+                if metadata.file_type().is_symlink() {
+                    self.report.unsafe_files += 1;
+                    return Ok(());
+                }
+                #[cfg(windows)]
                 if metadata.file_attributes() & 0x400 != 0 {
                     self.report.unsafe_files += 1;
                     return Ok(());
@@ -565,17 +574,26 @@ impl Reconciler {
                     return Ok(());
                 }
                 let mut options = OpenOptions::new();
-                options.read(true).follow(FollowSymlinks::No).share_mode(3);
+                options.read(true).follow(FollowSymlinks::No);
+                #[cfg(windows)]
+                options.share_mode(3);
                 let file = match self.dir.open_with(&name, &options) {
                     Ok(file) => file.into_std(),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                     Err(e) => return Err(e.to_string()),
                 };
                 let metadata = file.metadata().map_err(|e| e.to_string())?;
-                use std::os::windows::fs::MetadataExt as _;
-                if !metadata.is_file() || metadata.file_attributes() & 0x400 != 0 {
+                if !metadata.is_file() {
                     self.report.unsafe_files += 1;
                     return Ok(());
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt as _;
+                    if metadata.file_attributes() & 0x400 != 0 {
+                        self.report.unsafe_files += 1;
+                        return Ok(());
+                    }
                 }
                 let text = name.to_str().unwrap_or("");
                 let registration = asset_identity(text)
@@ -648,7 +666,7 @@ impl Reconciler {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn asset_identity(name: &str) -> Option<(&str, &str)> {
     let (physical, hash) = name
         .strip_prefix("s-")?
@@ -657,6 +675,16 @@ fn asset_identity(name: &str) -> Option<(&str, &str)> {
     validate_hash(physical).ok()?;
     validate_hash(hash).ok()?;
     Some((physical, hash))
+}
+
+#[cfg(target_os = "macos")]
+fn allocated_size(file: &File) -> Result<u64, String> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(file
+        .metadata()
+        .map_err(|e| e.to_string())?
+        .blocks()
+        .saturating_mul(512))
 }
 
 #[cfg(windows)]
@@ -800,7 +828,7 @@ fn publish_new(dir: &Dir, temporary: &str, name: &str) -> std::io::Result<()> {
     Err(error)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub struct WorkerConfiguration {
     directory: Dir,
     file: Option<cap_std::fs::File>,
@@ -808,7 +836,7 @@ pub struct WorkerConfiguration {
     name: String,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl Drop for WorkerConfiguration {
     fn drop(&mut self) {
         drop(self.file.take());
@@ -818,7 +846,7 @@ impl Drop for WorkerConfiguration {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub fn worker_configuration(database: &Path) -> Result<WorkerConfiguration, String> {
     let directory = directory(database)?;
     let nonce = SystemTime::now()
@@ -830,16 +858,19 @@ pub fn worker_configuration(database: &Path) -> Result<WorkerConfiguration, Stri
     options
         .write(true)
         .create_new(true)
-        .follow(FollowSymlinks::No)
-        .share_mode(1);
+        .follow(FollowSymlinks::No);
+    #[cfg(windows)]
+    options.share_mode(1);
     let mut file = directory
         .open_with(&name, &options)
         .map_err(|e| e.to_string())?;
     file.write_all(b"SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\n").map_err(|e|e.to_string())?;
     file.sync_all().map_err(|e| e.to_string())?;
-    let path = pinned_path(&directory)
-        .map_err(|e| e.to_string())?
-        .join(&name);
+    #[cfg(windows)]
+    let base = pinned_path(&directory).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    let base = managed_audio_directory(database)?;
+    let path = base.join(&name);
     Ok(WorkerConfiguration {
         directory,
         file: Some(file),

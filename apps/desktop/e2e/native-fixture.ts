@@ -38,6 +38,7 @@ class NativeFixture {
 
   constructor(private readonly responses: Readonly<Record<string, readonly Reply[]>>, lookup: typeof dictionary) {
     this.defaults = { runtime_status: { version: '0.1.0', schemaVersion: 20, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } },
+      speech_pack_status: { installed: true, source: 'bundled', download_available: true },
       startup_status: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       startup_retry: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       dictionary_lookup: lookup, dictionary_settings: [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },

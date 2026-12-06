@@ -1,0 +1,51 @@
+# Lexique
+
+[English](README.md) · [简体中文](README.zh-CN.md) · **Français**
+
+Un dictionnaire français, des tableaux de conjugaison, un carnet de notes et la révision espacée, réunis sur votre ordinateur. Aucun compte nécessaire. Vos données d’apprentissage restent sur votre appareil.
+
+![Dictionnaire avec le thème Neo-Ink](docs/screenshots/dictionary-neo-ink.png)
+
+## Apprendre à partir de ses lectures
+
+- **Dictionnaires hors ligne.** Sens français–anglais–chinois, dictionnaires FreeDict complémentaires et vos fichiers MDX. Conservez définitions, exemples et sources. Les fréquences Lexique 3.83 aident à choisir les mots à apprendre ; importez votre classement CECR.
+- **Conjugaison.** Recherchez les formes répertoriées dans 23 sections de modes et de temps, y compris les expressions pronominales. Repérez les correspondances, choisissez la coloration et enregistrez l’ordre des tableaux.
+- **Notes et révision.** Vocabulaire, exemples et grammaire avec catégories communes et échanges CSV, Markdown et ZIP. FSRS 6 planifie les cartes de sens, d’écoute et de grammaire, avec annulation de la dernière évaluation.
+- **Lecture et traduction.** Capture de texte sélectionné, OCR français hors ligne sur une zone d’écran, texte original modifiable. Configurez votre service DeepL ou compatible OpenAI.
+- **Voix hors ligne.** Supertonic 3 fonctionne sur le processeur, avec voix française féminine et masculine. Mots, exemples et conjugaisons partagent une vitesse de lecture approximative de 80 à 240 WPM.
+- **Un espace de travail sobre.** Interface française, anglaise ou chinoise, Neo-Ink, E-Ink et Grayscale E-Ink, protection des modifications et sauvegarde locale avec restauration.
+
+![Conjugaison](docs/screenshots/conjugation.png)
+![Carnet de vocabulaire](docs/screenshots/notebook.png)
+![Révision espacée](docs/screenshots/flashcards.png)
+![Traduction et OCR](docs/screenshots/translation-ocr.png)
+
+## Télécharger et installer
+
+La version `0.1.0-beta.1` est en préparation pour une validation humaine locale et n’est pas encore publiée. Après validation, les fichiers seront disponibles dans [GitHub Releases](https://github.com/zardonc/lexique/releases).
+
+| Plateforme | Lite | Full | Ressources vocales séparées |
+| --- | --- | --- | --- |
+| Windows 11 x64 | ZIP portable | ZIP portable avec voix hors ligne | ZIP vocal Windows x64 |
+| macOS Apple Silicon arm64 | DMG non signé | DMG non signé avec voix hors ligne | ZIP vocal macOS arm64 |
+| macOS Intel x64 | DMG non signé | DMG non signé avec voix hors ligne | ZIP vocal macOS x64 |
+
+Lite et Full contiennent les mêmes dictionnaires, conjugaisons, fréquences et ressources OCR. Lite exclut uniquement le pack vocal. Chaque téléchargement est accompagné d’un fichier `.sha256`.
+
+**Windows :** décompressez tout le ZIP dans un dossier accessible en écriture, puis ouvrez `Lexique.exe`. WebView2 est nécessaire. Conservez le dossier voisin `Lexique-data/` lors d’une mise à jour ou d’un déplacement, après avoir fermé l’application.
+
+**macOS :** montez le DMG et glissez Lexique dans Applications. Si macOS bloque l’application non signée, tentez de l’ouvrir, puis utilisez Réglages Système → Confidentialité et sécurité → Ouvrir quand même. La construction et la validation sur Mac restent à effectuer.
+
+Pour ajouter la voix à Lite, ouvrez Réglages → Voix et importez le ZIP de votre plateforme. Après publication des ressources, vous pourrez aussi lancer leur téléchargement et leur installation. Lexique vérifie l’archive entière avant de la décompresser dans le dossier utilisateur, sans modifier le paquet `.app`. Les ressources immuables `speech-assets-v1` sont réutilisables entre versions. Le téléchargement en ligne sera disponible après publication.
+
+## Limites actuelles
+
+Les rubriques Vocabulaire thématique et Exercices sont prévues ; leurs entrées restent désactivées. La synchronisation cloud est exclue de cette version. Les médias MDD personnalisés, le CECR par défaut et certaines traductions anglaises des verbes ont des limites de couverture distinctes. La validation sur Mac et sur machine vierge, la signature et la notarisation restent à réaliser. Voir les [vérifications](docs/verification.md).
+
+## Technique et logiciel libre
+
+Tauri 2, React et TypeScript, Rust et SQLite. Le cœur FSRS peut aussi être compilé en WASM. Tesseract OCR et Supertonic 3 fonctionnent localement. L’aperçu web de développement ne conserve pas les données d’apprentissage.
+
+Le code de l’application est sous [licence MIT](LICENSE). Les dictionnaires, polices, modèles et bibliothèques conservent leurs licences propres, incluses dans les paquets ; les modèles Supertonic sont soumis aux restrictions OpenRAIL-M. Voir les [conditions d’intégration](docs/development-readiness.md).
+
+Si Lexique vous aide à apprendre le français, ajoutez une **Star** au projet. Signalez un problème ou proposez une amélioration dans les [Issues](https://github.com/zardonc/lexique/issues). Les instructions de construction et de test figurent dans [Development](docs/development.md).

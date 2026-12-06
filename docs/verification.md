@@ -1,5 +1,39 @@
 # 骨架验证记录
 
+## v0.1.0-beta.1 发布候选准备（2026-12-05）
+
+基于 `main` 的 `1abe4b51103bcff8b4750fbe3348992c36004414`，工作分支为 `release/v0.1.0-beta.1`。
+Windows x64 候选已打包，macOS 构建与设备验收尚未执行。未触发发布 CI，未创建或发布 GitHub Release。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/release-lint-final.log`、`target/release-typecheck-final.log`、`target/release-native-build.log`；保留既有主 JS 块超过 500 KB 提示 |
+| `pnpm test:e2e` 与受影响用例复跑 | 全量运行 633 项通过、11 项失败；禁用入口断言和清理后的音频夹具引用修正后，受影响的 16 项全部通过；`target/release-e2e.log`、`target/release-e2e-corrected.log` |
+| Rust 格式、编译、预编译与 `pnpm test:rust` | 格式与编译通过；独立预编译后的隔离运行 267 项通过，保留硬 60 秒执行限制；`target/release-rust-{fmt,check,precompile}.log`、`target/release-rust-isolated.log` |
+| `pnpm test:desktop:lib` | 全部分组通过，包含语音包原子安装与错误包回归、维护互斥、备份恢复及 Windows 原生路径；`target/release-desktop-lib-final.log`；3 个分组中的子进程入口按原设计忽略 |
+| `pnpm test:tooling` 与 `pnpm test:release` | 现有工具检查与新增的 4 项发布检查通过；`target/release-tooling.log`、`target/release-tests-final.log`；发布检查已接入 tooling 与 Windows 手动发布工作流 |
+| Windows Lite／Full 打包 | 两包逐文件资源校验通过，分别检查 188／1,250 个文件；`target/release-{lite,full}-report.json`；产物不包含学习数据 |
+| Full 原生包 | 隔离数据下验证版本、词典、变位、禁用侧栏、CPU 法语 Ogg Opus 合成、实际 WebView 播放、笔记保存及两张复习卡生成；`target/release-native-full-final-complete.log` |
+| Lite 原生包 | 词典、变位、笔记详情、已加载复习卡、三主题正常；未安装语音包时状态与原生错误明确；`target/release-native-lite-final-complete.log` |
+| 三语 README 与真实截图 | 七张原生截图位于 `docs/screenshots/`，使用隔离演示数据，未读取个人学习数据 |
+| 发布工作流 | YAML 解析及仅手动触发、人工作验门禁断言通过；macOS 固定来源锁与脚本测试通过；工作流未执行 |
+| `pnpm test:docs`、`pnpm test:docs:validator` 与 `git diff --cached --check` | 通过；625 份文档、4,783 个本地链接，零问题；`target/release-docs-check.log`、`target/release-docs-validator.log`、`target/release-diff-check.log` |
+| 清理 | 移除 400 个历史音频及 83 个 UI 原型文件，保留六个音频夹具；清理根目录与桌面目录的测试报告、`.uv-cache` 和 Python 字节码缓存；`target/release-cleanup-report.json`、`target/release-cache-cleanup.json` |
+
+产物均位于 `target/release-v0.1.0-beta.1/`：
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `Lexique-0.1.0-beta.1-windows-x64-lite.zip` | 55,265,113 | `d9ba70d2e063da7ffa23076e3051ac5f3c368549f5adc359304a3924a2c8206a` |
+| `Lexique-0.1.0-beta.1-windows-x64-full.zip` | 216,352,583 | `08b2434f6dbc2639e19b078f024dc5c04c480bfa045a877126426832280d765b` |
+| `Lexique-speech-windows-x64-v1.zip` | 161,779,218 | `f9c73562d83d3c75164ee2ba3fee740931b2309aa2807da585f1d359276c2032` |
+
+限制：首次并发后端执行超过 60 秒，隔离复跑通过；资源争用只是推测，原日志保存在 `target/release-rust-tests.log`。
+补截截图时发生一次 WebView2 渲染器异常退出（`0xc0000005`），相同程序复查通过，原因未确认；保留 `target/release-v0.1.0-beta.1/native-full-02/lifecycle.jsonl`。
+未执行干净机器、整机断网、人工试听、系统原生 ZIP 选择器导入、真实外部翻译服务及 macOS 两架构验收。
+在线语音包下载须在独立资源发布后验证；候选程序未签名，需要已有 WebView2。
+人工验收步骤见 [发布准备计划](release-prep-v0.1.0-beta.1.md#8-人工验收清单)。
+
 ## UI 重构审查修复（2026-12-05）
 
 复合时态的重叠过去分词类别在 Python／Rust 中按类别键升序匹配，
@@ -285,7 +319,7 @@ Windows x64 已用真实 SQLite、原生保存选择器及完整备份／恢复�
 
 PR 更新运行 `scaffold checks`，`main` push 检查目标分支上的新提交，其他分支可手动运行。核对触发时记录事件、提交 SHA 和运行尝试次数。
 
-排查失败时用 `V03` 样本区分事务／竞争写入性能断言（100／250 ms）与 Rust runner 的 60 秒执行硬限。GitHub Actions job 超时另查 job 的 conclusion。比较同一提交的运行时，同时记录平台和实际争用结果。V03 日志入口见 [README](../README.md#检查与构建)。
+排查失败时用 `V03` 样本区分事务／竞争写入性能断言（100／250 ms）与 Rust runner 的 60 秒执行硬限。GitHub Actions job 超时另查 job 的 conclusion。比较同一提交的运行时，同时记录平台和实际争用结果。V03 日志入口见 [README](development.md#检查与构建)。
 
 ## V03 后端 CI 计时（PR #208）
 

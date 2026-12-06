@@ -234,19 +234,19 @@ pub struct SpeechTasks {
     sender: mpsc::SyncSender<Message>,
     thread: Mutex<Option<JoinHandle<()>>>,
     planned: Arc<Mutex<Vec<storage::WordDemand>>>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     maintenance: Arc<crate::audio_maintenance::AudioMaintenance>,
 }
 
 pub struct SpeechPause {
     sender: mpsc::SyncSender<Message>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     audio: Option<crate::maintenance::MaintenanceGuard>,
 }
 
 impl Drop for SpeechPause {
     fn drop(&mut self) {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         self.audio.take();
         let _ = self.sender.send(Message::Resume);
     }
@@ -266,12 +266,12 @@ impl SpeechTasks {
         resources: PathBuf,
         notifications: Notifications,
     ) -> Self {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let maintenance = Arc::new(crate::audio_maintenance::AudioMaintenance::start(
             notifications.clone(),
             database.clone(),
         ));
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let actor_maintenance = maintenance.clone();
         let (sender, receiver) = mpsc::sync_channel(64);
         let actor_sender = sender.clone();
@@ -286,7 +286,7 @@ impl SpeechTasks {
                 actor_sender,
                 receiver,
                 actor_planned,
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 actor_maintenance,
             )
             .and_then(|mut actor| actor.run())
@@ -302,7 +302,7 @@ impl SpeechTasks {
             sender,
             thread: Mutex::new(Some(thread)),
             planned,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             maintenance,
         }
     }
@@ -310,7 +310,7 @@ impl SpeechTasks {
     pub fn pause(&self, cancelled: &AtomicBool) -> Result<SpeechPause, String> {
         let mut guard = SpeechPause {
             sender: self.sender.clone(),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             audio: None,
         };
         let (reply, receiver) = mpsc::sync_channel(1);
@@ -329,7 +329,7 @@ impl SpeechTasks {
                 }
             }
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         {
             guard.audio = Some(self.maintenance.pause(cancelled)?);
         }
@@ -373,15 +373,15 @@ impl SpeechTasks {
         } else {
             Ok(())
         };
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let maintenance = self.maintenance.shutdown();
         stopped?;
         joined?;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         maintenance?;
         Ok(())
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub fn cache_status(&self) -> Result<speech_cache::CacheReport, String> {
         self.maintenance.snapshot()
     }
@@ -465,7 +465,7 @@ struct Worker {
     reader: Option<JoinHandle<()>>,
     stderr: Option<JoinHandle<()>>,
     diagnostics: Arc<Mutex<Vec<u8>>>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     _configuration: speech_cache::WorkerConfiguration,
     #[cfg(windows)]
     _job: job::Job,
@@ -496,14 +496,16 @@ impl Worker {
         epoch: u64,
         sender: mpsc::SyncSender<Message>,
     ) -> Result<Self, String> {
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             let _ = (database, resources, epoch, sender);
             Err("Offline speech is not admitted on this platform".into())
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         {
+            #[cfg(windows)]
             use std::os::windows::process::CommandExt;
+            let resources = crate::speech_pack::resolve(database, resources)?;
             let configuration = speech_cache::worker_configuration(database)?;
             let bootstrap = format!(
                 "import types,sys\nfor name,source in {}:\n m=types.ModuleType(name);sys.modules[name]=m;exec(source,m.__dict__)\nexec({},{{'__name__':'__main__'}})",
@@ -515,17 +517,26 @@ impl Worker {
                 serde_json::to_string(include_str!("../speech_resident.py"))
                     .map_err(|e| e.to_string())?
             );
-            let mut child = Command::new(resources.join("runtime/python.exe"))
+            let (python, encoder) = if cfg!(windows) {
+                ("runtime/python.exe", "opusenc.dll")
+            } else {
+                ("runtime/bin/python3", "libopusenc.dylib")
+            };
+            let mut command = Command::new(resources.join(python));
+            command
                 .args(["-I", "-X", "utf8", "-c", &bootstrap])
                 .arg(resources.join("assets"))
-                .arg(resources.join("opusenc.dll"))
+                .arg(resources.join(encoder))
                 .arg(&configuration.path)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .creation_flags(0x0800_0000)
+                .stderr(Stdio::piped());
+            #[cfg(windows)]
+            command.creation_flags(0x0800_0000);
+            let mut child = command
                 .spawn()
                 .map_err(|e| format!("Could not start offline speech: {e}"))?;
+            #[cfg(windows)]
             let job = match job::Job::attach(&child) {
                 Ok(job) => job,
                 Err(error) => {
@@ -594,6 +605,7 @@ impl Worker {
                 stderr: Some(stderr),
                 diagnostics,
                 _configuration: configuration,
+                #[cfg(windows)]
                 _job: job,
             })
         }
@@ -655,7 +667,7 @@ struct Actor {
     pause_reply: Option<mpsc::SyncSender<()>>,
     paused: bool,
     deferred: VecDeque<Message>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     audio_maintenance: Arc<crate::audio_maintenance::AudioMaintenance>,
 }
 
@@ -667,7 +679,9 @@ impl Actor {
         sender: mpsc::SyncSender<Message>,
         receiver: mpsc::Receiver<Message>,
         planned: Arc<Mutex<Vec<storage::WordDemand>>>,
-        #[cfg(windows)] audio_maintenance: Arc<crate::audio_maintenance::AudioMaintenance>,
+        #[cfg(any(windows, target_os = "macos"))] audio_maintenance: Arc<
+            crate::audio_maintenance::AudioMaintenance,
+        >,
     ) -> Result<Self, String> {
         let connection = crate::vocabulary::open(&DatabasePath(database.clone()))?;
         Ok(Self {
@@ -689,7 +703,7 @@ impl Actor {
             pause_reply: None,
             paused: false,
             deferred: VecDeque::new(),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             audio_maintenance,
         })
     }
@@ -1001,7 +1015,7 @@ impl Actor {
                             storage::complete_source_audio(&self.connection, &version.locator)
                                 .map_err(|e| e.to_string())?;
                             self.adopt_published(&running.task.semantic_key);
-                            #[cfg(windows)]
+                            #[cfg(any(windows, target_os = "macos"))]
                             self.audio_maintenance.wake();
                             Ok::<_, String>(())
                         })();
@@ -1483,10 +1497,10 @@ mod tests {
         let database = data.join("lexique.sqlite3");
         let connection = Connection::open(&database).unwrap();
         storage::initialize(&connection).unwrap();
-        connection.execute("INSERT INTO vocabulary(id,headword,snapshot,notes,created_at,updated_at) VALUES(1,'école','{}','keep',1,1)", []).unwrap();
+        connection.execute("INSERT INTO vocabulary(id,headword,snapshot,notes,created_at,updated_at) VALUES(1,'茅cole','{}','keep',1,1)", []).unwrap();
         let key = storage::register_speech(
             &connection,
-            &storage::SpeechSpec::word("école", storage::SpeechVoice::Female),
+            &storage::SpeechSpec::word("茅cole", storage::SpeechVoice::Female),
         )
         .unwrap();
         connection

@@ -1,4 +1,6 @@
 //! Verified app-owned learning staging; selected source paths stay in the native worker.
+#[cfg(test)]
+use crate::{backup::BackupManifest, speech_cache::managed_audio_directory};
 use std::{
     fs::{self, File},
     io::Read,
@@ -13,11 +15,8 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    backup::{
-        BackupCounts, BackupManifest, CancelledReader, OwnedDirectory, ValidatedBackup,
-        validate_backup,
-    },
-    speech_cache::{AudioInspection, Inspector, managed_audio_directory},
+    backup::{BackupCounts, CancelledReader, OwnedDirectory, ValidatedBackup, validate_backup},
+    speech_cache::{AudioInspection, Inspector},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -69,7 +68,9 @@ pub struct BackupPreview {
 pub struct VerifiedBackupStage {
     root: OwnedDirectory,
     database: PathBuf,
+    #[cfg(test)]
     audio_directory: PathBuf,
+    #[cfg(test)]
     manifest: BackupManifest,
     preview: BackupPreview,
 }
@@ -83,10 +84,12 @@ impl VerifiedBackupStage {
         &self.database
     }
 
+    #[cfg(test)]
     pub fn audio_directory(&self) -> &Path {
         &self.audio_directory
     }
 
+    #[cfg(test)]
     pub fn manifest(&self) -> &BackupManifest {
         &self.manifest
     }
@@ -299,6 +302,7 @@ pub fn prepare_preview(
     )
     .map_err(|e| format!("Could not import staged learning database: {e}"))?;
     check_cancelled(cancelled)?;
+    #[cfg(test)]
     let audio_directory = managed_audio_directory(&database)?;
     materialize_audio(&connection, &database, &verified, cancelled)?;
     connection
@@ -358,7 +362,9 @@ pub fn prepare_preview(
     Ok(VerifiedBackupStage {
         root,
         database,
+        #[cfg(test)]
         audio_directory,
+        #[cfg(test)]
         manifest: verified.manifest,
         preview,
     })

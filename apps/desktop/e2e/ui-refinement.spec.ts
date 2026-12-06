@@ -22,6 +22,10 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       await expect(page.locator('.command-conjugation')).toHaveCSS('border-top-width', '1px');
       await expect(page.locator('.command-conjugation')).toHaveCSS('box-shadow', /inset/);
       for (const route of [0, 1, 2, 3, 4, 5, 6, 7]) {
+        if (route === 4 || route === 6) {
+          await expect(page.locator('.sidebar [data-page="' + route + '"]')).toBeDisabled();
+          continue;
+        }
         await page.locator('.sidebar [data-page="' + route + '"]').click();
         await expect(page.locator('.topbar input')).toHaveCount(1);
         await expect(page.locator('.dictionary input, .conjugation input')).toHaveCount(0);

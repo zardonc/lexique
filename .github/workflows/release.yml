@@ -1,0 +1,170 @@
+name: Manual pre-release preparation
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Pre-release tag (must match the application version)
+        required: true
+        default: v0.1.0-beta.1
+      build_windows:
+        type: boolean
+        default: true
+      build_macos:
+        type: boolean
+        default: true
+      windows_speech_zip_url:
+        description: Optional HTTPS URL for the already verified Windows speech ZIP
+        type: string
+      create_draft_release:
+        type: boolean
+        default: true
+      publish_speech_assets:
+        description: Create the immutable speech-assets-v1 pre-release (never overwrite)
+        type: boolean
+        default: false
+      human_verified:
+        description: I confirm the local Windows package passed human acceptance
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-pre-release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: inputs.build_windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.10'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:release
+      - name: Resolve the fixed Windows speech asset
+        env:
+          SPEECH_URL: ${{ inputs.windows_speech_zip_url }}
+        run: |
+          $taskArgs = @('scripts/prepare_release_speech.py', 'target/release-speech', '--os', 'windows', '--arch', 'x64')
+          if ($env:SPEECH_URL) { $taskArgs += @('--url', $env:SPEECH_URL) }
+          python -X utf8 @taskArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Speech verification failed' }
+          'LEXIQUE_SPEECH_PACK_SHA256=f9c73562d83d3c75164ee2ba3fee740931b2309aa2807da585f1d359276c2032' >> $env:GITHUB_ENV
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm desktop:build --no-bundle
+      - name: Package Lite and available Full resources
+        run: |
+          python -X utf8 scripts/package_portable.py --variant lite --output-dir target/release-artifacts
+          if ($LASTEXITCODE -ne 0) { throw 'Lite packaging failed' }
+          if ((Get-Content target/release-speech/checksum.txt -Raw).Trim()) {
+            python -X utf8 scripts/package_portable.py --variant full --output-dir target/release-artifacts --speech-bundle target/release-speech/speech --speech-encoder target/release-speech/speech/opusenc.dll --speech-sources target/release-speech
+            if ($LASTEXITCODE -ne 0) { throw 'Full packaging failed' }
+            Copy-Item target/release-speech/*.zip* target/release-artifacts/
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-packages
+          path: |
+            target/release-artifacts/*.zip
+            target/release-artifacts/*.sha256
+
+  macos:
+    if: inputs.build_macos
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.10'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - run: pnpm install --frozen-lockfile
+      - name: Reuse immutable speech assets or build and smoke-test a new pack
+        run: |
+          python scripts/prepare_release_speech.py target/release-speech --os macos --arch '${{ matrix.arch }}'
+          if [ -s target/release-speech/checksum.txt ]; then
+            echo "LEXIQUE_SPEECH_PACK_SHA256=$(cat target/release-speech/checksum.txt)" >> "$GITHUB_ENV"
+            echo 'SPEECH_DIRECTORY=target/release-speech/speech' >> "$GITHUB_ENV"
+            echo 'SPEECH_ARTIFACTS=target/release-speech' >> "$GITHUB_ENV"
+          else
+            python scripts/build_macos_speech.py target/macos-speech --arch '${{ matrix.arch }}'
+            python -c "import json; r=json.load(open('target/macos-speech/report.json')); print('LEXIQUE_SPEECH_PACK_SHA256='+r['sha256'])" >> "$GITHUB_ENV"
+            echo 'SPEECH_DIRECTORY=target/macos-speech/speech' >> "$GITHUB_ENV"
+            echo 'SPEECH_ARTIFACTS=target/macos-speech/artifacts' >> "$GITHUB_ENV"
+          fi
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm rust:fmt
+      - name: Build Lite and Full DMGs
+        run: |
+          python scripts/package_macos.py target/macos-lite --arch '${{ matrix.arch }}' --variant lite
+          python scripts/package_macos.py target/macos-full --arch '${{ matrix.arch }}' --variant full --speech "$SPEECH_DIRECTORY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}-packages
+          path: |
+            target/macos-lite/*.dmg*
+            target/macos-full/*.dmg*
+            ${{ env.SPEECH_ARTIFACTS }}/*.zip*
+            target/macos-speech/report.json
+
+  draft-release:
+    needs: [windows, macos]
+    if: always() && inputs.human_verified && (inputs.create_draft_release || inputs.publish_speech_assets) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.10'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-packages'
+          path: target/release-artifacts
+          merge-multiple: true
+      - name: Verify the artifact matrix and create release notes
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python scripts/release_artifacts.py target/release-artifacts --tag "$RELEASE_TAG"
+      - name: Create a draft pre-release after human acceptance
+        if: inputs.create_draft_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease --title "Lexique $RELEASE_TAG" --notes-file target/release-artifacts/release-notes.md target/release-artifacts/*.dmg target/release-artifacts/Lexique-*.zip target/release-artifacts/*.sha256
+      - name: Publish immutable speech assets after human acceptance
+        if: inputs.publish_speech_assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create speech-assets-v1 --target "$GITHUB_SHA" --prerelease --title 'Lexique speech assets v1' --notes-file docs/speech-assets-release.md target/release-artifacts/Lexique-speech-*.zip target/release-artifacts/Lexique-speech-*.sha256 target/release-artifacts/speech-assets-manifest.json

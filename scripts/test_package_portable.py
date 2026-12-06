@@ -14,6 +14,12 @@ from package_portable import package
 
 
 class PortableTests(unittest.TestCase):
+    def test_release_variant_requires_matching_resources(self):
+        with self.assertRaises(ValueError):
+            package(Path('unused'), variant='full')
+        with self.assertRaises(ValueError):
+            package(Path('unused'), speech_bundle=Path('bundle'), speech_encoder=Path('encoder'), speech_sources=Path('sources'), variant='lite')
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)

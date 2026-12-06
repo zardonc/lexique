@@ -273,3 +273,9 @@ storage 的 `import_learning_snapshot` 在一个立即事务中参数化写入�
 `startup_status`／`lexique-startup-status` 在学习对象建立前提供恢复状态。已提交 A 先等待 `backup_restore_cleanup_begin`；前端只删除所有 `lexique-pending-rating-*`、确切的 `lexique-pending-undo` 和 `lexique-pending-review-batch`，验证不存在后调用 `backup_restore_cleanup_complete`。原生持久确认、完成清理并初始化学习后才返回就绪；失败和重启继续保持入口关闭。订阅和缓存重新建立，已确认语音需求按既有取消、预算和原期限规则恢复。
 
 恢复前 `.lexique-backup`、原数据库及原音频位于 `retained-restores/<native identity>/`，独立于托管音频 GC 和暂存清理。前端展示原生记录的类型、路径和大小，打开目录只接受返回的副本 ID；七项新增命令仅授予本地主窗口。行为、实际子进程中断和平台限制见 [#73 证据](evidence/issue-73/README.md)。
+
+## 预发行语音包安装边界
+
+`speech_pack` 复用现有 reqwest、zip、storage SHA-256 与 cap-std 文件能力，不增加依赖或学习库迁移。Tauri 命令返回严格状态，ZIP 由原生文件选择器选取或从固定 HTTPS Release 地址下载；下载与展开均有上限，安装前验证构建时固定的 SHA-256。解压只接受 speech/ 下的普通文件和目录，拒绝路径穿越、重复名称、链接与特殊文件；在用户数据目录 resources/ 中暂存，完整验证后原子发布为 speech/。已有安装原样保留，失败删除本次暂存。安装期间使用维护准入、资源锁和 SpeechTasks 暂停边界；恢复后下一次 worker 启动重新解析资源，无需重启应用。
+
+Full 首先使用 resource_dir/speech；Lite 回退到可写数据目录 resources/speech。Windows 保留 runtime/python.exe、opusenc.dll 和 Win32 Job Object；macOS 使用可搬移的 runtime/bin/python3、libopusenc.dylib，后台缓存维护开放至 macOS，磁盘分配按 POSIX blocks 计量。macOS .app 保持只读。源锁、模型逐文件哈希与真实 CPU 合成烟测由构建脚本执行；该流程尚需 macOS runner 与实机验收。

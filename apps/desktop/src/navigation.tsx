@@ -22,7 +22,8 @@ export function Navigation({ text, selected, collapsed, disabled, onSelect }: Na
   }, [selected, collapsed, text]);
   const item = (index: number) => {
     const Icon = icons[index], label = text.modules[index];
-    return <Button key={index} variant="ghost" title={label} aria-label={label} disabled={disabled} data-page={index}
+    const unavailable = index === 4 || index === 6;
+    return <Button key={index} variant="ghost" title={label} aria-label={label} disabled={disabled || unavailable} aria-disabled={disabled || unavailable} data-page={index}
       aria-current={selected === index ? 'page' : undefined} onClick={() => onSelect(index)}>
       <Icon size={19} aria-hidden="true" /><span className="nav-label">{label}</span>
     </Button>;
