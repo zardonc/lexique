@@ -22,21 +22,21 @@ Un dictionnaire français, des tableaux de conjugaison, un carnet de notes et la
 
 ## Télécharger et installer
 
-Téléchargez le paquet Full pour Windows 11 x64 dans [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Les ressources vocales Windows séparées sont disponibles dans [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
+Téléchargez les paquets Lite ou Full pour Windows 11 x64 et macOS dans [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Les ressources vocales séparées de chaque plateforme sont disponibles dans [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
 
 | Plateforme | Lite | Full | Ressources vocales séparées |
 | --- | --- | --- | --- |
-| Windows 11 x64 | Non publié dans cette version | ZIP portable avec voix hors ligne | ZIP vocal Windows x64 |
-| macOS Apple Silicon arm64 | Validation sur appareil requise | Validation sur appareil requise | Non publié |
-| macOS Intel x64 | Validation sur appareil requise | Validation sur appareil requise | Non publié |
+| Windows 11 x64 | ZIP portable | ZIP portable avec voix hors ligne | ZIP vocal Windows x64 |
+| macOS Apple Silicon arm64 | DMG non signé | DMG non signé avec voix hors ligne | ZIP vocal macOS arm64 |
+| macOS Intel x64 | DMG non signé | DMG non signé avec voix hors ligne | ZIP vocal macOS x64 |
 
 Lite et Full contiennent les mêmes dictionnaires, conjugaisons, fréquences et ressources OCR. Lite exclut uniquement le pack vocal. Chaque téléchargement est accompagné d’un fichier `.sha256`.
 
 **Windows :** décompressez tout le ZIP dans un dossier accessible en écriture, puis ouvrez `Lexique.exe`. WebView2 est nécessaire. Conservez le dossier voisin `Lexique-data/` lors d’une mise à jour ou d’un déplacement, après avoir fermé l’application.
 
-**macOS :** montez le DMG et glissez Lexique dans Applications. Si macOS bloque l’application non signée, tentez de l’ouvrir, puis utilisez Réglages Système → Confidentialité et sécurité → Ouvrir quand même. La construction et la validation sur Mac restent à effectuer.
+**macOS :** montez le DMG et glissez Lexique dans Applications. Si macOS bloque l’application non signée, tentez de l’ouvrir, puis utilisez Réglages Système → Confidentialité et sécurité → Ouvrir quand même. La construction native en CI et la synthèse vocale sur CPU sont vérifiées ; la validation de l’interface et sur appareil reste à effectuer.
 
-Si les ressources vocales manquent, ouvrez Réglages → Voix pour télécharger et installer le ZIP Windows ou importer un ZIP local. Les deux parcours ont été vérifiés avec le programme Windows publié. Lexique vérifie l’archive entière avant de la décompresser dans le dossier utilisateur. Les ressources immuables `speech-assets-v1` sont réutilisables entre versions ; Full inclut déjà la voix hors ligne.
+Si les ressources vocales manquent, ouvrez Réglages → Voix pour télécharger le ZIP de votre plateforme ou importer un ZIP local. Les deux parcours sont vérifiés sous Windows ; l’installation via l’interface macOS reste à tester sur appareil. Lexique vérifie l’archive entière avant de la décompresser dans le dossier utilisateur. Les ressources immuables `speech-assets-v1` sont réutilisables entre versions ; Full inclut déjà la voix hors ligne.
 
 ## Limites actuelles
 

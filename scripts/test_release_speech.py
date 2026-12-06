@@ -1,11 +1,20 @@
 import json
+import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from build_macos_speech import fetch, materialize_links
+from prepare_release_speech import prepare
 
 
 class ReleaseSpeechTests(unittest.TestCase):
+    def test_missing_platform_in_published_manifest_allows_first_build(self):
+        manifest = {'version': 1, 'assets': [{'file': 'Lexique-speech-windows-x64-v1.zip', 'sha256': 'a' * 64}]}
+        with tempfile.TemporaryDirectory() as temp:
+            with patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps(manifest).encode())):
+                self.assertIsNone(prepare(Path(temp), 'macos', 'arm64'))
+
     def test_rejects_corrupt_cached_download_before_use(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

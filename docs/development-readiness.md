@@ -199,4 +199,4 @@ FreeDict French-English 0.4.1 的官方源归档、发布 SHA-512、完整 AUTHO
 
 ## v0.1.0-beta.1 当前准备状态
 
-产品级三语 README、禁用未实现导航、Lite 本地语音 ZIP 导入／校验下载、macOS CPU 语音启动路径及手动发布工作流已纳入本次准备。Windows x64 先交付本地包供人工验收；macOS arm64／x64 的原生构建、合成与实机运行分别验收，当前本机无法执行 macOS。主题词汇、练习与云同步不作为已实现功能。工作流仅手动触发，Release 操作要求明确的人工验收输入。第三方资源独立许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。
+Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。

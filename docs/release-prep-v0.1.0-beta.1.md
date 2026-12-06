@@ -9,17 +9,17 @@
 | 阶段 | 状态 | 交付 |
 | --- | --- | --- |
 | Phase 0 | 完成 | 从指定 `main` 基线创建 `release/v0.1.0-beta.1`，版本清单一致 |
-| Phase 1 | 工程准备完成 | 禁用占位入口、语音包设置与安装、macOS 运行路径及固定资源构建／打包脚本；macOS 原生执行尚未验证 |
+| Phase 1 | 工程准备完成 | 禁用占位入口、语音包设置与安装、macOS 运行路径及固定资源构建／打包脚本；macOS 两架构 CPU 合成已通过 CI |
 | Phase 2 | 完成 | 前后端检查及受影响用例复跑通过，历史音频、原型和指定缓存已清理 |
 | Phase 3 | 完成 | 产品文档、三语 README、七张实际原生界面截图、CHANGELOG；文档链接检查通过 |
 | Phase 4 | 完成 | 手动工作流已准备，Windows Lite／Full／独立语音包已生成并校验；Full／Lite 包的隔离原生检查通过 |
-| Phase 5 | Windows 发布完成 | 用户验收的 Full 包用于公开 Pre-release，固定 Windows 语音资源已发布；应用内真实匿名下载与原生 ZIP 导入通过；macOS 未发布 |
+| Phase 5 | 三平台预发行已发布 | Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 与三平台固定语音资源及校验文件；Windows 匿名下载与原生 ZIP 导入通过，macOS 实机验收待执行 |
 
 当前完整测试包位于 `target/release-v0.1.0-beta.1-test-full/Lexique-0.1.0-beta.1-windows-x64-full.zip`，215,197,177 字节，附带 `.sha256`；程序与四类资源的校验值一致，包含离线语音。
 Full 包通过三份词典的 9 次查询、变位、离线语音合成播放、笔记复习与快捷键保存检查；Notepad++ 的 Alt+D、Ctrl+Alt+Shift+D 复制取词通过。用户确认 PromptOptimizer 也已正常；Chrome 按用户要求跳过。
-旧 Full／Lite、翻译测试包及关联测试数据已按要求清理。固定独立语音资源用于 Full 打包，发布工作流与资源版本保持一致；本次仅交付新的 Full 测试包。
+旧 Full／Lite、翻译测试包及关联测试数据已按要求清理。完整发布矩阵位于 `target/publish-v0.1.0-beta.1/matrix/`；用户已验收的 Full ZIP 和原解压目录继续保留。固定独立语音资源用于 Full 打包，发布工作流与资源版本保持一致。
 命令、检查结果与限制见 [验证记录](verification.md)。
-先按第 8 节验收 Windows 候选，确认后再按明确指令推进发布；macOS 两架构仍需 CI 和设备验收。
+Windows 候选已获人工确认，发布分支完整合入 main（`21f4069`）。macOS 两架构原生构建、Full 资源清单及法语 CPU 合成烟测通过[手动 CI](https://github.com/zardonc/lexique/actions/runs/47684903846)。本次工程准备和预发行交付完成；第 8.2 节的 Mac GUI、设备、干净机器及签名／公证验收继续保留，不能据 CI 构建认定全部设备验收完成。
 
 ## 1. 确认决策总表（Q1–Q12）
 
@@ -228,8 +228,8 @@ https://github.com/zardonc/lexique/releases/download/speech-assets-v1/Lexique-sp
      - 若 `speech_assets_tag` 对应 Release 已有 `Lexique-speech-windows-x64-v1.zip`（或通过可选 URL 输入指定且通过哈希校验），同时组装 Windows `x64` Full `.zip`；否则仅产出 Lite，Full 与本地已验证的语音包可直接附加到 Draft Release。
   3. `draft-release`（依赖上述构建完成且 `create_draft_release == true`）：
      - 从根目录 `CHANGELOG.md` 提取对应 `release_tag` 章节作为 Release Body；
-     - 使用 `gh release create --draft --prerelease` 创建或更新草稿 Pre-release 并上传产物与 `.sha256`；
-     - 若 `publish_speech_assets == true`，同步创建/更新 `speech-assets-v1` 的独立资源包 Release（附 `speech-assets-manifest.json`）。
+     - 复用已有公开资产并校验完整矩阵；新 Release 创建为 Draft + Pre-release，已有 Release 只补充缺少的产物与 `.sha256` 并更新说明，不覆盖已发布包；
+     - 若 `publish_speech_assets == true`，先发布 `speech-assets-v1` 的独立资源包，再处理应用 Release；已有 ZIP 保持不可变，`speech-assets-manifest.json` 可扩展新平台且保留全部原条目。两个构建输入均关闭时，从公开资产重建矩阵以复核发布。
 
 ## 7. 分阶段实施路线与人工验证门禁
 

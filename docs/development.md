@@ -61,6 +61,18 @@ pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序八次执行�
 
 GitHub Actions 的 `scaffold checks` 在 PR（含草稿）创建、重新打开或收到新提交时自动运行。合并或直接推送到 `main` 后，CI 检查 `main` 上的新提交。尚未开 PR 的分支可手动运行 `scaffold checks`。详见 [CI 工作流](../.github/workflows/ci.yml)。
 
+### 手动预发行
+
+[发布工作流](../.github/workflows/release.yml) 仅支持 `workflow_dispatch`，不会因推送、tag 或定时任务发布。先完成本地 Windows 人工验收，再在 GitHub Actions 的 **Manual pre-release preparation → Run workflow** 中选择平台，设置 `human_verified=true`。发布独立语音资源时同时设置 `publish_speech_assets=true`。
+
+PowerShell 7 手动触发当前版本的两平台构建与发布准备：
+
+```powershell
+gh workflow run release.yml --repo zardonc/lexique --ref main -f release_tag=v0.1.0-beta.1 -f build_windows=true -f build_macos=true -f human_verified=true -f create_draft_release=true -f publish_speech_assets=true
+```
+
+新应用 Release 保持 Draft + Pre-release；已有 Release 复用其公开资产，只补充缺少的文件。语音 ZIP 保持不可变，清单可扩展新平台；脚本拒绝改变已有清单条目。仅补充或复核已有发布时，可将两个 `build_*` 都设为 `false`，工作流从已发布资产重建并校验完整矩阵。`human_verified=false` 时仅构建，不执行 Release 操作。
+
 `backend` 和 `native` 的存储测试步骤设置 `RUST_TEST_NOCAPTURE=1`。在 job 日志中搜索 `V03` 可查看已输出的事务耗时、竞争写入耗时和实际争用结果。对照同一提交的本机运行时也设置 `RUST_TEST_NOCAPTURE=1`。测试单独预编译，运行硬限为 60 秒。复核依据见[计时与争用规则](../CODING_STANDARDS.md#timing-and-contention-tests)。
 
 已有 portable 交付会被保留；再次交付可运行 `pnpm desktop:portable --output-dir <新目录>`。构建入口会在最终进程边界追加 Cargo 的 `--locked`，无需经 pnpm 手动传递分隔符。

@@ -4,7 +4,7 @@ All notable changes to Lexique are documented in this file.
 
 ## [v0.1.0-beta.1] - 2026-12-06 (Pre-release)
 
-First public pre-release of Lexique for Windows 11 x64, an offline-first French dictionary, verb conjugation, note-taking, and FSRS spaced-repetition desktop application built with Tauri 2, React, TypeScript, Rust, and SQLite.
+First public pre-release of Lexique for Windows 11 x64 and macOS arm64 / x64, an offline-first French dictionary, verb conjugation, note-taking, and FSRS spaced-repetition desktop application built with Tauri 2, React, TypeScript, Rust, and SQLite.
 
 ### Highlights & Implemented Features
 
@@ -48,8 +48,8 @@ First public pre-release of Lexique for Windows 11 x64, an offline-first French 
 ### Known Limitations & Testing Notes
 
 - **Pre-release & Unsigned Binaries**: Windows executables and macOS `.dmg` bundles are currently unsigned and unnotarized. Windows SmartScreen or macOS Gatekeeper may display a warning on first launch (on macOS, open via Right-Click → Open or System Settings → Privacy & Security).
-- **macOS Verification Status**: macOS `arm64` and `x64` build scripts and the manual GitHub Actions workflow include offline French synthesis smoke tests. The workflow has not been executed in this preparation run; native builds and physical Mac acceptance remain pending.
+- **macOS Verification Status**: macOS `arm64` and `x64` native CI builds, Full resource inventories and offline French CPU synthesis smoke tests pass. GUI playback, selection/OCR permissions, clean-machine installation and physical Mac acceptance remain pending.
 - **Unimplemented Roadmap Modules**: **Topics** (`主题词汇`) and **Practice** (`练习`) remain visible as disabled entries in the sidebar and are not yet implemented. **Cloud Sync** (Google Drive / OneDrive), **MDD embedded media**, and the **Web/Browser review app** are planned for later releases.
 - **Windows WebView2 Requirement**: Windows 11 portable builds use the system Microsoft Edge WebView2 runtime and do not bundle or auto-download it.
 
-Resource downloads become available only after the immutable speech assets are published. This preparation run creates no GitHub Release.
+The matching Windows and macOS speech resources are published under `speech-assets-v1`. Windows application download and local ZIP import are verified; macOS GUI import and playback remain pending device acceptance. Publication uses a manual-only workflow with explicit human acceptance, preserves existing archives and extends the platform manifest.

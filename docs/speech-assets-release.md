@@ -16,6 +16,7 @@ The macOS runtime must pass native device testing before a supported macOS
 release is claimed. CI synthesis verifies CPU inference and Ogg Opus output;
 it does not verify playback, system permissions or clean-machine installation.
 
-This tag is never overwritten. A model or runtime update requires a new asset
-tag and updated application checksums. Verify the adjacent `.sha256` file and
+This tag and its ZIP archives are never overwritten. The manifest can gain
+additional platforms while preserving every published entry. A model or runtime
+update requires a new asset tag and updated application checksums. Verify the adjacent `.sha256` file and
 `speech-assets-manifest.json` before distributing these resources.
