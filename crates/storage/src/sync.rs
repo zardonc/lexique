@@ -7,6 +7,51 @@ use wire::{
 
 use crate::StorageError;
 
+pub(crate) fn local_review_quota(quota: wire::Quota) -> &'static str {
+    match quota {
+        wire::Quota::New => "new",
+        wire::Quota::Review | wire::Quota::None => "review",
+    }
+}
+
+pub fn sync_dataset_metadata(db: &Connection) -> Result<wire::DatasetMetadata, StorageError> {
+    let state = sync_state(db)?;
+    let (created_at, created_by_replica) = db.query_row(
+        "SELECT created_at,created_by_replica FROM sync_state WHERE id=1",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(wire::DatasetMetadata {
+        protocol_version: 1,
+        dataset_id: state.dataset_id,
+        epoch: state.epoch,
+        encryption: "none".into(),
+        created_at,
+        created_by_replica,
+    })
+}
+
+pub(crate) fn identity_aliases(db: &Connection) -> Result<Vec<wire::IdentityAlias>, StorageError> {
+    db.prepare("SELECT entity_kind,alias_sync_id,canonical_sync_id,generation FROM sync_identity_aliases ORDER BY entity_kind,alias_sync_id")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?)))?
+        .map(|row| {
+            let (kind, alias, canonical, generation) = row?;
+            Ok(wire::IdentityAlias { entity_kind: convert(&kind)?, alias_sync_id: alias,
+                canonical_sync_id: canonical, generation: Counter(generation as u64) })
+        }).collect()
+}
+
+pub(crate) fn tombstones(db: &Connection) -> Result<Vec<wire::SyncTombstone>, StorageError> {
+    db.prepare("SELECT entity_kind,sync_id,generation,deleted_by_op,deleted_at,context_json FROM sync_tombstones ORDER BY entity_kind,sync_id,generation")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, Option<String>>(5)?)))?
+        .map(|row| {
+            let (kind, id, generation, op, at, context) = row?;
+            Ok(wire::SyncTombstone { entity_kind: convert(&kind)?, sync_id: id,
+                generation: Counter(generation as u64), deleted_by_op: op,
+                deleted_at: Timestamp(at), context: context.map(|json| serde_json::from_str(&json)).transpose()? })
+        }).collect()
+}
+
 pub(crate) fn seed_review_history(connection: &Connection) -> Result<(), StorageError> {
     crate::sync_history::seed(connection)
 }

@@ -139,11 +139,7 @@ pub(crate) fn project_history(db: &Connection, card: &str) -> Result<(), Storage
             timezone: r.rating.timezone.clone(),
         };
         let result = crate::sync_checkpoint_import::local_scheduled(&r.rating.result)?;
-        let quota = if r.rating.quota == wire::Quota::New {
-            "new"
-        } else {
-            "review"
-        };
+        let quota = sync::local_review_quota(r.rating.quota);
         db.execute("INSERT INTO review_ratings(operation,card_id,request,before_state,result,reviewed_at,learning_day,quota,undo_operation) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(operation) DO UPDATE SET card_id=excluded.card_id,undo_operation=excluded.undo_operation",params![local,id,serde_json::to_string(&request)?,serde_json::to_string(&crate::sync_checkpoint_import::local_card(&r.rating.before_state)?)?,serde_json::to_string(&result)?,r.rating.reviewed_at.0,r.rating.learning_day,quota,undone])?;
     }
     Ok(())

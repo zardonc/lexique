@@ -377,8 +377,8 @@ fn install_history(
                     ));
                 }
                 let result = local_scheduled(&row.rating.result)?;
-                let quota = serde_json::to_value(row.rating.quota)?;
-                connection.execute("INSERT INTO review_ratings(operation,card_id,request,before_state,result,reviewed_at,learning_day,quota,undo_operation) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![row.op_id,id,serde_json::to_string(&request)?,serde_json::to_string(&local_card(&row.rating.before_state)?)?,serde_json::to_string(&result)?,request.now,row.rating.learning_day,quota.as_str(),undos.get(op_id.as_str()).map(|u|&u.op_id)])?;
+                let quota = sync::local_review_quota(row.rating.quota);
+                connection.execute("INSERT INTO review_ratings(operation,card_id,request,before_state,result,reviewed_at,learning_day,quota,undo_operation) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![row.op_id,id,serde_json::to_string(&request)?,serde_json::to_string(&local_card(&row.rating.before_state)?)?,serde_json::to_string(&result)?,request.now,row.rating.learning_day,quota,undos.get(op_id.as_str()).map(|u|&u.op_id)])?;
                 *revisions.entry(id).or_default() += 1;
             }
             SnapshotRecord::Undo(row) if row.active => {

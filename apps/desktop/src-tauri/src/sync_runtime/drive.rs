@@ -7,6 +7,17 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+const INVENTORY_PREFIX: &str = "sync-drive-inventory:";
+pub(super) const INVENTORY_PATTERN: &str = "sync-drive-inventory:%";
+
+pub(super) fn clear_inventory(db: &rusqlite::Connection) -> Result<(), rusqlite::Error> {
+    db.execute(
+        "DELETE FROM app_metadata WHERE key LIKE ?1",
+        [INVENTORY_PATTERN],
+    )?;
+    Ok(())
+}
+
 pub(super) struct DurableDrive {
     pub(super) store: GoogleDriveStore,
     pub(super) folder: String,
@@ -59,7 +70,7 @@ impl wire::RemoteSyncStore for DurableDrive {
     ) -> Result<wire::RemotePage, Self::Error> {
         let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
             .map_err(DurableError::Storage)?;
-        let key = format!("sync-drive-inventory:{}", self.folder);
+        let key = format!("{INVENTORY_PREFIX}{}", self.folder);
         let json: Option<String> = db
             .query_row("SELECT value FROM app_metadata WHERE key=?1", [&key], |r| {
                 r.get(0)

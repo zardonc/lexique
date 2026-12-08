@@ -2,6 +2,20 @@ import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 import { syncView } from './sync-fixture';
 
+test('portable-copy notice appears on startup once per replica without opening settings', async ({ page }) => {
+  const view = { ...syncView, replica_rotated: true };
+  await nativeFixture(page, { sync_status: [{ value: view }] });
+  await page.goto('/');
+  const notice = page.getByRole('region', { name: '通知', exact: true });
+  await expect(notice.getByRole('status')).toContainText('已分配新的设备身份');
+  await notice.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.evaluate((value) => window.testNative.emit('lexique-sync-status', value), { ...view, pending: 1, state: 'pending_upload' });
+  await expect(page.locator('.sync-sidebar')).toContainText('待上传');
+  await expect(notice).toBeHidden();
+  await page.evaluate((value) => window.testNative.emit('lexique-sync-status', value), { ...view, replica_id: '9'.repeat(32) });
+  await expect(notice.getByRole('status')).toContainText('已分配新的设备身份');
+});
+
 test('sidebar displays actionable status and conflict badges without disabling learning', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: syncView }], 'sync_action:manual': [{ value: { kind: 'accepted', data: { started: true } } }] });
   await page.goto('/');

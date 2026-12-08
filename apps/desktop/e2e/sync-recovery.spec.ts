@@ -120,7 +120,7 @@ test('expired authorization and portable replica rotation retain actionable noti
     'sync_action:oauth_start': [{ value: { kind: 'accepted', data: { started: true } } }] });
   await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click(); await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: '授权已失效' })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: '新的设备身份' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '云端同步（Google Drive）', exact: true }).getByText('新的设备身份', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: '连接 Google Drive', exact: true }).click();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'oauth_start' });
 });

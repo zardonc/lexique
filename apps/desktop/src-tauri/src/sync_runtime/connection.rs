@@ -125,7 +125,7 @@ impl Backend {
         let email = google.account_email().await.map_err(SyncFailure::from)?;
         {
             let _admission = self.maintenance.admit()?;
-            self.db.execute("INSERT INTO app_metadata(key,value) VALUES('sync-account-email',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [&email]).map_err(SyncFailure::from)?;
+            self.db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [super::ACCOUNT_EMAIL, &email]).map_err(SyncFailure::from)?;
         }
         let metadata = self.metadata(false)?;
         let (datasets, created) = match google
@@ -180,31 +180,15 @@ impl Backend {
     }
 
     pub(super) fn metadata(&self, fresh: bool) -> Result<wire::DatasetMetadata, SyncFailure> {
-        let state = storage::sync_state(&self.db).map_err(SyncFailure::from)?;
-        let (created_at, created_by_replica) = self
-            .db
-            .query_row(
-                "SELECT created_at,created_by_replica FROM sync_state WHERE id=1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(SyncFailure::from)?;
-        Ok(wire::DatasetMetadata {
-            protocol_version: 1,
-            dataset_id: if fresh {
-                random_id()?
-            } else {
-                state.dataset_id
-            },
-            epoch: if fresh { 1 } else { state.epoch },
-            encryption: "none".into(),
-            created_at,
-            created_by_replica: if fresh {
-                state.replica_id
-            } else {
-                created_by_replica
-            },
-        })
+        let mut metadata = storage::sync_dataset_metadata(&self.db).map_err(SyncFailure::from)?;
+        if fresh {
+            metadata.dataset_id = random_id()?;
+            metadata.epoch = 1;
+            metadata.created_by_replica = storage::sync_state(&self.db)
+                .map_err(SyncFailure::from)?
+                .replica_id;
+        }
+        Ok(metadata)
     }
 
     pub(super) async fn connect(

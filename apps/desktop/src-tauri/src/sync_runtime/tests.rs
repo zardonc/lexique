@@ -16,6 +16,72 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct PendingRemote(AtomicUsize);
 
 #[test]
+fn connection_reset_keeps_learning_and_rolls_back_metadata_on_failure() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    storage::create_category(&db, "Retained learning").unwrap();
+    let pending = storage::sync_outbox(&db).unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES(?1,'provider@example.test')",
+        [ACCOUNT_EMAIL],
+    )
+    .unwrap();
+    db.execute("INSERT INTO app_metadata(key,value) VALUES('sync-drive-inventory:folder','{}'),('other-setting','kept')", []).unwrap();
+    db.execute("UPDATE sync_state SET drive_folder_id='folder',drive_folder_name='Cloud',drive_changes_page_token='cursor' WHERE id=1", []).unwrap();
+    db.execute_batch("CREATE TEMP TRIGGER fail_connection_reset BEFORE UPDATE ON sync_state BEGIN SELECT RAISE(ABORT,'fixture reset failure'); END;").unwrap();
+    let error = commands::reset_connection(&mut db, SyncState::Disconnected).unwrap_err();
+    assert!(error.message.contains("fixture reset failure"));
+    assert_eq!(
+        read_view(&db, false).unwrap().account_email.as_deref(),
+        Some("provider@example.test")
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM app_metadata WHERE key LIKE ?1",
+            [drive::INVENTORY_PATTERN],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    db.execute_batch("DROP TRIGGER fail_connection_reset")
+        .unwrap();
+    for state in [SyncState::Disconnected, SyncState::ReauthorizationNeeded] {
+        commands::reset_connection(&mut db, state).unwrap();
+        let view = read_view(&db, false).unwrap();
+        assert_eq!(view.state, state);
+        assert!(
+            view.account_email.is_none() && view.folder_id.is_none() && view.folder_name.is_none()
+        );
+        assert_eq!(
+            db.query_row("SELECT drive_changes_page_token FROM sync_state", [], |r| r
+                .get::<_, Option<String>>(0))
+                .unwrap(),
+            None
+        );
+        assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+    }
+    assert_eq!(
+        db.query_row(
+            "SELECT value FROM app_metadata WHERE key='other-setting'",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "kept"
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM app_metadata WHERE key LIKE ?1",
+            [drive::INVENTORY_PATTERN],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+}
+
+#[test]
 fn status_contract_serializes_existing_values_and_classifies_typed_errors() {
     let db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();

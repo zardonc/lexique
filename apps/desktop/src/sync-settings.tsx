@@ -46,7 +46,7 @@ function SyncPreferences({ sync, view, locale }: { readonly sync: SyncController
     const minutes = intervals.find((value) => value === Number(event.target.value));
     if (minutes !== undefined) void sync.run({ action: 'interval', minutes });
   }}>{intervals.map((value) => <option key={value} value={value}>{value === 0 ? text.manual : `${value} ${text.minutes}`}</option>)}</select></label>
-    {view.replica_rotated && <p role="status">{text.replicaHint}</p>}
+    {view.replica_rotated && <p>{text.replicaHint}</p>}
     {view.state === 'reauthorization_needed' && <p role="alert">{text.authHint}</p>}
     {view.state === 'configuration_needed' && <p role="alert">{text.configHint}</p>}
   </>;

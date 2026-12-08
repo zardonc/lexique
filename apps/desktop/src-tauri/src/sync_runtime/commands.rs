@@ -9,7 +9,30 @@ use lexique_storage as storage;
 use std::sync::atomic::AtomicBool;
 use tauri::Manager;
 
+pub(super) fn reset_connection(
+    db: &mut rusqlite::Connection,
+    state: SyncState,
+) -> Result<(), SyncFailure> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute(
+        "DELETE FROM app_metadata WHERE key=?1 OR key LIKE ?2",
+        rusqlite::params![super::ACCOUNT_EMAIL, super::drive::INVENTORY_PATTERN],
+    )?;
+    tx.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status=?1 WHERE id=1", [state.as_str()])?;
+    tx.commit()?;
+    Ok(())
+}
+
 impl Backend {
+    pub(super) fn status_response(&self) -> Result<SyncResponse, SyncFailure> {
+        Ok(SyncResponse::Status(
+            self.view
+                .lock()
+                .map_err(|_| "Sync status unavailable")?
+                .clone(),
+        ))
+    }
+
     pub(super) async fn perform(
         &mut self,
         action: SyncAction,
@@ -18,13 +41,7 @@ impl Backend {
         match action {
             SyncAction::Disconnect {} => {
                 let _admission = self.maintenance.admit()?;
-                self.db
-                    .execute(
-                        "DELETE FROM app_metadata WHERE key='sync-account-email' OR key LIKE 'sync-drive-inventory:%'",
-                        [],
-                    )
-                    .map_err(SyncFailure::from)?;
-                self.db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status='disconnected' WHERE id=1", []).map_err(SyncFailure::from)?;
+                reset_connection(&mut self.db, SyncState::Disconnected)?;
                 let revoked = match self.google() {
                     Ok(_) => self
                         .oauth
@@ -53,12 +70,7 @@ impl Backend {
                     v.datasets.clear();
                 });
                 revoked?;
-                Ok(SyncResponse::Status(
-                    self.view
-                        .lock()
-                        .map_err(|_| "Sync status unavailable")?
-                        .clone(),
-                ))
+                self.status_response()
             }
             SyncAction::Datasets {} => Ok(SyncResponse::Datasets(
                 self.google()?
@@ -115,30 +127,14 @@ impl Backend {
                     )
                     .map_err(SyncFailure::from)?;
                 self.refresh()?;
-                Ok(SyncResponse::Status(
-                    self.view
-                        .lock()
-                        .map_err(|_| "Sync status unavailable")?
-                        .clone(),
-                ))
+                self.status_response()
             }
             SyncAction::Client { client_id } => {
                 let _admission = self.maintenance.admit()?;
                 if !save_client(self.credentials.as_ref(), client_id.as_deref())? {
-                    return Ok(SyncResponse::Status(
-                        self.view
-                            .lock()
-                            .map_err(|_| "Sync status unavailable")?
-                            .clone(),
-                    ));
+                    return self.status_response();
                 }
-                self.db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status='reauthorization_needed' WHERE id=1", []).map_err(SyncFailure::from)?;
-                self.db
-                    .execute(
-                        "DELETE FROM app_metadata WHERE key='sync-account-email' OR key LIKE 'sync-drive-inventory:%'",
-                        [],
-                    )
-                    .map_err(SyncFailure::from)?;
+                reset_connection(&mut self.db, SyncState::ReauthorizationNeeded)?;
                 self.byo = client_id;
                 self.oauth = None;
                 self.refresh()?;
@@ -151,12 +147,7 @@ impl Backend {
                     v.state = SyncState::ReauthorizationNeeded;
                     v.account_email = None;
                 });
-                Ok(SyncResponse::Status(
-                    self.view
-                        .lock()
-                        .map_err(|_| "Sync status unavailable")?
-                        .clone(),
-                ))
+                self.status_response()
             }
             SyncAction::History { limit } => {
                 let rows = self.db.prepare("SELECT started_at,finished_at,status,applied,published,pending,error FROM sync_cycle_history ORDER BY id DESC LIMIT ?1").map_err(SyncFailure::from)?

@@ -4,7 +4,7 @@ mod http;
 mod oauth;
 mod store;
 
-pub(crate) use oauth::{OAuth, OAuthConfig, PendingAuthorization};
+pub(crate) use oauth::{OAuth, OAuthConfig};
 pub(crate) use store::{ChangePage, DatasetDiscovery, DatasetRoot, GoogleDriveStore};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

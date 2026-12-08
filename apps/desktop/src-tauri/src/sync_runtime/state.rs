@@ -208,8 +208,8 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         .map_err(SyncFailure::from)?;
     let account_email: Option<String> = db
         .query_row(
-            "SELECT value FROM app_metadata WHERE key='sync-account-email'",
-            [],
+            "SELECT value FROM app_metadata WHERE key=?1",
+            [super::ACCOUNT_EMAIL],
             |r| r.get(0),
         )
         .optional()?;
@@ -265,8 +265,8 @@ pub(super) fn append_error(error: &mut Option<SyncFailure>, detail: impl std::fm
 
 pub(super) fn persisted_failure_state(db: &Connection, error: &SyncFailure) -> SyncState {
     let persisted = db.query_row(
-        "SELECT status,drive_folder_id,EXISTS(SELECT 1 FROM app_metadata WHERE key='sync-account-email') FROM sync_state WHERE id=1",
-        [],
+        "SELECT status,drive_folder_id,EXISTS(SELECT 1 FROM app_metadata WHERE key=?1) FROM sync_state WHERE id=1",
+        [super::ACCOUNT_EMAIL],
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, bool>(2)?)),
     ).map_err(SyncFailure::from).and_then(|(status, folder, authorized)| {
         Ok((SyncState::read(status)?, folder, authorized))
@@ -285,7 +285,10 @@ pub(super) fn retain_sync_error<E: std::fmt::Display + Into<SyncFailure>>(
 ) -> SyncFailure {
     let mut error = SyncFailure::from(error);
     if error.state == SyncState::Quarantined
-        && let Err(retain) = db.execute("UPDATE sync_state SET status='quarantined' WHERE id=1", [])
+        && let Err(retain) = db.execute(
+            "UPDATE sync_state SET status=?1 WHERE id=1",
+            [SyncState::Quarantined.as_str()],
+        )
     {
         error
             .message

@@ -319,6 +319,68 @@ fn staged_checkpoint_installs_complete_learning_without_outbox_or_device_prefere
 }
 
 #[test]
+fn checkpoint_import_preserves_none_quota_in_wire_history() {
+    let mut source = Connection::open_in_memory().unwrap();
+    initialize(&source).unwrap();
+    let saved = save_grammar(&source, &grammar_request("none-quota-note"), 100)
+        .unwrap()
+        .record;
+    let saved = save_grammar_card(
+        &source,
+        &GrammarCardRequest {
+            operation: "none-quota-card".into(),
+            id: saved.id,
+            revision: saved.revision,
+            question: "Question ?".into(),
+            answer: "Réponse".into(),
+        },
+        101,
+    )
+    .unwrap()
+    .record;
+    rate_card(
+        &mut source,
+        &RatingRequest {
+            operation: "none-quota-rating".into(),
+            card_id: saved.card.unwrap().id,
+            expected_revision: 0,
+            rating: Rating::Good,
+            now: 1_800_000_100,
+            timezone: "Europe/Paris".into(),
+        },
+    )
+    .unwrap();
+    let mut records =
+        export_sync_checkpoint(&mut source, "cccccccccccccccccccccccccccccccc").unwrap();
+    let rating = records
+        .iter_mut()
+        .find_map(|record| match record {
+            lexique_sync::SnapshotRecord::Rating(row) => Some(row),
+            _ => None,
+        })
+        .unwrap();
+    rating.rating.quota = lexique_sync::Quota::None;
+    let staged = stage_sync_checkpoint(&verified_checkpoint(&records)).unwrap();
+    assert_eq!(
+        staged
+            .connection()
+            .query_row("SELECT quota FROM review_ratings", [], |r| r
+                .get::<_, String>(0))
+            .unwrap(),
+        "review"
+    );
+    let mut destination = Connection::open_in_memory().unwrap();
+    initialize(&destination).unwrap();
+    assert!(matches!(
+        activate_sync_checkpoint(&mut destination, staged).unwrap(),
+        CheckpointActivation::Installed
+    ));
+    let restored =
+        export_sync_checkpoint(&mut destination, "dddddddddddddddddddddddddddddddd").unwrap();
+    assert_eq!(&restored[1..], &records[1..]);
+}
+
+#[test]
 fn portable_v5_restore_allocates_a_new_replica_and_complete_entity_mappings() {
     let mut source = Connection::open_in_memory().unwrap();
     initialize(&source).unwrap();

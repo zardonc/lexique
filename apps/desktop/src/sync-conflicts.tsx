@@ -12,7 +12,7 @@ import { SyncRatingHistory, useSyncCardHistory } from './sync-card-history';
 import type { SyncCardHistory } from './platform/sync-protocol';
 
 export function syncConflictTitle(conflict: SyncConflict) {
-  const value = conflict.branch_a.value;
+  const value = conflict.branch_a.value.kind === 'deleted' ? conflict.branch_b.value : conflict.branch_a.value;
   if (value.kind === 'vocabulary') return value.value.headword;
   if (value.kind === 'grammar') return value.value.title;
   if (value.kind === 'grammar_card') return value.value.question;
@@ -28,8 +28,8 @@ function ConflictBranchPanel({ editor, branch, locale, ordinal, history, card }:
   return <section aria-label={`${text.branch} ${ordinal}`}><h4>{text.branch} {ordinal}</h4>
     <SyncConflictContent value={branch.value} locale={locale} onExample={editor.canAddExamples ? editor.addExample : undefined} />
     {card && <><h4>{text.history}</h4>{history ? <SyncRatingHistory history={history.filter((item) => branch.op_ids.includes(item.payload.op_id))} locale={locale} /> : <p>{text.loading}</p>}</>}
-    <div className="actions"><Button variant="outline" type="button" disabled={disabled || editor.dirty || (card && !history)} onClick={() => { void editor.selectBranch(branch); }}>{text.chooseBranch}</Button>
-      {canMergeSyncValue(branch.value) && <Button variant="outline" type="button" disabled={disabled || editor.dirty} onClick={() => editor.change(branch.value)}>{text.useForMerge}</Button>}</div>
+    <div className="actions"><Button variant="outline" type="button" disabled={!editor.canSelectBranch(branch) || (card && !history)} onClick={() => { void editor.selectBranch(branch); }}>{branch.value.kind === 'deleted' ? text.confirmDeletion : text.chooseBranch}</Button>
+      {editor.canMergeBranch(branch) && <Button variant="outline" type="button" disabled={disabled || editor.dirty} onClick={() => editor.change(branch.value)}>{text.useForMerge}</Button>}</div>
   </section>;
 }
 
@@ -64,7 +64,7 @@ export function SyncConflicts({ runtime, editor, sync, locale, beforeChange }: {
     {editor.resolved && <p role="status">{text.resolved}</p>}{!editor.loading && editor.items.length === 0 && <p>{text.noConflicts}</p>}
     <ul className="sync-conflict-list">{editor.items.map((conflict) => <li key={conflict.conflict_id}><Button variant="outline" type="button" aria-pressed={editor.selected?.conflict_id === conflict.conflict_id}
       disabled={editor.busy} onClick={() => beforeChange(() => editor.open(conflict))}>{syncConflictTitle(conflict)} · {conflict.conflict_id}</Button></li>)}</ul>
-    {(editor.stale || editor.failed) && <p role="alert">{text.stale}</p>}
+    {editor.stale && <p role="alert">{text.stale}</p>}
     {sync.error && <p role="alert">{text.resolveError}: {sync.error}</p>}
     <ConflictCompare runtime={runtime} editor={editor} locale={locale} />
   </section>;

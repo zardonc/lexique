@@ -3,6 +3,27 @@ import { nativeFixture } from './native-fixture';
 import { syncView } from './sync-fixture';
 import { cardConflict, cardHistory, categoryConflict, grammarConflict, noteConflict, resolution, vocabularyValue } from './sync-conflict-fixture';
 
+for (const fixture of [grammarConflict, cardConflict]) for (const deletedFirst of [false, true]) {
+  test(`deletion conflict only permits confirming ${fixture.entity.entity_kind} deletion (deleted first: ${deletedFirst})`, async ({ page }) => {
+    const deleted = { op_ids: ['delete-op'], value: { kind: 'deleted', value: fixture.entity.entity_kind } } as const;
+    const conflict = { ...fixture, branch_a: deletedFirst ? deleted : fixture.branch_a, branch_b: deletedFirst ? fixture.branch_a : deleted };
+    await nativeFixture(page, { sync_status: [{ value: { ...syncView, conflicts: 1 } }, { value: syncView }],
+      'sync_action:conflicts': [{ value: { kind: 'conflicts', data: [conflict] } }],
+      'sync_action:resolve': [{ value: resolution(conflict, deleted.value, 'delete-op') }],
+      ...(fixture.conflict_kind === 'card_progress' ? { 'sync_action:card_history': [{ value: { kind: 'card_history', data: cardHistory } }] } : {}) });
+    await page.goto('/'); await page.locator('.sync-sidebar button').click();
+    await page.getByRole('button', { name: new RegExp(conflict.conflict_id) }).click();
+    const edited = page.getByRole('region', { name: `分支 ${deletedFirst ? 2 : 1}`, exact: true });
+    await expect(edited.getByRole('button', { name: '保留此分支', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '用此内容编辑合并', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: '合并内容', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: '确认删除', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: '冲突已解决' })).toBeVisible();
+    expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'resolve').at(-1)?.args?.action))
+      .toEqual({ action: 'resolve', conflict_id: conflict.conflict_id, selected_op_id: 'delete-op' });
+  });
+}
+
 test('vocabulary conflict compares examples and submits one merged result then reloads learning', async ({ page }) => {
   const merged = { ...vocabularyValue, value: { ...vocabularyValue.value, notes: 'Notes réunies', example_fr: 'Mon école.' } };
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, conflicts: 1 } }, { value: { ...syncView, conflicts: 0 } }],
@@ -82,7 +103,7 @@ test('grammar merge preserves both saved comparisons and commits the edited titl
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'resolve').at(-1)?.args?.action)).toEqual({ action: 'resolve', conflict_id: 'grammar-conflict', result: merged });
 });
 
-test('stale conflict errors preserve edits and reuse the navigation leave guard', async ({ page }) => {
+test('resolution errors preserve edits and show the cause without claiming branches changed', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, conflicts: 1 } }],
     'sync_action:conflicts': [{ value: { kind: 'conflicts', data: [noteConflict] } }], 'sync_action:resolve': [{ error: 'Conflict already resolved on another device' }] });
   await page.goto('/'); await page.locator('.sync-sidebar button').click();
@@ -90,6 +111,7 @@ test('stale conflict errors preserve edits and reuse the navigation leave guard'
   const notes = page.getByRole('group', { name: '合并内容', exact: true }).getByLabel('笔记', { exact: true });
   await notes.fill('Keep this draft'); await page.getByRole('button', { name: '保存合并内容', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Conflict already resolved' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '冲突可能已被另一设备修改' })).toHaveCount(0);
   await expect(notes).toHaveValue('Keep this draft');
   await page.getByRole('button', { name: '设置', exact: true }).click();
   const leave = page.getByRole('dialog'); await expect(leave).toBeVisible();

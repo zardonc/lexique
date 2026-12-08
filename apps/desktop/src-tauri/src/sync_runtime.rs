@@ -21,6 +21,8 @@ mod drive;
 mod state;
 mod worker;
 
+const ACCOUNT_EMAIL: &str = "sync-account-email";
+
 use connection::Backend;
 pub(crate) use connection::connection_root;
 use credentials::{external_markers, installation, load_client, native_credentials};

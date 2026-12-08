@@ -22,6 +22,125 @@ use std::{
 use tauri::Manager;
 use tokio::sync::{Notify, mpsc, watch};
 
+const LAST_UPLOAD: &str = "sync-last-upload";
+const RETRY_AT: &str = "sync-retry-at";
+const FAILURES: &str = "sync-failures";
+type CycleReply = tokio::sync::oneshot::Sender<Result<SyncResponse, SyncFailure>>;
+
+impl Backend {
+    fn unavailable(&self, error: SyncFailure, reply: Option<CycleReply>) {
+        if let Some(reply) = reply {
+            let _ = reply.send(Err(error.clone()));
+        }
+        publish(&self.app, &self.view, |v| {
+            v.state = SyncState::Unavailable;
+            v.error = Some(error.to_string());
+        });
+    }
+
+    fn complete_cycle(
+        &self,
+        schedule: &Schedule,
+        upload: bool,
+        success: bool,
+        started: &str,
+        result: Result<storage::SyncReport, SyncFailure>,
+        recheck_reply: Option<CycleReply>,
+    ) {
+        let report = result.as_ref().ok();
+        let mut error = result.as_ref().err().cloned();
+        let (delay, failures) = schedule.retry(Instant::now());
+        let at = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).timestamp();
+        let mut timers = vec![
+            (RETRY_AT, if delay > 0 { at + delay as i64 + 1 } else { 0 }),
+            (FAILURES, i64::from(failures)),
+        ];
+        if upload {
+            timers.push((LAST_UPLOAD, at));
+        }
+        for (key, value) in timers {
+            if let Err(timer_error) = self.db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value.to_string()]) {
+                append_error(&mut error, format!("Could not retain sync retry timer: {timer_error}"));
+            }
+        }
+        let state = report.map_or_else(
+            || {
+                error.as_ref().map_or(SyncState::Unavailable, |error| {
+                    persisted_failure_state(&self.db, error)
+                })
+            },
+            |r| status_name(r.status),
+        );
+        if let Err(status_error) = self.db.execute(
+            "UPDATE sync_state SET status=?1 WHERE id=1",
+            [state.as_str()],
+        ) {
+            append_error(
+                &mut error,
+                format!("Could not retain sync status: {status_error}"),
+            );
+            self.unavailable(
+                error.unwrap_or_else(|| SyncFailure::unavailable("Sync status unavailable")),
+                recheck_reply,
+            );
+            return;
+        }
+        if let Err(history_error) = self.db.execute("INSERT INTO sync_cycle_history(started_at,finished_at,status,applied,published,pending,error) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![started,timestamp(),state.as_str(),report.map_or(0, |r| r.applied as i64),report.map_or(0, |r| r.published as i64),report.map_or(0, |r| r.pending as i64),error.as_ref().map(ToString::to_string)]) {
+            append_error(&mut error, format!("Could not retain sync history: {history_error}"));
+        }
+        if success {
+            if let Err(anomaly_error) = self.db.execute("DELETE FROM sync_media_anomalies", []) {
+                append_error(
+                    &mut error,
+                    format!("Could not clear repaired media anomalies: {anomaly_error}"),
+                );
+            }
+        } else if let Some(detail) = report.and_then(|r| r.detail.as_ref()) {
+            if let Err(anomaly_error) = retain_anomaly(&self.database, "dataset", detail) {
+                append_error(&mut error, anomaly_error);
+            }
+        }
+        if let Err(refresh_error) = self.refresh() {
+            append_error(
+                &mut error,
+                format!("Could not refresh sync status: {refresh_error}"),
+            );
+            self.unavailable(
+                error.unwrap_or_else(|| SyncFailure::unavailable("Sync status unavailable")),
+                recheck_reply,
+            );
+            return;
+        }
+        publish(&self.app, &self.view, |v| {
+            v.state = if error.is_some() && result.is_ok() {
+                SyncState::Unavailable
+            } else {
+                state
+            };
+            v.report = report.cloned();
+            v.error = error.as_ref().map(ToString::to_string);
+        });
+        if let Some(reply) = recheck_reply {
+            let result = if let Some(error) = error {
+                Err(error)
+            } else {
+                result
+            };
+            let _ = reply.send(result.map(|_| {
+                SyncResponse::Status(self.view.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            }));
+        }
+        if success {
+            if let Some(tasks) = self.app.try_state::<crate::speech_tasks::SpeechTasks>() {
+                if let Err(error) = tasks.wake() {
+                    publish(&self.app, &self.view, |v| v.error = Some(error));
+                }
+            }
+        }
+    }
+}
+
 pub(super) async fn worker(
     mut backend: Backend,
     mut receiver: mpsc::Receiver<Envelope>,
@@ -51,11 +170,7 @@ pub(super) async fn worker(
                 .map(|v| v.unwrap_or(0))
                 .map_err(SyncFailure::from)
         };
-        Ok((
-            read("sync-last-upload")?,
-            read("sync-retry-at")?,
-            read("sync-failures")?,
-        ))
+        Ok((read(LAST_UPLOAD)?, read(RETRY_AT)?, read(FAILURES)?))
     })();
     match timers {
         Ok((upload, retry, failures)) => {
@@ -69,10 +184,7 @@ pub(super) async fn worker(
             );
         }
         Err(error) => {
-            publish(&backend.app, &backend.view, |v| {
-                v.state = SyncState::Unavailable;
-                v.error = Some(error.to_string());
-            });
+            backend.unavailable(error, None);
             return;
         }
     }
@@ -88,10 +200,7 @@ pub(super) async fn worker(
         match pending {
             Ok(pending) => schedule.observe(Instant::now(), pending),
             Err(error) => {
-                publish(&backend.app, &backend.view, |v| {
-                    v.error = Some(error.to_string());
-                    v.state = SyncState::Unavailable;
-                });
+                backend.unavailable(error.into(), None);
                 break;
             }
         }
@@ -134,13 +243,7 @@ pub(super) async fn worker(
             break;
         }
         if let Err(error) = backend.refresh() {
-            if let Some(reply) = recheck_reply {
-                let _ = reply.send(Err(error.clone()));
-            }
-            publish(&backend.app, &backend.view, |v| {
-                v.state = SyncState::Unavailable;
-                v.error = Some(error.to_string());
-            });
+            backend.unavailable(error, recheck_reply);
             continue;
         }
         let connected = backend
@@ -174,30 +277,14 @@ pub(super) async fn worker(
             Ok(admission) => admission,
             Err(error) => {
                 running.store(false, Ordering::Release);
-                if let Some(reply) = recheck_reply {
-                    let _ = reply.send(Err(error.clone().into()));
-                }
-                publish(&backend.app, &backend.view, |v| {
-                    v.state = SyncState::Unavailable;
-                    v.error = Some(error.to_string());
-                });
+                backend.unavailable(error.into(), recheck_reply);
                 continue;
             }
         };
         if recheck_reply.is_some() {
-            if let Err(error) = backend.db.execute(
-                "DELETE FROM app_metadata WHERE key LIKE 'sync-drive-inventory:%'",
-                [],
-            ) {
+            if let Err(error) = super::drive::clear_inventory(&backend.db) {
                 running.store(false, Ordering::Release);
-                let error = SyncFailure::from(error);
-                if let Some(reply) = recheck_reply {
-                    let _ = reply.send(Err(error.clone()));
-                }
-                publish(&backend.app, &backend.view, |v| {
-                    v.state = SyncState::Unavailable;
-                    v.error = Some(error.to_string());
-                });
+                backend.unavailable(error.into(), recheck_reply);
                 continue;
             }
         }
@@ -217,117 +304,7 @@ pub(super) async fn worker(
             )
         });
         schedule.completed(Instant::now(), upload, success, jitter());
-        let report = result.as_ref().ok();
-        let mut error = result.as_ref().err().cloned();
-        let (delay, failures) = schedule.retry(Instant::now());
-        let at = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).timestamp();
-        let mut timers = vec![
-            (
-                "sync-retry-at",
-                if delay > 0 { at + delay as i64 + 1 } else { 0 },
-            ),
-            ("sync-failures", i64::from(failures)),
-        ];
-        if upload {
-            timers.push(("sync-last-upload", at));
-        }
-        for (key, value) in timers {
-            if let Err(timer_error) = backend.db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value.to_string()]) {
-                append_error(&mut error, format!("Could not retain sync retry timer: {timer_error}"));
-            }
-        }
-        let state = report.map_or_else(
-            || {
-                error.as_ref().map_or(SyncState::Unavailable, |error| {
-                    persisted_failure_state(&backend.db, error)
-                })
-            },
-            |r| status_name(r.status),
-        );
-        if let Err(status_error) = backend.db.execute(
-            "UPDATE sync_state SET status=?1 WHERE id=1",
-            [state.as_str()],
-        ) {
-            append_error(
-                &mut error,
-                format!("Could not retain sync status: {status_error}"),
-            );
-            publish(&backend.app, &backend.view, |v| {
-                v.state = SyncState::Unavailable;
-                v.error = error.as_ref().map(ToString::to_string);
-            });
-            if let Some(reply) = recheck_reply {
-                let _ =
-                    reply.send(Err(error.unwrap_or_else(|| {
-                        SyncFailure::unavailable("Sync status unavailable")
-                    })));
-            }
-            continue;
-        }
-        if let Err(history_error) = backend.db.execute("INSERT INTO sync_cycle_history(started_at,finished_at,status,applied,published,pending,error) VALUES(?1,?2,?3,?4,?5,?6,?7)",
-            params![started,timestamp(),state.as_str(),report.map_or(0, |r| r.applied as i64),report.map_or(0, |r| r.published as i64),report.map_or(0, |r| r.pending as i64),error.as_ref().map(ToString::to_string)]) {
-            append_error(&mut error, format!("Could not retain sync history: {history_error}"));
-        }
-        if success {
-            if let Err(anomaly_error) = backend.db.execute("DELETE FROM sync_media_anomalies", []) {
-                append_error(
-                    &mut error,
-                    format!("Could not clear repaired media anomalies: {anomaly_error}"),
-                );
-            }
-        } else if let Some(detail) = report.and_then(|r| r.detail.as_ref()) {
-            if let Err(anomaly_error) = retain_anomaly(&backend.database, "dataset", detail) {
-                append_error(&mut error, anomaly_error);
-            }
-        }
-        if let Err(refresh_error) = backend.refresh() {
-            append_error(
-                &mut error,
-                format!("Could not refresh sync status: {refresh_error}"),
-            );
-            if let Some(reply) = recheck_reply {
-                let _ = reply.send(Err(error
-                    .clone()
-                    .unwrap_or_else(|| SyncFailure::unavailable("Sync status unavailable"))));
-            }
-            publish(&backend.app, &backend.view, |v| {
-                v.state = SyncState::Unavailable;
-                v.error = error.map(|error| error.to_string());
-            });
-            continue;
-        }
-        publish(&backend.app, &backend.view, |v| {
-            v.state = if error.is_some() && result.is_ok() {
-                SyncState::Unavailable
-            } else {
-                state
-            };
-            v.report = report.cloned();
-            v.error = error.as_ref().map(ToString::to_string);
-        });
-        if let Some(reply) = recheck_reply {
-            let result = if let Some(error) = error {
-                Err(error)
-            } else {
-                result
-            };
-            let _ = reply.send(result.map(|_| {
-                SyncResponse::Status(
-                    backend
-                        .view
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .clone(),
-                )
-            }));
-        }
-        if success {
-            if let Some(tasks) = backend.app.try_state::<crate::speech_tasks::SpeechTasks>() {
-                if let Err(error) = tasks.wake() {
-                    publish(&backend.app, &backend.view, |v| v.error = Some(error));
-                }
-            }
-        }
+        backend.complete_cycle(&schedule, upload, success, &started, result, recheck_reply);
     }
 }
 

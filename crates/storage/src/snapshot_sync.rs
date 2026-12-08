@@ -46,13 +46,28 @@ pub(crate) fn capture(db: &Connection) -> Result<SnapshotSyncLearning, StorageEr
         })
         .collect::<Result<_, StorageError>>()?;
     Ok(SnapshotSyncLearning {
-        identities, history, conflicts: crate::sync_engine::conflicts(db,true)?.into_iter().map(|conflict| {
-            let resolved_by_op = db.query_row("SELECT resolved_by_op FROM sync_conflicts WHERE conflict_id=?1",[&conflict.conflict_id],|r|r.get(0))?;
-            Ok(crate::SnapshotSyncConflict { conflict, resolved_by_op })
-        }).collect::<Result<_,StorageError>>()?,
-        aliases: db.prepare("SELECT entity_kind,alias_sync_id,canonical_sync_id,generation FROM sync_identity_aliases ORDER BY entity_kind,alias_sync_id")?.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?)))?.map(|r| {let (kind,alias,canonical,generation)=r?; Ok(wire::IdentityAlias {entity_kind:sync::convert(&kind)?,alias_sync_id:alias,canonical_sync_id:canonical,generation:wire::Counter(generation as u64)})}).collect::<Result<_,StorageError>>()?,
-        tombstones: db.prepare("SELECT entity_kind,sync_id,generation,deleted_by_op,deleted_at,context_json FROM sync_tombstones ORDER BY entity_kind,sync_id,generation")?.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?,r.get::<_,String>(3)?,r.get::<_,i64>(4)?,r.get::<_,Option<String>>(5)?)))?.map(|r| {let (kind,id,generation,op,at,context)=r?; Ok(wire::SyncTombstone {entity_kind:sync::convert(&kind)?,sync_id:id,generation:wire::Counter(generation as u64),deleted_by_op:op,deleted_at:wire::Timestamp(at),context:context.map(|v|serde_json::from_str(&v)).transpose()?})}).collect::<Result<_,StorageError>>()?,
-        retained_usage: json_rows(db,"SELECT record_json FROM sync_retained_usage ORDER BY usage_id")?,
+        identities,
+        history,
+        conflicts: crate::sync_engine::conflicts(db, true)?
+            .into_iter()
+            .map(|conflict| {
+                let resolved_by_op = db.query_row(
+                    "SELECT resolved_by_op FROM sync_conflicts WHERE conflict_id=?1",
+                    [&conflict.conflict_id],
+                    |r| r.get(0),
+                )?;
+                Ok(crate::SnapshotSyncConflict {
+                    conflict,
+                    resolved_by_op,
+                })
+            })
+            .collect::<Result<_, StorageError>>()?,
+        aliases: sync::identity_aliases(db)?,
+        tombstones: sync::tombstones(db)?,
+        retained_usage: json_rows(
+            db,
+            "SELECT record_json FROM sync_retained_usage ORDER BY usage_id",
+        )?,
     })
 }
 

@@ -90,22 +90,6 @@ fn now(db: &Connection) -> Result<String, StorageError> {
         })?,
     )
 }
-fn metadata(db: &Connection) -> Result<wire::DatasetMetadata, StorageError> {
-    let state = sync::sync_state(db)?;
-    let (at, replica) = db.query_row(
-        "SELECT created_at,created_by_replica FROM sync_state WHERE id=1",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    Ok(wire::DatasetMetadata {
-        protocol_version: 1,
-        dataset_id: state.dataset_id,
-        epoch: state.epoch,
-        encryption: "none".into(),
-        created_at: at,
-        created_by_replica: replica,
-    })
-}
 
 #[derive(Debug, Clone)]
 pub struct FrozenSyncBatch {
@@ -573,7 +557,10 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             return report(db, SyncStatus::NeedsFirstConnect, 0, 0, None).map_err(Into::into);
         }
         remote
-            .put_immutable("dataset.json", &wire::encode_json(&metadata(db)?)?)
+            .put_immutable(
+                "dataset.json",
+                &wire::encode_json(&sync::sync_dataset_metadata(db)?)?,
+            )
             .await
             .map_err(SyncError::Remote)?;
         let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
@@ -612,7 +599,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             }
         }
     }
-    if !known.is_empty() && metadata != self::metadata(db)? {
+    if !known.is_empty() && metadata != sync::sync_dataset_metadata(db)? {
         return quarantine(db, "Remote dataset metadata changed".into()).map_err(Into::into);
     }
     for (id, json) in &known {
@@ -657,7 +644,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         && checkpoints.is_empty()
         && complete.is_empty()
         && waiting.is_none()
-        && metadata == self::metadata(db)?
+        && metadata == sync::sync_dataset_metadata(db)?
     {
         if !upload {
             return report(db, SyncStatus::NeedsFirstConnect, 0, 0, None).map_err(Into::into);

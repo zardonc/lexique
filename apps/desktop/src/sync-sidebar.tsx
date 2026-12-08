@@ -1,4 +1,6 @@
 import { Button } from './components/ui/button';
+import { useEffect, useRef } from 'react';
+import { useToast } from './components/ui/toast';
 import { Cloud } from 'lucide-react';
 import type { Locale } from './content';
 import type { SyncController } from './use-sync';
@@ -8,6 +10,13 @@ export function SyncSidebar({ sync, locale, disabled, onSettings, onConflicts }:
   readonly sync: SyncController; readonly locale: Locale; readonly disabled?: boolean; readonly onSettings: () => void; readonly onConflicts: () => void;
 }) {
   const text = syncMessages[locale], view = sync.view;
+  const notify = useToast(), notifiedReplica = useRef<string | null>(null);
+  useEffect(() => {
+    if (view?.replica_rotated && notifiedReplica.current !== view.replica_id) {
+      notifiedReplica.current = view.replica_id;
+      notify(text.replicaHint);
+    }
+  }, [view, text.replicaHint, notify]);
   const state = view && !sync.error ? text.states[view.state] : text.states.unavailable;
   const label = view?.conflicts ? `${text.conflicts} · ${view.conflicts}` : view?.state === 'pending_upload' ? `${state} · ${view.pending}` : state;
   function activate() {

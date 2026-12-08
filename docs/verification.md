@@ -2071,3 +2071,25 @@ Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
 在 storage doctest 前、macOS Intel 在 `sync_remote` 执行中触发累计 60 秒上限；编译已在独立
 预编译阶段完成。这两个平台的后端执行尚未通过，新提交的 CI 结果单独记录。
 真实 Google Drive 完整矩阵、跨计算机及正式发行验收仍在 #231／#238，PR #239 保持草稿。
+
+## 同步复制通知、删除裁决与评分检查点（2026-12-08）
+
+便携目录复制后，主界面自动提示新副本身份，同一运行中按 replica 去重，设置页保留静态说明。
+语法与卡片删除冲突只允许确认删除，两种分支顺序均保留编辑／评分内容供比较，合并入口关闭。
+裁决错误保留实际原因，只有分支变化显示重载提示。检查点接受 `Quota::None`，与增量同步共用
+本地额度投影，原始额度与完整评分历史保留在同步记录中。数据集元数据、身份别名和 tombstone
+读取共用；冲突处理独立成模块，原生状态回复、连接重置及周期完成处理复用既有边界。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/sync-final-review/{lint,typecheck,build}.log` |
+| Playwright 同步相关九份测试文件，`--workers=2` | 56 项通过，包含复制通知去重、语法／卡片删除两种分支顺序、重启连接、替换保留、三语言／三主题；`target/sync-final-review/sync-e2e.log` |
+| `pnpm rust:test:build`、`pnpm test:rust` | 独立预编译后 363 项通过，保留硬 60 秒执行上限；`target/sync-final-review/publication-backend-{build,tests}.log` |
+| 原生 release 预编译、同步运行时和调度测试 | 18 项运行时与 3 项调度测试通过，覆盖连接重置失败回滚及学习／outbox 保留；`target/sync-final-review/publication-native-{build,runtime-tests,schedule-tests}.log` |
+| 严格后端 Clippy、Rust 格式及文档检查 | 命令、提交身份、完整补丁及结果见 `target/sync-final-review/RESULTS.md` |
+
+### 验证限制
+
+本节为 Windows x64 本机存储、原生单元测试与 renderer fixture 证据。真实 Google Drive 完整矩阵、
+跨计算机及其他平台未在本节执行，#231／#238 的正式验收仍开放，PR #239 保持草稿。
+保留既有前端主 JS 块超过 500 KB 的构建提示；便携备份 v6 与冲突／历史计数属于已确认范围。

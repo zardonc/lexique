@@ -40,21 +40,8 @@ pub(crate) fn capture_sync_checkpoint(
     tx: &Connection,
     checkpoint_id: &str,
 ) -> Result<Vec<SnapshotRecord>, StorageError> {
-    let state = sync::sync_state(tx)?;
-    let (created_at, created_by_replica) = tx.query_row(
-        "SELECT created_at,created_by_replica FROM sync_state WHERE id=1",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
     let mut records = vec![SnapshotRecord::Header(wire::SnapshotHeader {
-        metadata: wire::DatasetMetadata {
-            protocol_version: 1,
-            dataset_id: state.dataset_id,
-            epoch: state.epoch,
-            encryption: "none".into(),
-            created_at,
-            created_by_replica,
-        },
+        metadata: sync::sync_dataset_metadata(tx)?,
         checkpoint_id: checkpoint_id.into(),
         covered_frontier: sync_frontier(tx)?,
     })];
@@ -153,17 +140,11 @@ pub(crate) fn capture_sync_checkpoint(
             .into_iter()
             .map(SnapshotRecord::DeletedGrammarOperation),
     );
-    let tombstones=tx.prepare("SELECT entity_kind,sync_id,generation,deleted_by_op,deleted_at,context_json FROM sync_tombstones ORDER BY entity_kind,sync_id,generation")?.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?,r.get::<_,String>(3)?,r.get::<_,i64>(4)?,r.get::<_,Option<String>>(5)?)))?.collect::<Result<Vec<_>,_>>()?;
-    for (kind, id, generation, op, at, context) in tombstones {
-        records.push(SnapshotRecord::SyncTombstone(wire::SyncTombstone {
-            entity_kind: sync::convert(&kind)?,
-            sync_id: id,
-            generation: Counter(generation as u64),
-            deleted_by_op: op,
-            deleted_at: Timestamp(at),
-            context: context.map(|s| serde_json::from_str(&s)).transpose()?,
-        }));
-    }
+    records.extend(
+        sync::tombstones(tx)?
+            .into_iter()
+            .map(SnapshotRecord::SyncTombstone),
+    );
     let conflicts=tx.prepare("SELECT conflict_id,conflict_kind,entity_kind,entity_sync_id,base_json,branch_a_json,branch_b_json,entity_json FROM sync_conflicts WHERE status='open' ORDER BY conflict_id")?.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,String>(5)?,r.get::<_,String>(6)?,r.get::<_,Option<String>>(7)?)))?.collect::<Result<Vec<_>,_>>()?;
     for (id, kind, entity_kind, sync_id, base, a, b, entity_json) in conflicts {
         let (generation,parent):(i64,Option<String>)=tx.query_row("SELECT generation,parent_op_id FROM sync_entity_identities WHERE entity_kind=?1 AND sync_id=?2",params![entity_kind,sync_id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?.unwrap_or((1,None));
@@ -190,15 +171,11 @@ pub(crate) fn capture_sync_checkpoint(
             .into_iter()
             .map(SnapshotRecord::Settings),
     );
-    let aliases=tx.prepare("SELECT entity_kind,alias_sync_id,canonical_sync_id,generation FROM sync_identity_aliases ORDER BY entity_kind,alias_sync_id")?.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?)))?.collect::<Result<Vec<_>,_>>()?;
-    for (kind, alias, canonical, generation) in aliases {
-        records.push(SnapshotRecord::IdentityAlias(wire::IdentityAlias {
-            entity_kind: sync::convert(&kind)?,
-            alias_sync_id: alias,
-            canonical_sync_id: canonical,
-            generation: Counter(generation as u64),
-        }));
-    }
+    records.extend(
+        sync::identity_aliases(tx)?
+            .into_iter()
+            .map(SnapshotRecord::IdentityAlias),
+    );
     // Validate complete typed rows before any caller can publish the view.
     for record in &records {
         wire::encode_json(record).map_err(sync::protocol_error)?;
