@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Button } from './components/ui/button';
+import { useToast } from './components/ui/toast';
+import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog';
+import { useEffect, useState } from 'react';
 import type { Locale } from './content';
 import { messages } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
@@ -39,12 +42,12 @@ function DictionaryList({ catalog, labels, busy, onMove, onRemove, onRelink }: L
   return <ol>{catalog.map((item, index) => <li key={item.id}><span>{item.title}
     {item.id.startsWith('builtin') && <small>{labels.bundled}</small>}
     {item.availability === 'missing' && <small>{labels.missing}</small>}</span><div className="actions">
-    <button disabled={busy || index === 0} aria-label={`${labels.earlier}: ${item.title}`} onClick={() => onMove(index, -1)}>↑</button>
-    <button disabled={busy || index === catalog.length - 1} aria-label={`${labels.later}: ${item.title}`} onClick={() => onMove(index, 1)}>↓</button>
+    <Button disabled={busy || index === 0} aria-label={`${labels.earlier}: ${item.title}`} onClick={() => onMove(index, -1)}>↑</Button>
+    <Button disabled={busy || index === catalog.length - 1} aria-label={`${labels.later}: ${item.title}`} onClick={() => onMove(index, 1)}>↓</Button>
     {item.id.startsWith('mdx-') && <><label htmlFor={`dictionary-relink-${item.id}`}>{labels.choose}{item.title}</label>
       <input id={`dictionary-relink-${item.id}`} type="file" accept=".mdx" disabled={busy} onChange={(event) => {
         const file = event.target.files?.[0]; event.target.value = ''; if (file) onRelink(item.id, file);
-      }} /><button disabled={busy} onClick={() => onRemove(item.id)}>{labels.remove}</button></>}
+      }} /><Button disabled={busy} onClick={() => onRemove(item.id)}>{labels.remove}</Button></>}
   </div></li>)}</ol>;
 }
 
@@ -55,16 +58,14 @@ interface DialogProps {
 }
 
 function RelinkDialog({ pending, labels, busy, error, onConfirm, onCancel }: DialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (pending) dialog.current?.showModal(); else dialog.current?.close(); }, [pending]);
-  return <dialog ref={dialog} aria-labelledby="dictionary-relink-heading" onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}>
-    <h3 id="dictionary-relink-heading">{labels.confirmTitle}</h3>
+  return <Dialog open={!!pending} onOpenChange={(open) => { if (!open && !busy) onCancel(); }}><DialogContent aria-describedby={undefined}>
+    <DialogTitle>{labels.confirmTitle}</DialogTitle>
     {pending && <><p>{pending.expectedHash === null ? labels.unknown : labels.different}</p>
       <p>{labels.selected}<strong>{pending.file.name}</strong></p><p>{labels.replacement}</p>
       {error && <p role="alert">{error}</p>}
-      <div className="actions"><button disabled={busy} onClick={() => onConfirm(pending)}>{labels.confirm}</button>
-        <button disabled={busy} onClick={onCancel}>{labels.cancel}</button></div></>}
-  </dialog>;
+      <div className="actions"><Button disabled={busy} onClick={() => onConfirm(pending)}>{labels.confirm}</Button>
+        <Button disabled={busy} onClick={onCancel}>{labels.cancel}</Button></div></>}
+  </DialogContent></Dialog>;
 }
 
 function movedOrder(catalog: DictionaryCatalog, index: number, offset: number) {
@@ -74,23 +75,24 @@ function movedOrder(catalog: DictionaryCatalog, index: number, offset: number) {
 }
 
 export function DictionarySettings({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const notify = useToast();
   const labels = text[locale], dictionary = messages[locale].dictionary;
   const [catalog, setCatalog] = useState<DictionaryCatalog | null>();
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false);
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState<PendingRelink | null>(null);
   const disabled = busy || pending !== null;
   useEffect(() => {
     let cancelled = false;
-    setCatalog(undefined); setError(''); setSaved(false);
+    setCatalog(undefined); setError('');
     void runtime.dictionarySettings().then((value) => { if (!cancelled) setCatalog(value); }).catch((cause: unknown) => {
       if (!cancelled) { const failure = dictionaryFailure(cause); setError(`${dictionary[failure.code]} ${failure.message}`); }
     });
     return () => { cancelled = true; };
   }, [runtime, retry, dictionary]);
   async function change(operation: () => Promise<DictionaryCatalog | null | undefined>) {
-    setBusy(true); setError(''); setSaved(false);
-    try { const value = await operation(); if (value !== undefined) { setCatalog(value); setSaved(value !== null); } }
+    setBusy(true); setError('');
+    try { const value = await operation(); if (value !== undefined) { setCatalog(value); if (value !== null) notify(labels.saved); } }
     catch (cause) { const failure = dictionaryFailure(cause); setError(`${dictionary[failure.code]} ${failure.message}`); }
     finally { setBusy(false); }
   }
@@ -112,8 +114,7 @@ export function DictionarySettings({ runtime, locale }: { readonly runtime: Runt
       onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void change(() => runtime.importDictionary(file)); }} />
       <DictionaryList catalog={catalog} labels={labels} busy={disabled} onMove={(index, offset) => { void change(() => runtime.dictionarySettings(movedOrder(catalog, index, offset))); }}
         onRemove={(id) => { void change(() => runtime.removeDictionary(id)); }} onRelink={relink} /></>}
-    {saved && <p role="status">{labels.saved}</p>}
-    {error && <p role="alert">{error} <button disabled={disabled} onClick={() => setRetry((value) => value + 1)}>{dictionary.retry}</button></p>}
+    {error && <p role="alert">{error} <Button disabled={disabled} onClick={() => setRetry((value) => value + 1)}>{dictionary.retry}</Button></p>}
     <RelinkDialog pending={pending} labels={labels} busy={busy} error={error} onConfirm={(value) => relink(value.id, value.file, value.contentHash)} onCancel={() => setPending(null)} />
   </section>;
 }

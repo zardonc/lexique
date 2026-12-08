@@ -2,11 +2,13 @@
 
 更新：2026-11-28 UTC。沿用用户确认的 M0–M6 阶段顺序；中间里程碑用于开发验收，桌面正式发行仍需满足默认词典、完整约定变位及四平台离线语音要求。每个平台同时提供内嵌模型的完整版和可由用户下载模型的 Lite 版，两版均使用 Supertonic 3，尚未正式发行。
 
-## UI 重新设计与细化（2026-11-28 新增）
+## UI 重新设计与细化（2026-11-28 新增，2026-12-02 冻结规格）
 
 用户要求重新设计并细化应用 UI，作为正式桌面发行前的独立交付批次，与 M4 同步设计并行规划。先审查现有查词、生词本、语法、复习、变位、翻译与设置流程，确认视觉方向和交互方案，再按页面分批实现。
 
 范围包括导航与信息层级、版式与内容密度、字体与间距、共用组件、三语与主题一致性，以及窄窗口、键盘操作和可访问性。加载、空白、错误、未保存修改及恢复状态一并细化；保留已有功能、学习数据和明确保存／联网边界。每批以确认后的设计及适用的浏览器／Windows 原生流程验收，其他平台仍按原门槛执行。
+
+2026-12-02：新 UI 重构规格与 4 批次实施计划已冻结，锁定 `lexique-md3e-polished.html` 蓝本（保留原生窗口框架）、Tailwind CSS + `shadcn/ui` 单一主组件底座、三套新主题（`neo_ink` 默认、`e_ink`、`gray_eink`，全面替换旧主题枚举）、运行时零外部 CDN（轻量拉丁子集字体 + 用户指定的宋代画风水墨山水 WebP）及 6 类 GPU 合成层动效边界，详见 [UI 重构规格](ui-rebuild-spec.md)与 [UI 重构分批实施计划](ui-rebuild-plan.md)。Batch 1–4 已完成开发；Batch 4 完成七组设置、单选卡片、WPM 滑块与公共弹窗，Windows release 构建和原生偏好保存／离开保护／重启保持检查通过，综合回归见[验证记录](verification.md)。断网验收按用户要求暂缓；其他平台、干净机器与发行验收仍待完成。
 
 ## 当前后续顺序
 
@@ -17,9 +19,9 @@
 | 1：Windows x64 已验收 | 共用 [WPM 设置](speech-preferences.md)：80–240、步长 20、默认 180，试听／保存／所有已接入发音入口／重启恢复 | 两声线基准、端点人工试听与用户干净系统报告通过，见 [#56](evidence/issue-56/README.md)；学习与音频身份保留 |
 | 2：Windows x64 已验收 | Lexique 3.83 `freqlemfilms2` 词性去重合计 → 生词列表及详情颜色／标签 | 完整来源／CC BY-SA 4.0 通知、原始样本、100／10 及未知状态、原生恢复与开发包通过，见 [#57](evidence/issue-57/README.md)；不代替 CEFR |
 | 3：Windows x64 已验收，系统选词 | 应用内及其他应用选区 → 翻译模块核对 → 明确离线查词；前 5,000 字截断 | [#58 证据](evidence/issue-58/README.md)：真实全局键、网页／编辑器、焦点／保存保护及恢复；PDF API 不支持明确列出，其他平台执行暂缓 |
-| 4：Windows x64 已验收，屏幕 OCR | 其他应用框选 → 自动本地 OCR／预览 → 可编辑原文／选词 → 同一查词链路；图片导入／粘贴 | [#59 证据](evidence/issue-59/README.md)：固定完整运行库／法语数据、125%／175% 双屏与负坐标、禁网、错误／取消、快捷键保存及学习数据保持；其他平台暂缓 |
-| 5：D1／D3 Windows x64 已验收，语法／分类已实现 | [#9 D1／D3](evidence/issue-9/README.md)：多 MDX 标签／按需正文、当前词典的显式动词原形选择；[语法与分类](grammar-notes-classification-design.md)已接入；继续 D2 完整摘要／分级及通用导入导出 | D2 默认词典／CEFR 来源仍须准入；#9 保持 `needs-triage`，D4 已由 #21／#22 接入；C2 的语法／分类已批准，其余 C1–C4 范围未整体批准；例句朗读／摘录见 #64–#66 |
-| 6：M4 | 普通翻译与 OpenAI 兼容服务；另行冻结同步协议，再接本地原子 outbox、Drive、OneDrive | 服务与同步可独立交付；JSONL／outbox 细节仍是提案，按下述 S0–S5 冻结和验证，应用内管理数据取代可人工编辑 Sheets |
+| 4：Windows x64 已验收，屏幕 OCR | 其他应用框选 → 自动本地 OCR／预览 → 可编辑原文／选词 → 同一查词链路；UI Batch 2 移除图片上传／粘贴图片入口 | [#59 证据](evidence/issue-59/README.md)：固定完整运行库／法语数据、125%／175% 双屏与负坐标、禁网、错误／取消、快捷键保存及学习数据保持；Batch 2 原生窗口待复验，其他平台暂缓 |
+| 5：D1／D3 Windows x64 已验收，语法／分类已实现 | [#9 D1／D3](evidence/issue-9/README.md)：多 MDX 标签／按需正文、当前词典的显式动词原形选择；[语法与分类](grammar-notes-classification-design.md)已接入；D2 核心摘要／自选 CEFR 与 CSV／Markdown／ZIP 导入导出已接入 | D2 默认词典／CEFR 来源仍须准入；#9 保持 `needs-triage`，D4 已由 #21／#22 接入；C2 的语法／分类已批准，其余 C1–C4 范围未整体批准；例句朗读／摘录见 #64–#66 |
+| 6：M4 | DeepL 与 OpenAI 兼容翻译已接入；Google Drive 同步独立推进，不包含在本次发布分支 | 服务与同步可独立交付；JSONL／outbox 细节仍是提案，按下述 S0–S5 冻结和验证，应用内管理数据取代可人工编辑 Sheets |
 | 7：M5 | Windows／macOS × x64／ARM64 × 完整版／Lite 共八种发行物，统一使用 Supertonic 3 | 本次首期输入、词频与 WPM 各目标实际验收；模型许可、完整资源、干净机器首装禁网、Lite 下载后禁网、签名／公证及依赖门槛 |
 | 8：M6 | 浏览器复习、实际 WASM／IndexedDB 持久化，再接同一同步协议 | 依赖桌面业务与已冻结协议；验证事务确认、强关恢复、配额、多标签页、OAuth／BFF 及跨端会合 |
 
@@ -90,4 +92,10 @@ Q1–Q10、[正式规格](issue-24-spec.md)及[十子票依赖图](issue-24-tick
 
 2026-11-30：KittenTTS 2 Pico 替换已完成独立分支 Windows x64 开发集成与测试包；模型始终原速生成，仅播放器调整速度。八组合 Demo、自动检查和余下人工／发行门槛见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。
 
+2026-12-01：第一版云端同步（仅 Google Drive）设计规格与分片实施计划已确认，覆盖 M4-S0 至 M4-S3 及只增不删的基础检查点（含后续删除与 GC 演进预留），自动滚动 GC 与设备退役排入 v1.1（M4-S5），尚未开始代码实现。详见 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)、[v1 规格](google-drive-sync-v1-spec.md)与[分片实施计划](google-drive-sync-v1-plan.md)。
+
 2026-12-01：Pico FP32 原始孤立词仍读错，Mini 读音正确但女声普遍存在语调上扬（Chloe 略轻、Camille／Manon 始终上扬且与句号无关）；用户决定暂不替换语音模型、暂不混用 KittenTTS 与 Supertonic 3，仅保留本分支验证结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
+
+## v0.1.0-beta.1 当前准备状态
+
+Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。

@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls.mjs';
 /* global process, window, document, URL, getComputedStyle */
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
@@ -72,7 +73,7 @@ print(json.dumps(r))`, database], { encoding: 'utf8', windowsHide: true, timeout
 
 async function tabs() {
   assert.deepEqual((await invoke('dictionary_settings')).map((item) => item.id), ['builtin', 'builtin-fra-eng']);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   for (const file of ['verbs.mdx', 'other.mdx', 'formatting.mdx']) {
     await page.getByLabel('添加 MDX 词典', { exact: true }).setInputFiles(join(originals, file));
     await expect(page.getByRole('button', { name: `向前移动: ${file}`, exact: true })).toBeVisible();
@@ -165,7 +166,7 @@ async function tabs() {
 }
 
 async function lemmas() {
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const source = await importMdx(join(originals, 'verbs.mdx'));
   await invoke('dictionary_settings', { order: [source.id, 'builtin', 'builtin-fra-eng'] });
   const request = { operation: 'native-d9-save', headword: 'être', notes: 'Note conservée : être.', example_fr: '', example_zh: '',
@@ -246,7 +247,9 @@ async function bundle() {
   await query('école');
   await page.getByRole('tab', { name: title, exact: true }).click();
   await expect(page.locator('iframe.dictionary-html').first().contentFrame().getByRole('heading', { name: 'école', exact: true })).toBeVisible();
-  await expect(page.locator('.dictionary-source')).toContainText('GPL-2.0-or-later');
+  await page.locator('.dictionary-source').getByRole('button', { name: /^来源:/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('GPL-2.0-or-later');
+  await page.keyboard.press('Escape');
   results.push({ check: 'fresh bundled FreeDict lookup, real HTML and verified provenance', status: 'passed' });
 
   const request = { operation: 'native-mdx-bundle-save', headword: 'école', notes: 'Note conservée : école.', example_fr: '', example_zh: '',
@@ -284,7 +287,7 @@ async function bundle() {
   await page.getByRole('tabpanel').getByRole('button', { name: '重新读取', exact: true }).click();
   await expect(page.locator('iframe.dictionary-html').first().contentFrame().getByRole('heading', { name: 'école', exact: true })).toBeVisible();
   assert.deepEqual(snapshot(), before);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const settings = page.locator('.dictionary-settings');
   await expect(settings.locator('li').filter({ hasText: title }).getByRole('button', { name: '移出词典列表', exact: true })).toHaveCount(0);
   await expect(page.locator('.dictionary-resources details')).toHaveCount(8);

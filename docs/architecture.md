@@ -108,11 +108,13 @@ Rust storage → 注入 SQLite connection → 事务迁移
 
 #15 通过受限 `review_add` / `review_cards` 与 `speech_generate` / `speech_cached` 命令接入同一 `RuntimeAdapter`。ID 必须为正且处于 JavaScript 安全整数范围，响应由 Zod 校验；这些命令合成读取用户库的词头和语音偏好，不接受前端传入路径或模型。Windows 适配器用固定的本地 Python 运行库执行内嵌 worker，校验七个模型资源哈希，生成目标 48 kbit/s 的 Ogg Opus。合成失败保留已提交两卡和旧音频，响应丢失后的再次加入仍保持身份。听音卡使用内存音频副本，播放请求取消与对话框生命周期绑定；成功重播清除失败状态，翻面不再次播放。#16 通过 `review_progress`、`review_availability` 和 `review_rate` 命令接入评分及其持久化；听音卡本次未成功播放时不能评分。
 
-词典和生词详情的测试播放按钮使用 `speech_preview`：限制非空、最多 200 个 Unicode 字符且无控制字符，读取已保存的声线及语速，通过应用拥有的 CPU 主管先读有效缓存、再投递有界交互需求。临时查询内容按生成完成时间保留七天，不创建生词或复习卡、不改变进度；保存单词后现有选定内容优先。前端显示合成语音标识及真实失败信息。该入口不代表完整词典或正式发行已验收。
+词典和生词详情的测试播放按钮使用 `speech_preview`：限制非空、最多 200 个 Unicode 字符且无控制字符，读取已保存的声线及语速，通过应用拥有的 CPU 主管先读有效缓存、再投递有界交互需求。可选 `language` 只接受 `fr`／`en`，省略时为 `fr`；语言随需求、resident 协议及模型配置传递，进入既有语义规格和缓存身份。翻译原文与译文使用各自语言，中文只显示不支持提示。英文播放暂沿用法语声线 WPM 基准，尚未独立校准。临时查询内容按生成完成时间保留七天，不创建生词或复习卡、不改变进度；保存单词后现有选定内容优先。前端显示合成语音标识及真实失败信息。该入口不代表完整词典或正式发行已验收。
 
 M1 请求由 Rust 严格反序列化，前端请求 / 响应由 Zod 校验。标准词头最多 200 个 Unicode 标量且无控制字符，独立笔记最多 20,000 个标量；保留笔记原样，组合重音不作自动合并。普通查词收藏的来源和摘要在平台层重新查询已校验词典生成，IPC 不接受前端提供的来源或摘要。逻辑引用保留源查询拼写，避免 NFC 身份归一改变现有精确查询。搜索独立采用 NFD 去组合音标及小写后的字面子串；排序同值时使用稳定身份打破平局。
 
-原生数据命令在阻塞任务中重新打开已初始化用户库（不在库丢失时静默新建），读取错误保持可见。窗口关闭、macOS 菜单 Quit／Cmd+Q 与 `RunEvent::ExitRequested` 统一通知 React 的保存保护。关闭请求先使取词／OCR 请求失效、取消框选并显示／聚焦主窗口；明确保存成功、放弃或没有未保存修改后才调用受限 `finish_close`。最终关闭期间以运行内存授权退出，清理剩余截图窗口并停止后台任务；关闭失败撤销授权。macOS 系统入口的实际执行按[平台清单](macos-m1-blockers.md)暂缓。main 窗口只获得应用命令、事件监听和完成关闭权限，不开放文件系统、shell 或网络插件。
+原生数据命令在阻塞任务中重新打开已初始化用户库（不在库丢失时静默新建），读取错误保持可见。窗口关闭、macOS 菜单 Quit／Cmd+Q 与 `RunEvent::ExitRequested` 统一通知 React 的保存保护。关闭请求先使取词／OCR 请求失效、取消框选并显示／聚焦主窗口；明确保存成功、放弃或没有未保存修改后才调用受限 `finish_close`。最终关闭期间以运行内存授权退出，清理剩余截图窗口并停止后台任务；关闭失败撤销授权。macOS 系统入口的实际执行按[平台清单](macos-m1-blockers.md)暂缓。main 窗口获得应用命令、事件监听、完成关闭及自绘标题栏所需窗口权限，不开放文件系统、shell 或网络插件。
+
+自绘标题栏在本地 main 的 `core:window` 范围启用 `allow-minimize`、`allow-toggle-maximize`、`allow-is-maximized`、`allow-close`、`allow-start-dragging` 与 `allow-internal-toggle-maximize`，用于最小化、最大化／还原、状态同步、关闭和拖动／双击。`allow-close` 发起的关闭仍经过上述保存保护。`allow-is-decorated` 与 `allow-is-minimized` 供[原生 UI 检查](../apps/desktop/e2e/native-ui-rebuild-check.mjs)读取装饰和最小化状态；权限不授予远程内容或词典 HTML。
 
 状态命令只读且无外部输入；查词命令只接受 1–512 UTF-8 字节的无控制字符查询，保留原始拼写，不接受路径。通过应用命令清单自动生成权限，仅授权本地 main 窗口。未开放文件系统、shell、HTTP 插件或远程窗口。IPC 响应用 Zod 校验；SQLite 初始化错误保持原始错误链，不转换成成功。只有框架边界创建平台资源，存储逻辑接收 connection。
 
@@ -151,6 +153,8 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 ### 取词、OCR、词频与 WPM
 
 - 选词与截屏位于桌面平台适配，复用 `RuntimeAdapter` 的输入校验和查询／导航生命周期。先取得来源应用选择，再切换焦点；快捷键冲突、权限拒绝及不可选来源明确返回状态。图片解码与屏幕坐标验证在平台入口完成，前端不获得任意文件系统或其他应用的持续读取权限。
+- Windows 取词沿焦点控件的 UI Automation 父节点查找 TextPattern，并在读取前确认节点属于捕获时的来源窗口；密码字段拒读。文字捕获先分配请求编号，完成读取后再发送结果，避免 Pending 导航及原文清空破坏应用内选区；截图与 OCR 保留原有 Pending 生命周期。
+- Windows 来源祖先链没有 TextPattern 时，使用同一读取 worker 模拟 Ctrl+C，处理快捷键修饰键并等待新的剪贴板序列号；复制前后校验来源窗口及请求有效性。已知空选区、密码及来源校验失败不进入复制。复制阶段限时 500ms，须在 1,800ms 内完成，外层两秒等待与未结束 worker 的占用保持。复制文字留在系统剪贴板，可能被系统历史／同步记录；不在应用库、日志或应用同步中保存。具体行为及无选区来源的整行复制限制见[取词规格](selection-input.md)。
 - 本地 CPU OCR 在 WebView Worker 中执行识别，使用本地 worker、六份 WASM 核心与完整法语数据；嵌套 worker 通过同源读取及 Blob URL 载入，CSP 仅为本地 worker 允许 `blob:`。原生 PNG／JPEG 解码与截图区域边界先验证，再返回可编辑文字；原文保留前 5,000 个 Unicode 字符，明确查词继续使用现有 1–512 UTF-8 字节入口。取消、新请求及离开页面使旧结果失效；截图和原文不写入用户库、日志或 outbox。固定资源与输入上限见[翻译输入规格](translation-inputs.md)及 [#59 证据](evidence/issue-59/README.md)。
 - 词频沿用资源与学习数据分离：受限 `frequency_lookup` 接受最多 100 个无控制字符、1–512 UTF-8 字节词头；平台解析固定 `frequency/frequency.sqlite3`，每批只校验并打开一个只读内存快照。按 `(NFC(lemme),cgram)` 去重合计，保留缺失／冲突及可靠原形要求；前端严格校验请求身份、数值与来源并只读取当前页／详情。资源及派生颜色不进入用户库或 outbox，不覆写摘要、笔记、卡片、FSRS 或音频，见[词频规格](word-frequency-colors.md)及 [#57](evidence/issue-57/README.md)。
 - WPM 偏好继续由现有语音设置边界保存到 `app_metadata`，目标 JSON 为声线与整数 `wpm`，范围 80–240、步长 20、默认 180。已有 normal／slow 分别读取为 180／100，旧声线兼容保留，损坏内容仍失败。播放换算按已知声线基准统一处理，速度不是合成规格或内容版本；未知旧声线使用明确的近似默认基准，详见[语音偏好](speech-preferences.md)。
@@ -159,13 +163,13 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 
 变位查询复用 `RuntimeAdapter` 和 `lexique-dictionary` 资源 crate，通过仅授予本地 main 窗口的 `conjugation_lookup` 读取固定 `conjugation/conjugation.sqlite3`；请求只接受 1–512 UTF-8 字节的非空、无控制字符原始词形，不接受路径。构建时验证格式 6 的资源并固定摘要；运行时与词典共用校验字节、只读 SQLite 快照和参数化查询，在资源模块内展开共享简单变位模型，再按已准入规则构造复合／代词式、主语、省音和配合表达。CLI、原生和前端统一按 NFC、小写、直撇号转弯撇号及 Unicode 空白折叠比较查询，保留重音和原始查询；反查先以归一后的模型后缀寻找兼容词干，最终比较完整生成形式／表达。前端的响应校验、匹配数和逐表达高亮使用同一比较规则；没有物化表达索引。返回全部候选的源格与元数据，前端用 Zod 校验身份和结构。此命令不打开用户库。前端按法语词元排序并独立计算候选数和逻辑匹配格数，保留源拼写、标签及不确定状态。10.50 MiB 数据库使用 16 MiB 原生快照上限；170 个模型、源行锚点及 zlib 元数据保留全部 10,781 个普通／代词式身份。两种资源通过构建入口与 portable 打包一起放到可执行文件旁，保留各自许可、八份 MIT 转换源码及 LGPL-LR 词尾规则。格式 5 原物及用户学习数据均保留；全量等价和存储契约见[变位存储](conjugation-storage.md)，查询验证见 [#44 证据](evidence/issue-44/README.md)。
 
-#45 在完整生成形式和表达上返回 `coloring`：`verbal`、`main` 与可空的 `ending` 范围按原始文字的 Unicode 字符计数，终点不包含在范围内。Python 与 Rust 使用独立的 `scripts/conjugation_endings.json`，不从压缩模型的 cut／suffix 推断词尾；第三组及未确认组别的所有词尾均为空。Zod 校验范围、表达键及整类排除。资源准备改用 `target/desktop-conjugation-v6-color/`，对应资源和 reader 一起重建，旧目录保留。
+#45 在完整生成形式和表达上返回 `coloring`：`verbal`、`main` 与可空的 `ending` 范围按原始文字的 Unicode 字符计数，终点不包含在范围内。Python 与 Rust 使用独立的 `scripts/conjugation_endings.json`，不从压缩模型的 cut／suffix 推断词尾；支持的第三组采用共用时态及已准入的简单式词尾规则，词汇例外优先。过去分词根据已有完整阳性形式准入 392 个原形的 `é/i/u/s/t/ï/û` 词尾类别，并保留配合及原始变体。未匹配的第三组词形和未确认组别不推断词尾。Zod 校验范围、表达键及未确认组别排除。资源准备使用 `target/desktop-conjugation-v6-stats/`，对应资源和 reader 一起重建，旧交付包保留。
 
 2026-11-07 CLI 校验在既有单次加载缓存内复用已排序形态槽，每条释义解析一次，保留全部来源、数据库和释义校验。新准备目录为 `target/desktop-conjugation-v6-cli/`，数据库与 #49 已验收包逐字节相同；此前生成目录与交付包保留。完整时序与边界见 [CLI 延迟验证](evidence/issue-49/cli-latency.md)。
 
 当前准备使用 `target/desktop-conjugation-v6-stats/`，保留上述目录和已验收 ZIP。构建事务内通过仅回滚的 savepoint 计量 stem 表释放页，使用 SQLite 标准页大小／空闲页统计，适用于没有可选 `dbstat` 表的 SQLite；资源格式、最终数据字节、数值报告和用户学习边界保持不变。构建、打包、夹具和 CI 使用同一准备目录；执行与审查见 [#38 收尾](evidence/issue-38/README.md)。
 
-受限 `conjugation_preferences` 命令复用 `RuntimeAdapter` 与现有 SQLite `app_metadata` JSON 偏好，键为 `conjugation-preferences`，只接受 `verbal`／`main`／`ending`。仅配置不存在时使用默认 `ending`；损坏配置、读写和存储失败明确返回错误。前端保存成功才切换模式，读取失败禁用选择并提供重读，浏览器预览显示不保存提示。偏好不提高 schema 17，也不修改词汇、卡片、进度或音频；详见 [#45 证据](evidence/issue-45/README.md)。
+受限 `conjugation_preferences` 命令复用 `RuntimeAdapter` 与现有 SQLite `app_metadata` JSON 偏好，键为 `conjugation-preferences`，只接受 `verbal`／`main`／`ending`。界面依次呈现“关”（`main`）、“词尾”（`ending`）、“词根+词尾”（`verbal`）；沿用持久键，词根背景不包含单独着色的词尾。仅配置不存在时使用默认 `ending`；损坏配置、读写和存储失败明确返回错误。前端保存成功才切换模式，读取失败禁用选择并提供重读，浏览器预览显示不保存提示。偏好不提高 schema 17，也不修改词汇、卡片、进度或音频；详见 [#45 证据](evidence/issue-45/README.md)。
 
 #46 的受限 `conjugation_block_order` 命令沿用同一数据库边界，将完整 23 区块代码数组保存到独立的 `app_metadata['conjugation-block-order']`。Rust 反序列化和前端 Zod 均要求每个已约定代码恰好一次；只有偏好不存在时返回默认顺序，非法或损坏设置明确失败。着色的原有 JSON 契约和键保持不变，两项保存互不覆盖，schema 17 不变。前端按已保存顺序排列完整表，不丢弃缺陷动词的不适用区块；七个重点标记绑定时态身份，匹配及着色仍绑定原格与表达。浏览器预览明确不保存，原生重启、重置及故障恢复见 [#46 证据](evidence/issue-46/README.md)。
 
@@ -276,3 +280,9 @@ storage 的 `import_learning_snapshot` 在一个立即事务中参数化写入�
 `startup_status`／`lexique-startup-status` 在学习对象建立前提供恢复状态。已提交 A 先等待 `backup_restore_cleanup_begin`；前端只删除所有 `lexique-pending-rating-*`、确切的 `lexique-pending-undo` 和 `lexique-pending-review-batch`，验证不存在后调用 `backup_restore_cleanup_complete`。原生持久确认、完成清理并初始化学习后才返回就绪；失败和重启继续保持入口关闭。订阅和缓存重新建立，已确认语音需求按既有取消、预算和原期限规则恢复。
 
 恢复前 `.lexique-backup`、原数据库及原音频位于 `retained-restores/<native identity>/`，独立于托管音频 GC 和暂存清理。前端展示原生记录的类型、路径和大小，打开目录只接受返回的副本 ID；七项新增命令仅授予本地主窗口。行为、实际子进程中断和平台限制见 [#73 证据](evidence/issue-73/README.md)。
+
+## 预发行语音包安装边界
+
+`speech_pack` 复用现有 reqwest、zip、storage SHA-256 与 cap-std 文件能力，不增加依赖或学习库迁移。Tauri 命令返回严格状态，ZIP 由原生文件选择器选取或从固定 HTTPS Release 地址下载；下载与展开均有上限，安装前验证构建时固定的 SHA-256。解压只接受 speech/ 下的普通文件和目录，拒绝路径穿越、重复名称、链接与特殊文件；在用户数据目录 resources/ 中暂存，完整验证后原子发布为 speech/。已有安装原样保留，失败删除本次暂存。安装期间使用维护准入、资源锁和 SpeechTasks 暂停边界；恢复后下一次 worker 启动重新解析资源，无需重启应用。
+
+Full 首先使用 resource_dir/speech；Lite 回退到可写数据目录 resources/speech。Windows 保留 runtime/python.exe、opusenc.dll 和 Win32 Job Object；macOS 使用可搬移的 runtime/bin/python3、libopusenc.dylib，后台缓存维护开放至 macOS，磁盘分配按 POSIX blocks 计量。macOS .app 保持只读。源锁、模型逐文件哈希与真实 CPU 合成烟测由构建脚本执行；该流程尚需 macOS runner 与实机验收。

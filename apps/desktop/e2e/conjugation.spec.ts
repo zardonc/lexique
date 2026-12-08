@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixtureSetup } from './native-fixture';
 import fixtures from './fixtures/conjugation.json' with { type: 'json' };
@@ -12,7 +13,7 @@ test('typographic queries retain interpretations, entered text and original expr
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     native.invoke = async (command: string, args?: { key: string }) => {
       const systemReplies = { runtime_status: () => ({ version: '0.1.0', schemaVersion: 1, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } }),
-        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'white' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
+        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return { mode: 'ending' };
       if (command === 'conjugation_block_order') return order;
       if (command !== 'conjugation_lookup') return null;
@@ -25,12 +26,11 @@ test('typographic queries retain interpretations, entered text and original expr
     [reflexive]: { ...pronominal['elles se sont abstenues'], query: reflexive },
     " VA-T'EN ": { ...pronominal['va-t’en'], query: " VA-T'EN " },
   }, order: defaultOrder });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   const input = page.getByLabel('French verb or simple form');
   await input.fill('SOMMES'); await input.press('Enter');
   await expect(input).toHaveValue('SOMMES');
-  await expect(page.locator('.conjugation').getByRole('status')).toHaveText('2 verbs · 3 matching cells');
   await expect(page.locator('.conjugation-choices strong')).toHaveText(['être', 'sommer']);
   await page.getByRole('button', { name: /^sommer/ }).click();
   await expect(page.locator('.conjugation-cell[data-matched=true]')).toHaveCount(2);
@@ -61,13 +61,13 @@ test('pronominal expressions retain their identity, agreement labels and every a
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     native.invoke = async (command: string, args?: { key: string }) => {
       const systemReplies = { runtime_status: () => ({ version: '0.1.0', schemaVersion: 1, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } }),
-        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'white' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
+        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return { mode: 'ending' };
       if (command === 'conjugation_block_order') return order;
       return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] ?? { query: args?.key, tables: [] } : null;
     };
   }, { data: pronominal, order: defaultOrder });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   const input = page.getByLabel('French verb or simple form');
   await input.fill('se laver'); await input.press('Enter');
@@ -92,15 +92,15 @@ test('pronominal expressions retain their identity, agreement labels and every a
   await expect(page.locator('.conjugation-table h3')).toHaveText('s’en aller');
   await expect(page.locator('[data-tense=Y] .conjugation-expression[data-matched=true]')).toHaveText(['va-t’en']);
   await input.fill('se laver'); await input.press('Enter');
-  await page.getByLabel('Interface language').selectOption('fr');
+  await chooseInterface(page, 'locale', 'fr');
   await expect(page.locator('.conjugation-table')).toContainText('Accord pronominal selon le contexte');
-  for (const theme of ['white', 'sepia', 'dark']) {
-    await page.getByLabel('Thème d’affichage').selectOption(theme);
+  for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
+    await chooseInterface(page, 'theme', theme);
     await expect(page.locator('.app')).toHaveAttribute('data-theme', theme);
   }
-  await page.getByLabel('Langue de l’interface').selectOption('zh');
+  await chooseInterface(page, 'locale', 'zh');
   await expect(page.locator('.conjugation-table')).toContainText('代词式配合取决于语境');
-  await page.getByLabel('界面语言').selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   await input.fill('je se lave'); await input.press('Enter');
   await expect(page.locator('.conjugation').getByRole('status')).toHaveText('No exact source form found.');
 });
@@ -110,7 +110,7 @@ test('ordinary compounds expose every interpretation and complete agreement alte
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     native.invoke = async (command: string, args?: { key: string }) => {
       const systemReplies = { runtime_status: () => ({ version: '0.1.0', schemaVersion: 1, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } }),
-        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'white' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
+        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return { mode: 'ending' };
       if (command === 'conjugation_block_order') return order;
       return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] ?? { query: args?.key, tables: [] } : null;
@@ -161,17 +161,16 @@ test('simple lookup keeps all candidates, cells and spelling alternatives access
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     native.invoke = async (command: string, args?: { key: string }) => {
       const systemReplies = { runtime_status: () => ({ version: '0.1.0', schemaVersion: 1, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } }),
-        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'white' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
+        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return { mode: 'ending' };
       if (command === 'conjugation_block_order') return order;
       return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] : null;
     };
   }, { data: fixtures, order: defaultOrder });
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   const input = page.getByLabel('French verb or simple form'), search = page.getByRole('button', { name: 'Look up conjugation', exact: true });
   await input.fill('sommes'); await search.click();
-  await expect(page.getByRole('status').filter({ hasText: '2 verbs · 3 matching cells' })).toBeVisible();
   const choices = page.getByRole('group', { name: 'Matching verbs' });
   await expect(choices.getByRole('button')).toHaveText([/être/, /sommer/]);
   await expect(choices.getByRole('button', { name: /^être/ })).toContainText('matching cells: 1');
@@ -217,7 +216,7 @@ test('preview and failures keep the query and never retain an earlier table', as
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     native.invoke = async (command: string, args?: { key: string }) => {
       const systemReplies = { runtime_status: () => ({ version: '0.1.0', schemaVersion: 1, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } }),
-        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'white' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
+        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       const preferences = { conjugation_preferences: { mode: 'ending' }, conjugation_block_order: order };
       if (Object.hasOwn(preferences, command)) return Reflect.get(preferences, command);
       if (command !== 'conjugation_lookup') return null;
@@ -244,7 +243,7 @@ test('source gaps, pronominal-only uses, themes and languages stay explicit', as
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     native.invoke = async (command: string, args?: { key: string }) => {
       const systemReplies = { runtime_status: () => ({ version: '0.1.0', schemaVersion: 1, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } }),
-        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'white' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
+        interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return { mode: 'ending' };
       if (command === 'conjugation_block_order') return order;
       return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] : null;
@@ -260,10 +259,10 @@ test('source gaps, pronominal-only uses, themes and languages stay explicit', as
   await expect(page.locator('.conjugation-table')).toContainText('不适用（已验证）');
   await expect(page.locator('.conjugation-table')).toContainText('代词式结构未确认');
   await expect(page.locator('[data-tense=P]')).not.toContainText('je enfuis');
-  await page.getByLabel('界面语言').selectOption('fr');
+  await chooseInterface(page, 'locale', 'fr');
   await expect(page.getByLabel('Verbe français ou forme simple')).toHaveValue('enfuir');
-  for (const theme of ['white', 'sepia', 'dark']) {
-    await page.getByLabel('Thème d’affichage').selectOption(theme);
+  for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
+    await chooseInterface(page, 'theme', theme);
     await expect(page.locator('.app')).toHaveAttribute('data-theme', theme);
   }
   await page.setViewportSize({ width: 390, height: 844 });

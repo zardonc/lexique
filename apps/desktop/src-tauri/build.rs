@@ -15,6 +15,7 @@ fn main() {
         .join("google-oauth.json"),
     )
     .expect("Native Desktop OAuth build configuration could not be staged");
+    println!("cargo:rerun-if-env-changed=LEXIQUE_SPEECH_PACK_SHA256");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         // Library test hosts use the same Common Controls v6 APIs as the desktop binary.
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
@@ -48,6 +49,10 @@ fn main() {
         "resources/freedict-fra-eng-mdx-0.4.1",
         "resources/backup-dependencies",
         "scripts/freedict_mdx.py",
+        "target/desktop-dictionary-sample/report.json",
+        "target/desktop-core-pilot/report.json",
+        "target/desktop-conjugation-v6-stats/report.json",
+        "target/desktop-frequency-v1/report.json",
         "LICENSE",
     ] {
         println!("cargo:rerun-if-changed={}", root.join(source).display());
@@ -238,6 +243,8 @@ fn main() {
             "speech_generate",
             "speech_preview",
             "speech_preferences",
+            "speech_pack_status",
+            "speech_pack_install",
             "backup_export_start",
             "backup_operation_status",
             "backup_operation_cancel",

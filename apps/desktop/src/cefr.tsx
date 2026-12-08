@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useEffect, useMemo, useState } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
@@ -61,7 +62,7 @@ export function CefrRecordBadge({ headword, digest, runtime, text }: {
 }
 
 export function CefrState({ error, retry, text }: { readonly error: string; readonly retry: () => void; readonly text: { readonly cefrError: string; readonly retry: string } }) {
-  return error && <p role="alert">{text.cefrError}: {error} <button onClick={retry}>{text.retry}</button></p>;
+  return error && <p role="alert">{text.cefrError}: {error} <Button onClick={retry}>{text.retry}</Button></p>;
 }
 
 export function CefrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
@@ -83,12 +84,12 @@ export function CefrSettingsPanel({ runtime, locale }: { readonly runtime: Runti
     finally { setBusy(false); }
   }
   return <section className="cefr-settings" aria-label={text.title}><h3>{text.title}</h3><p>{text.terms}</p>
-    <button disabled={busy} onClick={() => void runtime.openDictionaryResource('flelex-tt-beacco').catch((cause: unknown) => setError(dictionaryFailure(cause).message))}>{text.download}</button>
+    <Button disabled={busy} onClick={() => void runtime.openDictionaryResource('flelex-tt-beacco').catch((cause: unknown) => setError(dictionaryFailure(cause).message))}>{text.download}</Button>
     <p role="status">{settings === null ? text.preview : settings?.row_count ? `${text.installed}: ${settings.row_count.toLocaleString(locale)}` : text.missing}</p>
     {settings !== null && <label>{settings?.row_count ? text.replace : text.import}<input type="file" accept=".tsv" disabled={busy} onChange={(event) => {
       const file = event.target.files?.[0]; event.target.value = ''; if (file) void change(file);
     }} /></label>}
-    {settings?.row_count && <button disabled={busy} onClick={() => void change()}>{text.remove}</button>}
+    {settings?.row_count && <Button disabled={busy} onClick={() => void change()}>{text.remove}</Button>}
     <CefrState error={error} retry={() => setAttempt((value) => value + 1)} text={{ cefrError: text.error, retry: text.retry }} />
   </section>;
 }

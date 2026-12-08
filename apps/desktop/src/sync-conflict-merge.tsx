@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import type { Locale } from './content';
 import type { ConflictValue } from './platform/sync-protocol';
 import type { SyncExample } from './sync-conflict-content';
@@ -11,7 +12,7 @@ function ExampleEditor({ example, locale, onChange, onRemove }: {
   return <div className="sync-example-editor"><label>{text.exampleFr}<textarea aria-label={text.exampleFr} lang="fr" value={example.fr} maxLength={20_000} onChange={(event) => onChange({ ...example, fr: event.target.value })} /></label>
     <label>{text.exampleZh}<textarea aria-label={text.exampleZh} lang="zh" value={example.zh} maxLength={20_000} onChange={(event) => onChange({ ...example, zh: event.target.value })} /></label>
     <SyncExampleContent example={{ ...example, fr: '', zh: '' }} locale={locale} />
-    {onRemove && <button type="button" onClick={onRemove}>{text.removeExample}</button>}
+    {onRemove && <Button variant="outline" type="button" onClick={onRemove}>{text.removeExample}</Button>}
   </div>;
 }
 
@@ -25,7 +26,7 @@ function VocabularyMerge({ draft, locale, onChange }: {
     <label>{text.notes}<textarea aria-label={text.notes} maxLength={20_000} value={value.notes} onChange={(event) => update({ notes: event.target.value })} /></label>
     <ExampleEditor locale={locale} example={{ fr: value.example_fr, zh: value.example_zh, source: value.example_source, sense: value.example_sense }} onChange={(example) => update({ example_fr: example.fr, example_zh: example.zh })} />
     <h4>{text.examples}</h4>{value.more_examples.map((example, index) => <ExampleEditor key={index} locale={locale} example={example} onChange={(next) => changeExample(index, next)} onRemove={() => update({ more_examples: value.more_examples.filter((_, ordinal) => ordinal !== index) })} />)}
-    <button type="button" disabled={value.more_examples.length >= 100} onClick={() => update({ more_examples: [...value.more_examples, { fr: '', zh: '', sense: null, source: null }] })}>{text.addExample}</button>
+    <Button variant="outline" type="button" disabled={value.more_examples.length >= 100} onClick={() => update({ more_examples: [...value.more_examples, { fr: '', zh: '', sense: null, source: null }] })}>{text.addExample}</Button>
   </>;
 }
 

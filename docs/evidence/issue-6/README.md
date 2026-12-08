@@ -1,5 +1,7 @@
 # M0：Kokoro 法语声线与离线运行时验证
 
+归档说明（2026-12-05）：发布清理移除了历史试听音频或已完成的 UI 原型；原验证结论和文档保留，现役测试夹具保留。
+
 2026-11-07（America/Vancouver），GitHub [#6](https://github.com/zardonc/lexique/issues/6)。Windows x64 上，Kokoro v1.0 int8 + `ff_siwis` + kokoro-onnx 0.6.1 + eSpeak NG 1.52.0 完成八条独立法语输入的禁网生成、有效 WAV 回读与同步播放调用。
 
 离线运行通过；2026-11-08 用户试听结论为**已测试，不满足要求（Tested and does not meet requirements）**：Kokoro 音频质量低于当前模型，停止进一步测试。应用随包语音继续采用现有 Supertonic 3，见 [#5 的候选比较](../issue-5/redistributable-french-models.md)。
@@ -62,14 +64,14 @@ ZIP 保存在本机忽略目录 `.tooling/issue-6/windows-x64-v2.zip`，SHA-256 
 
 | 输入 / WAV | 秒 | 试听重点 |
 | --- | ---: | --- |
-| [être](samples/01.wav) | 0.491 | 孤立短词、/ɛ/ 与词尾 /tʁ/ |
-| [sommes](samples/02.wav) | 0.555 | 变位的 /sɔm/、词尾清晰度 |
-| [œil](samples/03.wav) | 0.448 | /œj/、孤立单音节 |
-| [école](samples/04.wav) | 0.597 | /e/、重音节奏、词尾 /l/ |
-| [aujourd'hui](samples/05.wav) | 0.811 | /dɥi/ 衔接和整体节奏 |
-| [nous sommes ici](samples/06.wav) | 0.981 | sommes 的变位、词间衔接与多余辅音 |
-| [les amis arrivent](samples/07.wav) | 1.088 | les amis 的 /z/ 连读与整句衔接 |
-| [J'apprends le français tous les jours.](samples/08.wav) | 1.749 | 鼻化元音、重音与句末语调 |
+| être（历史材料已移除） | 0.491 | 孤立短词、/ɛ/ 与词尾 /tʁ/ |
+| sommes（历史材料已移除） | 0.555 | 变位的 /sɔm/、词尾清晰度 |
+| œil（历史材料已移除） | 0.448 | /œj/、孤立单音节 |
+| école（历史材料已移除） | 0.597 | /e/、重音节奏、词尾 /l/ |
+| aujourd'hui（历史材料已移除） | 0.811 | /dɥi/ 衔接和整体节奏 |
+| nous sommes ici（历史材料已移除） | 0.981 | sommes 的变位、词间衔接与多余辅音 |
+| les amis arrivent（历史材料已移除） | 1.088 | les amis 的 /z/ 连读与整句衔接 |
+| J'apprends le français tous les jours.（历史材料已移除） | 1.749 | 鼻化元音、重音与句末语调 |
 
 [试听页](samples/listen.html)显示通用合成语音说明及用户音质结论；Obscura 验证八个音频链接均返回 HTTP 200，WAV 头均为单声道 24 kHz / 16-bit PCM。实际播放证据来自原生探针。官方声线说明提示短文本可能较弱，长句生成成功不能代替前五个孤立词的质量验收。
 

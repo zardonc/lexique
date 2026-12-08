@@ -3,6 +3,8 @@
 import json
 import gzip
 from pathlib import Path
+from conjugation_coloring import coloring
+from unittest.mock import patch
 import subprocess
 import sqlite3
 import shutil
@@ -14,6 +16,69 @@ import zlib
 
 CLI = Path(__file__).with_name("conjugation_sample.py")
 VERB_RESOURCE = CLI.parent.parent / "resources/grammalecte-2.3.0"
+
+
+class PrototypeColoringTests(unittest.TestCase):
+    def test_overlapping_participle_precedence_is_independent_of_object_order(self):
+        from conjugation_coloring import RULES
+        classes = dict(reversed(list(RULES["participle_classes"].items())))
+        with patch.dict(RULES, {"participle_classes": classes}):
+            for lemma, form in (("inclure", "ai inclus"), ("occlure", "ai occlus"), ("reclure", "ai reclus"), ("résoudre", "ai résolus")):
+                cell = {"form": form, "lemma": lemma, "tense": "PC", "person": "1", "number": "s", "gender": None, "expressions": [form]}
+                self.assertEqual(coloring(cell, {"group_status": "supported", "group": 3})[form]["ending"], [len(form) - 1, len(form)])
+
+    def test_third_group_endings_separate_the_verbal_stem_in_both_modes(self):
+        cases = (
+            ("avoir", "P", "1", "ai", "j’ai", [2, 4]),
+            ("avoir", "P", "2", "as", "tu as", [4, 5]),
+            ("avoir", "PC", "1", "ai eu", "j’ai eu", [6, 7]),
+            ("avoir", "PC", "2", "as eu", "tu as eu", [7, 8]),
+            ("être", "I", "1", "étais", "j’étais", [4, 7]),
+            ("être", "F", "1", "serai", "je serai", [5, 8]),
+            ("prendre", "P", "1", "prends", "je prends", [8, 9]),
+            ("prendre", "PC", "1", "ai pris", "j’ai pris", [8, 9]),
+        )
+        for lemma, tense, person, form, expression, ending in cases:
+            with self.subTest(expression=expression):
+                cell = {"form": form, "lemma": lemma, "tense": tense, "person": person,
+                        "number": "s", "gender": None, "expressions": [expression]}
+                spans = coloring(cell, {"group_status": "supported", "group": 3})[expression]
+                self.assertEqual(spans["ending"], ending)
+                self.assertEqual(spans["verbal"], [[len(expression) - len(form), len(expression)]])
+
+    def test_stem_consonants_and_unconfirmed_groups_are_not_invented_endings(self):
+        for lemma, form in (("mettre", "met"), ("prendre", "prend"), ("vaincre", "vainc")):
+            cell = {"form": form, "lemma": lemma, "tense": "P", "person": "3",
+                    "number": "s", "gender": None, "expressions": [form]}
+            self.assertIsNone(coloring(cell, {"group_status": "supported", "group": 3})[form]["ending"])
+        cell.update(form="ressortis", lemma="ressortir", person="1", expressions=["ressortis"])
+        self.assertIsNone(coloring(cell, {"group_status": "unconfirmed", "group": None})["ressortis"]["ending"])
+        cell.update(form="wrong", lemma="avoir", expressions=["wrong"])
+        with self.assertRaisesRegex(ValueError, "Unvalidated"):
+            coloring(cell, {"group_status": "supported", "group": 3})
+
+    def test_etre_compound_has_a_separate_participle_ending(self):
+        cell = {"form": "ai été", "lemma": "être", "tense": "PC", "person": "1", "number": "s",
+                "gender": None, "expressions": ["j’ ai été"]}
+        spans = coloring(cell, {"group_status": "supported", "group": 3})
+        self.assertEqual(spans["j’ ai été"], {"verbal": [[3, 9]], "main": [6, 9], "ending": [8, 9]})
+
+    def test_third_participle_classes_preserve_agreement_and_admitted_variants(self):
+        for lemma, form, gender, number, ending in (
+                ("faire", "fait", "m", "s", "t"), ("aller", "allé", "m", "s", "é"),
+                ("voir", "vu", "m", "s", "u"), ("servir", "servi", "m", "s", "i"),
+                ("ouïr", "ouï", "m", "s", "ï"), ("devoir", "dû", "m", "s", "û"),
+                ("devoir", "due", "f", "s", "ue"), ("acquérir", "acquises", "f", "p", "ses"),
+                ("absoudre", "absoute", "f", "s", "te"),
+                ("acquérir", "acquis", "m", "p", "s"), ("servir", "servis", "m", "p", "is"),
+                ("luire", "lui", "m", "s", "i"), ("luire", "luit", "m", "s", "t"),
+                ("luire", "lui", "f", "p", "i"), ("nuire", "nui", "f", "p", "i"),
+                ("reparcourir", "reparcouru", "m", "s", "u"), ("reparcourir", "reparcouri", "m", "s", "i")):
+            with self.subTest(form=form):
+                cell = {"form": form, "lemma": lemma, "tense": "K", "person": None,
+                        "number": number, "gender": gender, "expressions": [form]}
+                spans = coloring(cell, {"group_status": "supported", "group": 3})[form]
+                self.assertEqual(spans["ending"], [len(form) - len(ending), len(form)])
 
 
 def run_cli(*args):
@@ -82,18 +147,18 @@ class ConjugationCliTests(unittest.TestCase):
         irregular = self.read("table", "s’en aller")["tables"][0]
         cell = next(cell for cell in irregular["cells"] if cell["form"] == "va-t’en")
         self.assertEqual(cell["coloring"]["va-t’en"], {"verbal": [[0, 2]], "main": [0, 2], "ending": None})
-        self.assertTrue(all(span["ending"] is None for cell in irregular["cells"] for span in cell["coloring"].values()))
+        self.assertTrue(any(span["ending"] is not None for cell in irregular["cells"] for span in cell["coloring"].values()))
         coverage = json.loads((self.output / "report.json").read_text(encoding="utf-8"))["coloring_coverage"]
         self.assertEqual(coverage["regular_unconfirmed"], [])
         self.assertGreater(coverage["groups"]["2"]["endings"], 1000)
         self.assertGreater(coverage["groups"]["3"]["cells"], 1000)
-        self.assertEqual(coverage["groups"]["3"]["endings"], 0)
+        self.assertGreater(coverage["groups"]["3"]["endings"], 0)
         self.assertEqual({row[0] for row in coverage["retained_source_only"]}, {"courbaturer", "précéder", "égaler"})
         self.assertEqual(self.read("table", "mûrir")["tables"][0]["verb"]["group"], 2)
         for lemma in ("messeoir", "reparcourir"):
             table = self.read("table", lemma)["tables"][0]
             self.assertEqual(table["verb"]["group"], 3)
-            self.assertTrue(all(span["ending"] is None for cell in table["cells"] for span in cell["coloring"].values()))
+            self.assertTrue(any(span["ending"] is not None for cell in table["cells"] for span in cell["coloring"].values()))
 
     def test_case_variations_preserve_every_match_and_query(self):
         result = self.read("query", "SOMMES")

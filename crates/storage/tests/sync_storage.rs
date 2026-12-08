@@ -178,7 +178,7 @@ fn scheduling_settings_are_atomic_field_operations_and_local_preferences_stay_lo
         &db,
         &InterfacePreferences {
             locale: InterfaceLocale::En,
-            theme: InterfaceTheme::Dark,
+            theme: InterfaceTheme::GrayEink,
         },
     )
     .unwrap();
@@ -288,7 +288,7 @@ fn staged_checkpoint_installs_complete_learning_without_outbox_or_device_prefere
     initialize(&destination).unwrap();
     let device = InterfacePreferences {
         locale: InterfaceLocale::En,
-        theme: InterfaceTheme::Dark,
+        theme: InterfaceTheme::GrayEink,
     };
     set_interface_preferences(&destination, &device).unwrap();
     assert!(matches!(

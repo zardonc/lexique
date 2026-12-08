@@ -126,7 +126,7 @@ fn imported_record_and_preferences_are_readable_and_saved_operations_remain_idem
         &source,
         &InterfacePreferences {
             locale: InterfaceLocale::Fr,
-            theme: InterfaceTheme::Dark,
+            theme: InterfaceTheme::GrayEink,
         },
     )
     .unwrap();
@@ -167,7 +167,7 @@ fn imported_record_and_preferences_are_readable_and_saved_operations_remain_idem
     ));
     assert!(matches!(
         interface_preferences(&target).unwrap().theme,
-        InterfaceTheme::Dark
+        InterfaceTheme::GrayEink
     ));
     assert_eq!(initialize(&target).unwrap(), DATABASE_SCHEMA_VERSION);
     assert!(

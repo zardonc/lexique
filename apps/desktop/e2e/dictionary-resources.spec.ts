@@ -1,3 +1,4 @@
+import { chooseInterface, openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 
@@ -9,7 +10,7 @@ test('bundled dictionaries stay registered and fifteen custom MDX slots remain a
   const catalog = [...bundled, ...Array.from({ length: 15 }, (_, index) => ({ id: `mdx-${index + 1}`, title: `custom-${index + 1}.mdx`, content_hash: null, availability: 'available' }))];
   await nativeFixture(page, { dictionary_settings: [{ value: catalog }], dictionary_remove: [{ value: catalog.slice(0, -1) }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const settings = page.getByRole('region', { name: '查询词典', exact: true });
   await expect(settings.locator('li')).toHaveCount(18);
   await expect(settings.getByLabel('添加 MDX 词典', { exact: true })).toBeDisabled();
@@ -32,7 +33,7 @@ test('optional links dispatch a known resource ID and leave launcher failures vi
     { error: { code: 'query_failed', message: 'test launcher failed' } }, { value: null },
   ] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const directory = page.getByRole('region', { name: '额外词典与例句', exact: true });
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_resource_open'))).toEqual([]);
   const link = directory.getByRole('link', { name: '查看来源／下载页: Collins French–English', exact: true });
@@ -48,7 +49,7 @@ test('optional links dispatch a known resource ID and leave launcher failures vi
 test('the directory shows nine categories, bundled notices, format limits and three languages at narrow width', async ({ page }, testInfo) => {
   await nativeFixture(page, { dictionary_settings: [{ value: bundled }], dictionary_resource_open: [{ value: null }] });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openSettings(page, 'dictionaries');
   const directory = page.locator('.dictionary-resources');
   await expect(directory.locator('details')).toHaveCount(9);
   await expect(directory.locator('a')).toHaveCount(13);
@@ -67,11 +68,11 @@ test('the directory shows nine categories, bundled notices, format limits and th
   await directory.getByText('英语单语', { exact: true }).click();
   await expect(directory).toContainText('154.8 MiB 超限');
   await expect(directory).toContainText('MDD 媒体暂不支持');
-  await page.locator('.topbar select').first().selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   await expect(directory.getByRole('heading', { name: 'Additional dictionaries and examples', exact: true })).toBeVisible();
   await expect(directory).toContainText('MDD media are unavailable');
   await expect(directory.getByRole('link', { name: 'Open bundled sources / licenses: Lexique FR–EN–ZH', exact: true })).toBeVisible();
-  await page.locator('.topbar select').first().selectOption('fr');
+  await chooseInterface(page, 'locale', 'fr');
   await expect(directory.getByRole('heading', { name: 'Dictionnaires et exemples supplémentaires', exact: true })).toBeVisible();
   await expect(directory).toContainText('médias MDD indisponibles');
   await expect(directory.getByRole('link', { name: 'Ouvrir les sources / licences intégrées: Lexique FR–EN–ZH', exact: true })).toBeVisible();

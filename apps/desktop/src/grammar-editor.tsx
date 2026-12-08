@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './components/ui/dialog';
+import { Button } from './components/ui/button';
+import { Input } from './components/ui/input';
 import type { GrammarNotebook } from './use-grammar-notebook';
 import type { RuntimeAdapter } from './platform/runtime';
 import { singleLineNameSchema } from './platform/notes';
@@ -7,6 +10,7 @@ import type { NotebookText } from './notebook-content';
 import { CategoryPicker } from './learning-categories';
 import type { LearningCategories } from './learning-categories';
 import { NoteExport } from './note-export';
+import { useToast } from './components/ui/toast';
 
 function useGrammarPause(runtime: RuntimeAdapter, id: number) {
   const [paused, setPaused] = useState<boolean>(), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -43,6 +47,7 @@ function GrammarPause({ runtime, id, text, onChanged }: {
 function GrammarCardEditor({ notebook, runtime, text, onChanged }: {
   readonly notebook: GrammarNotebook; readonly runtime: RuntimeAdapter; readonly text: NotebookText; readonly onChanged: () => void;
 }) {
+  const notify = useToast();
   const editor = notebook.editor!, labels = text.notesText;
   if (!editor.card) return <MakeGrammarCard notebook={notebook} text={text} />;
   const card = editor.card;
@@ -52,7 +57,7 @@ function GrammarCardEditor({ notebook, runtime, text, onChanged }: {
       aria-describedby={`grammar-${field}-count`} aria-invalid={characterCount(card[field]) > 20_000} onChange={(event) => notebook.change({ card: { ...card, [field]: event.target.value } })} />
       <p id={`grammar-${field}-count`}>{characterCount(card[field]).toLocaleString()} / 20,000 {text.count}</p></div>)}
     {!valid && <p role="alert">{labels.answerRequired}</p>}
-    <div className="actions"><button disabled={!valid || !notebook.cardDirty} onClick={() => { void notebook.saveCard().then((saved) => { if (saved) onChanged(); }); }}>
+    <div className="actions"><button disabled={!valid || !notebook.cardDirty} onClick={() => { void notebook.saveCard().then((saved) => { if (saved) { onChanged(); notify(text.saved); } }); }}>
       {editor.record?.card ? labels.saveCard : labels.enroll}</button>
       {editor.record?.card && <GrammarPause runtime={runtime} id={editor.record.id} text={text} onChanged={onChanged} />}</div>
   </fieldset>;
@@ -62,10 +67,6 @@ function MakeGrammarCard({ notebook, text }: { readonly notebook: GrammarNoteboo
   const disabled = !notebook.editor?.record || notebook.noteDirty;
   return <><button disabled={notebook.busy || disabled} onClick={notebook.makeCard}>{text.notesText.makeCard}</button>
     {disabled && <p>{text.notesText.saveFirst}</p>}</>;
-}
-
-function grammarSaveStatus(notebook: GrammarNotebook, text: NotebookText) {
-  return notebook.dirty ? text.unsaved : notebook.saved ? text.saved : '';
 }
 
 function GrammarConflict({ notebook, text }: { readonly notebook: GrammarNotebook; readonly text: NotebookText }) {
@@ -78,35 +79,38 @@ function GrammarConflict({ notebook, text }: { readonly notebook: GrammarNoteboo
 }
 
 function GrammarDelete({ notebook, text, onChanged }: { readonly notebook: GrammarNotebook; readonly text: NotebookText; readonly onChanged: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null), labels = text.notesText;
+  const [open, setOpen] = useState(false), cancel = useRef<HTMLButtonElement>(null), labels = text.notesText;
   if (!notebook.editor?.record) return null;
-  return <><button disabled={notebook.busy} className="delete-note" onClick={() => dialog.current?.showModal()}>{labels.delete}</button>
-    <dialog ref={dialog} aria-label={labels.deleteHeading}><h3>{labels.deleteHeading}</h3><p>{notebook.editor.record.title}</p><p>{labels.deleteDetail}</p>
+  return <Dialog open={open} onOpenChange={(next) => { if (!notebook.busy) setOpen(next); }}>
+    <Button variant="outline" disabled={notebook.busy} className="delete-note" onClick={() => setOpen(true)}>{labels.delete}</Button>
+    <DialogContent onOpenAutoFocus={(event) => { event.preventDefault(); cancel.current?.focus(); }}>
+      <DialogTitle>{labels.deleteHeading}</DialogTitle><p>{notebook.editor.record.title}</p><DialogDescription>{labels.deleteDetail}</DialogDescription>
       {notebook.error && <p role="alert">{notebook.error}</p>}
-      <div className="actions"><button disabled={notebook.busy} onClick={() => { void notebook.remove().then((saved) => { if (saved) { dialog.current?.close(); onChanged(); } }); }}>{labels.confirmDelete}</button>
-        <button disabled={notebook.busy} onClick={() => dialog.current?.close()}>{labels.cancel}</button></div>
-    </dialog></>;
+      <div className="actions"><Button disabled={notebook.busy} onClick={() => { void notebook.remove().then((saved) => { if (saved) { setOpen(false); onChanged(); } }); }}>{labels.confirmDelete}</Button>
+        <Button ref={cancel} variant="outline" disabled={notebook.busy} onClick={() => setOpen(false)}>{labels.cancel}</Button></div>
+    </DialogContent></Dialog>;
 }
 
 export function GrammarEditor({ notebook, categories, runtime, text, onChanged }: {
   readonly notebook: GrammarNotebook; readonly categories: LearningCategories; readonly runtime: RuntimeAdapter;
   readonly text: NotebookText; readonly onChanged: () => void;
 }) {
+  const notify = useToast();
   const title = useRef<HTMLInputElement>(null), identity = notebook.editor?.record?.id;
   useEffect(() => { title.current?.focus(); }, [identity, notebook.editor !== null]);
   if (!notebook.editor) return null;
   const editor = notebook.editor, labels = text.notesText;
   const validTitle = singleLineNameSchema.safeParse(editor.title).success, validBody = characterCount(editor.body) <= 20_000;
   return <section className="vocabulary-editor grammar-editor" aria-label={labels.grammar}><h3>{labels.grammar}</h3>
-    <fieldset disabled={notebook.busy}><label htmlFor="grammar-title">{labels.title}</label><input id="grammar-title" ref={title} value={editor.title} required aria-invalid={!validTitle} spellCheck={false}
+    <fieldset disabled={notebook.busy}><label htmlFor="grammar-title">{labels.title}</label><Input id="grammar-title" ref={title} value={editor.title} required aria-invalid={!validTitle} spellCheck={false}
       onChange={(event) => notebook.change({ title: event.target.value })} /><p>{characterCount(editor.title.trim()).toLocaleString()} / 200 {text.count}</p>
       {!validTitle && <p>{labels.nameLimit}</p>}
       <label htmlFor="grammar-body">{labels.body}</label><textarea id="grammar-body" rows={8} spellCheck={false} value={editor.body} aria-invalid={!validBody}
         onChange={(event) => notebook.change({ body: event.target.value })} /><p>{characterCount(editor.body).toLocaleString()} / 20,000 {text.count}</p>
       {!validBody && <p role="alert">{text.limit}</p>}
       <CategoryPicker state={categories} selected={editor.category_ids} onChange={(category_ids) => notebook.change({ category_ids })} disabled={notebook.busy} text={labels} />
-      <div className="actions"><button disabled={!validTitle || !validBody || !notebook.noteDirty} onClick={() => { void notebook.saveNote(); }}>{labels.save}</button>
-        <span role="status">{grammarSaveStatus(notebook, text)}</span></div>
+      <div className="actions"><button disabled={!validTitle || !validBody || !notebook.noteDirty} onClick={() => { void notebook.saveNote().then((saved) => { if (saved) notify(text.saved); }); }}>{labels.save}</button>
+        <span role="status" hidden={!notebook.dirty}>{text.unsaved}</span></div>
     </fieldset>
     <GrammarCardEditor notebook={notebook} runtime={runtime} text={text} onChanged={onChanged} />
     {editor.record && <NoteExport key={editor.record.id} runtime={runtime} text={text.grammarExportText}

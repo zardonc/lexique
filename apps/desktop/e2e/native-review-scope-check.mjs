@@ -1,3 +1,4 @@
+import { openSettings } from './interface-controls.mjs';
 /* global process, window, console, document, HTMLMediaElement, setTimeout, clearTimeout */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -54,7 +55,7 @@ async function seed() {
   }
   grammar = (await invoke('grammar_save', { request: { operation: 'scope-grammar', title: 'Une règle', body: 'Un exemple', category_ids: [voyageCategory.id], id: null, revision: null } })).record;
   grammar = (await invoke('grammar_card_save', { request: { operation: 'scope-grammar-card', id: grammar.id, revision: grammar.revision, question: 'Pourquoi ?', answer: 'Une règle.' } })).record;
-  await invoke('interface_preferences', { preferences: { locale: 'en', theme: 'white' } });
+  await invoke('interface_preferences', { preferences: { locale: 'en', theme: 'e_ink' } });
   await page.reload(); await expect(page.getByRole('banner')).toBeVisible();
 }
 
@@ -311,7 +312,7 @@ async function backup() {
     await selector().getByRole('checkbox', { name: voyageCategory.name, exact: true }).check();
     await expect(page.getByText('Applies after rating or skipping the current card: Voyage')).toBeVisible(); assert.deepEqual(await applied(), all);
   }
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page, 'backup');
   await page.evaluate(async () => {
     window.scopeBackupEvents = [];
     for (const event of ['lexique-backup-progress', 'lexique-backup-preview-progress']) await window.__TAURI_INTERNALS__.invoke('plugin:event|listen', { event, target: { kind: 'Any' },

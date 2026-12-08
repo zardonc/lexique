@@ -1,6 +1,6 @@
 use tauri::{Manager, State};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod audio_maintenance;
 mod cefr;
 mod conjugation;
@@ -49,6 +49,7 @@ mod note_markdown;
 mod note_zip;
 mod notes;
 mod speech_cache;
+mod speech_pack;
 mod speech_tasks;
 mod startup;
 mod vocabulary;
@@ -98,7 +99,7 @@ async fn runtime_status(
 ) -> Result<RuntimeStatus, String> {
     let reader = maintenance.admit_reader()?;
     let mut status = status.inner().clone();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let cache = _tasks.cache_status()?;
     let path = DatabasePath(path.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
@@ -106,7 +107,7 @@ async fn runtime_status(
         let connection = vocabulary::open(&path)?;
         status.audio_migration =
             lexique_storage::audio_migration_status(&connection).map_err(|e| e.to_string())?;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         {
             status.audio_cache = Some(status::AudioCacheStatus {
                 files: cache,
@@ -265,6 +266,8 @@ pub fn run() {
             speech_generate,
             speech_preview,
             speech_preferences,
+            speech_pack::speech_pack_status,
+            speech_pack::speech_pack_install,
             backup_operations::backup_export_start,
             backup_operations::backup_operation_status,
             backup_operations::backup_operation_cancel,

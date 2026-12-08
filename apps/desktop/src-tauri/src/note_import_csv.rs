@@ -1,13 +1,8 @@
 use crate::note_import::{
     NoteDelimiter, NoteImportGroup, NoteImportMapping, NoteImportOptions, NoteImportPreview,
 };
-use lexique_storage::{ImportSource, NoteExample, NoteFormat, NoteImportContent};
+use lexique_storage::{ImportSource, NoteExample, NoteImportContent};
 use rusqlite::Connection;
-use std::path::Path;
-
-pub fn read_csv_file(path: &Path) -> Result<(ImportSource, Vec<u8>), String> {
-    crate::note_import::read_note_file(path, NoteFormat::Csv)
-}
 fn automatic_mapping(columns: &[String]) -> Result<NoteImportMapping, String> {
     let mut mapping = NoteImportMapping::default();
     for (name, target) in [

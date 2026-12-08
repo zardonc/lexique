@@ -50,7 +50,9 @@ function CoreFieldSource({ source, label, text }: {
   </dl></section>;
 }
 
-export function CoreSenseContent({ sense, text, runtime }: { readonly sense: CoreSense; readonly text: CoreText; readonly runtime?: RuntimeAdapter }) {
+export function CoreSenseContent({ sense, text, runtime, compact = false }: {
+  readonly sense: CoreSense; readonly text: CoreText; readonly runtime?: RuntimeAdapter; readonly compact?: boolean;
+}) {
   const queries = useMemo(() => [{ key: sense.headword, sense: { sense_id: sense.sense_id, pos: sense.pos, source_headword: sense.source_headword } }], [sense]);
   const cefr = useCefr(runtime, queries);
   const pos = `${text.pos[sense.pos]} (${sense.pos})`;
@@ -58,17 +60,20 @@ export function CoreSenseContent({ sense, text, runtime }: { readonly sense: Cor
     <h4>{pos} <CefrBadge level={cefr.lookup?.entries[0]?.level} /></h4>
     {cefr.error && <p role="alert">{text.cefrError}: {cefr.error} <button onClick={cefr.retry}>{text.retry}</button></p>}<dl>
       {sense.gender && <><dt>{text.gender}</dt><dd>{text.genders[sense.gender]} ({sense.gender})</dd></>}
+      {compact ? <><dt>{text.meaningZh}</dt><dd lang="zh">{sense.meaning_zh}</dd>
+        <dt>{text.definitionFr}</dt><dd lang="fr">{sense.definition_fr}</dd></> : <>
       <dt>{text.definitionFr}</dt><dd lang="fr">{sense.definition_fr}</dd>
       <dt>{text.ipa}</dt><dd lang="und">{sense.ipa}</dd>
       <dt>{text.meaningEn}</dt><dd lang="en">{sense.meaning_en}</dd>
       <dt>{text.meaningZh}</dt><dd lang="zh">{sense.meaning_zh}</dd>
       <dt>{text.usage}</dt><dd lang="en">{sense.usage}</dd>
       {sense.source_headword !== sense.headword && <><dt>{text.sourceSpelling}</dt><dd lang="fr">{sense.source_headword}</dd></>}
+      </>}
     </dl>
-    <details className="core-sources"><summary>{text.sources}</summary>
+    {!compact && <details className="core-sources"><summary>{text.sources}</summary>
       {([['definition_fr', text.definitionFr], ['ipa', text.ipa], ['meaning_en', text.meaningEn], ['meaning_zh', text.meaningZh]] as const)
         .map(([field, label]) => <CoreFieldSource key={field} source={sense.field_sources[field]} label={label} text={text} />)}
       {sense.field_sources.gender && <CoreFieldSource source={sense.field_sources.gender} label={text.gender} text={text} />}
-    </details>
+    </details>}
   </section>;
 }

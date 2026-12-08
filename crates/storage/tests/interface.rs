@@ -14,18 +14,19 @@ fn interface_choices_survive_reopening_without_changing_other_preferences() {
         initialize(&connection).unwrap();
         assert_eq!(
             serde_json::to_value(interface_preferences(&connection).unwrap()).unwrap(),
-            serde_json::json!({"locale": "zh", "theme": "white"})
+            serde_json::json!({"locale": "zh", "theme": "neo_ink"})
         );
         set_sort_preference(&connection, "headword-asc").unwrap();
         let choices: InterfacePreferences =
-            serde_json::from_value(serde_json::json!({"locale": "fr", "theme": "dark"})).unwrap();
+            serde_json::from_value(serde_json::json!({"locale": "fr", "theme": "gray_eink"}))
+                .unwrap();
         set_interface_preferences(&connection, &choices).unwrap();
     }
     {
         let connection = Connection::open(&path).unwrap();
         assert_eq!(
             serde_json::to_value(interface_preferences(&connection).unwrap()).unwrap(),
-            serde_json::json!({"locale": "fr", "theme": "dark"})
+            serde_json::json!({"locale": "fr", "theme": "gray_eink"})
         );
         assert_eq!(sort_preference(&connection).unwrap(), "headword-asc");
     }
@@ -37,13 +38,16 @@ fn invalid_saved_interface_values_and_unreadable_storage_never_return_defaults()
     let connection = Connection::open_in_memory().unwrap();
     initialize(&connection).unwrap();
     for value in [
-        r#"{"locale":"de","theme":"white"}"#,
+        r#"{"locale":"de","theme":"neo_ink"}"#,
         r#"{"locale":"zh","theme":"blue"}"#,
+        r#"{"locale":"zh","theme":"white"}"#,
+        r#"{"locale":"zh","theme":"sepia"}"#,
+        r#"{"locale":"zh","theme":"dark"}"#,
         r#"{"locale":"zh"}"#,
-        r#"{"theme":"white"}"#,
-        r#"{"locale":"zh","theme":"white","path":"external"}"#,
-        r#"{"locale":null,"theme":"white"}"#,
-        r#"{"locale":"fr","locale":"zh","theme":"dark"}"#,
+        r#"{"theme":"neo_ink"}"#,
+        r#"{"locale":"zh","theme":"neo_ink","path":"external"}"#,
+        r#"{"locale":null,"theme":"neo_ink"}"#,
+        r#"{"locale":"fr","locale":"zh","theme":"gray_eink"}"#,
         "broken",
     ] {
         assert!(serde_json::from_str::<InterfacePreferences>(value).is_err());
@@ -75,7 +79,7 @@ fn all_interface_choices_save_and_a_failed_write_preserves_both_values_until_ret
     let connection = Connection::open_in_memory().unwrap();
     initialize(&connection).unwrap();
     for locale in ["zh", "en", "fr"] {
-        for theme in ["white", "sepia", "dark"] {
+        for theme in ["neo_ink", "e_ink", "gray_eink"] {
             let expected = serde_json::json!({"locale": locale, "theme": theme});
             let choices: InterfacePreferences = serde_json::from_value(expected.clone()).unwrap();
             set_interface_preferences(&connection, &choices).unwrap();
@@ -86,18 +90,18 @@ fn all_interface_choices_save_and_a_failed_write_preserves_both_values_until_ret
         }
     }
     let retry: InterfacePreferences =
-        serde_json::from_value(serde_json::json!({"locale": "en", "theme": "sepia"})).unwrap();
+        serde_json::from_value(serde_json::json!({"locale": "en", "theme": "e_ink"})).unwrap();
     connection.execute_batch("PRAGMA query_only=ON").unwrap();
     assert!(set_interface_preferences(&connection, &retry).is_err());
     assert_eq!(
         serde_json::to_value(interface_preferences(&connection).unwrap()).unwrap(),
-        serde_json::json!({"locale": "fr", "theme": "dark"})
+        serde_json::json!({"locale": "fr", "theme": "gray_eink"})
     );
     connection.execute_batch("PRAGMA query_only=OFF").unwrap();
     set_interface_preferences(&connection, &retry).unwrap();
     assert_eq!(
         serde_json::to_value(interface_preferences(&connection).unwrap()).unwrap(),
-        serde_json::json!({"locale": "en", "theme": "sepia"})
+        serde_json::json!({"locale": "en", "theme": "e_ink"})
     );
 }
 
@@ -153,7 +157,7 @@ fn interface_writes_preserve_learning_content_ratings_and_selected_audio() {
     assert!(storage::complete_audio_version(&connection, &version.locator, 1_700_000_000).unwrap());
     set_interface_preferences(
         &connection,
-        &serde_json::from_value(serde_json::json!({"locale": "fr", "theme": "sepia"})).unwrap(),
+        &serde_json::from_value(serde_json::json!({"locale": "fr", "theme": "e_ink"})).unwrap(),
     )
     .unwrap();
     let preserved = storage::get(&connection, record.id).unwrap();

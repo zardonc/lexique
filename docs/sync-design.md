@@ -1,6 +1,6 @@
 # 本地持久化与跨云文件同步设计评估
 
-日期：2026-11-02。状态：后续设计建议与进入门槛，尚未实现。正式规格跟踪在 [#1](https://github.com/zardonc/lexique/issues/1)；阶段安排见[开发路线](roadmap.md)。本文继续遵循 [ADR 0001](adr/0001-separate-bundled-resources-from-learning-data.md)、[ADR 0004](adr/0004-one-vocabulary-record-with-reference-digest-and-notes.md)、[ADR 0005](adr/0005-independent-progress-for-vocabulary-card-types.md) 和 [ADR 0006](adr/0006-learning-days-and-absolute-review-times.md)。
+日期：2026-11-02。状态：跨云同步总设计基线；第一版（仅 Google Drive）已于 2026-12-01 冻结为 [Google Drive 云端同步 v1 规格](google-drive-sync-v1-spec.md)、[分片实施计划](google-drive-sync-v1-plan.md)及 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)，尚未开始代码实现。正式规格跟踪在 [#1](https://github.com/zardonc/lexique/issues/1)；阶段安排见[开发路线](roadmap.md)。本文继续遵循 [ADR 0001](adr/0001-separate-bundled-resources-from-learning-data.md)、[ADR 0004](adr/0004-one-vocabulary-record-with-reference-digest-and-notes.md)、[ADR 0005](adr/0005-independent-progress-for-vocabulary-card-types.md) 和 [ADR 0006](adr/0006-learning-days-and-absolute-review-times.md)。
 
 2026-11-08 新增[系统选词／屏幕 OCR](translation-inputs.md)、[词频颜色](word-frequency-colors.md)和[WPM](speech-preferences.md)。原图、OCR 原文及整张词频资源／派生颜色不作为学习数据自动同步；只读资源与用户内容继续分离。WPM 仍是应用偏好，其跨设备共享范围在 M4 逐项冻结；本次未确认或实现 outbox／JSONL 协议。
 

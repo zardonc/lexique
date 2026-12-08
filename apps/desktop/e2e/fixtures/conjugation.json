@@ -845,7 +845,7 @@
             "expressions": [
               "nous serions"
             ],
-            "coloring": {"serions":{"verbal":[[0,7]],"main":[0,7],"ending":null},"nous serions":{"verbal":[[5,12]],"main":[5,12],"ending":null}}
+            "coloring": {"serions":{"verbal":[[0,7]],"main":[0,7],"ending":[2,7]},"nous serions":{"verbal":[[5,12]],"main":[5,12],"ending":[7,12]}}
           },
           {
             "source_line": 469832,
@@ -859,7 +859,7 @@
             "expressions": [
               "je serais"
             ],
-            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":null},"je serais":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"je serais":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]}}
           },
           {
             "source_line": 469967,
@@ -873,7 +873,7 @@
             "expressions": [
               "vous seriez"
             ],
-            "coloring": {"seriez":{"verbal":[[0,6]],"main":[0,6],"ending":null},"vous seriez":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"seriez":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"vous seriez":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]}}
           },
           {
             "source_line": 469832,
@@ -887,7 +887,7 @@
             "expressions": [
               "tu serais"
             ],
-            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":null},"tu serais":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"tu serais":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]}}
           },
           {
             "source_line": 469830,
@@ -902,7 +902,7 @@
               "ils seraient",
               "elles seraient"
             ],
-            "coloring": {"seraient":{"verbal":[[0,8]],"main":[0,8],"ending":null},"ils seraient":{"verbal":[[4,12]],"main":[4,12],"ending":null},"elles seraient":{"verbal":[[6,14]],"main":[6,14],"ending":null}}
+            "coloring": {"seraient":{"verbal":[[0,8]],"main":[0,8],"ending":[2,8]},"ils seraient":{"verbal":[[4,12]],"main":[4,12],"ending":[6,12]},"elles seraient":{"verbal":[[6,14]],"main":[6,14],"ending":[8,14]}}
           },
           {
             "source_line": 469834,
@@ -918,7 +918,7 @@
               "elle serait",
               "on serait"
             ],
-            "coloring": {"serait":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il serait":{"verbal":[[3,9]],"main":[3,9],"ending":null},"elle serait":{"verbal":[[5,11]],"main":[5,11],"ending":null},"on serait":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"serait":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"il serait":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]},"elle serait":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]},"on serait":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]}}
           },
           {
             "source_line": 470153,
@@ -932,7 +932,7 @@
             "expressions": [
               "nous serons"
             ],
-            "coloring": {"serons":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous serons":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"serons":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"nous serons":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]}}
           },
           {
             "source_line": 469828,
@@ -946,7 +946,7 @@
             "expressions": [
               "je serai"
             ],
-            "coloring": {"serai":{"verbal":[[0,5]],"main":[0,5],"ending":null},"je serai":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"serai":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"je serai":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 469902,
@@ -960,7 +960,7 @@
             "expressions": [
               "vous serez"
             ],
-            "coloring": {"serez":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous serez":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"serez":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"vous serez":{"verbal":[[5,10]],"main":[5,10],"ending":[7,10]}}
           },
           {
             "source_line": 469836,
@@ -974,7 +974,7 @@
             "expressions": [
               "tu seras"
             ],
-            "coloring": {"seras":{"verbal":[[0,5]],"main":[0,5],"ending":null},"tu seras":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"seras":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"tu seras":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 470155,
@@ -989,7 +989,7 @@
               "ils seront",
               "elles seront"
             ],
-            "coloring": {"seront":{"verbal":[[0,6]],"main":[0,6],"ending":null},"ils seront":{"verbal":[[4,10]],"main":[4,10],"ending":null},"elles seront":{"verbal":[[6,12]],"main":[6,12],"ending":null}}
+            "coloring": {"seront":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"ils seront":{"verbal":[[4,10]],"main":[4,10],"ending":[6,10]},"elles seront":{"verbal":[[6,12]],"main":[6,12],"ending":[8,12]}}
           },
           {
             "source_line": 469826,
@@ -1005,7 +1005,7 @@
               "elle sera",
               "on sera"
             ],
-            "coloring": {"sera":{"verbal":[[0,4]],"main":[0,4],"ending":null},"il sera":{"verbal":[[3,7]],"main":[3,7],"ending":null},"elle sera":{"verbal":[[5,9]],"main":[5,9],"ending":null},"on sera":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"sera":{"verbal":[[0,4]],"main":[0,4],"ending":[2,4]},"il sera":{"verbal":[[3,7]],"main":[3,7],"ending":[5,7]},"elle sera":{"verbal":[[5,9]],"main":[5,9],"ending":[7,9]},"on sera":{"verbal":[[3,7]],"main":[3,7],"ending":[5,7]}}
           },
           {
             "source_line": 546001,
@@ -1019,7 +1019,7 @@
             "expressions": [
               "étant"
             ],
-            "coloring": {"étant":{"verbal":[[0,5]],"main":[0,5],"ending":null}}
+            "coloring": {"étant":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]}}
           },
           {
             "source_line": 546788,
@@ -1033,7 +1033,7 @@
             "expressions": [
               "nous étions"
             ],
-            "coloring": {"étions":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous étions":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"étions":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"nous étions":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]}}
           },
           {
             "source_line": 545548,
@@ -1047,7 +1047,7 @@
             "expressions": [
               "j’étais"
             ],
-            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":null},"j’étais":{"verbal":[[2,7]],"main":[2,7],"ending":null}}
+            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"j’étais":{"verbal":[[2,7]],"main":[2,7],"ending":[4,7]}}
           },
           {
             "source_line": 546672,
@@ -1061,7 +1061,7 @@
             "expressions": [
               "vous étiez"
             ],
-            "coloring": {"étiez":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous étiez":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"étiez":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"vous étiez":{"verbal":[[5,10]],"main":[5,10],"ending":[7,10]}}
           },
           {
             "source_line": 545548,
@@ -1075,7 +1075,7 @@
             "expressions": [
               "tu étais"
             ],
-            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":null},"tu étais":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"tu étais":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 545531,
@@ -1090,7 +1090,7 @@
               "ils étaient",
               "elles étaient"
             ],
-            "coloring": {"étaient":{"verbal":[[0,7]],"main":[0,7],"ending":null},"ils étaient":{"verbal":[[4,11]],"main":[4,11],"ending":null},"elles étaient":{"verbal":[[6,13]],"main":[6,13],"ending":null}}
+            "coloring": {"étaient":{"verbal":[[0,7]],"main":[0,7],"ending":[2,7]},"ils étaient":{"verbal":[[4,11]],"main":[4,11],"ending":[6,11]},"elles étaient":{"verbal":[[6,13]],"main":[6,13],"ending":[8,13]}}
           },
           {
             "source_line": 545550,
@@ -1106,7 +1106,7 @@
               "elle était",
               "on était"
             ],
-            "coloring": {"était":{"verbal":[[0,5]],"main":[0,5],"ending":null},"il était":{"verbal":[[3,8]],"main":[3,8],"ending":null},"elle était":{"verbal":[[5,10]],"main":[5,10],"ending":null},"on était":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"était":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"il était":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]},"elle était":{"verbal":[[5,10]],"main":[5,10],"ending":[7,10]},"on était":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 271669,
@@ -1120,7 +1120,7 @@
             "expressions": [
               "nous fûmes"
             ],
-            "coloring": {"fûmes":{"verbal":[[0,5]],"main":[0,5],"ending":null},"nous fûmes":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"fûmes":{"verbal":[[0,5]],"main":[0,5],"ending":[1,5]},"nous fûmes":{"verbal":[[5,10]],"main":[5,10],"ending":[6,10]}}
           },
           {
             "source_line": 270308,
@@ -1134,7 +1134,7 @@
             "expressions": [
               "je fus"
             ],
-            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":null},"je fus":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"je fus":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]}}
           },
           {
             "source_line": 271674,
@@ -1148,7 +1148,7 @@
             "expressions": [
               "vous fûtes"
             ],
-            "coloring": {"fûtes":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous fûtes":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"fûtes":{"verbal":[[0,5]],"main":[0,5],"ending":[1,5]},"vous fûtes":{"verbal":[[5,10]],"main":[5,10],"ending":[6,10]}}
           },
           {
             "source_line": 270308,
@@ -1162,7 +1162,7 @@
             "expressions": [
               "tu fus"
             ],
-            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":null},"tu fus":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"tu fus":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]}}
           },
           {
             "source_line": 270195,
@@ -1177,7 +1177,7 @@
               "ils furent",
               "elles furent"
             ],
-            "coloring": {"furent":{"verbal":[[0,6]],"main":[0,6],"ending":null},"ils furent":{"verbal":[[4,10]],"main":[4,10],"ending":null},"elles furent":{"verbal":[[6,12]],"main":[6,12],"ending":null}}
+            "coloring": {"furent":{"verbal":[[0,6]],"main":[0,6],"ending":[1,6]},"ils furent":{"verbal":[[4,10]],"main":[4,10],"ending":[5,10]},"elles furent":{"verbal":[[6,12]],"main":[6,12],"ending":[7,12]}}
           },
           {
             "source_line": 270621,
@@ -1193,7 +1193,7 @@
               "elle fut",
               "on fut"
             ],
-            "coloring": {"fut":{"verbal":[[0,3]],"main":[0,3],"ending":null},"il fut":{"verbal":[[3,6]],"main":[3,6],"ending":null},"elle fut":{"verbal":[[5,8]],"main":[5,8],"ending":null},"on fut":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"fut":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"il fut":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]},"elle fut":{"verbal":[[5,8]],"main":[5,8],"ending":[6,8]},"on fut":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]}}
           },
           {
             "source_line": 548089,
@@ -1207,7 +1207,7 @@
             "expressions": [
               "été"
             ],
-            "coloring": {"été":{"verbal":[[0,3]],"main":[0,3],"ending":null}}
+            "coloring": {"été":{"verbal":[[0,3]],"main":[0,3],"ending":[2,3]}}
           },
           {
             "source_line": 475041,
@@ -1221,7 +1221,7 @@
             "expressions": [
               "nous sommes"
             ],
-            "coloring": {"sommes":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous sommes":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"sommes":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]},"nous sommes":{"verbal":[[5,11]],"main":[5,11],"ending":[8,11]}}
           },
           {
             "source_line": 484866,
@@ -1235,7 +1235,7 @@
             "expressions": [
               "je suis"
             ],
-            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":null},"je suis":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"je suis":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]}}
           },
           {
             "source_line": 549181,
@@ -1249,7 +1249,7 @@
             "expressions": [
               "vous êtes"
             ],
-            "coloring": {"êtes":{"verbal":[[0,4]],"main":[0,4],"ending":null},"vous êtes":{"verbal":[[5,9]],"main":[5,9],"ending":null}}
+            "coloring": {"êtes":{"verbal":[[0,4]],"main":[0,4],"ending":[1,4]},"vous êtes":{"verbal":[[5,9]],"main":[5,9],"ending":[6,9]}}
           },
           {
             "source_line": 245111,
@@ -1263,7 +1263,7 @@
             "expressions": [
               "tu es"
             ],
-            "coloring": {"es":{"verbal":[[0,2]],"main":[0,2],"ending":null},"tu es":{"verbal":[[3,5]],"main":[3,5],"ending":null}}
+            "coloring": {"es":{"verbal":[[0,2]],"main":[0,2],"ending":[1,2]},"tu es":{"verbal":[[3,5]],"main":[3,5],"ending":[4,5]}}
           },
           {
             "source_line": 475459,
@@ -1278,7 +1278,7 @@
               "ils sont",
               "elles sont"
             ],
-            "coloring": {"sont":{"verbal":[[0,4]],"main":[0,4],"ending":null},"ils sont":{"verbal":[[4,8]],"main":[4,8],"ending":null},"elles sont":{"verbal":[[6,10]],"main":[6,10],"ending":null}}
+            "coloring": {"sont":{"verbal":[[0,4]],"main":[0,4],"ending":[1,4]},"ils sont":{"verbal":[[4,8]],"main":[4,8],"ending":[5,8]},"elles sont":{"verbal":[[6,10]],"main":[6,10],"ending":[7,10]}}
           },
           {
             "source_line": 479877,
@@ -1309,7 +1309,7 @@
               "elle est",
               "on est"
             ],
-            "coloring": {"est":{"verbal":[[0,3]],"main":[0,3],"ending":null},"il est":{"verbal":[[3,6]],"main":[3,6],"ending":null},"elle est":{"verbal":[[5,8]],"main":[5,8],"ending":null},"on est":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"est":{"verbal":[[0,3]],"main":[0,3],"ending":[2,3]},"il est":{"verbal":[[3,6]],"main":[3,6],"ending":[5,6]},"elle est":{"verbal":[[5,8]],"main":[5,8],"ending":[7,8]},"on est":{"verbal":[[3,6]],"main":[3,6],"ending":[5,6]}}
           },
           {
             "source_line": 478187,
@@ -1324,7 +1324,7 @@
               "nous soyons",
               "que nous soyons"
             ],
-            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous soyons":{"verbal":[[5,11]],"main":[5,11],"ending":null},"que nous soyons":{"verbal":[[9,15]],"main":[9,15],"ending":null}}
+            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]},"nous soyons":{"verbal":[[5,11]],"main":[5,11],"ending":[8,11]},"que nous soyons":{"verbal":[[9,15]],"main":[9,15],"ending":[12,15]}}
           },
           {
             "source_line": 473966,
@@ -1339,7 +1339,7 @@
               "je sois",
               "que je sois"
             ],
-            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":null},"je sois":{"verbal":[[3,7]],"main":[3,7],"ending":null},"que je sois":{"verbal":[[7,11]],"main":[7,11],"ending":null}}
+            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"je sois":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"que je sois":{"verbal":[[7,11]],"main":[7,11],"ending":[10,11]}}
           },
           {
             "source_line": 478183,
@@ -1354,7 +1354,7 @@
               "vous soyez",
               "que vous soyez"
             ],
-            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous soyez":{"verbal":[[5,10]],"main":[5,10],"ending":null},"que vous soyez":{"verbal":[[9,14]],"main":[9,14],"ending":null}}
+            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":[3,5]},"vous soyez":{"verbal":[[5,10]],"main":[5,10],"ending":[8,10]},"que vous soyez":{"verbal":[[9,14]],"main":[9,14],"ending":[12,14]}}
           },
           {
             "source_line": 473967,
@@ -1369,7 +1369,7 @@
               "tu sois",
               "que tu sois"
             ],
-            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":null},"tu sois":{"verbal":[[3,7]],"main":[3,7],"ending":null},"que tu sois":{"verbal":[[7,11]],"main":[7,11],"ending":null}}
+            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"tu sois":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"que tu sois":{"verbal":[[7,11]],"main":[7,11],"ending":[10,11]}}
           },
           {
             "source_line": 473881,
@@ -1386,7 +1386,7 @@
               "elles soient",
               "qu’elles soient"
             ],
-            "coloring": {"soient":{"verbal":[[0,6]],"main":[0,6],"ending":null},"ils soient":{"verbal":[[4,10]],"main":[4,10],"ending":null},"qu’ils soient":{"verbal":[[7,13]],"main":[7,13],"ending":null},"elles soient":{"verbal":[[6,12]],"main":[6,12],"ending":null},"qu’elles soient":{"verbal":[[9,15]],"main":[9,15],"ending":null}}
+            "coloring": {"soient":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]},"ils soient":{"verbal":[[4,10]],"main":[4,10],"ending":[7,10]},"qu’ils soient":{"verbal":[[7,13]],"main":[7,13],"ending":[10,13]},"elles soient":{"verbal":[[6,12]],"main":[6,12],"ending":[9,12]},"qu’elles soient":{"verbal":[[9,15]],"main":[9,15],"ending":[12,15]}}
           },
           {
             "source_line": 473972,
@@ -1405,7 +1405,7 @@
               "on soit",
               "qu’on soit"
             ],
-            "coloring": {"soit":{"verbal":[[0,4]],"main":[0,4],"ending":null},"il soit":{"verbal":[[3,7]],"main":[3,7],"ending":null},"qu’il soit":{"verbal":[[6,10]],"main":[6,10],"ending":null},"elle soit":{"verbal":[[5,9]],"main":[5,9],"ending":null},"qu’elle soit":{"verbal":[[8,12]],"main":[8,12],"ending":null},"on soit":{"verbal":[[3,7]],"main":[3,7],"ending":null},"qu’on soit":{"verbal":[[6,10]],"main":[6,10],"ending":null}}
+            "coloring": {"soit":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"il soit":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"qu’il soit":{"verbal":[[6,10]],"main":[6,10],"ending":[9,10]},"elle soit":{"verbal":[[5,9]],"main":[5,9],"ending":[8,9]},"qu’elle soit":{"verbal":[[8,12]],"main":[8,12],"ending":[11,12]},"on soit":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"qu’on soit":{"verbal":[[6,10]],"main":[6,10],"ending":[9,10]}}
           },
           {
             "source_line": 270557,
@@ -1420,7 +1420,7 @@
               "nous fussions",
               "que nous fussions"
             ],
-            "coloring": {"fussions":{"verbal":[[0,8]],"main":[0,8],"ending":null},"nous fussions":{"verbal":[[5,13]],"main":[5,13],"ending":null},"que nous fussions":{"verbal":[[9,17]],"main":[9,17],"ending":null}}
+            "coloring": {"fussions":{"verbal":[[0,8]],"main":[0,8],"ending":[1,8]},"nous fussions":{"verbal":[[5,13]],"main":[5,13],"ending":[6,13]},"que nous fussions":{"verbal":[[9,17]],"main":[9,17],"ending":[10,17]}}
           },
           {
             "source_line": 270549,
@@ -1435,7 +1435,7 @@
               "je fusse",
               "que je fusse"
             ],
-            "coloring": {"fusse":{"verbal":[[0,5]],"main":[0,5],"ending":null},"je fusse":{"verbal":[[3,8]],"main":[3,8],"ending":null},"que je fusse":{"verbal":[[7,12]],"main":[7,12],"ending":null}}
+            "coloring": {"fusse":{"verbal":[[0,5]],"main":[0,5],"ending":[1,5]},"je fusse":{"verbal":[[3,8]],"main":[3,8],"ending":[4,8]},"que je fusse":{"verbal":[[7,12]],"main":[7,12],"ending":[8,12]}}
           },
           {
             "source_line": 270555,
@@ -1450,7 +1450,7 @@
               "vous fussiez",
               "que vous fussiez"
             ],
-            "coloring": {"fussiez":{"verbal":[[0,7]],"main":[0,7],"ending":null},"vous fussiez":{"verbal":[[5,12]],"main":[5,12],"ending":null},"que vous fussiez":{"verbal":[[9,16]],"main":[9,16],"ending":null}}
+            "coloring": {"fussiez":{"verbal":[[0,7]],"main":[0,7],"ending":[1,7]},"vous fussiez":{"verbal":[[5,12]],"main":[5,12],"ending":[6,12]},"que vous fussiez":{"verbal":[[9,16]],"main":[9,16],"ending":[10,16]}}
           },
           {
             "source_line": 270553,
@@ -1465,7 +1465,7 @@
               "tu fusses",
               "que tu fusses"
             ],
-            "coloring": {"fusses":{"verbal":[[0,6]],"main":[0,6],"ending":null},"tu fusses":{"verbal":[[3,9]],"main":[3,9],"ending":null},"que tu fusses":{"verbal":[[7,13]],"main":[7,13],"ending":null}}
+            "coloring": {"fusses":{"verbal":[[0,6]],"main":[0,6],"ending":[1,6]},"tu fusses":{"verbal":[[3,9]],"main":[3,9],"ending":[4,9]},"que tu fusses":{"verbal":[[7,13]],"main":[7,13],"ending":[8,13]}}
           },
           {
             "source_line": 270551,
@@ -1482,7 +1482,7 @@
               "elles fussent",
               "qu’elles fussent"
             ],
-            "coloring": {"fussent":{"verbal":[[0,7]],"main":[0,7],"ending":null},"ils fussent":{"verbal":[[4,11]],"main":[4,11],"ending":null},"qu’ils fussent":{"verbal":[[7,14]],"main":[7,14],"ending":null},"elles fussent":{"verbal":[[6,13]],"main":[6,13],"ending":null},"qu’elles fussent":{"verbal":[[9,16]],"main":[9,16],"ending":null}}
+            "coloring": {"fussent":{"verbal":[[0,7]],"main":[0,7],"ending":[1,7]},"ils fussent":{"verbal":[[4,11]],"main":[4,11],"ending":[5,11]},"qu’ils fussent":{"verbal":[[7,14]],"main":[7,14],"ending":[8,14]},"elles fussent":{"verbal":[[6,13]],"main":[6,13],"ending":[7,13]},"qu’elles fussent":{"verbal":[[9,16]],"main":[9,16],"ending":[10,16]}}
           },
           {
             "source_line": 271672,
@@ -1501,7 +1501,7 @@
               "on fût",
               "qu’on fût"
             ],
-            "coloring": {"fût":{"verbal":[[0,3]],"main":[0,3],"ending":null},"il fût":{"verbal":[[3,6]],"main":[3,6],"ending":null},"qu’il fût":{"verbal":[[6,9]],"main":[6,9],"ending":null},"elle fût":{"verbal":[[5,8]],"main":[5,8],"ending":null},"qu’elle fût":{"verbal":[[8,11]],"main":[8,11],"ending":null},"on fût":{"verbal":[[3,6]],"main":[3,6],"ending":null},"qu’on fût":{"verbal":[[6,9]],"main":[6,9],"ending":null}}
+            "coloring": {"fût":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"il fût":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]},"qu’il fût":{"verbal":[[6,9]],"main":[6,9],"ending":[7,9]},"elle fût":{"verbal":[[5,8]],"main":[5,8],"ending":[6,8]},"qu’elle fût":{"verbal":[[8,11]],"main":[8,11],"ending":[9,11]},"on fût":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]},"qu’on fût":{"verbal":[[6,9]],"main":[6,9],"ending":[7,9]}}
           },
           {
             "source_line": 549184,
@@ -1515,7 +1515,7 @@
             "expressions": [
               "être"
             ],
-            "coloring": {"être":{"verbal":[[0,4]],"main":[0,4],"ending":null}}
+            "coloring": {"être":{"verbal":[[0,4]],"main":[0,4],"ending":[2,4]}}
           },
           {
             "source_line": 478188,
@@ -1529,7 +1529,7 @@
             "expressions": [
               "soyons"
             ],
-            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]}}
           },
           {
             "source_line": 478184,
@@ -1543,7 +1543,7 @@
             "expressions": [
               "soyez"
             ],
-            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":null}}
+            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":[3,5]}}
           },
           {
             "source_line": 473968,
@@ -1557,7 +1557,7 @@
             "expressions": [
               "sois"
             ],
-            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":null}}
+            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]}}
           }
         ],
         "meanings": {
@@ -1618,7 +1618,7 @@
             "expressions": [
               "nous suivrions"
             ],
-            "coloring": {"suivrions":{"verbal":[[0,9]],"main":[0,9],"ending":null},"nous suivrions":{"verbal":[[5,14]],"main":[5,14],"ending":null}}
+            "coloring": {"suivrions":{"verbal":[[0,9]],"main":[0,9],"ending":[4,9]},"nous suivrions":{"verbal":[[5,14]],"main":[5,14],"ending":[9,14]}}
           },
           {
             "source_line": 484944,
@@ -1632,7 +1632,7 @@
             "expressions": [
               "je suivrais"
             ],
-            "coloring": {"suivrais":{"verbal":[[0,8]],"main":[0,8],"ending":null},"je suivrais":{"verbal":[[3,11]],"main":[3,11],"ending":null}}
+            "coloring": {"suivrais":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"je suivrais":{"verbal":[[3,11]],"main":[3,11],"ending":[7,11]}}
           },
           {
             "source_line": 484949,
@@ -1646,7 +1646,7 @@
             "expressions": [
               "vous suivriez"
             ],
-            "coloring": {"suivriez":{"verbal":[[0,8]],"main":[0,8],"ending":null},"vous suivriez":{"verbal":[[5,13]],"main":[5,13],"ending":null}}
+            "coloring": {"suivriez":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"vous suivriez":{"verbal":[[5,13]],"main":[5,13],"ending":[9,13]}}
           },
           {
             "source_line": 484944,
@@ -1660,7 +1660,7 @@
             "expressions": [
               "tu suivrais"
             ],
-            "coloring": {"suivrais":{"verbal":[[0,8]],"main":[0,8],"ending":null},"tu suivrais":{"verbal":[[3,11]],"main":[3,11],"ending":null}}
+            "coloring": {"suivrais":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"tu suivrais":{"verbal":[[3,11]],"main":[3,11],"ending":[7,11]}}
           },
           {
             "source_line": 484943,
@@ -1675,7 +1675,7 @@
               "ils suivraient",
               "elles suivraient"
             ],
-            "coloring": {"suivraient":{"verbal":[[0,10]],"main":[0,10],"ending":null},"ils suivraient":{"verbal":[[4,14]],"main":[4,14],"ending":null},"elles suivraient":{"verbal":[[6,16]],"main":[6,16],"ending":null}}
+            "coloring": {"suivraient":{"verbal":[[0,10]],"main":[0,10],"ending":[4,10]},"ils suivraient":{"verbal":[[4,14]],"main":[4,14],"ending":[8,14]},"elles suivraient":{"verbal":[[6,16]],"main":[6,16],"ending":[10,16]}}
           },
           {
             "source_line": 484945,
@@ -1691,7 +1691,7 @@
               "elle suivrait",
               "on suivrait"
             ],
-            "coloring": {"suivrait":{"verbal":[[0,8]],"main":[0,8],"ending":null},"il suivrait":{"verbal":[[3,11]],"main":[3,11],"ending":null},"elle suivrait":{"verbal":[[5,13]],"main":[5,13],"ending":null},"on suivrait":{"verbal":[[3,11]],"main":[3,11],"ending":null}}
+            "coloring": {"suivrait":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"il suivrait":{"verbal":[[3,11]],"main":[3,11],"ending":[7,11]},"elle suivrait":{"verbal":[[5,13]],"main":[5,13],"ending":[9,13]},"on suivrait":{"verbal":[[3,11]],"main":[3,11],"ending":[7,11]}}
           },
           {
             "source_line": 484951,
@@ -1705,7 +1705,7 @@
             "expressions": [
               "nous suivrons"
             ],
-            "coloring": {"suivrons":{"verbal":[[0,8]],"main":[0,8],"ending":null},"nous suivrons":{"verbal":[[5,13]],"main":[5,13],"ending":null}}
+            "coloring": {"suivrons":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"nous suivrons":{"verbal":[[5,13]],"main":[5,13],"ending":[9,13]}}
           },
           {
             "source_line": 484942,
@@ -1719,7 +1719,7 @@
             "expressions": [
               "je suivrai"
             ],
-            "coloring": {"suivrai":{"verbal":[[0,7]],"main":[0,7],"ending":null},"je suivrai":{"verbal":[[3,10]],"main":[3,10],"ending":null}}
+            "coloring": {"suivrai":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"je suivrai":{"verbal":[[3,10]],"main":[3,10],"ending":[7,10]}}
           },
           {
             "source_line": 484948,
@@ -1733,7 +1733,7 @@
             "expressions": [
               "vous suivrez"
             ],
-            "coloring": {"suivrez":{"verbal":[[0,7]],"main":[0,7],"ending":null},"vous suivrez":{"verbal":[[5,12]],"main":[5,12],"ending":null}}
+            "coloring": {"suivrez":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"vous suivrez":{"verbal":[[5,12]],"main":[5,12],"ending":[9,12]}}
           },
           {
             "source_line": 484946,
@@ -1747,7 +1747,7 @@
             "expressions": [
               "tu suivras"
             ],
-            "coloring": {"suivras":{"verbal":[[0,7]],"main":[0,7],"ending":null},"tu suivras":{"verbal":[[3,10]],"main":[3,10],"ending":null}}
+            "coloring": {"suivras":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"tu suivras":{"verbal":[[3,10]],"main":[3,10],"ending":[7,10]}}
           },
           {
             "source_line": 484952,
@@ -1762,7 +1762,7 @@
               "ils suivront",
               "elles suivront"
             ],
-            "coloring": {"suivront":{"verbal":[[0,8]],"main":[0,8],"ending":null},"ils suivront":{"verbal":[[4,12]],"main":[4,12],"ending":null},"elles suivront":{"verbal":[[6,14]],"main":[6,14],"ending":null}}
+            "coloring": {"suivront":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"ils suivront":{"verbal":[[4,12]],"main":[4,12],"ending":[8,12]},"elles suivront":{"verbal":[[6,14]],"main":[6,14],"ending":[10,14]}}
           },
           {
             "source_line": 484941,
@@ -1778,7 +1778,7 @@
               "elle suivra",
               "on suivra"
             ],
-            "coloring": {"suivra":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il suivra":{"verbal":[[3,9]],"main":[3,9],"ending":null},"elle suivra":{"verbal":[[5,11]],"main":[5,11],"ending":null},"on suivra":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"suivra":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"il suivra":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]},"elle suivra":{"verbal":[[5,11]],"main":[5,11],"ending":[9,11]},"on suivra":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]}}
           },
           {
             "source_line": 484894,
@@ -1792,7 +1792,7 @@
             "expressions": [
               "suivant"
             ],
-            "coloring": {"suivant":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"suivant":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]}}
           },
           {
             "source_line": 484922,
@@ -1806,7 +1806,7 @@
             "expressions": [
               "nous suivions"
             ],
-            "coloring": {"suivions":{"verbal":[[0,8]],"main":[0,8],"ending":null},"nous suivions":{"verbal":[[5,13]],"main":[5,13],"ending":null}}
+            "coloring": {"suivions":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"nous suivions":{"verbal":[[5,13]],"main":[5,13],"ending":[9,13]}}
           },
           {
             "source_line": 484887,
@@ -1820,7 +1820,7 @@
             "expressions": [
               "je suivais"
             ],
-            "coloring": {"suivais":{"verbal":[[0,7]],"main":[0,7],"ending":null},"je suivais":{"verbal":[[3,10]],"main":[3,10],"ending":null}}
+            "coloring": {"suivais":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"je suivais":{"verbal":[[3,10]],"main":[3,10],"ending":[7,10]}}
           },
           {
             "source_line": 484920,
@@ -1834,7 +1834,7 @@
             "expressions": [
               "vous suiviez"
             ],
-            "coloring": {"suiviez":{"verbal":[[0,7]],"main":[0,7],"ending":null},"vous suiviez":{"verbal":[[5,12]],"main":[5,12],"ending":null}}
+            "coloring": {"suiviez":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"vous suiviez":{"verbal":[[5,12]],"main":[5,12],"ending":[9,12]}}
           },
           {
             "source_line": 484887,
@@ -1848,7 +1848,7 @@
             "expressions": [
               "tu suivais"
             ],
-            "coloring": {"suivais":{"verbal":[[0,7]],"main":[0,7],"ending":null},"tu suivais":{"verbal":[[3,10]],"main":[3,10],"ending":null}}
+            "coloring": {"suivais":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"tu suivais":{"verbal":[[3,10]],"main":[3,10],"ending":[7,10]}}
           },
           {
             "source_line": 484886,
@@ -1863,7 +1863,7 @@
               "ils suivaient",
               "elles suivaient"
             ],
-            "coloring": {"suivaient":{"verbal":[[0,9]],"main":[0,9],"ending":null},"ils suivaient":{"verbal":[[4,13]],"main":[4,13],"ending":null},"elles suivaient":{"verbal":[[6,15]],"main":[6,15],"ending":null}}
+            "coloring": {"suivaient":{"verbal":[[0,9]],"main":[0,9],"ending":[4,9]},"ils suivaient":{"verbal":[[4,13]],"main":[4,13],"ending":[8,13]},"elles suivaient":{"verbal":[[6,15]],"main":[6,15],"ending":[10,15]}}
           },
           {
             "source_line": 484888,
@@ -1879,7 +1879,7 @@
               "elle suivait",
               "on suivait"
             ],
-            "coloring": {"suivait":{"verbal":[[0,7]],"main":[0,7],"ending":null},"il suivait":{"verbal":[[3,10]],"main":[3,10],"ending":null},"elle suivait":{"verbal":[[5,12]],"main":[5,12],"ending":null},"on suivait":{"verbal":[[3,10]],"main":[3,10],"ending":null}}
+            "coloring": {"suivait":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"il suivait":{"verbal":[[3,10]],"main":[3,10],"ending":[7,10]},"elle suivait":{"verbal":[[5,12]],"main":[5,12],"ending":[9,12]},"on suivait":{"verbal":[[3,10]],"main":[3,10],"ending":[7,10]}}
           },
           {
             "source_line": 484953,
@@ -1893,7 +1893,7 @@
             "expressions": [
               "nous suivîmes"
             ],
-            "coloring": {"suivîmes":{"verbal":[[0,8]],"main":[0,8],"ending":null},"nous suivîmes":{"verbal":[[5,13]],"main":[5,13],"ending":null}}
+            "coloring": {"suivîmes":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"nous suivîmes":{"verbal":[[5,13]],"main":[5,13],"ending":[9,13]}}
           },
           {
             "source_line": 484927,
@@ -1907,7 +1907,7 @@
             "expressions": [
               "je suivis"
             ],
-            "coloring": {"suivis":{"verbal":[[0,6]],"main":[0,6],"ending":null},"je suivis":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"suivis":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"je suivis":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]}}
           },
           {
             "source_line": 484955,
@@ -1921,7 +1921,7 @@
             "expressions": [
               "vous suivîtes"
             ],
-            "coloring": {"suivîtes":{"verbal":[[0,8]],"main":[0,8],"ending":null},"vous suivîtes":{"verbal":[[5,13]],"main":[5,13],"ending":null}}
+            "coloring": {"suivîtes":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"vous suivîtes":{"verbal":[[5,13]],"main":[5,13],"ending":[9,13]}}
           },
           {
             "source_line": 484927,
@@ -1935,7 +1935,7 @@
             "expressions": [
               "tu suivis"
             ],
-            "coloring": {"suivis":{"verbal":[[0,6]],"main":[0,6],"ending":null},"tu suivis":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"suivis":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"tu suivis":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]}}
           },
           {
             "source_line": 484924,
@@ -1950,7 +1950,7 @@
               "ils suivirent",
               "elles suivirent"
             ],
-            "coloring": {"suivirent":{"verbal":[[0,9]],"main":[0,9],"ending":null},"ils suivirent":{"verbal":[[4,13]],"main":[4,13],"ending":null},"elles suivirent":{"verbal":[[6,15]],"main":[6,15],"ending":null}}
+            "coloring": {"suivirent":{"verbal":[[0,9]],"main":[0,9],"ending":[4,9]},"ils suivirent":{"verbal":[[4,13]],"main":[4,13],"ending":[8,13]},"elles suivirent":{"verbal":[[6,15]],"main":[6,15],"ending":[10,15]}}
           },
           {
             "source_line": 484938,
@@ -1966,7 +1966,7 @@
               "elle suivit",
               "on suivit"
             ],
-            "coloring": {"suivit":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il suivit":{"verbal":[[3,9]],"main":[3,9],"ending":null},"elle suivit":{"verbal":[[5,11]],"main":[5,11],"ending":null},"on suivit":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"suivit":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"il suivit":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]},"elle suivit":{"verbal":[[5,11]],"main":[5,11],"ending":[9,11]},"on suivit":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]}}
           },
           {
             "source_line": 484919,
@@ -1980,7 +1980,7 @@
             "expressions": [
               "suivies"
             ],
-            "coloring": {"suivies":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"suivies":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]}}
           },
           {
             "source_line": 484928,
@@ -1994,7 +1994,7 @@
             "expressions": [
               "suivis"
             ],
-            "coloring": {"suivis":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"suivis":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 484917,
@@ -2008,7 +2008,7 @@
             "expressions": [
               "suivie"
             ],
-            "coloring": {"suivie":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"suivie":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 484915,
@@ -2022,7 +2022,7 @@
             "expressions": [
               "suivi"
             ],
-            "coloring": {"suivi":{"verbal":[[0,5]],"main":[0,5],"ending":null}}
+            "coloring": {"suivi":{"verbal":[[0,5]],"main":[0,5],"ending":[4,5]}}
           },
           {
             "source_line": 484939,
@@ -2036,7 +2036,7 @@
             "expressions": [
               "nous suivons"
             ],
-            "coloring": {"suivons":{"verbal":[[0,7]],"main":[0,7],"ending":null},"nous suivons":{"verbal":[[5,12]],"main":[5,12],"ending":null}}
+            "coloring": {"suivons":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"nous suivons":{"verbal":[[5,12]],"main":[5,12],"ending":[9,12]}}
           },
           {
             "source_line": 484864,
@@ -2050,7 +2050,7 @@
             "expressions": [
               "je suis"
             ],
-            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":null},"je suis":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"je suis":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]}}
           },
           {
             "source_line": 484910,
@@ -2064,7 +2064,7 @@
             "expressions": [
               "vous suivez"
             ],
-            "coloring": {"suivez":{"verbal":[[0,6]],"main":[0,6],"ending":null},"vous suivez":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"suivez":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"vous suivez":{"verbal":[[5,11]],"main":[5,11],"ending":[9,11]}}
           },
           {
             "source_line": 484864,
@@ -2078,7 +2078,7 @@
             "expressions": [
               "tu suis"
             ],
-            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":null},"tu suis":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"tu suis":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]}}
           },
           {
             "source_line": 12,
@@ -2141,7 +2141,7 @@
               "ils suivent",
               "elles suivent"
             ],
-            "coloring": {"suivent":{"verbal":[[0,7]],"main":[0,7],"ending":null},"ils suivent":{"verbal":[[4,11]],"main":[4,11],"ending":null},"elles suivent":{"verbal":[[6,13]],"main":[6,13],"ending":null}}
+            "coloring": {"suivent":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"ils suivent":{"verbal":[[4,11]],"main":[4,11],"ending":[8,11]},"elles suivent":{"verbal":[[6,13]],"main":[6,13],"ending":[10,13]}}
           },
           {
             "source_line": 484878,
@@ -2157,7 +2157,7 @@
               "elle suit",
               "on suit"
             ],
-            "coloring": {"suit":{"verbal":[[0,4]],"main":[0,4],"ending":null},"il suit":{"verbal":[[3,7]],"main":[3,7],"ending":null},"elle suit":{"verbal":[[5,9]],"main":[5,9],"ending":null},"on suit":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"suit":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"il suit":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"elle suit":{"verbal":[[5,9]],"main":[5,9],"ending":[8,9]},"on suit":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]}}
           },
           {
             "source_line": 484923,
@@ -2172,7 +2172,7 @@
               "nous suivions",
               "que nous suivions"
             ],
-            "coloring": {"suivions":{"verbal":[[0,8]],"main":[0,8],"ending":null},"nous suivions":{"verbal":[[5,13]],"main":[5,13],"ending":null},"que nous suivions":{"verbal":[[9,17]],"main":[9,17],"ending":null}}
+            "coloring": {"suivions":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"nous suivions":{"verbal":[[5,13]],"main":[5,13],"ending":[9,13]},"que nous suivions":{"verbal":[[9,17]],"main":[9,17],"ending":[13,17]}}
           },
           {
             "source_line": 484903,
@@ -2187,7 +2187,7 @@
               "je suive",
               "que je suive"
             ],
-            "coloring": {"suive":{"verbal":[[0,5]],"main":[0,5],"ending":null},"je suive":{"verbal":[[3,8]],"main":[3,8],"ending":null},"que je suive":{"verbal":[[7,12]],"main":[7,12],"ending":null}}
+            "coloring": {"suive":{"verbal":[[0,5]],"main":[0,5],"ending":[4,5]},"je suive":{"verbal":[[3,8]],"main":[3,8],"ending":[7,8]},"que je suive":{"verbal":[[7,12]],"main":[7,12],"ending":[11,12]}}
           },
           {
             "source_line": 484921,
@@ -2202,7 +2202,7 @@
               "vous suiviez",
               "que vous suiviez"
             ],
-            "coloring": {"suiviez":{"verbal":[[0,7]],"main":[0,7],"ending":null},"vous suiviez":{"verbal":[[5,12]],"main":[5,12],"ending":null},"que vous suiviez":{"verbal":[[9,16]],"main":[9,16],"ending":null}}
+            "coloring": {"suiviez":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"vous suiviez":{"verbal":[[5,12]],"main":[5,12],"ending":[9,12]},"que vous suiviez":{"verbal":[[9,16]],"main":[9,16],"ending":[13,16]}}
           },
           {
             "source_line": 484905,
@@ -2217,7 +2217,7 @@
               "tu suives",
               "que tu suives"
             ],
-            "coloring": {"suives":{"verbal":[[0,6]],"main":[0,6],"ending":null},"tu suives":{"verbal":[[3,9]],"main":[3,9],"ending":null},"que tu suives":{"verbal":[[7,13]],"main":[7,13],"ending":null}}
+            "coloring": {"suives":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"tu suives":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]},"que tu suives":{"verbal":[[7,13]],"main":[7,13],"ending":[11,13]}}
           },
           {
             "source_line": 12,
@@ -2282,7 +2282,7 @@
               "elles suivent",
               "qu’elles suivent"
             ],
-            "coloring": {"suivent":{"verbal":[[0,7]],"main":[0,7],"ending":null},"ils suivent":{"verbal":[[4,11]],"main":[4,11],"ending":null},"qu’ils suivent":{"verbal":[[7,14]],"main":[7,14],"ending":null},"elles suivent":{"verbal":[[6,13]],"main":[6,13],"ending":null},"qu’elles suivent":{"verbal":[[9,16]],"main":[9,16],"ending":null}}
+            "coloring": {"suivent":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"ils suivent":{"verbal":[[4,11]],"main":[4,11],"ending":[8,11]},"qu’ils suivent":{"verbal":[[7,14]],"main":[7,14],"ending":[11,14]},"elles suivent":{"verbal":[[6,13]],"main":[6,13],"ending":[10,13]},"qu’elles suivent":{"verbal":[[9,16]],"main":[9,16],"ending":[13,16]}}
           },
           {
             "source_line": 484903,
@@ -2301,7 +2301,7 @@
               "on suive",
               "qu’on suive"
             ],
-            "coloring": {"suive":{"verbal":[[0,5]],"main":[0,5],"ending":null},"il suive":{"verbal":[[3,8]],"main":[3,8],"ending":null},"qu’il suive":{"verbal":[[6,11]],"main":[6,11],"ending":null},"elle suive":{"verbal":[[5,10]],"main":[5,10],"ending":null},"qu’elle suive":{"verbal":[[8,13]],"main":[8,13],"ending":null},"on suive":{"verbal":[[3,8]],"main":[3,8],"ending":null},"qu’on suive":{"verbal":[[6,11]],"main":[6,11],"ending":null}}
+            "coloring": {"suive":{"verbal":[[0,5]],"main":[0,5],"ending":[4,5]},"il suive":{"verbal":[[3,8]],"main":[3,8],"ending":[7,8]},"qu’il suive":{"verbal":[[6,11]],"main":[6,11],"ending":[10,11]},"elle suive":{"verbal":[[5,10]],"main":[5,10],"ending":[9,10]},"qu’elle suive":{"verbal":[[8,13]],"main":[8,13],"ending":[12,13]},"on suive":{"verbal":[[3,8]],"main":[3,8],"ending":[7,8]},"qu’on suive":{"verbal":[[6,11]],"main":[6,11],"ending":[10,11]}}
           },
           {
             "source_line": 484935,
@@ -2316,7 +2316,7 @@
               "nous suivissions",
               "que nous suivissions"
             ],
-            "coloring": {"suivissions":{"verbal":[[0,11]],"main":[0,11],"ending":null},"nous suivissions":{"verbal":[[5,16]],"main":[5,16],"ending":null},"que nous suivissions":{"verbal":[[9,20]],"main":[9,20],"ending":null}}
+            "coloring": {"suivissions":{"verbal":[[0,11]],"main":[0,11],"ending":[4,11]},"nous suivissions":{"verbal":[[5,16]],"main":[5,16],"ending":[9,16]},"que nous suivissions":{"verbal":[[9,20]],"main":[9,20],"ending":[13,20]}}
           },
           {
             "source_line": 484931,
@@ -2331,7 +2331,7 @@
               "je suivisse",
               "que je suivisse"
             ],
-            "coloring": {"suivisse":{"verbal":[[0,8]],"main":[0,8],"ending":null},"je suivisse":{"verbal":[[3,11]],"main":[3,11],"ending":null},"que je suivisse":{"verbal":[[7,15]],"main":[7,15],"ending":null}}
+            "coloring": {"suivisse":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"je suivisse":{"verbal":[[3,11]],"main":[3,11],"ending":[7,11]},"que je suivisse":{"verbal":[[7,15]],"main":[7,15],"ending":[11,15]}}
           },
           {
             "source_line": 484934,
@@ -2346,7 +2346,7 @@
               "vous suivissiez",
               "que vous suivissiez"
             ],
-            "coloring": {"suivissiez":{"verbal":[[0,10]],"main":[0,10],"ending":null},"vous suivissiez":{"verbal":[[5,15]],"main":[5,15],"ending":null},"que vous suivissiez":{"verbal":[[9,19]],"main":[9,19],"ending":null}}
+            "coloring": {"suivissiez":{"verbal":[[0,10]],"main":[0,10],"ending":[4,10]},"vous suivissiez":{"verbal":[[5,15]],"main":[5,15],"ending":[9,15]},"que vous suivissiez":{"verbal":[[9,19]],"main":[9,19],"ending":[13,19]}}
           },
           {
             "source_line": 484933,
@@ -2361,7 +2361,7 @@
               "tu suivisses",
               "que tu suivisses"
             ],
-            "coloring": {"suivisses":{"verbal":[[0,9]],"main":[0,9],"ending":null},"tu suivisses":{"verbal":[[3,12]],"main":[3,12],"ending":null},"que tu suivisses":{"verbal":[[7,16]],"main":[7,16],"ending":null}}
+            "coloring": {"suivisses":{"verbal":[[0,9]],"main":[0,9],"ending":[4,9]},"tu suivisses":{"verbal":[[3,12]],"main":[3,12],"ending":[7,12]},"que tu suivisses":{"verbal":[[7,16]],"main":[7,16],"ending":[11,16]}}
           },
           {
             "source_line": 484932,
@@ -2378,7 +2378,7 @@
               "elles suivissent",
               "qu’elles suivissent"
             ],
-            "coloring": {"suivissent":{"verbal":[[0,10]],"main":[0,10],"ending":null},"ils suivissent":{"verbal":[[4,14]],"main":[4,14],"ending":null},"qu’ils suivissent":{"verbal":[[7,17]],"main":[7,17],"ending":null},"elles suivissent":{"verbal":[[6,16]],"main":[6,16],"ending":null},"qu’elles suivissent":{"verbal":[[9,19]],"main":[9,19],"ending":null}}
+            "coloring": {"suivissent":{"verbal":[[0,10]],"main":[0,10],"ending":[4,10]},"ils suivissent":{"verbal":[[4,14]],"main":[4,14],"ending":[8,14]},"qu’ils suivissent":{"verbal":[[7,17]],"main":[7,17],"ending":[11,17]},"elles suivissent":{"verbal":[[6,16]],"main":[6,16],"ending":[10,16]},"qu’elles suivissent":{"verbal":[[9,19]],"main":[9,19],"ending":[13,19]}}
           },
           {
             "source_line": 484954,
@@ -2397,7 +2397,7 @@
               "on suivît",
               "qu’on suivît"
             ],
-            "coloring": {"suivît":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il suivît":{"verbal":[[3,9]],"main":[3,9],"ending":null},"qu’il suivît":{"verbal":[[6,12]],"main":[6,12],"ending":null},"elle suivît":{"verbal":[[5,11]],"main":[5,11],"ending":null},"qu’elle suivît":{"verbal":[[8,14]],"main":[8,14],"ending":null},"on suivît":{"verbal":[[3,9]],"main":[3,9],"ending":null},"qu’on suivît":{"verbal":[[6,12]],"main":[6,12],"ending":null}}
+            "coloring": {"suivît":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"il suivît":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]},"qu’il suivît":{"verbal":[[6,12]],"main":[6,12],"ending":[10,12]},"elle suivît":{"verbal":[[5,11]],"main":[5,11],"ending":[9,11]},"qu’elle suivît":{"verbal":[[8,14]],"main":[8,14],"ending":[12,14]},"on suivît":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]},"qu’on suivît":{"verbal":[[6,12]],"main":[6,12],"ending":[10,12]}}
           },
           {
             "source_line": 484947,
@@ -2411,7 +2411,7 @@
             "expressions": [
               "suivre"
             ],
-            "coloring": {"suivre":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"suivre":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 484940,
@@ -2425,7 +2425,7 @@
             "expressions": [
               "suivons"
             ],
-            "coloring": {"suivons":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"suivons":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]}}
           },
           {
             "source_line": 484911,
@@ -2439,7 +2439,7 @@
             "expressions": [
               "suivez"
             ],
-            "coloring": {"suivez":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"suivez":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 484865,
@@ -2453,7 +2453,7 @@
             "expressions": [
               "suis"
             ],
-            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":null}}
+            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]}}
           }
         ],
         "meanings": {
@@ -2511,7 +2511,7 @@
             "expressions": [
               "nous serions"
             ],
-            "coloring": {"serions":{"verbal":[[0,7]],"main":[0,7],"ending":null},"nous serions":{"verbal":[[5,12]],"main":[5,12],"ending":null}}
+            "coloring": {"serions":{"verbal":[[0,7]],"main":[0,7],"ending":[2,7]},"nous serions":{"verbal":[[5,12]],"main":[5,12],"ending":[7,12]}}
           },
           {
             "source_line": 469832,
@@ -2525,7 +2525,7 @@
             "expressions": [
               "je serais"
             ],
-            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":null},"je serais":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"je serais":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]}}
           },
           {
             "source_line": 469967,
@@ -2539,7 +2539,7 @@
             "expressions": [
               "vous seriez"
             ],
-            "coloring": {"seriez":{"verbal":[[0,6]],"main":[0,6],"ending":null},"vous seriez":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"seriez":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"vous seriez":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]}}
           },
           {
             "source_line": 469832,
@@ -2553,7 +2553,7 @@
             "expressions": [
               "tu serais"
             ],
-            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":null},"tu serais":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"serais":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"tu serais":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]}}
           },
           {
             "source_line": 469830,
@@ -2568,7 +2568,7 @@
               "ils seraient",
               "elles seraient"
             ],
-            "coloring": {"seraient":{"verbal":[[0,8]],"main":[0,8],"ending":null},"ils seraient":{"verbal":[[4,12]],"main":[4,12],"ending":null},"elles seraient":{"verbal":[[6,14]],"main":[6,14],"ending":null}}
+            "coloring": {"seraient":{"verbal":[[0,8]],"main":[0,8],"ending":[2,8]},"ils seraient":{"verbal":[[4,12]],"main":[4,12],"ending":[6,12]},"elles seraient":{"verbal":[[6,14]],"main":[6,14],"ending":[8,14]}}
           },
           {
             "source_line": 469834,
@@ -2584,7 +2584,7 @@
               "elle serait",
               "on serait"
             ],
-            "coloring": {"serait":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il serait":{"verbal":[[3,9]],"main":[3,9],"ending":null},"elle serait":{"verbal":[[5,11]],"main":[5,11],"ending":null},"on serait":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"serait":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"il serait":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]},"elle serait":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]},"on serait":{"verbal":[[3,9]],"main":[3,9],"ending":[5,9]}}
           },
           {
             "source_line": 470153,
@@ -2598,7 +2598,7 @@
             "expressions": [
               "nous serons"
             ],
-            "coloring": {"serons":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous serons":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"serons":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"nous serons":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]}}
           },
           {
             "source_line": 469828,
@@ -2612,7 +2612,7 @@
             "expressions": [
               "je serai"
             ],
-            "coloring": {"serai":{"verbal":[[0,5]],"main":[0,5],"ending":null},"je serai":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"serai":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"je serai":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 469902,
@@ -2626,7 +2626,7 @@
             "expressions": [
               "vous serez"
             ],
-            "coloring": {"serez":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous serez":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"serez":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"vous serez":{"verbal":[[5,10]],"main":[5,10],"ending":[7,10]}}
           },
           {
             "source_line": 469836,
@@ -2640,7 +2640,7 @@
             "expressions": [
               "tu seras"
             ],
-            "coloring": {"seras":{"verbal":[[0,5]],"main":[0,5],"ending":null},"tu seras":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"seras":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"tu seras":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 470155,
@@ -2655,7 +2655,7 @@
               "ils seront",
               "elles seront"
             ],
-            "coloring": {"seront":{"verbal":[[0,6]],"main":[0,6],"ending":null},"ils seront":{"verbal":[[4,10]],"main":[4,10],"ending":null},"elles seront":{"verbal":[[6,12]],"main":[6,12],"ending":null}}
+            "coloring": {"seront":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"ils seront":{"verbal":[[4,10]],"main":[4,10],"ending":[6,10]},"elles seront":{"verbal":[[6,12]],"main":[6,12],"ending":[8,12]}}
           },
           {
             "source_line": 469826,
@@ -2671,7 +2671,7 @@
               "elle sera",
               "on sera"
             ],
-            "coloring": {"sera":{"verbal":[[0,4]],"main":[0,4],"ending":null},"il sera":{"verbal":[[3,7]],"main":[3,7],"ending":null},"elle sera":{"verbal":[[5,9]],"main":[5,9],"ending":null},"on sera":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"sera":{"verbal":[[0,4]],"main":[0,4],"ending":[2,4]},"il sera":{"verbal":[[3,7]],"main":[3,7],"ending":[5,7]},"elle sera":{"verbal":[[5,9]],"main":[5,9],"ending":[7,9]},"on sera":{"verbal":[[3,7]],"main":[3,7],"ending":[5,7]}}
           },
           {
             "source_line": 546001,
@@ -2685,7 +2685,7 @@
             "expressions": [
               "étant"
             ],
-            "coloring": {"étant":{"verbal":[[0,5]],"main":[0,5],"ending":null}}
+            "coloring": {"étant":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]}}
           },
           {
             "source_line": 546788,
@@ -2699,7 +2699,7 @@
             "expressions": [
               "nous étions"
             ],
-            "coloring": {"étions":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous étions":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"étions":{"verbal":[[0,6]],"main":[0,6],"ending":[2,6]},"nous étions":{"verbal":[[5,11]],"main":[5,11],"ending":[7,11]}}
           },
           {
             "source_line": 545548,
@@ -2713,7 +2713,7 @@
             "expressions": [
               "j’étais"
             ],
-            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":null},"j’étais":{"verbal":[[2,7]],"main":[2,7],"ending":null}}
+            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"j’étais":{"verbal":[[2,7]],"main":[2,7],"ending":[4,7]}}
           },
           {
             "source_line": 546672,
@@ -2727,7 +2727,7 @@
             "expressions": [
               "vous étiez"
             ],
-            "coloring": {"étiez":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous étiez":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"étiez":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"vous étiez":{"verbal":[[5,10]],"main":[5,10],"ending":[7,10]}}
           },
           {
             "source_line": 545548,
@@ -2741,7 +2741,7 @@
             "expressions": [
               "tu étais"
             ],
-            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":null},"tu étais":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"étais":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"tu étais":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 545531,
@@ -2756,7 +2756,7 @@
               "ils étaient",
               "elles étaient"
             ],
-            "coloring": {"étaient":{"verbal":[[0,7]],"main":[0,7],"ending":null},"ils étaient":{"verbal":[[4,11]],"main":[4,11],"ending":null},"elles étaient":{"verbal":[[6,13]],"main":[6,13],"ending":null}}
+            "coloring": {"étaient":{"verbal":[[0,7]],"main":[0,7],"ending":[2,7]},"ils étaient":{"verbal":[[4,11]],"main":[4,11],"ending":[6,11]},"elles étaient":{"verbal":[[6,13]],"main":[6,13],"ending":[8,13]}}
           },
           {
             "source_line": 545550,
@@ -2772,7 +2772,7 @@
               "elle était",
               "on était"
             ],
-            "coloring": {"était":{"verbal":[[0,5]],"main":[0,5],"ending":null},"il était":{"verbal":[[3,8]],"main":[3,8],"ending":null},"elle était":{"verbal":[[5,10]],"main":[5,10],"ending":null},"on était":{"verbal":[[3,8]],"main":[3,8],"ending":null}}
+            "coloring": {"était":{"verbal":[[0,5]],"main":[0,5],"ending":[2,5]},"il était":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]},"elle était":{"verbal":[[5,10]],"main":[5,10],"ending":[7,10]},"on était":{"verbal":[[3,8]],"main":[3,8],"ending":[5,8]}}
           },
           {
             "source_line": 271669,
@@ -2786,7 +2786,7 @@
             "expressions": [
               "nous fûmes"
             ],
-            "coloring": {"fûmes":{"verbal":[[0,5]],"main":[0,5],"ending":null},"nous fûmes":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"fûmes":{"verbal":[[0,5]],"main":[0,5],"ending":[1,5]},"nous fûmes":{"verbal":[[5,10]],"main":[5,10],"ending":[6,10]}}
           },
           {
             "source_line": 270308,
@@ -2800,7 +2800,7 @@
             "expressions": [
               "je fus"
             ],
-            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":null},"je fus":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"je fus":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]}}
           },
           {
             "source_line": 271674,
@@ -2814,7 +2814,7 @@
             "expressions": [
               "vous fûtes"
             ],
-            "coloring": {"fûtes":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous fûtes":{"verbal":[[5,10]],"main":[5,10],"ending":null}}
+            "coloring": {"fûtes":{"verbal":[[0,5]],"main":[0,5],"ending":[1,5]},"vous fûtes":{"verbal":[[5,10]],"main":[5,10],"ending":[6,10]}}
           },
           {
             "source_line": 270308,
@@ -2828,7 +2828,7 @@
             "expressions": [
               "tu fus"
             ],
-            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":null},"tu fus":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"fus":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"tu fus":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]}}
           },
           {
             "source_line": 270195,
@@ -2843,7 +2843,7 @@
               "ils furent",
               "elles furent"
             ],
-            "coloring": {"furent":{"verbal":[[0,6]],"main":[0,6],"ending":null},"ils furent":{"verbal":[[4,10]],"main":[4,10],"ending":null},"elles furent":{"verbal":[[6,12]],"main":[6,12],"ending":null}}
+            "coloring": {"furent":{"verbal":[[0,6]],"main":[0,6],"ending":[1,6]},"ils furent":{"verbal":[[4,10]],"main":[4,10],"ending":[5,10]},"elles furent":{"verbal":[[6,12]],"main":[6,12],"ending":[7,12]}}
           },
           {
             "source_line": 270621,
@@ -2859,7 +2859,7 @@
               "elle fut",
               "on fut"
             ],
-            "coloring": {"fut":{"verbal":[[0,3]],"main":[0,3],"ending":null},"il fut":{"verbal":[[3,6]],"main":[3,6],"ending":null},"elle fut":{"verbal":[[5,8]],"main":[5,8],"ending":null},"on fut":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"fut":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"il fut":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]},"elle fut":{"verbal":[[5,8]],"main":[5,8],"ending":[6,8]},"on fut":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]}}
           },
           {
             "source_line": 548089,
@@ -2873,7 +2873,7 @@
             "expressions": [
               "été"
             ],
-            "coloring": {"été":{"verbal":[[0,3]],"main":[0,3],"ending":null}}
+            "coloring": {"été":{"verbal":[[0,3]],"main":[0,3],"ending":[2,3]}}
           },
           {
             "source_line": 475041,
@@ -2887,7 +2887,7 @@
             "expressions": [
               "nous sommes"
             ],
-            "coloring": {"sommes":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous sommes":{"verbal":[[5,11]],"main":[5,11],"ending":null}}
+            "coloring": {"sommes":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]},"nous sommes":{"verbal":[[5,11]],"main":[5,11],"ending":[8,11]}}
           },
           {
             "source_line": 484866,
@@ -2901,7 +2901,7 @@
             "expressions": [
               "je suis"
             ],
-            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":null},"je suis":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"suis":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"je suis":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]}}
           },
           {
             "source_line": 549181,
@@ -2915,7 +2915,7 @@
             "expressions": [
               "vous êtes"
             ],
-            "coloring": {"êtes":{"verbal":[[0,4]],"main":[0,4],"ending":null},"vous êtes":{"verbal":[[5,9]],"main":[5,9],"ending":null}}
+            "coloring": {"êtes":{"verbal":[[0,4]],"main":[0,4],"ending":[1,4]},"vous êtes":{"verbal":[[5,9]],"main":[5,9],"ending":[6,9]}}
           },
           {
             "source_line": 245111,
@@ -2929,7 +2929,7 @@
             "expressions": [
               "tu es"
             ],
-            "coloring": {"es":{"verbal":[[0,2]],"main":[0,2],"ending":null},"tu es":{"verbal":[[3,5]],"main":[3,5],"ending":null}}
+            "coloring": {"es":{"verbal":[[0,2]],"main":[0,2],"ending":[1,2]},"tu es":{"verbal":[[3,5]],"main":[3,5],"ending":[4,5]}}
           },
           {
             "source_line": 475459,
@@ -2944,7 +2944,7 @@
               "ils sont",
               "elles sont"
             ],
-            "coloring": {"sont":{"verbal":[[0,4]],"main":[0,4],"ending":null},"ils sont":{"verbal":[[4,8]],"main":[4,8],"ending":null},"elles sont":{"verbal":[[6,10]],"main":[6,10],"ending":null}}
+            "coloring": {"sont":{"verbal":[[0,4]],"main":[0,4],"ending":[1,4]},"ils sont":{"verbal":[[4,8]],"main":[4,8],"ending":[5,8]},"elles sont":{"verbal":[[6,10]],"main":[6,10],"ending":[7,10]}}
           },
           {
             "source_line": 479877,
@@ -2975,7 +2975,7 @@
               "elle est",
               "on est"
             ],
-            "coloring": {"est":{"verbal":[[0,3]],"main":[0,3],"ending":null},"il est":{"verbal":[[3,6]],"main":[3,6],"ending":null},"elle est":{"verbal":[[5,8]],"main":[5,8],"ending":null},"on est":{"verbal":[[3,6]],"main":[3,6],"ending":null}}
+            "coloring": {"est":{"verbal":[[0,3]],"main":[0,3],"ending":[2,3]},"il est":{"verbal":[[3,6]],"main":[3,6],"ending":[5,6]},"elle est":{"verbal":[[5,8]],"main":[5,8],"ending":[7,8]},"on est":{"verbal":[[3,6]],"main":[3,6],"ending":[5,6]}}
           },
           {
             "source_line": 478187,
@@ -2990,7 +2990,7 @@
               "nous soyons",
               "que nous soyons"
             ],
-            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":null},"nous soyons":{"verbal":[[5,11]],"main":[5,11],"ending":null},"que nous soyons":{"verbal":[[9,15]],"main":[9,15],"ending":null}}
+            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]},"nous soyons":{"verbal":[[5,11]],"main":[5,11],"ending":[8,11]},"que nous soyons":{"verbal":[[9,15]],"main":[9,15],"ending":[12,15]}}
           },
           {
             "source_line": 473966,
@@ -3005,7 +3005,7 @@
               "je sois",
               "que je sois"
             ],
-            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":null},"je sois":{"verbal":[[3,7]],"main":[3,7],"ending":null},"que je sois":{"verbal":[[7,11]],"main":[7,11],"ending":null}}
+            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"je sois":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"que je sois":{"verbal":[[7,11]],"main":[7,11],"ending":[10,11]}}
           },
           {
             "source_line": 478183,
@@ -3020,7 +3020,7 @@
               "vous soyez",
               "que vous soyez"
             ],
-            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":null},"vous soyez":{"verbal":[[5,10]],"main":[5,10],"ending":null},"que vous soyez":{"verbal":[[9,14]],"main":[9,14],"ending":null}}
+            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":[3,5]},"vous soyez":{"verbal":[[5,10]],"main":[5,10],"ending":[8,10]},"que vous soyez":{"verbal":[[9,14]],"main":[9,14],"ending":[12,14]}}
           },
           {
             "source_line": 473967,
@@ -3035,7 +3035,7 @@
               "tu sois",
               "que tu sois"
             ],
-            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":null},"tu sois":{"verbal":[[3,7]],"main":[3,7],"ending":null},"que tu sois":{"verbal":[[7,11]],"main":[7,11],"ending":null}}
+            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"tu sois":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"que tu sois":{"verbal":[[7,11]],"main":[7,11],"ending":[10,11]}}
           },
           {
             "source_line": 473881,
@@ -3052,7 +3052,7 @@
               "elles soient",
               "qu’elles soient"
             ],
-            "coloring": {"soient":{"verbal":[[0,6]],"main":[0,6],"ending":null},"ils soient":{"verbal":[[4,10]],"main":[4,10],"ending":null},"qu’ils soient":{"verbal":[[7,13]],"main":[7,13],"ending":null},"elles soient":{"verbal":[[6,12]],"main":[6,12],"ending":null},"qu’elles soient":{"verbal":[[9,15]],"main":[9,15],"ending":null}}
+            "coloring": {"soient":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]},"ils soient":{"verbal":[[4,10]],"main":[4,10],"ending":[7,10]},"qu’ils soient":{"verbal":[[7,13]],"main":[7,13],"ending":[10,13]},"elles soient":{"verbal":[[6,12]],"main":[6,12],"ending":[9,12]},"qu’elles soient":{"verbal":[[9,15]],"main":[9,15],"ending":[12,15]}}
           },
           {
             "source_line": 473972,
@@ -3071,7 +3071,7 @@
               "on soit",
               "qu’on soit"
             ],
-            "coloring": {"soit":{"verbal":[[0,4]],"main":[0,4],"ending":null},"il soit":{"verbal":[[3,7]],"main":[3,7],"ending":null},"qu’il soit":{"verbal":[[6,10]],"main":[6,10],"ending":null},"elle soit":{"verbal":[[5,9]],"main":[5,9],"ending":null},"qu’elle soit":{"verbal":[[8,12]],"main":[8,12],"ending":null},"on soit":{"verbal":[[3,7]],"main":[3,7],"ending":null},"qu’on soit":{"verbal":[[6,10]],"main":[6,10],"ending":null}}
+            "coloring": {"soit":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"il soit":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"qu’il soit":{"verbal":[[6,10]],"main":[6,10],"ending":[9,10]},"elle soit":{"verbal":[[5,9]],"main":[5,9],"ending":[8,9]},"qu’elle soit":{"verbal":[[8,12]],"main":[8,12],"ending":[11,12]},"on soit":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]},"qu’on soit":{"verbal":[[6,10]],"main":[6,10],"ending":[9,10]}}
           },
           {
             "source_line": 270557,
@@ -3086,7 +3086,7 @@
               "nous fussions",
               "que nous fussions"
             ],
-            "coloring": {"fussions":{"verbal":[[0,8]],"main":[0,8],"ending":null},"nous fussions":{"verbal":[[5,13]],"main":[5,13],"ending":null},"que nous fussions":{"verbal":[[9,17]],"main":[9,17],"ending":null}}
+            "coloring": {"fussions":{"verbal":[[0,8]],"main":[0,8],"ending":[1,8]},"nous fussions":{"verbal":[[5,13]],"main":[5,13],"ending":[6,13]},"que nous fussions":{"verbal":[[9,17]],"main":[9,17],"ending":[10,17]}}
           },
           {
             "source_line": 270549,
@@ -3101,7 +3101,7 @@
               "je fusse",
               "que je fusse"
             ],
-            "coloring": {"fusse":{"verbal":[[0,5]],"main":[0,5],"ending":null},"je fusse":{"verbal":[[3,8]],"main":[3,8],"ending":null},"que je fusse":{"verbal":[[7,12]],"main":[7,12],"ending":null}}
+            "coloring": {"fusse":{"verbal":[[0,5]],"main":[0,5],"ending":[1,5]},"je fusse":{"verbal":[[3,8]],"main":[3,8],"ending":[4,8]},"que je fusse":{"verbal":[[7,12]],"main":[7,12],"ending":[8,12]}}
           },
           {
             "source_line": 270555,
@@ -3116,7 +3116,7 @@
               "vous fussiez",
               "que vous fussiez"
             ],
-            "coloring": {"fussiez":{"verbal":[[0,7]],"main":[0,7],"ending":null},"vous fussiez":{"verbal":[[5,12]],"main":[5,12],"ending":null},"que vous fussiez":{"verbal":[[9,16]],"main":[9,16],"ending":null}}
+            "coloring": {"fussiez":{"verbal":[[0,7]],"main":[0,7],"ending":[1,7]},"vous fussiez":{"verbal":[[5,12]],"main":[5,12],"ending":[6,12]},"que vous fussiez":{"verbal":[[9,16]],"main":[9,16],"ending":[10,16]}}
           },
           {
             "source_line": 270553,
@@ -3131,7 +3131,7 @@
               "tu fusses",
               "que tu fusses"
             ],
-            "coloring": {"fusses":{"verbal":[[0,6]],"main":[0,6],"ending":null},"tu fusses":{"verbal":[[3,9]],"main":[3,9],"ending":null},"que tu fusses":{"verbal":[[7,13]],"main":[7,13],"ending":null}}
+            "coloring": {"fusses":{"verbal":[[0,6]],"main":[0,6],"ending":[1,6]},"tu fusses":{"verbal":[[3,9]],"main":[3,9],"ending":[4,9]},"que tu fusses":{"verbal":[[7,13]],"main":[7,13],"ending":[8,13]}}
           },
           {
             "source_line": 270551,
@@ -3148,7 +3148,7 @@
               "elles fussent",
               "qu’elles fussent"
             ],
-            "coloring": {"fussent":{"verbal":[[0,7]],"main":[0,7],"ending":null},"ils fussent":{"verbal":[[4,11]],"main":[4,11],"ending":null},"qu’ils fussent":{"verbal":[[7,14]],"main":[7,14],"ending":null},"elles fussent":{"verbal":[[6,13]],"main":[6,13],"ending":null},"qu’elles fussent":{"verbal":[[9,16]],"main":[9,16],"ending":null}}
+            "coloring": {"fussent":{"verbal":[[0,7]],"main":[0,7],"ending":[1,7]},"ils fussent":{"verbal":[[4,11]],"main":[4,11],"ending":[5,11]},"qu’ils fussent":{"verbal":[[7,14]],"main":[7,14],"ending":[8,14]},"elles fussent":{"verbal":[[6,13]],"main":[6,13],"ending":[7,13]},"qu’elles fussent":{"verbal":[[9,16]],"main":[9,16],"ending":[10,16]}}
           },
           {
             "source_line": 271672,
@@ -3167,7 +3167,7 @@
               "on fût",
               "qu’on fût"
             ],
-            "coloring": {"fût":{"verbal":[[0,3]],"main":[0,3],"ending":null},"il fût":{"verbal":[[3,6]],"main":[3,6],"ending":null},"qu’il fût":{"verbal":[[6,9]],"main":[6,9],"ending":null},"elle fût":{"verbal":[[5,8]],"main":[5,8],"ending":null},"qu’elle fût":{"verbal":[[8,11]],"main":[8,11],"ending":null},"on fût":{"verbal":[[3,6]],"main":[3,6],"ending":null},"qu’on fût":{"verbal":[[6,9]],"main":[6,9],"ending":null}}
+            "coloring": {"fût":{"verbal":[[0,3]],"main":[0,3],"ending":[1,3]},"il fût":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]},"qu’il fût":{"verbal":[[6,9]],"main":[6,9],"ending":[7,9]},"elle fût":{"verbal":[[5,8]],"main":[5,8],"ending":[6,8]},"qu’elle fût":{"verbal":[[8,11]],"main":[8,11],"ending":[9,11]},"on fût":{"verbal":[[3,6]],"main":[3,6],"ending":[4,6]},"qu’on fût":{"verbal":[[6,9]],"main":[6,9],"ending":[7,9]}}
           },
           {
             "source_line": 549184,
@@ -3181,7 +3181,7 @@
             "expressions": [
               "être"
             ],
-            "coloring": {"être":{"verbal":[[0,4]],"main":[0,4],"ending":null}}
+            "coloring": {"être":{"verbal":[[0,4]],"main":[0,4],"ending":[2,4]}}
           },
           {
             "source_line": 478188,
@@ -3195,7 +3195,7 @@
             "expressions": [
               "soyons"
             ],
-            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"soyons":{"verbal":[[0,6]],"main":[0,6],"ending":[3,6]}}
           },
           {
             "source_line": 478184,
@@ -3209,7 +3209,7 @@
             "expressions": [
               "soyez"
             ],
-            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":null}}
+            "coloring": {"soyez":{"verbal":[[0,5]],"main":[0,5],"ending":[3,5]}}
           },
           {
             "source_line": 473968,
@@ -3223,7 +3223,7 @@
             "expressions": [
               "sois"
             ],
-            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":null}}
+            "coloring": {"sois":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]}}
           }
         ],
         "meanings": {
@@ -4399,7 +4399,7 @@
             "expressions": [
               "il faudrait"
             ],
-            "coloring": {"faudrait":{"verbal":[[0,8]],"main":[0,8],"ending":null},"il faudrait":{"verbal":[[3,11]],"main":[3,11],"ending":null}}
+            "coloring": {"faudrait":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]},"il faudrait":{"verbal":[[3,11]],"main":[3,11],"ending":[7,11]}}
           },
           {
             "source_line": 255917,
@@ -4413,7 +4413,7 @@
             "expressions": [
               "il faudra"
             ],
-            "coloring": {"faudra":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il faudra":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"faudra":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"il faudra":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]}}
           },
           {
             "source_line": 254496,
@@ -4427,7 +4427,7 @@
             "expressions": [
               "il fallait"
             ],
-            "coloring": {"fallait":{"verbal":[[0,7]],"main":[0,7],"ending":null},"il fallait":{"verbal":[[3,10]],"main":[3,10],"ending":null}}
+            "coloring": {"fallait":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]},"il fallait":{"verbal":[[3,10]],"main":[3,10],"ending":[7,10]}}
           },
           {
             "source_line": 254499,
@@ -4441,7 +4441,7 @@
             "expressions": [
               "il fallut"
             ],
-            "coloring": {"fallut":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il fallut":{"verbal":[[3,9]],"main":[3,9],"ending":null}}
+            "coloring": {"fallut":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"il fallut":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]}}
           },
           {
             "source_line": 254498,
@@ -4455,7 +4455,7 @@
             "expressions": [
               "fallu"
             ],
-            "coloring": {"fallu":{"verbal":[[0,5]],"main":[0,5],"ending":null}}
+            "coloring": {"fallu":{"verbal":[[0,5]],"main":[0,5],"ending":[4,5]}}
           },
           {
             "source_line": 256054,
@@ -4469,7 +4469,7 @@
             "expressions": [
               "il faut"
             ],
-            "coloring": {"faut":{"verbal":[[0,4]],"main":[0,4],"ending":null},"il faut":{"verbal":[[3,7]],"main":[3,7],"ending":null}}
+            "coloring": {"faut":{"verbal":[[0,4]],"main":[0,4],"ending":[3,4]},"il faut":{"verbal":[[3,7]],"main":[3,7],"ending":[6,7]}}
           },
           {
             "source_line": 254234,
@@ -4484,7 +4484,7 @@
               "il faille",
               "qu’il faille"
             ],
-            "coloring": {"faille":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il faille":{"verbal":[[3,9]],"main":[3,9],"ending":null},"qu’il faille":{"verbal":[[6,12]],"main":[6,12],"ending":null}}
+            "coloring": {"faille":{"verbal":[[0,6]],"main":[0,6],"ending":[5,6]},"il faille":{"verbal":[[3,9]],"main":[3,9],"ending":[8,9]},"qu’il faille":{"verbal":[[6,12]],"main":[6,12],"ending":[11,12]}}
           },
           {
             "source_line": 254500,
@@ -4499,7 +4499,7 @@
               "il fallût",
               "qu’il fallût"
             ],
-            "coloring": {"fallût":{"verbal":[[0,6]],"main":[0,6],"ending":null},"il fallût":{"verbal":[[3,9]],"main":[3,9],"ending":null},"qu’il fallût":{"verbal":[[6,12]],"main":[6,12],"ending":null}}
+            "coloring": {"fallût":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]},"il fallût":{"verbal":[[3,9]],"main":[3,9],"ending":[7,9]},"qu’il fallût":{"verbal":[[6,12]],"main":[6,12],"ending":[10,12]}}
           },
           {
             "source_line": 254497,
@@ -4513,7 +4513,7 @@
             "expressions": [
               "falloir"
             ],
-            "coloring": {"falloir":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"falloir":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]}}
           }
         ],
         "meanings": {
@@ -4557,7 +4557,7 @@
             "expressions": [
               "enfuirions"
             ],
-            "coloring": {"enfuirions":{"verbal":[[0,10]],"main":[0,10],"ending":null}}
+            "coloring": {"enfuirions":{"verbal":[[0,10]],"main":[0,10],"ending":[5,10]}}
           },
           {
             "source_line": 236888,
@@ -4571,7 +4571,7 @@
             "expressions": [
               "enfuirais"
             ],
-            "coloring": {"enfuirais":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuirais":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 236893,
@@ -4585,7 +4585,7 @@
             "expressions": [
               "enfuiriez"
             ],
-            "coloring": {"enfuiriez":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuiriez":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 236888,
@@ -4599,7 +4599,7 @@
             "expressions": [
               "enfuirais"
             ],
-            "coloring": {"enfuirais":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuirais":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 236887,
@@ -4613,7 +4613,7 @@
             "expressions": [
               "enfuiraient"
             ],
-            "coloring": {"enfuiraient":{"verbal":[[0,11]],"main":[0,11],"ending":null}}
+            "coloring": {"enfuiraient":{"verbal":[[0,11]],"main":[0,11],"ending":[5,11]}}
           },
           {
             "source_line": 236889,
@@ -4627,7 +4627,7 @@
             "expressions": [
               "enfuirait"
             ],
-            "coloring": {"enfuirait":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuirait":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 236895,
@@ -4641,7 +4641,7 @@
             "expressions": [
               "enfuirons"
             ],
-            "coloring": {"enfuirons":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuirons":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 236886,
@@ -4655,7 +4655,7 @@
             "expressions": [
               "enfuirai"
             ],
-            "coloring": {"enfuirai":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuirai":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 236892,
@@ -4669,7 +4669,7 @@
             "expressions": [
               "enfuirez"
             ],
-            "coloring": {"enfuirez":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuirez":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 236890,
@@ -4683,7 +4683,7 @@
             "expressions": [
               "enfuiras"
             ],
-            "coloring": {"enfuiras":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuiras":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 236896,
@@ -4697,7 +4697,7 @@
             "expressions": [
               "enfuiront"
             ],
-            "coloring": {"enfuiront":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuiront":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 236885,
@@ -4711,7 +4711,7 @@
             "expressions": [
               "enfuira"
             ],
-            "coloring": {"enfuira":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"enfuira":{"verbal":[[0,7]],"main":[0,7],"ending":[5,7]}}
           },
           {
             "source_line": 237012,
@@ -4725,7 +4725,7 @@
             "expressions": [
               "enfuyant"
             ],
-            "coloring": {"enfuyant":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyant":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 237017,
@@ -4739,7 +4739,7 @@
             "expressions": [
               "enfuyions"
             ],
-            "coloring": {"enfuyions":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuyions":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 237010,
@@ -4753,7 +4753,7 @@
             "expressions": [
               "enfuyais"
             ],
-            "coloring": {"enfuyais":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyais":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 237015,
@@ -4767,7 +4767,7 @@
             "expressions": [
               "enfuyiez"
             ],
-            "coloring": {"enfuyiez":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyiez":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 237010,
@@ -4781,7 +4781,7 @@
             "expressions": [
               "enfuyais"
             ],
-            "coloring": {"enfuyais":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyais":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 237009,
@@ -4795,7 +4795,7 @@
             "expressions": [
               "enfuyaient"
             ],
-            "coloring": {"enfuyaient":{"verbal":[[0,10]],"main":[0,10],"ending":null}}
+            "coloring": {"enfuyaient":{"verbal":[[0,10]],"main":[0,10],"ending":[5,10]}}
           },
           {
             "source_line": 237011,
@@ -4809,7 +4809,7 @@
             "expressions": [
               "enfuyait"
             ],
-            "coloring": {"enfuyait":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyait":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 237021,
@@ -4823,7 +4823,7 @@
             "expressions": [
               "enfuîmes"
             ],
-            "coloring": {"enfuîmes":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuîmes":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]}}
           },
           {
             "source_line": 236898,
@@ -4837,7 +4837,7 @@
             "expressions": [
               "enfuis"
             ],
-            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 237023,
@@ -4851,7 +4851,7 @@
             "expressions": [
               "enfuîtes"
             ],
-            "coloring": {"enfuîtes":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuîtes":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]}}
           },
           {
             "source_line": 236898,
@@ -4865,7 +4865,7 @@
             "expressions": [
               "enfuis"
             ],
-            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 236891,
@@ -4879,7 +4879,7 @@
             "expressions": [
               "enfuirent"
             ],
-            "coloring": {"enfuirent":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuirent":{"verbal":[[0,9]],"main":[0,9],"ending":[4,9]}}
           },
           {
             "source_line": 236905,
@@ -4893,7 +4893,7 @@
             "expressions": [
               "enfuit"
             ],
-            "coloring": {"enfuit":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuit":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 236882,
@@ -4907,7 +4907,7 @@
             "expressions": [
               "enfuies"
             ],
-            "coloring": {"enfuies":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"enfuies":{"verbal":[[0,7]],"main":[0,7],"ending":[4,7]}}
           },
           {
             "source_line": 236897,
@@ -4921,7 +4921,7 @@
             "expressions": [
               "enfuis"
             ],
-            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 236879,
@@ -4935,7 +4935,7 @@
             "expressions": [
               "enfuie"
             ],
-            "coloring": {"enfuie":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuie":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 236878,
@@ -4949,7 +4949,7 @@
             "expressions": [
               "enfui"
             ],
-            "coloring": {"enfui":{"verbal":[[0,5]],"main":[0,5],"ending":null}}
+            "coloring": {"enfui":{"verbal":[[0,5]],"main":[0,5],"ending":[4,5]}}
           },
           {
             "source_line": 237019,
@@ -4963,7 +4963,7 @@
             "expressions": [
               "enfuyons"
             ],
-            "coloring": {"enfuyons":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyons":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 236898,
@@ -4977,7 +4977,7 @@
             "expressions": [
               "enfuis"
             ],
-            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":[5,6]}}
           },
           {
             "source_line": 237013,
@@ -4991,7 +4991,7 @@
             "expressions": [
               "enfuyez"
             ],
-            "coloring": {"enfuyez":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"enfuyez":{"verbal":[[0,7]],"main":[0,7],"ending":[5,7]}}
           },
           {
             "source_line": 236898,
@@ -5005,7 +5005,7 @@
             "expressions": [
               "enfuis"
             ],
-            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":[5,6]}}
           },
           {
             "source_line": 236881,
@@ -5019,7 +5019,7 @@
             "expressions": [
               "enfuient"
             ],
-            "coloring": {"enfuient":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuient":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 236906,
@@ -5033,7 +5033,7 @@
             "expressions": [
               "enfuit"
             ],
-            "coloring": {"enfuit":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuit":{"verbal":[[0,6]],"main":[0,6],"ending":[5,6]}}
           },
           {
             "source_line": 237018,
@@ -5047,7 +5047,7 @@
             "expressions": [
               "enfuyions"
             ],
-            "coloring": {"enfuyions":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuyions":{"verbal":[[0,9]],"main":[0,9],"ending":[5,9]}}
           },
           {
             "source_line": 236880,
@@ -5061,7 +5061,7 @@
             "expressions": [
               "enfuie"
             ],
-            "coloring": {"enfuie":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuie":{"verbal":[[0,6]],"main":[0,6],"ending":[5,6]}}
           },
           {
             "source_line": 237016,
@@ -5075,7 +5075,7 @@
             "expressions": [
               "enfuyiez"
             ],
-            "coloring": {"enfuyiez":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyiez":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 236883,
@@ -5089,7 +5089,7 @@
             "expressions": [
               "enfuies"
             ],
-            "coloring": {"enfuies":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"enfuies":{"verbal":[[0,7]],"main":[0,7],"ending":[5,7]}}
           },
           {
             "source_line": 236881,
@@ -5103,7 +5103,7 @@
             "expressions": [
               "enfuient"
             ],
-            "coloring": {"enfuient":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuient":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 236880,
@@ -5117,7 +5117,7 @@
             "expressions": [
               "enfuie"
             ],
-            "coloring": {"enfuie":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuie":{"verbal":[[0,6]],"main":[0,6],"ending":[5,6]}}
           },
           {
             "source_line": 236904,
@@ -5131,7 +5131,7 @@
             "expressions": [
               "enfuissions"
             ],
-            "coloring": {"enfuissions":{"verbal":[[0,11]],"main":[0,11],"ending":null}}
+            "coloring": {"enfuissions":{"verbal":[[0,11]],"main":[0,11],"ending":[4,11]}}
           },
           {
             "source_line": 236900,
@@ -5145,7 +5145,7 @@
             "expressions": [
               "enfuisse"
             ],
-            "coloring": {"enfuisse":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuisse":{"verbal":[[0,8]],"main":[0,8],"ending":[4,8]}}
           },
           {
             "source_line": 236903,
@@ -5159,7 +5159,7 @@
             "expressions": [
               "enfuissiez"
             ],
-            "coloring": {"enfuissiez":{"verbal":[[0,10]],"main":[0,10],"ending":null}}
+            "coloring": {"enfuissiez":{"verbal":[[0,10]],"main":[0,10],"ending":[4,10]}}
           },
           {
             "source_line": 236902,
@@ -5173,7 +5173,7 @@
             "expressions": [
               "enfuisses"
             ],
-            "coloring": {"enfuisses":{"verbal":[[0,9]],"main":[0,9],"ending":null}}
+            "coloring": {"enfuisses":{"verbal":[[0,9]],"main":[0,9],"ending":[4,9]}}
           },
           {
             "source_line": 236901,
@@ -5187,7 +5187,7 @@
             "expressions": [
               "enfuissent"
             ],
-            "coloring": {"enfuissent":{"verbal":[[0,10]],"main":[0,10],"ending":null}}
+            "coloring": {"enfuissent":{"verbal":[[0,10]],"main":[0,10],"ending":[4,10]}}
           },
           {
             "source_line": 237022,
@@ -5201,7 +5201,7 @@
             "expressions": [
               "enfuît"
             ],
-            "coloring": {"enfuît":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuît":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 236884,
@@ -5215,7 +5215,7 @@
             "expressions": [
               "enfuir"
             ],
-            "coloring": {"enfuir":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuir":{"verbal":[[0,6]],"main":[0,6],"ending":[4,6]}}
           },
           {
             "source_line": 237020,
@@ -5229,7 +5229,7 @@
             "expressions": [
               "enfuyons"
             ],
-            "coloring": {"enfuyons":{"verbal":[[0,8]],"main":[0,8],"ending":null}}
+            "coloring": {"enfuyons":{"verbal":[[0,8]],"main":[0,8],"ending":[5,8]}}
           },
           {
             "source_line": 237014,
@@ -5243,7 +5243,7 @@
             "expressions": [
               "enfuyez"
             ],
-            "coloring": {"enfuyez":{"verbal":[[0,7]],"main":[0,7],"ending":null}}
+            "coloring": {"enfuyez":{"verbal":[[0,7]],"main":[0,7],"ending":[5,7]}}
           },
           {
             "source_line": 236899,
@@ -5257,7 +5257,7 @@
             "expressions": [
               "enfuis"
             ],
-            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":null}}
+            "coloring": {"enfuis":{"verbal":[[0,6]],"main":[0,6],"ending":[5,6]}}
           }
         ],
         "meanings": {

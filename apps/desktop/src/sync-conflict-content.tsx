@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import type { Locale } from './content';
 import type { ConflictValue } from './platform/sync-protocol';
 import type { z } from 'zod';
@@ -11,7 +12,7 @@ export function SyncExampleContent({ example, locale, onAdd }: { readonly exampl
   return <div className="sync-example"><p lang="fr">{example.fr}</p><p lang="zh">{example.zh}</p>
     <small>{text.source}: {example.source?.dictionary ?? text.unknownSource}{example.source?.attribution && ` · ${example.source.attribution}`}
       {example.sense !== null && ` · ${text.sense} ${example.sense + 1}`}</small>
-    {onAdd && <button type="button" onClick={() => onAdd(example)}>{text.addExample}</button>}
+    {onAdd && <Button variant="outline" type="button" onClick={() => onAdd(example)}>{text.addExample}</Button>}
   </div>;
 }
 

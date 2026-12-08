@@ -15,10 +15,10 @@ pub enum InterfaceLocale {
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InterfaceTheme {
+    EInk,
     #[default]
-    White,
-    Sepia,
-    Dark,
+    NeoInk,
+    GrayEink,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

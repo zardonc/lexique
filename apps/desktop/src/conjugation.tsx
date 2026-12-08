@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { Button } from './components/ui/button';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
 import { dictionaryFailure } from './platform/dictionary';
 import type { DictionaryFailure } from './platform/dictionary';
 import { matchingCells, defaultConjugationOrder } from './platform/conjugation';
 import type { ConjugationLookup, ConjugationTable, ConjugationMode, ConjugationOrder } from './platform/conjugation';
-import { ConjugationBlocks } from './conjugation-table';
+import { ConjugationBlocks, conjugationMoods } from './conjugation-table';
+import type { ConjugationMood } from './conjugation-table';
 import { ColoringControls, ColoringNotice } from './conjugation-coloring';
 import { OrderControls } from './conjugation-order';
 import { conjugationMessages, conjugationUse } from './conjugation-content';
@@ -26,37 +27,37 @@ function Meanings({ table, text }: { readonly table: ConjugationTable; readonly 
 function VerbMetadata({ table, text }: { readonly table: ConjugationTable; readonly text: ConjugationText }) {
   const verb = table.verb;
   const group = verb.group === 3 ? `3 · ${text.irregular}` : `${verb.group} · -${verb.group === 1 ? 'er' : 'ir'}`;
-  return <><p>{text.group}: {verb.group_status === 'supported' ? group : text.unconfirmed}</p>
+  return <div className="conjugation-metadata"><p>{text.group}: {verb.group_status === 'supported' ? group : text.unconfirmed}</p>
     <p>{text.usage}: {verb.usage_labels.map((use) => conjugationUse(text, use)).join(' · ') || text.unconfirmed}</p>
     <p>{text.auxiliary}: {verb.auxiliaries.map((auxiliary) => `${auxiliary.lemma} (${conjugationUse(text, auxiliary.use)})`).join(' · ')}
       {verb.auxiliary_status !== 'supported' && ` · ${verb.auxiliary_status === 'not_applicable' ? text.notApplicable : text.unconfirmed}`}</p>
-    <p><Meanings table={table} text={text} /></p>
+    <p className="conjugation-definition"><Meanings table={table} text={text} /></p>
     {verb.pronominal && <p>{text.pronominalAgreement[verb.pronominal.agreement]}</p>}
-    {verb.ordinary_status === 'not_applicable' && !verb.pronominal && <p>{text.rawOnly}</p>}</>;
+    {verb.ordinary_status === 'not_applicable' && !verb.pronominal && <p>{text.rawOnly}</p>}</div>;
 }
 
-function Results({ result, selected, onSelect, text, mode, order, runtime, locale, dictionaryKey, dictionaryId, onDictionary }: {
+function Results({ result, selected, onSelect, text, mode, mood, order, runtime, locale, dictionaryKey, dictionaryId, onDictionary }: {
   readonly result: ConjugationLookup; readonly selected: string; readonly onSelect: (lemma: string) => void; readonly text: ConjugationText;
   readonly mode: ConjugationMode; readonly order: ConjugationOrder;
+  readonly mood: ConjugationMood;
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly dictionaryKey?: string;
   readonly onDictionary: (view: DictionaryView) => void;
   readonly dictionaryId?: string;
 }) {
   const tables = [...result.tables].sort((a, b) => a.lemma.localeCompare(b.lemma, 'fr') || (a.lemma < b.lemma ? -1 : 1));
   const table = tables.find((candidate) => candidate.lemma === selected);
-  const count = tables.reduce((sum, candidate) => sum + matchingCells(candidate, result.query), 0);
-  return <><p role="status">{tables.length ? `${tables.length} ${text.verbs} · ${count} ${text.matches}` : text.noMatch}</p>
+  return <>{tables.length === 0 && <p role="status">{text.noMatch}</p>}
     {tables.length > 1 && <div className="conjugation-choices" role="group" aria-label={text.choices}>{tables.map((candidate) =>
-      <button key={candidate.lemma} type="button" aria-pressed={candidate.lemma === selected} onClick={() => onSelect(candidate.lemma)}>
+      <Button variant="outline" key={candidate.lemma} aria-pressed={candidate.lemma === selected} onClick={() => onSelect(candidate.lemma)}>
         <strong lang="fr">{candidate.lemma}</strong> · {candidate.verb.usage_labels.map((use) => conjugationUse(text, use)).join(' · ') || text.unconfirmed}
         {` · ${text.matches}: ${matchingCells(candidate, result.query)}`}
         <br /><Meanings table={candidate} text={text} />
-      </button>)}</div>}
+      </Button>)}</div>}
     {tables.length > 1 && !table && <p>{text.choose}</p>}
     {table && <article className="conjugation-table"><h3 lang="fr" tabIndex={-1}>{table.lemma}</h3><VerbMetadata table={table} text={text} />
       <ConjugationDictionary runtime={runtime} locale={locale} lemma={table.lemma} dictionaryKey={dictionaryKey} dictionaryId={dictionaryId} onOpen={onDictionary} />
       <ColoringNotice table={table} mode={mode} text={text} />
-      <ConjugationBlocks key={table.lemma} table={table} query={result.query} text={text} mode={mode} order={order} runtime={runtime} locale={locale} />
+      <ConjugationBlocks key={table.lemma} table={table} query={result.query} text={text} mode={mode} mood={mood} order={order} runtime={runtime} locale={locale} />
       <details><summary>{text.source}</summary><pre>{JSON.stringify(table, null, 2)}</pre></details></article>}
     <footer className="dictionary-source"><p>{text.sourceOnly}</p>
       <p>Lefff © Benoît Sagot · LGPL-LR · <a href="https://pauillac.inria.fr/~sagot/index.html#lefff">Lefff 3.4</a></p>
@@ -64,9 +65,10 @@ function Results({ result, selected, onSelect, text, mode, order, runtime, local
       <p>FreeDict © Horst Eyermann, Michael Bunk, John Darrington, FreeDict · GPL-2.0-or-later · <a href="https://freedict.org/">fra-eng 0.4.1</a></p></footer></>;
 }
 
-export function ConjugationPanel({ runtime, locale, initial, onChange, onDictionary }: {
+export function ConjugationPanel({ runtime, locale, initial, request, onChange, onDictionary }: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly initial: ConjugationView;
   readonly onChange: (view: ConjugationView) => void; readonly onDictionary: (view: DictionaryView) => void;
+  readonly request?: { readonly key: string };
 }) {
   const text = conjugationMessages[locale];
   const [key, setKey] = useState(initial.key);
@@ -75,31 +77,39 @@ export function ConjugationPanel({ runtime, locale, initial, onChange, onDiction
   const [selected, setSelected] = useState(initial.selected);
   const [error, setError] = useState<DictionaryFailure>();
   const [mode, setMode] = useState<ConjugationMode>('ending');
+  const [mood, setMood] = useState<ConjugationMood>('all');
   const [order, setOrder] = useState<ConjugationOrder>(defaultConjugationOrder);
   const panel = useRef<HTMLDivElement>(null);
+  const identity = useRef(0);
   useEffect(() => { onChange({ key, result, selected, dictionaryKey: initial.dictionaryKey, dictionaryId: initial.dictionaryId }); }, [key, result, selected, initial.dictionaryKey, initial.dictionaryId, onChange]);
   // Restore focus on entry while leaving preference controls in charge afterward.
   useEffect(() => { if (initial.selected) panel.current?.querySelector<HTMLHeadingElement>('.conjugation-table h3')?.focus(); }, []);
-  async function search(event: FormEvent) {
-    event.preventDefault(); setLoading(true); setResult(undefined); setError(undefined); setSelected('');
+  useEffect(() => { if (request) { setKey(request.key); void search(request.key); } }, [request]);
+  useEffect(() => () => { identity.current++; }, []);
+  async function search(query: string) {
+    const current = ++identity.current;
+    setLoading(true); setResult(undefined); setError(undefined); setSelected('');
     try {
-      const value = await runtime.lookupConjugation(key); setResult(value);
+      const value = await runtime.lookupConjugation(query);
+      if (current !== identity.current) return;
+      setResult(value);
       if (value?.tables.length === 1) setSelected(value.tables[0]?.lemma ?? '');
-    } catch (cause) { setError(dictionaryFailure(cause)); }
-    finally { setLoading(false); }
+    } catch (cause) { if (current === identity.current) setError(dictionaryFailure(cause)); }
+    finally { if (current === identity.current) setLoading(false); }
   }
-  return <div className="conjugation" ref={panel}><form onSubmit={(event) => { void search(event); }}>
-    <label htmlFor="conjugation-key">{text.label}</label><div className="dictionary-search">
-      <input id="conjugation-key" lang="fr" value={key} maxLength={512} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-        disabled={loading} onChange={(event) => setKey(event.target.value)} />
-      <button type="submit" disabled={loading}>{loading ? text.loading : text.search}</button></div></form>
-    <p className="dictionary-hint">{text.hint}</p>
-    <ColoringControls runtime={runtime} text={text} mode={mode} onChange={setMode} />
-    <OrderControls runtime={runtime} text={text} order={order} onChange={setOrder} />
+  return <div className="conjugation" ref={panel}>
+    <div className="conjugation-controls"><div className="conjugation-selectors">
+      <label className="conjugation-mood" htmlFor="conjugation-mood">{text.mood}
+        <select id="conjugation-mood" aria-label={text.mood} value={mood} onChange={(event) => setMood(event.target.value as ConjugationMood)}>
+          <option value="all">{text.allMoods}</option>
+          {conjugationMoods.map((item) => <option key={item.id} value={item.id} lang="fr">{item.title}</option>)}
+        </select></label>
+      <OrderControls runtime={runtime} text={text} order={order} onChange={setOrder} /></div>
+      <ColoringControls runtime={runtime} text={text} mode={mode} onChange={setMode} /></div>
     {loading && <p role="status">{text.loading}</p>}
     {result === null && <p role="status">{text.preview}</p>}
     {error && <div role="alert"><p>{text[error.code]}</p><details><summary>{text.source}</summary><p>{error.message}</p></details></div>}
-    {result && <Results result={result} selected={selected} onSelect={setSelected} text={text} mode={mode} order={order}
+    {result && <Results result={result} selected={selected} onSelect={setSelected} text={text} mode={mode} mood={mood} order={order}
       runtime={runtime} locale={locale} dictionaryKey={initial.dictionaryKey} dictionaryId={initial.dictionaryId} onDictionary={onDictionary} />}
   </div>;
 }

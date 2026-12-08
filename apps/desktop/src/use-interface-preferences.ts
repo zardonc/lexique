@@ -12,7 +12,7 @@ const messages = {
 } as const;
 
 export function useInterfacePreferences(runtime: RuntimeAdapter) {
-  const [value, setValue] = useState<InterfacePreferences>({ locale: 'zh', theme: 'white' });
+  const [value, setValue] = useState<InterfacePreferences>({ locale: 'zh', theme: 'neo_ink' });
   const [state, setState] = useState<'loading' | 'ready' | 'preview' | 'saving' | 'saved' | 'failed'>('loading');
   const [error, setError] = useState('');
   const [pending, setPending] = useState<InterfacePreferences | null>(null);
@@ -39,7 +39,7 @@ export function useInterfacePreferences(runtime: RuntimeAdapter) {
   }
   const text = messages[value.locale];
   const busy = state === 'loading' || state === 'saving';
-  return { value, choose, retry, error, text, busy,
+  return { value, choose, retry, error, text, busy, state,
     disabled: busy || (state === 'failed' && pending === null),
-    message: state === 'ready' || state === 'failed' ? '' : text[state] };
+    message: state === 'ready' || state === 'failed' || state === 'saved' ? '' : text[state] };
 }

@@ -1,3 +1,4 @@
+import { chooseInterface } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -27,7 +28,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function showTable(page: Page, query: string) {
-  await page.goto('/'); await page.getByLabel('界面语言').selectOption('en');
+  await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   await page.getByLabel('French verb or simple form').fill(query);
   await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();
@@ -57,7 +58,7 @@ test('expression playback sends the complete displayed text and exposes generati
   const calls = await page.evaluate(() => window.testNative.calls);
   expect(calls.filter((call) => call.command === 'speech_preview').map((call) => call.args)).toEqual([{ text: 'nous avions lavé' }]);
   expect(calls.filter((call) => ['vocabulary_save', 'review_add', 'review_add_batch', 'speech_generate', 'review_rate'].includes(call.command))).toHaveLength(0);
-  await expect(page.getByRole('button', { name: '2 · Main verb', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 for (const [query, result, expressions] of [
@@ -183,13 +184,12 @@ test('leaving pending expression speech preserves concurrent dictionary playback
 test('expression controls retain keyboard access and machine-speech disclosure in all languages and themes', async ({ page }) => {
   await nativeFixture(page, { ...defaults, conjugation_lookup: [{ value: laverLookup }], speech_preview: [{ error: 'voice unavailable' }] });
   await showTable(page, 'nous avions lavé');
-  const language = page.getByRole('combobox').filter({ has: page.getByRole('option', { name: 'English', exact: true }) });
   for (const [locale, label, disclosure] of [['en', 'Play expression', 'Machine-generated speech'],
     ['fr', 'Écouter l’expression', 'Voix de synthèse'], ['zh', '播放表达', '机器合成语音']] as const) {
-    await language.selectOption(locale);
-    await expect(page.locator('.conjugation-table')).toContainText(`${disclosure} · Supertonic 3`);
-    for (const theme of ['white', 'sepia', 'dark']) {
-      await page.getByLabel(/显示主题|Display theme|Thème d’affichage/u).selectOption(theme);
+    await chooseInterface(page, 'locale', locale);
+    for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
+      await chooseInterface(page, 'theme', theme);
+      await expect(page.locator('.conjugation .dictionary-hint').filter({ hasText: `${disclosure} · Supertonic 3` })).toBeVisible();
       const play = page.getByRole('button', { name: `${label}: nous avions lavé (${disclosure})`, exact: true });
       expect(await play.evaluate((button) => button.closest('[lang]')?.getAttribute('lang'))).toBe(locale === 'zh' ? 'zh-CN' : locale);
       const box = await play.boundingBox();

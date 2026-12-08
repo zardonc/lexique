@@ -1,3 +1,4 @@
+import { chooseInterface, openSettings } from './interface-controls.mjs';
 /* global process, window, localStorage, Buffer, console, setTimeout, clearTimeout */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -65,16 +66,14 @@ async function latest(command) {
 }
 async function settings() {
   await expect(page.getByRole('banner')).toBeVisible();
-  if (await page.getByRole('banner').getByRole('combobox').first().inputValue() !== 'en') {
-    await page.getByRole('banner').getByRole('combobox').first().selectOption('en');
-  }
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await chooseInterface(page, 'locale', 'en');
+  await openSettings(page, 'backup');
 }
 async function preferences(a) {
   await invoke('review_settings', { settings: { retention_percent: a ? 87 : 92, new_limit: a ? 2 : 20,
     review_limit: a ? 4 : 50, new_cards_ignore_review_limit: !a } });
   await invoke('speech_preferences', { preferences: { voice: a ? 'female' : 'male', wpm: a ? 100 : 240 } });
-  await invoke('interface_preferences', { preferences: { locale: 'en', theme: a ? 'sepia' : 'dark' } });
+  await invoke('interface_preferences', { preferences: { locale: 'en', theme: a ? 'neo_ink' : 'gray_eink' } });
   await invoke('conjugation_preferences', { preferences: { mode: a ? 'ending' : 'verbal' } });
   const blocks = await invoke('conjugation_block_order');
   await invoke('conjugation_block_order', { order: a ? [...blocks].reverse() : blocks });

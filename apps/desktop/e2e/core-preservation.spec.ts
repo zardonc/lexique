@@ -35,7 +35,7 @@ test('complete 20,000-character core fields remain readable in lookup, saved fal
   for (const text of [longSense.definition_fr, longSense.meaning_en, longSense.meaning_zh, longSense.usage, longSense.field_sources.definition_fr.span]) {
     expect(Array.from(text)).toHaveLength(20_000);
   }
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: longLookup }, { error: { code: 'missing', message: 'Core resource removed' } }],
     vocabulary_list: [{ value: [longRecord] }], review_cards: [{ value: [{ id: 10, kind: 'recognition' }, { id: 11, kind: 'listening' }] }], speech_cached: [{ value: audio }] });
   await page.goto('/');
@@ -62,7 +62,7 @@ const newerLookup = { ...coreLookup, sha256: 'd'.repeat(64), source: { ...coreLo
     core_senses: [{ ...coreSenses[0], definition_fr: 'Nouvelle définition française.', meaning_zh: '当前资源中的新释义。' }] } : entry) };
 
 test('a late newer core response identifies both versions and preserves unsaved notes and frozen meanings', async ({ page }) => {
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], vocabulary_list: [{ value: [coreRecord] }],
     dictionary_lookup: [{ gate: 'newer-core-1', value: newerLookup }, { gate: 'newer-core-2', value: newerLookup }] });
   await page.goto('/');
@@ -86,7 +86,7 @@ test('a late newer core response identifies both versions and preserves unsaved 
 });
 
 test('leaving a pending core lookup cannot replace the next record or its unsaved notes', async ({ page }) => {
-  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'white' } }],
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], vocabulary_list: [{ value: [coreRecord, { ...record, id: 2 }] }],
     dictionary_lookup: [{ gate: 'old-core-1', value: newerLookup }, { gate: 'old-core-2', value: newerLookup }, { value: dictionary }] });
   await page.goto('/');

@@ -869,7 +869,12 @@ pub async fn speech_preview(
     path: State<'_, DatabasePath>,
     text: String,
     voice: Option<lexique_storage::SpeechVoice>,
+    language: Option<String>,
 ) -> Result<crate::speech_tasks::SpeechAudio, String> {
+    let language = language.unwrap_or_else(|| "fr".into());
+    if !matches!(language.as_str(), "fr" | "en") {
+        return Err("Unsupported synthesis language".into());
+    }
     let admission = crate::maintenance::admit_app(&app)?;
     let path = DatabasePath(path.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
@@ -883,7 +888,8 @@ pub async fn speech_preview(
                     .voice
             }
         };
-        let spec = lexique_storage::SpeechSpec::word(&text, voice);
+        let mut spec = lexique_storage::SpeechSpec::word(&text, voice);
+        spec.language = language;
         let key = spec.key().map_err(|e| e.to_string())?;
         let inspector = crate::speech_cache::Inspector::new(&path.0)?;
         if let Some(bytes) = crate::speech_tasks::cached_asset(

@@ -97,6 +97,7 @@ test('stale conflict errors preserve edits and reuse the navigation leave guard'
   await expect(notes).toHaveValue('Keep this draft');
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await leave.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
   await expect(page.getByRole('heading', { name: '云端同步（Google Drive）', exact: true })).toBeVisible();
 });
 

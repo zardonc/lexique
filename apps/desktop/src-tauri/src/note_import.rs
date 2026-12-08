@@ -161,7 +161,7 @@ pub fn preview_csv_file(
     operation: &str,
     options: &NoteImportOptions,
 ) -> Result<NoteImportPreview, String> {
-    let (source, bytes) = crate::note_import_csv::read_csv_file(path)?;
+    let (source, bytes) = read_note_file(path, NoteFormat::Csv)?;
     crate::note_import_csv::preview_csv_bytes(connection, source, &bytes, operation, options)
 }
 pub(crate) fn enrich_preview(

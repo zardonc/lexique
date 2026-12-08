@@ -4,6 +4,17 @@
 
 ## 已确认的边界
 
+2026-12-02，UI Batch 1–4 接入已核验的 shadcn/ui MIT 源码与 Radix Tabs／Dialog／Slider 原语，
+Tailwind 3.4 构建链及类名工具；class-variance-authority 保留 Apache-2.0 原文。
+随包字体为 Noto Serif／JetBrains Mono 的 OFL 拉丁子集，以及 2026-12-03 新增的
+Ma Shan Zheng 完整中文／数字字形及 Quintessential Latin Extended 古典手写字体
+（均为 SIL OFL 1.1；运行时字体总计 3,396,968 字节，字体预算为 3.4 MB），
+水墨底图按用户要求替换为其提供并声明无版权限制的宋代画风山水图，保留原构图，
+以 quality 68／method 6 导出为 178,970 字节 WebP，满足 `< 180 KB` 预算；
+随包文件为 `ink-landscape.webp`，保留 1536×1024 尺寸与题字，不采用原型内嵌的来源未登记位图。
+固定版本、源码路径和分发通知见 [UI 台账](ui-rebuild-plan.md#第三方组件与动效采用台账实施期填写)
+与[资产记录](../apps/desktop/src/assets/README.md)。不增加运行时 CDN。Dialog 1.3.1／Slider 1.6.1 的运行依赖通知见[完整通知](../apps/desktop/public/notices/ui/README.md)；react-remove-scroll-bar 2.3.8 的源码归档限制保留为正式分发准入项。原生 UI 与正式发行仍按各自批次验收。
+
 2026-11-27：自选 FLELex TT-Beacco 本机导入与名词性别实现见
 [ADR 0012](adr/0012-user-imported-cefr-grading-overlay.md)及[验证记录](verification.md#自选-cefr-与名词性别)。
 仓库及默认包仅含 MIT 对齐规则，不分发 FLELex 数据；用户自行遵循其 CC BY-NC-SA 4.0 条款。
@@ -17,7 +28,7 @@ LMY 已批准 194 行名词复核的 Lexique 优先／Candidate 回退规则，�
 2. 许可允许时，内置词典及变位可转换为只读结构化资源，优先评估 SQLite；具体格式尚未冻结。自定义 MDX/MDD 支持保留，资源与用户学习数据分别管理。
 3. 默认资源需要明确允许目标转换与随包再分发，并且没有非商业用途限制；可接受署名、来源保留及数据的相同方式共享条件。代码、文字、媒体、模型和声线分别核查。
 4. 项目自有源码采用 MIT，第三方内容不因此改为 MIT。
-5. 每个平台 / 架构分别提供完整版与 Lite 版。完整版内嵌 TTS 模型，不受 200 MB 安装包上限限制，仍应尽量减少磁盘占用；Lite 版不内嵌 TTS 模型，由用户通过“额外资源”主动下载，保留既有包体目标。默认词典、变位及其他资源不变。分别报告压缩包、安装占用、模型下载及系统运行依赖；两版与下载功能尚未实现。
+5. 每个平台 / 架构分别提供完整版与 Lite 版。完整版内嵌 TTS 模型，不受 200 MB 安装包上限限制，仍应尽量减少磁盘占用；Lite 版不内嵌 TTS 模型，由用户通过“额外资源”主动下载，保留既有包体目标。默认词典、变位及其他资源不变。分别报告压缩包、安装占用、模型下载及系统运行依赖；本次预发行已接入 Lite／Full 打包与语音包安装；跨平台运行和正式发行验收仍按当前门槛执行。
 6. Windows 11 主包优先使用已有 WebView2；为缺少运行时的机器提供微软官方离线依赖包与检测提示。分别报告主包、依赖包和缺依赖机器的完整离线下载总量。
 7. 首期 M3 纳入其他应用选词、屏幕区域 OCR、词频颜色和 WPM；词频采用 Lexique 3.83 字幕词元频率及产品 100／10 分档。WPM 为朗读速度，范围 80–240、步长 20、默认 180。四项已完成 Windows x64 检查，见[新增交付计划](lookup-notes-speech-plan.md)；其他平台测试按用户要求暂缓。
 8. #9 D1／D3 已完成 Windows x64 产品接入：多 MDX 按序标签与按需隔离正文、已有动词的显式原形选择及当前词典目标核对。用户文件保留于便携数据目录，解析器通知随包；完整默认词典／CEFR、MDD 媒体与新增屈折来源继续按各自门槛准入，见 [#9 证据](evidence/issue-9/README.md)。
@@ -185,3 +196,7 @@ FreeDict French-English 0.4.1 的官方源归档、发布 SHA-512、完整 AUTHO
 2026-11-30：Pico 已在独立分支完成 Windows x64 开发测试集成与便携打包。法语原速合成和播放变速、旧内容保持、独立运行时离线与原生实播已有证据。公开发行仍需核对 eSpeak 对应源码及 GPL 组合边界；本次测试包不代表 M5 发行准入，见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。
 
 2026-12-01：因 Pico（含 FP32 原始输出）孤立词发音未通过，且 Mini 女声存在孤立词语调上扬、暂不与 Supertonic 3 混用，用户决定暂时不替换语音模型，仅保留本轮评估结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
+
+## v0.1.0-beta.1 当前准备状态
+
+Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。

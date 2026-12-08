@@ -1,5 +1,7 @@
 # #24 复习队列与音频资产优化方案
 
+归档说明（2026-12-05）：发布清理移除了历史试听音频或已完成的 UI 原型；原验证结论和文档保留，现役测试夹具保留。
+
 当前 #24 已于 2026-11-05 完成约定 Windows x64 验收，见[验收清单](evidence/issue-24/acceptance-matrix-2026-11-05.md)。2026-11-08 新增[WPM](speech-preferences.md)尚未接入，按[独立切片](lookup-notes-speech-plan.md)替代正常／0.6 倍设置并保持内容版本、保护与队列规则；下文保留原设计记录。
 
 设计确认：2026-11-03；状态核对：2026-11-04。Q1–Q9已逐项确认，Q10已共同确认整份设计与测试基线。本文的设计目标继续有效；批量快照及部分选定版本已进入工作区，完整验收待完成，见[架构核对](evidence/issue-24/architecture-reconciliation-2026-11-04.md)。同步仍未实现。
@@ -10,7 +12,7 @@
 
 本轮验收平台为 Windows x64。现有 macOS、Windows ARM64、macOS ARM64 与未来浏览器要求继续作为后续门槛；本轮不以 Windows 证据代替它们。应用继续离线运行，音频保留在 portable 数据目录。本次产物包括本方案、[测试计划](issue-24-test-plan.md)、[词汇表](../GLOSSARY.md)及已确认的 ADR [0007](adr/0007-windowed-audio-availability.md)/[0008](adr/0008-selected-word-audio-content-versions.md)。
 
-参考稿 [new-design-draft.md](new-design-draft.md) 提供方向，本文按当前源码与访谈修正其前提。权威业务依据为 [产品基线](product.md)、[路线](roadmap.md)、[现有架构](architecture.md)、[M2 规格](m2-spec.md)、[M2 规则](m2-review-core.md) 和 ADR [0005](adr/0005-independent-progress-for-vocabulary-card-types.md)、[0006](adr/0006-learning-days-and-absolute-review-times.md)。2026-11-03 已通过 gh 只读复核 [GitHub #24](https://github.com/zardonc/lexique/issues/24) 正文、状态、标签与评论；工单仍 OPEN，14 项验收未勾选。范围和 Q3 等细化位置见 [GitHub 设计复核](evidence/issue-24/github-design-review.md)，未修改 GitHub。
+参考稿 new-design-draft.md（历史材料已移除） 提供方向，本文按当前源码与访谈修正其前提。权威业务依据为 [产品基线](product.md)、[路线](roadmap.md)、[现有架构](architecture.md)、[M2 规格](m2-spec.md)、[M2 规则](m2-review-core.md) 和 ADR [0005](adr/0005-independent-progress-for-vocabulary-card-types.md)、[0006](adr/0006-learning-days-and-absolute-review-times.md)。2026-11-03 已通过 gh 只读复核 [GitHub #24](https://github.com/zardonc/lexique/issues/24) 正文、状态、标签与评论；工单仍 OPEN，14 项验收未勾选。范围和 Q3 等细化位置见 [GitHub 设计复核](evidence/issue-24/github-design-review.md)，未修改 GitHub。
 
 S0–S6 聚焦本轮队列与音频资产优化；原工单的本页批量选择、两阶段建卡、自动触发表、V01–V06、T01–T12 和原有稳定性矩阵继续保留。专项 50 个用例不替代 #24 全工单验收，未来 F01–F05 仍按 M3／M4／M6 准入。
 

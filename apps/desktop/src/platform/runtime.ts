@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { windowRuntime } from './window';
 import dictionaryResources from '../dictionary-resources.json';
 import { conjugationQuery, conjugationSchema, conjugationPreferencesSchema, conjugationOrderSchema } from './conjugation';
 import type { ConjugationLookup, ConjugationPreferences, ConjugationOrder } from './conjugation';
@@ -9,7 +10,7 @@ import { dictionarySchema, dictionaryQuery, dictionaryId, dictionaryCatalog, dic
 import type { DictionaryLookup, DictionaryCatalog, DictionaryRelink } from './dictionary';
 import { frequencyQuery, frequencySchema, type FrequencyLookup } from './frequency';
 import { cefrRuntime } from './cefr';
-import { speechAudioSchema, speechPreferencesSchema, speechVoiceSchema } from './speech';
+import { speechAudioSchema, speechPreferencesSchema, speechPackRuntime, speechVoiceSchema } from './speech';
 import type { SpeechAudio, SpeechPreferences } from './speech';
 import { readSelectionEvent, selectionText, shortcutStatusSchema, shortcutText } from './selection';
 import type { SelectionEvent, ShortcutStatus } from './selection';
@@ -119,7 +120,7 @@ const batchSchema = z.object({ operation: z.string().min(1).max(128), cancelled:
 export type BatchRequest = z.infer<typeof batchRequestSchema>;
 export type BatchStatus = z.infer<typeof batchSchema>;
 
-export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime> {
+export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime> {
   readonly startRestore: (operation: string, pendingRequests?: readonly RawPendingRequest[]) => Promise<RestoreStatus>;
   readonly restoreStatus: (operation: string) => Promise<RestoreStatus>;
   readonly onRestoreProgress: (callback: (status: RestoreStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
@@ -181,7 +182,7 @@ export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<t
   readonly reviewScope: (scope?: ReviewScope) => Promise<ReviewScope | null>;
   readonly reviewQueue: (skipped?: readonly number[]) => Promise<QueueView | null>;
   readonly generateSpeech: (id: number, regenerate?: boolean, operation?: string) => Promise<SpeechAudio | null>;
-  readonly previewSpeech: (text: string, voice?: SpeechPreferences['voice']) => Promise<SpeechAudio | null>;
+  readonly previewSpeech: (text: string, voice?: SpeechPreferences['voice'], language?: 'fr' | 'en') => Promise<SpeechAudio | null>;
   readonly cachedSpeech: (id: number) => Promise<SpeechAudio | null>;
   readonly onCloseRequested: (callback: () => void) => Promise<() => void>;
   readonly finishClose: () => Promise<void>;
@@ -196,12 +197,11 @@ async function readShortcut(command: string, shortcut?: string) {
 }
 
 export const runtime: RuntimeAdapter = {
-  ...syncRuntime,
+  ...syncRuntime, ...windowRuntime,
   ...translationRuntime,
-  ...noteImportRuntime,
-  ...restoreRuntime,
+  ...noteImportRuntime, ...restoreRuntime,
   ...notesRuntime,
-  ...cefrRuntime,
+  ...cefrRuntime, ...speechPackRuntime,
   ...noteExportRuntime,
   backupAvailable: isTauri,
   async startBackup() {
@@ -486,9 +486,10 @@ export const runtime: RuntimeAdapter = {
     return speechAudioSchema.nullable()
       .parse(await invoke('speech_cached', { vocabularyId: z.number().int().positive().safe().parse(id) }));
   },
-  async previewSpeech(text, voice) {
+  async previewSpeech(text, voice, language = 'fr') {
     if (!isTauri()) return null;
     return speechAudioSchema.parse(await invoke('speech_preview', {
+      ...(language === 'fr' ? {} : { language }),
       text, ...(voice === undefined ? {} : { voice: speechVoiceSchema.parse(voice) }),
     }));
   },

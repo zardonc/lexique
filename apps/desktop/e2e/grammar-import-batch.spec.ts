@@ -14,7 +14,7 @@ test('batch requires update choice and invalid group exclusion; uncertain retry 
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
   await page.getByRole('button', { name: '导入语法 CSV', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await expect(region).toContainText('Saved body'); await expect(region).toContainText('3, 4');
   const confirm = region.getByRole('button', { name: '确认导入', exact: true });
   await expect(confirm).toBeDisabled();
@@ -33,7 +33,7 @@ test('external mapping must be previewed again before committing and cancellatio
     note_import_remap: [{ value: { ...preview, error: null, groups: [{ ...preview.groups[0], existing: null, status: 'create' }] } }] });
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('tab', { name: '语法', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('combobox', { name: '分隔符', exact: true }).selectOption('semicolon');
   await region.getByRole('button', { name: '导入语法 CSV', exact: true }).click();
   await expect(region.getByRole('alert')).toContainText('title');
@@ -56,7 +56,7 @@ test('new cards offer independent start actions with visible per-card failures a
     note_import_commit: [{ value: { created: 2, updated: 1, skipped: 0, new_card_ids: [42, 43], records: [record, second, third] } }],
     review_pause: [{ error: 'first card is still paused' }, { value: false }, { value: false }] });
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click(); await page.getByRole('tab', { name: '语法', exact: true }).click();
-  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true });
+  const region = page.getByRole('region', { name: '导入语法 CSV', exact: true }).or(page.getByRole('dialog', { name: '导入语法 CSV', exact: true }));
   await region.getByRole('button', { name: '导入语法 CSV', exact: true }).click();
   await region.getByRole('button', { name: '确认导入', exact: true }).click();
   const first = region.getByRole('region', { name: 'Original', exact: true }), other = region.getByRole('region', { name: 'Second', exact: true });

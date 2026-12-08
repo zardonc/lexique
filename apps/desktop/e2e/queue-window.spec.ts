@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chooseInterface } from './interface-controls';
 import { readFileSync } from 'node:fs';
 import { nativeFixture, record } from './native-fixture';
 import { notebookMessages } from '../src/notebook-content';
@@ -74,10 +75,9 @@ test('unverified audio is distinguished from audio awaiting generation', async (
   await nativeFixture(page, { review_queue: [{ value: empty }] });
   await page.goto('/'); await page.getByRole('button', { name: '闪卡复习', exact: true }).click();
   await expect(page.getByText('听音待校验', { exact: true })).toBeVisible();
-  const language = page.locator('header select').first();
-  await language.selectOption('en');
+  await chooseInterface(page, 'locale', 'en');
   await expect(page.getByText('Audio awaiting verification', { exact: true })).toBeVisible();
-  await language.selectOption('fr');
+  await chooseInterface(page, 'locale', 'fr');
   await expect(page.getByText('Audio en attente de vérification', { exact: true })).toBeVisible();
 });
 
@@ -86,9 +86,8 @@ test('unknown legacy repair discloses the voice change in each language', async 
   await nativeFixture(page, { review_queue: [{ value: { ...view, summary: { ...view.summary, unknown_legacy: true } } }] });
   await page.goto('/'); await page.getByRole('button', { name: '闪卡复习', exact: true }).click();
   await expect(page.getByText(notebookMessages.zh.unknownLegacyRepair, { exact: true })).toBeVisible();
-  const language = page.locator('header select').first();
   for (const locale of ['en', 'fr'] as const) {
-    await language.selectOption(locale);
+    await chooseInterface(page, 'locale', locale);
     await expect(page.getByText(notebookMessages[locale].unknownLegacyRepair, { exact: true })).toBeVisible();
   }
 });

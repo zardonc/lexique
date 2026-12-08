@@ -4,7 +4,11 @@
 
 ## 获取与输入
 
-用户按全局快捷键时先记录来源，读取完成或真实失败后才显示并激活 Lexique。Windows 使用 UI Automation 的 focused element／TextPattern／GetSelection，在独立 MTA 线程读取，核对来源前台窗口且拒绝密码字段，不操作剪贴板；WebView 的可访问元素可属于独立 renderer 进程。macOS 使用 ApplicationServices 的 focused application／focused UI element／selected text；仅主动操作时提示辅助功能授权，拒绝／撤销时返回权限状态，每次操作重新检查，授权后可直接重试。
+用户按全局快捷键时先记录来源，读取完成或真实失败后才显示并激活 Lexique。Windows 优先使用 UI Automation 的 focused element／TextPattern／GetSelection，在独立 MTA 线程读取，核对来源前台窗口且拒绝密码字段；WebView 的可访问元素可属于独立 renderer 进程。来源焦点控件及其父链均未提供 TextPattern 时，改用原生 SendInput 模拟 Ctrl+C。已支持 TextPattern 的空选区直接返回没有选择，密码拒读、来源校验失败及其他 UIA 读取错误不进入复制。macOS 使用 ApplicationServices 的 focused application／focused UI element／selected text；仅主动操作时提示辅助功能授权，拒绝／撤销时返回权限状态，每次操作重新检查，授权后可直接重试。
+
+复制前处理快捷键修饰键，确认请求仍有效及来源仍在前台；复制后最多等待 500ms 的剪贴板更新，读取时重查来源及请求。剪贴板没有更新、被占用或内容不可读时明确报错，不返回旧剪贴板。复制读取保持前 5,000 个 Unicode 字符及原始空白，拒绝损坏的 UTF-16。复制阶段须在本次读取的 1,800ms 期限内执行，沿用外层两秒等待上限。
+
+复制成功后选中文字留在系统剪贴板，与手动 Ctrl+C 一致，不恢复旧内容；系统剪贴板历史、同步或第三方管理器可能记录这次复制。没有选区 API 的应用可能在未选中文字时复制整行，因此须先明确选中需要的文字；不能仅凭复制成功保证它来自显式选区。
 
 读取同时最多一项，等待上限两秒；系统 provider 超时不能中断时保留这一占用，后续操作明确显示忙碌，不堆积线程。没有选择、没有可读选择 API、来源焦点改变、超时、权限和读取错误分别保留。用户可主动粘贴或使用截图查词。
 
@@ -19,10 +23,10 @@
 - `tauri-plugin-global-shortcut 2.4.1`，MIT／Apache-2.0，[官方用法](https://v2.tauri.app/plugin/global-shortcut/)。
 - `windows 0.62.2`，MIT／Apache-2.0，Windows UI Automation／COM 系统 API；没有新增随包运行时。
 - macOS `accessibility-sys 0.2.0` 与 `core-foundation 0.10.1`，MIT／Apache-2.0，链接系统 ApplicationServices／CoreFoundation。
-- [STranslate](https://github.com/STranslate/STranslate)（MIT）的 MTA、TextPattern 和单次读取设计；[SelectedTextKit](https://github.com/tisfeng/SelectedTextKit)（MIT）的来源应用与 AX 选择获取。接口按本项目实现，保留原始空白与错误上下文。[Easydict](https://github.com/tisfeng/Easydict)（GPL-3.0）仅作交互参考。
+- [STranslate](https://github.com/STranslate/STranslate)（MIT）的 MTA、TextPattern、单次读取、复制修饰键处理与剪贴板序列号设计；对照版本为 `9dd79d329abd912bdc06f8d3d27c1d22f0cb76c7`。[SelectedTextKit](https://github.com/tisfeng/SelectedTextKit)（MIT）的来源应用与 AX 选择获取。接口按本项目实现，保留原始空白与错误上下文。[Easydict](https://github.com/tisfeng/Easydict)（GPL-3.0）仅作交互参考。
 
 ## 原生应用矩阵与退出条件
 
-Windows 验证使用隔离的浏览器网页、文本编辑器和可选文字 PDF；记录实际应用／版本、来源焦点、原始文字、全局键位及离线结果。macOS 对 Safari／文本编辑器／Preview 分别记录相同链路，并覆盖辅助功能拒绝、撤销与恢复。应用不暴露 TextPattern／AXSelectedText 时明确不支持，可转主动粘贴／OCR；受保护输入不读取。
+Windows 验证使用隔离的浏览器网页、文本编辑器和可选文字 PDF；记录实际应用／版本、来源焦点、原始文字、全局键位及离线结果。无 TextPattern 来源增加模拟复制、剪贴板占用／无更新、请求取消和快捷键修饰键释放检查。macOS 对 Safari／文本编辑器／Preview 分别记录相同链路，并覆盖辅助功能拒绝、撤销与恢复。Windows 来源既无 TextPattern 又不能提供可读复制结果时明确失败；macOS 来源不暴露 AXSelectedText 时明确不支持，可转主动粘贴／OCR；受保护输入不读取。
 
 执行记录须覆盖快捷键更改／冲突／重启、原始重音与撇号、空与长选区、失效响应、资源缺失／恢复、未保存笔记和学习数据保持。浏览器夹具只证明 UI／IPC 生命周期；其他平台暂缓执行仍须保留为发行验收，不据编译或 mock 宣称系统支持。

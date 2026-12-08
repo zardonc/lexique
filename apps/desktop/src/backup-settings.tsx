@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useEffect, useRef, useState } from 'react';
 import type { FormalRestore } from './backup-restore';
 import type { Locale } from './content';
@@ -129,9 +130,9 @@ function BackupActions({ backup, locale, beforeStart, blocked }: {
   readonly blocked: boolean;
 }) {
   const text = messages[locale];
-  return <div className="actions"><button disabled={backup.active || blocked} onClick={() => beforeStart(() => { if (!blocked) void backup.start(); })}>{text.create}</button>
-    {activeBackup(backup.status) && <><button disabled={backup.cancelling} onClick={() => { void backup.refresh().catch(backup.failed); }}>{text.check}</button>
-      <button disabled={backup.cancelling || backup.status?.cancel_requested} onClick={() => { void backup.cancel(); }}>{text.cancel}</button></>}</div>;
+  return <div className="actions"><Button disabled={backup.active || blocked} onClick={() => beforeStart(() => { if (!blocked) void backup.start(); })}>{text.create}</Button>
+    {activeBackup(backup.status) && <><Button disabled={backup.cancelling} onClick={() => { void backup.refresh().catch(backup.failed); }}>{text.check}</Button>
+      <Button disabled={backup.cancelling || backup.status?.cancel_requested} onClick={() => { void backup.cancel(); }}>{text.cancel}</Button></>}</div>;
 }
 
 function BackupFeedback({ status, error, locale }: { readonly status: BackupStatus | null; readonly error: string; readonly locale: Locale }) {

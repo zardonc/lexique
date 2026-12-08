@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { useEffect, useState } from 'react';
 import type { Messages } from './content';
 import type { RuntimeAdapter, RuntimeStatus } from './platform/runtime';
@@ -33,9 +34,9 @@ export function RuntimeStatusPanel({ runtime, text }: RuntimeStatusProps) {
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
     return () => { active = false; unlisten?.(); };
   }, [runtime]);
-  if (error) return <div className="runtime-error" role="alert">{error}<button type="button" onClick={() => {
+  if (error) return <div className="runtime-error" role="alert">{error}<Button type="button" onClick={() => {
     setError(null); setStatus(undefined); setAttempt((value) => value + 1);
-  }}>{text.retry}</button></div>;
+  }}>{text.retry}</Button></div>;
   if (status === undefined) return <p className="runtime-status" role="status">{text.statusLoading}</p>;
   return <>
     <p className="runtime-status" role="status">{status === null ? text.statusPreview : status.audioMigration.pending ? text.audioMigrating : status.audioMigration.failed ? text.audioMigrationFailed : text.statusReady}</p>

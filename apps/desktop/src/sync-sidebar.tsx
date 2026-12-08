@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button';
 import { Cloud } from 'lucide-react';
 import type { Locale } from './content';
 import type { SyncController } from './use-sync';
@@ -14,8 +15,8 @@ export function SyncSidebar({ sync, locale, disabled, onSettings, onConflicts }:
     if (view?.folder_id && ['synced', 'pending_upload', 'offline', 'syncing'].includes(view.state) && !sync.error) void sync.run({ action: 'manual' });
     else onSettings();
   }
-  return <div className="sync-sidebar"><button type="button" aria-label={label} title={label} disabled={disabled || sync.busy} onClick={activate}>
+  return <div className="sync-sidebar"><Button variant="ghost" type="button" aria-label={label} title={label} disabled={disabled || sync.busy} onClick={activate}>
     <Cloud size={18} aria-hidden="true" /><span className="nav-label" aria-live="polite">{label}</span>
     {!!view?.conflicts && <span className="sync-badge" aria-hidden="true">{view.conflicts}</span>}
-  </button></div>;
+  </Button></div>;
 }

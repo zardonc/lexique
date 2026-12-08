@@ -38,6 +38,8 @@ class NativeFixture {
 
   constructor(private readonly responses: Readonly<Record<string, readonly Reply[]>>, lookup: typeof dictionary) {
     this.defaults = { runtime_status: { version: '0.1.0', schemaVersion: 20, storage: 'sqlite', audioMigration: { pending: 0, failed: 0 } },
+      'plugin:window|is_maximized': false,
+      speech_pack_status: { installed: true, source: 'bundled', download_available: true },
       startup_status: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       startup_retry: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       sync_status: { state: 'disconnected', pending: 0, conflicts: 0, interval_minutes: 5, dataset_id: '1'.repeat(32), replica_id: '2'.repeat(32),
@@ -48,7 +50,7 @@ class NativeFixture {
       vocabulary_find: null, vocabulary_list: [], vocabulary_sort: 'updated-desc', finish_close: null,
       grammar_list: [], grammar_get: null, grammar_sort: 'updated-desc', grammar_delete: null,
       learning_categories: [], category_delete: null, review_scope: { kind: 'all' },
-      interface_preferences: { locale: 'zh', theme: 'white' },
+      interface_preferences: { locale: 'zh', theme: 'neo_ink' },
       translation_settings: { preferences: { active_provider: 'disabled', source_language: 'auto', target_language: 'zh-CN', deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' } }, keys: { deepl: 'missing', openai_compatible: 'missing' } },
       translation_cancel: null, translation_clear_key: null, translation_test_connection: null,
       speech_preferences: { voice: 'female', wpm: 180 }, review_settings: { retention_percent: 90, new_limit: 20, review_limit: 50, new_cards_ignore_review_limit: false },
@@ -115,7 +117,10 @@ class NativeFixture {
     const error = replies[Math.min(index, replies.length - 1)].error;
     if (error !== undefined) throw error;
   }
-  private event(command: string, args?: Record<string, unknown>) {
+  private pluginReply(command: string, args?: Record<string, unknown>) {
+    if (command === 'plugin:window|is_maximized') return this.defaults[command];
+    if (command === 'plugin:window|toggle_maximize') { this.defaults['plugin:window|is_maximized'] = !this.defaults['plugin:window|is_maximized']; return null; }
+    if (!command.startsWith('plugin:event|')) return null;
     this.eventFailure(command, args);
     if (command === 'plugin:event|listen') {
       const id = Math.max(0, ...this.listeners.keys()) + 1;
@@ -125,7 +130,7 @@ class NativeFixture {
   }
   private async invoke(command: string, args?: Record<string, unknown>, options?: Call['options']) {
     this.calls.push(options === undefined ? { command, args } : { command, args, options });
-    if (command.startsWith('plugin:event|')) return this.event(command, args);
+    if (command.startsWith('plugin:')) return this.pluginReply(command, args);
     const key = command === 'sync_action' ? `${command}:${(args?.action as { action: string }).action}` : command;
     const queue = this.responses[key];
     if (!queue) return this.defaultReply(command, args);
@@ -173,6 +178,7 @@ class NativeFixture {
     } });
     Object.defineProperty(window, 'isTauri', { value: true });
     Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
       transformCallback: (callback: (event: unknown) => void) => { const id = Math.max(0, ...this.callbacks.keys()) + 1; this.callbacks.set(id, callback); return id; },
       unregisterCallback: (id: number) => this.callbacks.delete(id),
       invoke: (command: string, args?: Record<string, unknown>, options?: Call['options']) => this.invoke(command, args, options),

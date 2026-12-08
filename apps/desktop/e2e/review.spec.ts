@@ -14,8 +14,12 @@ for (const voice of ['female', null]) {
     await page.locator('.vocabulary-list button').click();
     await page.getByRole('button', { name: '查看听音卡', exact: true }).click();
     const card = page.getByRole('dialog', { name: '听音卡', exact: true });
-    expect(await card.locator('audio').evaluate((element: HTMLAudioElement) => element.playbackRate)).toBeCloseTo(1.607968168, 7);
-    expect(await card.locator('audio').evaluate((element: HTMLAudioElement) => element.preservesPitch)).toBe(true);
+    const replay = card.getByRole('button', { name: '重播', exact: true });
+    await expect(replay).toHaveText('');
+    await expect(replay.locator('svg')).toHaveClass(/lucide-volume2/);
+    await expect(replay).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    expect(await page.locator('audio').evaluate((element: HTMLAudioElement) => element.playbackRate)).toBeCloseTo(1.607968168, 7);
+    expect(await page.locator('audio').evaluate((element: HTMLAudioElement) => element.preservesPitch)).toBe(true);
     if (voice === null) await expect(card).toContainText('旧音频声线未知，按默认女声基准近似播放。');
   });
 }
@@ -39,6 +43,7 @@ test('both cards identify the meaning selected for an example', async ({ page })
     await card.getByRole('button', { name: '显示答案' }).click();
     await expect(card.getByText('例句对应释义：流派')).toBeVisible();
     await card.getByRole('button', { name: region === '识义卡' ? '关闭卡片' : '跳过' }).click();
+    await expect(card).not.toBeVisible();
   }
 });
 
@@ -97,6 +102,7 @@ for (const [fr, zh, missing] of [['Bonjour.', '', true], ['', '你好。', true]
       await card.getByText('更多例句').click();
       await expect(card.getByText('Autre phrase.')).toBeVisible();
       await card.getByRole('button', { name: region === '识义卡' ? '关闭卡片' : '跳过' }).click();
+      await expect(card).not.toBeVisible();
     }
   });
 }
@@ -110,7 +116,7 @@ test('a saved word can be added to review without claiming audio is available', 
   await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.locator('.vocabulary-list button').click();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'review_add')
     .map((call) => call.args))).toEqual([{ vocabularyId: 1 }]);
@@ -125,11 +131,11 @@ test('existing cards are restored and a failed retry remains visible', async ({ 
   await page.goto('/');
   await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.locator('.vocabulary-list button').click();
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('database unavailable');
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
 });
 
 test('existing audio is restored without regenerating after reopening a saved word', async ({ page }) => {
@@ -163,7 +169,7 @@ test('missing cached audio can be regenerated for existing cards', async ({ page
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect(page.getByText('听音卡：语音已生成', { exact: true })).toBeVisible();
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'speech_generate')
     .map((call) => call.args))).toEqual([{ vocabularyId: 1, operation: expect.any(String) }]);
 });
@@ -343,7 +349,7 @@ test('speech generation failure keeps both cards and allows retry', async ({ pag
   await page.locator('.vocabulary-list button').click();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('model missing');
-  await expect(page.getByText('识义卡', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看识义卡', exact: true })).toBeVisible();
   await expect(page.getByText('听音卡：待生成语音', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '加入复习', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'speech_generate').length)).toBe(2);
@@ -375,7 +381,7 @@ test('listening card plays once, hides the word and reports playback failure', a
   await card.getByRole('button', { name: '重播' }).click();
   await expect(card.getByRole('alert')).toHaveCount(0);
   await expect(card.getByRole('button', { name: '忘记' })).toBeEnabled();
-  await card.locator('audio').evaluate((audioElement) => audioElement.dispatchEvent(new Event('error')));
+  await page.locator('audio').evaluate((audioElement) => audioElement.dispatchEvent(new Event('error')));
   await expect(card.getByRole('button', { name: '忘记' })).toBeDisabled();
   await expect(card).toContainText('école');
   await expect(card).toContainText('待补例句');
@@ -413,7 +419,7 @@ test('listening card blocks rating while replay is pending', async ({ page }) =>
   await page.evaluate(() => { Reflect.set(window, 'finishReplay', null); });
   await card.getByRole('button', { name: '重播' }).click();
   await expect.poll(() => page.evaluate(() => typeof Reflect.get(window, 'finishReplay'))).toBe('function');
-  await card.locator('audio').evaluate((element) => element.dispatchEvent(new Event('error')));
+  await page.locator('audio').evaluate((element) => element.dispatchEvent(new Event('error')));
   await page.evaluate(() => { Reflect.get(window, 'finishReplay')(); });
   await expect(card.getByRole('button', { name: '忘记' })).toBeDisabled();
 });

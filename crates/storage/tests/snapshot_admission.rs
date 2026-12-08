@@ -1633,7 +1633,7 @@ fn portable_preferences_and_ordered_catalog_exclude_private_device_metadata() {
         &connection,
         &InterfacePreferences {
             locale: InterfaceLocale::Fr,
-            theme: InterfaceTheme::Dark,
+            theme: InterfaceTheme::GrayEink,
         },
     )
     .unwrap();
@@ -1702,7 +1702,7 @@ fn portable_preferences_and_ordered_catalog_exclude_private_device_metadata() {
         json!({
             "review":{"retention_percent":95,"new_limit":3,"review_limit":7,"new_cards_ignore_review_limit":true},
             "review_scope":{"kind":"all"},
-            "auto_enroll":true,"speech":{"voice":"male","wpm":100},"interface":{"locale":"fr","theme":"dark"},
+            "auto_enroll":true,"speech":{"voice":"male","wpm":100},"interface":{"locale":"fr","theme":"gray_eink"},
             "conjugation":{"mode":"main","block_order":order},"vocabulary_sort":"headword-asc",
             "grammar_sort":"updated-desc","undo_blocked":false,
         })
@@ -1734,7 +1734,7 @@ fn corrupt_saved_preferences_fail_instead_of_becoming_defaults() {
         ("speech-preferences", r#"{"voice":"female","wpm":90}"#),
         (
             "interface-preferences",
-            r#"{"locale":"xx","theme":"white"}"#,
+            r#"{"locale":"xx","theme":"neo_ink"}"#,
         ),
         ("conjugation-preferences", r#"{"mode":"unknown"}"#),
         ("conjugation-block-order", r#"["P","P"]"#),
