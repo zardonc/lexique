@@ -144,22 +144,9 @@ pub(crate) async fn bootstrap_empty_dataset<R: wire::RemoteSyncStore>(
     db: &mut Connection,
     remote: &R,
 ) -> Result<Option<storage::SyncReport>, String> {
-    if !storage::sync_local_is_empty(db).map_err(|e| e.to_string())? {
-        return Ok(None);
-    }
-    let preview = storage::preview_sync_dataset(remote)
+    storage::bootstrap_empty_sync_dataset(db, remote)
         .await
-        .map_err(|e| retain_sync_error(db, e))?;
-    if !preview.ready {
-        return Ok(Some(preview.report));
-    }
-    if !storage::sync_local_is_empty(db).map_err(|e| e.to_string())? {
-        return Ok(None);
-    }
-    storage::synchronize_with_upload(db, remote, false)
-        .await
-        .map(Some)
-        .map_err(|e| e.to_string())
+        .map_err(|e| retain_sync_error(db, e))
 }
 
 #[derive(Clone, Serialize)]
@@ -180,6 +167,23 @@ pub(crate) struct SyncView {
     pub created_folder_id: Option<String>,
     pub report: Option<storage::SyncReport>,
     pub error: Option<String>,
+}
+
+impl SyncView {
+    fn refresh(&mut self, fresh: Self) {
+        if matches!(self.state.as_str(), "synced" | "pending_upload") {
+            self.state = fresh.state;
+        }
+        self.pending = fresh.pending;
+        self.conflicts = fresh.conflicts;
+        self.interval_minutes = fresh.interval_minutes;
+        self.dataset_id = fresh.dataset_id;
+        self.replica_id = fresh.replica_id;
+        self.folder_id = fresh.folder_id;
+        self.folder_name = fresh.folder_name;
+        self.last_sync_at = fresh.last_sync_at;
+        self.account_email = fresh.account_email;
+    }
 }
 
 #[derive(Serialize)]
@@ -564,7 +568,11 @@ fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, String> {
         )
         .map_err(|e| e.to_string())?;
     Ok(SyncView {
-        state: status,
+        state: if status == "synced" && pending > 0 {
+            "pending_upload".into()
+        } else {
+            status
+        },
         pending,
         conflicts: db
             .query_row(
@@ -644,17 +652,7 @@ impl Backend {
 
     fn refresh(&self) -> Result<(), String> {
         let fresh = read_view(&self.db, false)?;
-        publish(&self.app, &self.view, |v| {
-            v.pending = fresh.pending;
-            v.conflicts = fresh.conflicts;
-            v.interval_minutes = fresh.interval_minutes;
-            v.dataset_id = fresh.dataset_id;
-            v.replica_id = fresh.replica_id;
-            v.folder_id = fresh.folder_id;
-            v.folder_name = fresh.folder_name;
-            v.last_sync_at = fresh.last_sync_at;
-            v.account_email = fresh.account_email;
-        });
+        publish(&self.app, &self.view, |v| v.refresh(fresh));
         Ok(())
     }
 

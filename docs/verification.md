@@ -2026,3 +2026,28 @@ Windows x64 测试包包含用户提供的山水渔舟背景与暖黄色纸面�
 | Impeccable 变更检测 | 无机械检测项；`target/speech-file-impeccable.json` |
 
 本次未重新打包、人工试听、验证其他平台或干净机器。英语播放速度沿用现有法语 WPM 基准，尚未进行英语速度标定。
+
+## Google Drive 状态、手动上传与空库引导（2026-12-08）
+
+Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
+`target/review-diagnosis/implementation.patch`，被测源码身份、精确差异命令与
+执行证据见 `target/review-diagnosis/RESULTS.md`。
+本地 outbox 写入后，数据库读取与后台状态刷新均显示待上传数量，包括仅手动模式；
+授权、离线、隔离及连接中的状态保持可见。手动立即同步允许上传，自动上传仍遵守
+防抖及最小间隔。空设备选择已有数据集先在隔离库核验完整检查点与增量，再只拉取，
+不发布设置操作或额外检查点；不完整增量保留原空库。完成拉取后持久保存状态与时间。
+两个阈值夹具在单个事务批量准备合法操作，并在封存／同步前提交。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm rust:test:build` | 通过；独立预编译及准备 42 个可执行文件；`target/review-diagnosis/publication-backend-build.log` |
+| `pnpm test:rust` | 362 项通过，42 个可执行文件及四个 doctest 包完成，保留硬 60 秒执行限制；`target/review-diagnosis/publication-backend-tests.log` |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 通过；`target/review-diagnosis/publication-native-build.log` |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime::tests:: --test-threads=1` | 15 项通过，包含状态刷新与完整／异常空库引导；`target/review-diagnosis/publication-native-runtime-tests.log` |
+| `node scripts/test-rust.mjs --desktop-lib sync_schedule::tests:: --test-threads=1` | 3 项通过，覆盖手动、自动、防抖与重启计时；`target/review-diagnosis/publication-native-schedule-tests.log` |
+| `node --test scripts/test-rust.test.mjs` | 5 项通过；执行上限、进程树清理及独占 V03 保持；`target/review-diagnosis/runner-tests.log` |
+| Playwright 同步相关九份测试文件，`--workers=2` | 47 项通过，覆盖连接、状态、设置、裁决、恢复及三语言／三主题；`target/review-diagnosis/sync-e2e.log` |
+| Rust 格式、文档及差异检查 | 结果与完整命令见 `target/review-diagnosis/RESULTS.md` |
+
+本次验证限于本机存储、原生单元测试与 renderer fixture。真实 Google Drive 完整矩阵、
+跨计算机、其他平台及正式发行验收保留在 #231／#238；PR #239 保持草稿。

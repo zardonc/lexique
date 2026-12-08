@@ -67,6 +67,36 @@ impl wire::RemoteSyncStore for MemoryStore {
 }
 struct ThreadWake(std::thread::Thread);
 
+fn repeat_last_outbox_operation(db: &mut Connection, count: u64) {
+    let mut record = sync_outbox(db).unwrap().pop().unwrap();
+    let seed = record.op_id.clone();
+    let tx = db.transaction().unwrap();
+    for _ in 1..count {
+        if let Some(entity) = &mut record.entity {
+            entity.parent_op_id = Some(record.op_id.clone());
+        }
+        record.seq.0 += 1;
+        record.op_id = format!("fixture-{}", record.seq.0);
+        record.tx_group_id = record.op_id.clone();
+        let payload = String::from_utf8(wire::encode_json(&record).unwrap()).unwrap();
+        tx.prepare_cached("INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) SELECT ?1,replica_id,?2,?2,op_type,entity_kind,entity_sync_id,?3,created_at FROM sync_outbox WHERE op_id=?4")
+            .unwrap().execute(rusqlite::params![record.seq.0 as i64, record.op_id, payload, seed]).unwrap();
+    }
+    if let Some(entity) = &record.entity {
+        tx.execute(
+            "UPDATE sync_entity_identities SET parent_op_id=?1 WHERE sync_id=?2",
+            rusqlite::params![record.op_id, entity.sync_id],
+        )
+        .unwrap();
+    }
+    tx.execute(
+        "UPDATE sync_state SET next_seq=?1,ops_since_checkpoint=ops_since_checkpoint+?2 WHERE id=1",
+        rusqlite::params![(record.seq.0 + 1) as i64, (count - 1) as i64],
+    )
+    .unwrap();
+    tx.commit().unwrap();
+}
+
 #[test]
 fn copied_replica_keeps_pending_provenance_and_can_start_at_sequence_one() {
     let mut db = replica();
@@ -98,6 +128,49 @@ fn startup_pull_keeps_local_changes_pending_without_uploading() {
     assert_eq!(report.published, 0);
     assert_eq!(report.pending, 1);
     assert_eq!(remote.files.lock().unwrap().len(), count);
+}
+
+#[test]
+fn selecting_a_dataset_on_an_empty_device_only_pulls_checkpoint_and_incrementals() {
+    let remote = MemoryStore::default();
+    let mut source = replica();
+    note(&source, "seed", "Checkpoint content");
+    run(synchronize(&mut source, &remote)).unwrap();
+    note(&source, "incremental", "Incremental content");
+    run(synchronize(&mut source, &remote)).unwrap();
+    let before = remote.files.lock().unwrap().clone();
+    let mut empty = replica();
+    let report = run(connect_sync_dataset(
+        &mut empty,
+        &remote,
+        FirstConnectChoice::Merge,
+        |_| panic!("Empty bootstrap does not need a replacement backup"),
+    ))
+    .unwrap();
+    assert_eq!(report.status, SyncStatus::UpToDate);
+    assert_eq!(report.published, 0);
+    assert_eq!(report.pending, 0);
+    assert_eq!(list_grammar(&empty, "", "created-asc").unwrap().len(), 2);
+    assert!(
+        *remote.files.lock().unwrap() == before,
+        "Empty bootstrap must leave every remote object unchanged"
+    );
+    let path = before
+        .keys()
+        .find(|path| path.starts_with("oplogs/"))
+        .unwrap();
+    remote.files.lock().unwrap().remove(path);
+    let mut empty = replica();
+    let report = run(connect_sync_dataset(
+        &mut empty,
+        &remote,
+        FirstConnectChoice::Merge,
+        |_| panic!("Incomplete bootstrap does not need a replacement backup"),
+    ))
+    .unwrap();
+    assert_eq!(report.status, SyncStatus::WaitingForCompleteBatch);
+    assert!(list_grammar(&empty, "", "created-asc").unwrap().is_empty());
+    assert!(sync_outbox(&empty).unwrap().is_empty());
 }
 
 #[test]
@@ -890,9 +963,8 @@ fn checkpoint_threshold_counts_remote_segments_and_resets_after_publication() {
 #[test]
 fn frozen_batches_preserve_complete_transaction_groups_at_operation_threshold() {
     let mut a = replica();
-    for i in 0..1999 {
-        create_category(&a, &format!("Category {i}")).unwrap();
-    }
+    create_category(&a, "Threshold seed").unwrap();
+    repeat_last_outbox_operation(&mut a, 1999);
     let category = create_category(&a, "Compound").unwrap();
     let saved = save_grammar(
         &a,
@@ -966,15 +1038,10 @@ fn operation_threshold_publishes_checkpoint_and_keeps_later_changes_counted() {
     let remote = MemoryStore::default();
     let mut a = replica();
     run(synchronize(&mut a, &remote)).unwrap();
-    for _ in 0..2000 {
-        let mut settings = review_settings(&a).unwrap();
-        settings.retention_percent = if settings.retention_percent == 90 {
-            91
-        } else {
-            90
-        };
-        set_review_settings(&a, &settings).unwrap();
-    }
+    let mut settings = review_settings(&a).unwrap();
+    settings.retention_percent = 91;
+    set_review_settings(&a, &settings).unwrap();
+    repeat_last_outbox_operation(&mut a, 2000);
     let report = run(synchronize(&mut a, &remote)).unwrap();
     assert_eq!(report.published, 2);
     assert_eq!(

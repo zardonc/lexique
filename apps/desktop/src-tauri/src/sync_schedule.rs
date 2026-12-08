@@ -58,12 +58,12 @@ impl Schedule {
     }
 
     pub(crate) fn due(&mut self, now: Instant, manual: bool) -> Option<bool> {
+        if manual {
+            return Some(true);
+        }
         let upload = self
             .last_upload
             .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(30));
-        if manual {
-            return Some(upload);
-        }
         if self.retry_at.is_some_and(|retry| now < retry) {
             return None;
         }
@@ -130,14 +130,14 @@ mod tests {
     }
 
     #[test]
-    fn manual_only_does_not_retry_automatically_and_uploads_have_a_minimum_interval() {
+    fn manual_only_does_not_retry_automatically_and_manual_uploads_bypass_spacing() {
         let start = Instant::now();
         let mut schedule = Schedule::new(start, 0);
         schedule.due(start + Duration::from_secs(5), false);
         schedule.completed(start + Duration::from_secs(5), true, false, 0);
         assert_eq!(
             schedule.due(start + Duration::from_secs(20), true),
-            Some(false)
+            Some(true)
         );
         assert_eq!(schedule.due(start + Duration::from_secs(50), false), None);
         assert_eq!(
@@ -155,7 +155,7 @@ mod tests {
             Some(Duration::from_secs(40)),
             3,
         );
-        assert_eq!(schedule.due(now, true), Some(false));
+        assert_eq!(schedule.due(now, true), Some(true));
         assert_eq!(schedule.due(now + Duration::from_secs(31), false), None);
         assert_eq!(
             schedule.due(now + Duration::from_secs(40), false),

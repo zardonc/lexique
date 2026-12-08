@@ -794,6 +794,10 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         params![metadata.created_at, metadata.created_by_replica],
     )?;
     if !upload {
+        db.execute(
+            "UPDATE sync_state SET last_sync_at=?1,status='synced' WHERE id=1",
+            [now(db)?],
+        )?;
         return report(db, SyncStatus::UpToDate, applied, 0, None).map_err(Into::into);
     }
     let mut published = 0;

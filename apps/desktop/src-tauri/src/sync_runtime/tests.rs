@@ -5,6 +5,48 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct PendingRemote(AtomicUsize);
 
 #[test]
+fn local_edits_show_pending_upload_in_manual_only_mode_without_hiding_failures() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "UPDATE sync_state SET status='synced',auto_sync_interval_min=0 WHERE id=1",
+        [],
+    )
+    .unwrap();
+    let mut view = read_view(&db, false).unwrap();
+    assert_eq!(view.state, "synced");
+    storage::create_category(&db, "Pending category").unwrap();
+    view.refresh(read_view(&db, false).unwrap());
+    assert_eq!(view.pending, 1);
+    assert_eq!(view.state, "pending_upload");
+    for status in [
+        "offline",
+        "reauthorization_needed",
+        "quarantined",
+        "disconnected",
+        "syncing",
+    ] {
+        db.execute("UPDATE sync_state SET status=?1 WHERE id=1", [status])
+            .unwrap();
+        assert_eq!(read_view(&db, false).unwrap().state, status);
+        view.state = status.into();
+        view.refresh(read_view(&db, false).unwrap());
+        assert_eq!(view.state, status);
+    }
+    db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
+        .unwrap();
+    db.execute(
+        "UPDATE sync_outbox SET published_at='2026-12-08T00:00:00Z'",
+        [],
+    )
+    .unwrap();
+    view.state = "pending_upload".into();
+    view.refresh(read_view(&db, false).unwrap());
+    assert_eq!(view.pending, 0);
+    assert_eq!(view.state, "synced");
+}
+
+#[test]
 fn incremental_inventory_keeps_unchanged_objects_and_applies_removals_and_rescans() {
     let object = |id: &str, path: &str, bytes| wire::RemoteObject {
         object_id: id.into(),
@@ -554,6 +596,9 @@ async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_
     );
     assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
     assert!(storage::sync_outbox(&empty).unwrap().is_empty());
+    let view = read_view(&empty, false).unwrap();
+    assert_eq!(view.state, "synced");
+    assert!(view.last_sync_at.is_some());
     let requests = remote.requests.load(Ordering::SeqCst);
     assert!(
         bootstrap_empty_dataset(&mut empty, &remote)

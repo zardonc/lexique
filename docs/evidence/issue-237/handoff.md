@@ -9,12 +9,14 @@ No additional native contract change is required by #237.
 
 ## Configuration
 
-Provide the default Desktop OAuth JSON only through native
-`LEXIQUE_GOOGLE_OAUTH_CONFIG` pointing at an external file. Default client ID,
-secret and tokens never enter renderer configuration, tracked source, builds,
-fixtures or logs. The advanced UI accepts only an explicit user-entered BYO ID;
-it is volatile native input and must be entered again after restart. Every
-device must use the same OAuth client to discover the same datasets.
+The default Desktop OAuth JSON can be supplied privately at native build time
+through `LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG`. Runtime
+`LEXIQUE_GOOGLE_OAUTH_CONFIG` points at an external override. The advanced UI
+accepts an explicit BYO client ID, stored in protected native credentials and
+retained across restart. A matching client ID inherits its configured secret.
+Default client values remain outside IPC, renderer storage, SQLite, tracked
+source and logs; access/refresh tokens remain in protected native credentials.
+Every device must use the same OAuth client to discover the same datasets.
 
 Authorization and real cloud writes remain part of #238 acceptance. Use two
 independent portable data directories and the authorized test account. Preserve
@@ -25,7 +27,7 @@ confirming those operations.
 
 1. Connect/cancel/reconnect/disconnect through settings. Confirm real email from
    Drive `about.get`, folder, dataset prefix, last-sync time and pending count.
-   Verify the external default configuration, explicit BYO and restart behavior,
+   Verify the compiled default, external override, protected BYO and restart behavior,
    expired-token notice and copied-directory replica notice.
 2. Discover one and multiple datasets. Compare local/remote vocabulary, grammar,
    categories and recent update with actual native data, including remote
@@ -51,7 +53,8 @@ confirming those operations.
 7. Verify manual/5/15/30-minute controls, sidebar actions and all three locales
    and themes in the native WebView. Check keyboard focus and narrow windows.
 
-Run parent integration fixes and checks for the known large-CSV outbox,
-strict-Clippy and broken-document-link blockers before claiming full #231
-acceptance. Browser fixture results do not replace these native checks or
-other-platform/release gates. See [#237 evidence](README.md).
+Record source-specific native results in [verification](../../verification.md)
+and [#238 acceptance evidence](../issue-238/current-package.md). #231 and #238
+remain open until the complete real-provider acceptance matrix passes.
+Browser fixture results cover renderer behavior; native, other-platform and
+release gates require their corresponding execution evidence.

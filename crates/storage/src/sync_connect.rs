@@ -549,6 +549,26 @@ pub fn replace_sync_checkpoint(
     Ok(())
 }
 
+/// Verifies an existing dataset in isolation before pulling into an empty local replica.
+pub async fn bootstrap_empty_sync_dataset<R: wire::RemoteSyncStore>(
+    db: &mut Connection,
+    remote: &R,
+) -> Result<Option<crate::SyncReport>, crate::SyncError<R::Error>> {
+    if !crate::sync_local_is_empty(db)? {
+        return Ok(None);
+    }
+    let preview = preview_sync_dataset(remote).await?;
+    if !preview.ready {
+        return Ok(Some(preview.report));
+    }
+    if !crate::sync_local_is_empty(db)? {
+        return Ok(None);
+    }
+    crate::synchronize_with_upload(db, remote, false)
+        .await
+        .map(Some)
+}
+
 pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
     db: &mut Connection,
     remote: &R,
@@ -593,6 +613,11 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
         )?;
         tx.commit()?;
         return crate::synchronize(db, remote).await;
+    }
+    if choice == FirstConnectChoice::Merge
+        && let Some(report) = bootstrap_empty_sync_dataset(db, remote).await?
+    {
+        return Ok(report);
     }
     let Some(staged) = download_sync_checkpoint(remote).await? else {
         return crate::sync_remote::report(
