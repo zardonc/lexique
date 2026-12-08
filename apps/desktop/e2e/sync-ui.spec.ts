@@ -2,6 +2,18 @@ import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 import { datasetRoots, preview, syncView } from './sync-fixture';
 
+test('selected sync settings retain e-ink contrast while hovered', async ({ page }) => {
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'zh', theme: 'e_ink' } }],
+    sync_status: [{ value: { ...syncView, state: 'disconnected', account_email: null, folder_id: null } }] });
+  await page.goto('/'); await page.locator('.sync-sidebar button').click();
+  const selected = page.locator('[data-settings-group="sync"]');
+  await selected.hover();
+  await expect(selected).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await expect(selected).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await page.locator('#main-page-heading').hover();
+  await expect(selected).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+});
+
 test('sidebar opens the sync settings group and switching groups retains its client draft', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'disconnected', account_email: null, folder_id: null } }] });
   await page.goto('/'); await page.locator('.sync-sidebar button').click();

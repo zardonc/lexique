@@ -26,7 +26,7 @@ try {
   for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
     await chooseInterface(page, 'theme', theme);
     await expect(panel).toBeVisible();
-    await page.screenshot({ path: join(destination, `${theme}-sync-settings.png`) });
+    await page.screenshot({ path: join(destination, `${theme}-sync-settings.png`), animations: 'disabled' });
   }
   await page.getByRole('button', { name: '词典', exact: true }).click();
   await page.locator('.sync-sidebar button').click();

@@ -130,10 +130,9 @@ class NativeFixture {
   }
   private async invoke(command: string, args?: Record<string, unknown>, options?: Call['options']) {
     this.calls.push(options === undefined ? { command, args } : { command, args, options });
-    if (command.startsWith('plugin:')) return this.pluginReply(command, args);
     const key = command === 'sync_action' ? `${command}:${(args?.action as { action: string }).action}` : command;
     const queue = this.responses[key];
-    if (!queue) return this.defaultReply(command, args);
+    if (!queue) return command.startsWith('plugin:') ? this.pluginReply(command, args) : this.defaultReply(command, args);
     const index = this.indexes[key] ?? 0; this.indexes[key] = index + 1;
     const response = queue[Math.min(index, queue.length - 1)];
     if (response.gate) await new Promise<void>((resolve) => { this.gates.set(response.gate!, resolve); });
