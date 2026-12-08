@@ -13,6 +13,7 @@
 .sync-metadata dd, .sync-summary dd, .sync-compare dd { margin: 0; overflow-wrap: anywhere; }
 .sync-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
 .sync-compare > section { background: var(--lx-surface); padding: 16px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-md); min-width: 0; overflow-wrap: anywhere; }
+.sync-compare .lx-button { max-width: 100%; overflow-wrap: anywhere; }
 .sync-conflicts input, .sync-conflicts textarea, .sync-dialog select { padding: 10px 12px; color: var(--lx-text); background: var(--lx-surface-low); border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); }
 .sync-conflicts input, .sync-conflicts textarea { display: block; width: 100%; min-width: 0; margin-top: 6px; }
 .sync-conflicts textarea { min-height: 100px; resize: vertical; }

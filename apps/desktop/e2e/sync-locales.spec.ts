@@ -33,8 +33,8 @@ for (const item of cases) for (const theme of themes) {
     await expect(page.locator('.sync-compare > section').first()).toHaveCSS('background-color', theme.surface);
     await expect(page.locator('.sync-sidebar')).toBeInViewport();
     await page.screenshot({ path: resolve(root, `${item.locale}-${theme.theme}-conflict.png`), fullPage: true });
-    await page.setViewportSize({ width: 360, height: 600 });
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.setViewportSize({ width: 344, height: 600 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(344);
     await expect.poll(() => page.locator('.workspace').evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     await expect(page.locator('.sync-sidebar')).toBeInViewport();
     await page.screenshot({ path: resolve(root, `${item.locale}-${theme.theme}-narrow.png`), fullPage: true });

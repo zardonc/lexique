@@ -2050,3 +2050,24 @@ Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
 
 本次验证限于本机存储、原生单元测试与 renderer fixture。真实 Google Drive 完整矩阵、
 跨计算机、其他平台及正式发行验收保留在 #231／#238；PR #239 保持草稿。
+
+## 首次连接数据集发现与窄屏同步操作（2026-12-08）
+
+首次连接弹窗从已保留的原生账号重新发现缺失的数据集列表，完整预览后允许合并或备份替换。
+单目录自动选中，多目录保留用户选择；发现失败可重试，状态事件和弹窗关闭后的迟到响应
+不覆盖已选择目录或触发连接。冲突比较按钮限制在面板宽度内，法语文字可换行。
+备份 v6 与冲突／历史计数属于 PR #239 已确认的范围。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/restart-sync-review/{lint,typecheck,build}.log` |
+| Playwright 同步相关九份测试文件，`--workers=2` | 51 项通过，包含单／多目录重启恢复、发现失败重试、关闭后的迟到响应，以及三语言／三主题 344 px 窄屏；`target/restart-sync-review/sync-e2e.log` |
+| `pnpm test:rust` | Windows x64 的 362 项通过；复用 `87ed853c` 的独立预编译，原生与后端源码未变更，保留硬 60 秒执行限制；`target/restart-sync-review/publication-backend-tests.log` |
+| 文档与差异检查 | 完整命令、提交身份及结果见 `target/restart-sync-review/RESULTS.md` |
+
+### 验证限制
+
+本节 UI 证据来自 Windows x64 renderer fixture。`87ed853c` 的已完成 CI 中，Windows ARM
+在 storage doctest 前、macOS Intel 在 `sync_remote` 执行中触发累计 60 秒上限；编译已在独立
+预编译阶段完成。这两个平台的后端执行尚未通过，新提交的 CI 结果单独记录。
+真实 Google Drive 完整矩阵、跨计算机及正式发行验收仍在 #231／#238，PR #239 保持草稿。

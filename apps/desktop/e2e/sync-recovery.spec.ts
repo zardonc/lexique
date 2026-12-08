@@ -1,6 +1,74 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
-import { preview, syncView } from './sync-fixture';
+import { datasetRoots, preview, syncView } from './sync-fixture';
+
+async function localPreviewWithoutFolder(page: Page) {
+  await page.addInitScript((local) => {
+    const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown> };
+    const invoke = native.invoke;
+    native.invoke = (command, args) => {
+      const action = args?.action as { action: string; folder_id?: string | null } | undefined;
+      return command === 'sync_action' && action?.action === 'preview' && !action.folder_id
+        ? Promise.resolve({ kind: 'preview', data: local }) : invoke(command, args);
+    };
+  }, { ...preview, remote: null });
+}
+
+for (const choice of ['merge', 'replace_local'] as const) {
+  test(`restarted first connection discovers datasets and enables ${choice}`, async ({ page }) => {
+    const roots = choice === 'merge' ? [datasetRoots[0]] : datasetRoots;
+    const restarted = { ...syncView, state: 'needs_first_connect', folder_id: null, last_sync_at: null };
+    await nativeFixture(page, { sync_status: [{ value: restarted }],
+      'sync_action:datasets': [{ value: { kind: 'datasets', data: roots } }],
+      'sync_action:preview': [{ value: { kind: 'preview', data: preview } }],
+      'sync_action:connect': [{ value: { kind: 'status', data: syncView } }] });
+    await localPreviewWithoutFolder(page);
+    await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click(); await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '选择同步数据集' });
+    const selector = dialog.getByRole('combobox', { name: '云端数据集' });
+    await expect(selector.getByRole('option')).toHaveCount(roots.length + 1);
+    const folder = choice === 'merge' ? 'folder-one' : 'folder-two';
+    if (roots.length > 1) await selector.selectOption(folder);
+    await expect(selector).toHaveValue(folder);
+    await page.evaluate((value) => window.testNative.emit('lexique-sync-status', value), restarted);
+    await expect(selector).toHaveValue(folder);
+    await expect(dialog.getByRole('radio', { name: '合并两端（推荐）', exact: true })).toBeEnabled();
+    await expect(dialog.getByRole('radio', { name: '备份本机后用云端替换', exact: true })).toBeEnabled();
+    await dialog.getByRole('radio', { name: choice === 'merge' ? '合并两端（推荐）' : '备份本机后用云端替换', exact: true }).check();
+    await dialog.getByRole('button', { name: '确认选择' }).click();
+    await expect(dialog).not.toBeVisible();
+    expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'connect', folder_id: folder, choice });
+  });
+}
+
+test('restarted first connection retries failed discovery without reauthorizing', async ({ page }) => {
+  await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'needs_first_connect', folder_id: null, last_sync_at: null } }],
+    'sync_action:datasets': [{ error: 'Dataset discovery offline' }, { error: 'Dataset discovery offline' }, { value: { kind: 'datasets', data: [datasetRoots[0]] } }],
+    'sync_action:preview': [{ value: { kind: 'preview', data: preview } }] });
+  await localPreviewWithoutFolder(page);
+  await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click(); await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '选择同步数据集' });
+  await expect(dialog.getByRole('alert')).toContainText('Dataset discovery offline');
+  await expect(dialog.getByRole('radio', { name: '合并两端（推荐）', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: '备份本机后用云端替换', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: '重新加载', exact: true }).click();
+  await expect(dialog.getByRole('alert')).not.toBeVisible();
+  await expect(dialog.getByRole('radio', { name: '合并两端（推荐）', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'oauth_start'))).toHaveLength(0);
+});
+
+test('closing first connection ignores late dataset discovery', async ({ page }) => {
+  await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'needs_first_connect', folder_id: null, last_sync_at: null } }],
+    'sync_action:datasets': [{ gate: 'datasets', value: { kind: 'datasets', data: [datasetRoots[0]] } }],
+    'sync_action:preview': [{ value: { kind: 'preview', data: { ...preview, local_empty: true } } }] });
+  await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click(); await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '选择同步数据集' });
+  await expect(dialog.getByRole('combobox', { name: '云端数据集' })).toBeDisabled();
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.evaluate(() => window.testNative.release('datasets'));
+  await expect(dialog).not.toBeVisible();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'connect'))).toHaveLength(0);
+});
 
 test('media anomalies show affected objects and require a local summary before new-dataset repair', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'quarantined', error: 'Cloud commit is damaged' } }],

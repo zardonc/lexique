@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
-import type { SyncPreview } from './platform/sync';
+import type { SyncPreview, SyncView } from './platform/sync';
 import type { SyncController } from './use-sync';
 import { errorMessage } from './platform/vocabulary';
 import { syncDate, syncMessages } from './sync-content';
@@ -49,16 +49,34 @@ function SyncConnectChoices({ locale, repair, choice, ready, loaded, onChange }:
   </fieldset>;
 }
 
-function initialFolder(sync: SyncController, repair?: boolean) {
-  const roots = sync.view?.datasets ?? [];
-  return !repair && roots.length === 1 ? roots[0].folder_id : '';
+function useSyncDatasets(runtime: RuntimeAdapter, sync: SyncController, repair?: boolean) {
+  const [initial] = useState(() => sync.view?.datasets ?? []);
+  const [datasets, setDatasets] = useState(initial), [error, setError] = useState(''), [retry, setRetry] = useState(0);
+  const [loading, setLoading] = useState(!repair && initial.length === 0);
+  useEffect(() => {
+    if (repair || initial.length > 0) return;
+    let disposed = false; setLoading(true); setError('');
+    void runtime.syncAction({ action: 'datasets' }).then((response) => {
+      if (response.kind !== 'datasets') throw new Error('Unexpected datasets response');
+      if (!disposed) setDatasets(response.data);
+    }).catch((cause: unknown) => { if (!disposed) setError(errorMessage(cause)); })
+      .finally(() => { if (!disposed) setLoading(false); });
+    return () => { disposed = true; };
+  }, [runtime, initial, repair, retry]);
+  return { datasets, error, loading, retry: () => setRetry((value) => value + 1) };
 }
 
-function DatasetSelector({ sync, locale, folder, onChange }: { readonly sync: SyncController; readonly locale: Locale; readonly folder: string; readonly onChange: (folder: string) => void }) {
-  const text = syncMessages[locale];
-  return <label>{text.chooseDataset}<select aria-label={text.chooseDataset} value={folder} onChange={(event) => onChange(event.target.value)}>
-    <option value="">{text.noDataset}</option>{sync.view?.datasets.map((root) => <option key={root.folder_id} value={root.folder_id}>{root.name} · {root.dataset_id.slice(0, 8)} · {syncDate(root.modified_time, locale)}</option>)}
-  </select></label>;
+function connectionFolder(datasets: SyncView['datasets'], repair: boolean | undefined, selected: string | undefined) {
+  return selected ?? (!repair && datasets.length === 1 ? datasets[0].folder_id : '');
+}
+
+function DatasetSelector({ state, locale, folder, onChange }: { readonly state: ReturnType<typeof useSyncDatasets>; readonly locale: Locale; readonly folder: string; readonly onChange: (folder: string) => void }) {
+  const text = syncMessages[locale], { datasets, loading, error, retry } = state;
+  return <><label>{text.chooseDataset}<select aria-label={text.chooseDataset} value={folder} disabled={loading} onChange={(event) => onChange(event.target.value)}>
+    <option value="">{text.noDataset}</option>{datasets.map((root) => <option key={root.folder_id} value={root.folder_id}>{root.name} · {root.dataset_id.slice(0, 8)} · {syncDate(root.modified_time, locale)}</option>)}
+  </select></label>
+    {loading && <p role="status">{text.loading}</p>}
+    {error && <p role="alert">{error} <Button variant="outline" onClick={retry}>{text.retry}</Button></p>}</>;
 }
 
 function connectionAllowed(preview: SyncPreview | undefined, choice: ConnectChoice | undefined) { return !!preview && !!choice && (choice === 'new_dataset' || preview.remote?.ready === true); }
@@ -78,9 +96,12 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
   readonly runtime: RuntimeAdapter; readonly sync: SyncController; readonly locale: Locale; readonly repair?: boolean; readonly onClose: () => void;
 }) {
   const text = syncMessages[locale];
-  const [folder, setFolder] = useState(() => initialFolder(sync, repair));
+  const discovery = useSyncDatasets(runtime, sync, repair);
+  const [selected, setFolder] = useState<string>();
+  const folder = connectionFolder(discovery.datasets, repair, selected);
   const [choice, setChoice] = useState<ConnectChoice | undefined>(repair ? undefined : 'merge');
-  const previewState = useSyncPreview(runtime, folder), { preview } = previewState;
+  const previewState = useSyncPreview(runtime, folder);
+  const preview = discovery.loading ? undefined : previewState.preview;
   const automatic = useEmptyConnection(preview, folder, { repair, sync, onClose });
   const effectiveChoice = automatic ? 'merge' : choice;
   const allowed = connectionAllowed(preview, effectiveChoice);
@@ -95,7 +116,7 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
     <DialogContent className="sync-dialog" aria-describedby={undefined}>
     <DialogTitle>{title}</DialogTitle>
     <fieldset disabled={sync.busy}>
-      {!repair && <DatasetSelector sync={sync} locale={locale} folder={folder} onChange={(next) => { setFolder(next); setChoice('merge'); }} />}
+      {!repair && <DatasetSelector state={discovery} locale={locale} folder={folder} onChange={(next) => { setFolder(next); setChoice('merge'); }} />}
       <SyncPreviewContent state={previewState} locale={locale} />
       {!automatic && <SyncConnectChoices locale={locale} repair={repair} choice={choice} ready={preview?.remote?.ready === true} loaded={!!preview} onChange={setChoice} />}
       {sync.error && <p role="alert">{sync.error}</p>}
