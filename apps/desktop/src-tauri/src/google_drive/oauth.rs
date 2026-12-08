@@ -20,6 +20,10 @@ use tokio::{
 mod build_config;
 const PACKAGED_CONFIG: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/google-oauth.json"));
 
+#[path = "../../google_oauth_config.rs"]
+mod config;
+use config::InstalledConfig;
+
 pub(crate) const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 const SLOT: &str = "google_drive_oauth";
 
@@ -32,16 +36,6 @@ pub(crate) struct OAuthConfig {
 enum SecretSource {
     Memory(Option<String>),
     External(std::path::PathBuf),
-}
-
-#[derive(Deserialize)]
-struct DesktopConfig {
-    installed: InstalledConfig,
-}
-#[derive(Deserialize)]
-struct InstalledConfig {
-    client_id: String,
-    client_secret: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -439,12 +433,7 @@ impl PendingAuthorization {
 }
 
 fn valid_token(token: &str) -> bool {
-    !token.is_empty()
-        && token.len() <= 4096
-        && token.is_ascii()
-        && !token
-            .chars()
-            .any(|character| character.is_control() || character.is_whitespace())
+    config::valid_secret(token)
 }
 
 fn now() -> Result<u64, DriveError> {
@@ -462,12 +451,7 @@ fn random_secret() -> Result<String, DriveError> {
 
 impl OAuthConfig {
     pub(super) fn new(client_id: String, client_secret: String) -> Result<Self, DriveError> {
-        if !client_id.ends_with(".apps.googleusercontent.com")
-            || client_id.len() <= ".apps.googleusercontent.com".len()
-            || client_id.len() > 512
-            || !client_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+        if !config::valid_client_id(&client_id)
             || (!client_secret.is_empty() && !valid_token(&client_secret))
         {
             return Err(DriveError::ConfigurationNeeded);
@@ -535,17 +519,7 @@ impl OAuthConfig {
 }
 
 fn external_config(path: &std::path::Path) -> Result<InstalledConfig, DriveError> {
-    use std::io::Read;
-    let input = std::fs::File::open(path).map_err(|_| DriveError::ConfigurationNeeded)?;
-    let mut bytes = Vec::new();
-    input
-        .take(16385)
-        .read_to_end(&mut bytes)
-        .map_err(|_| DriveError::ConfigurationNeeded)?;
-    if bytes.len() > 16384 {
-        return Err(DriveError::ConfigurationNeeded);
-    }
-    decode_config(&bytes)
+    config::read(path).map_err(|_| DriveError::ConfigurationNeeded)
 }
 
 #[test]
@@ -557,18 +531,5 @@ fn compiled_default_resolves_without_runtime_configuration() {
 }
 
 fn decode_config(bytes: &[u8]) -> Result<InstalledConfig, DriveError> {
-    if bytes.len() > 16384 {
-        return Err(DriveError::ConfigurationNeeded);
-    }
-    let config: DesktopConfig =
-        serde_json::from_slice(bytes).map_err(|_| DriveError::ConfigurationNeeded)?;
-    if config
-        .installed
-        .client_secret
-        .as_ref()
-        .is_some_and(|secret| !valid_token(secret))
-    {
-        return Err(DriveError::ConfigurationNeeded);
-    }
-    Ok(config.installed)
+    config::decode(bytes).map_err(|_| DriveError::ConfigurationNeeded)
 }

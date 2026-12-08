@@ -1639,26 +1639,16 @@ v1.1 GC／退役、OneDrive、M6 浏览器持久化与同步、干净机器及�
 
 ## Backend execution runner (#239)
 
-2026-12-02: The [backend runner](../scripts/test-rust.mjs) discovers the exact
-precompiled test artifacts for core, storage, dictionary and sync. It executes
-`preflight_24` exclusively first, then at most two executables concurrently,
-and finally Cargo doctests. One hard 60-second deadline covers all executable
-execution and doctests; compilation and warmup remain separate. Existing test
-assertions, V03 timing budgets and per-executable thread settings are preserved.
+2026-12-08: The [backend runner](../scripts/test-rust.mjs) executes locked Cargo
+tests for core, storage, dictionary and sync under one hard 60-second deadline,
+with process-tree termination on timeout. `pnpm rust:test:build` precompiles tests
+separately. Native CI uses test optimization level 1 and one test thread.
 
-Windows x64 validation with test optimization level 3, four test threads and the
-default file-backed V03 fixtures passes `pnpm rust:test:build` and the unchanged
-`pnpm test:rust` command (20.88 seconds wall time). The captured Cargo inventory
-matches all 42 executable runs exactly once; 346 tests pass with no failures,
-ignored tests or filters, and all four zero-test doctest packages complete. All
-nine V03 samples pass, with maximum transaction / writer times of 40.38 / 63.40 ms.
-Five [real-child runner regressions](../scripts/test-rust.test.mjs) cover artifact
-selection, exclusive preflight, bounded concurrency, doctests, failures, launch
-errors and shared-deadline process-tree termination. `pnpm test:tooling`,
-`pnpm test:docs`, Rust formatting and JavaScript syntax checks pass. Full logs and
-inventory checks are retained under `target/native-ci-runner/` in the validation
-worktree. Native CI recovery on macOS Intel and Windows ARM remains unverified;
-frontend and native application suites were not rerun for this runner-only change.
+Windows x64 validation with those settings passes 362 tests across 42 executables
+and all four doctest packages. Bulk sync-threshold fixtures commit their setup
+in a single transaction. All nine V03 samples observe contention and pass the
+existing timing budgets. Logs and source identity are retained under
+`target/remaining-sync-review/`; other-platform CI remains required.
 
 ## Google Drive review corrections (#239)
 
@@ -2027,27 +2017,36 @@ Windows x64 测试包包含用户提供的山水渔舟背景与暖黄色纸面�
 
 本次未重新打包、人工试听、验证其他平台或干净机器。英语播放速度沿用现有法语 WPM 基准，尚未进行英语速度标定。
 
-## Google Drive 状态、手动上传与空库引导（2026-12-08）
+## Google Drive 连接状态、模块边界与备份（2026-12-08）
 
 Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
-`target/review-diagnosis/implementation.patch`，被测源码身份、精确差异命令与
-执行证据见 `target/review-diagnosis/RESULTS.md`。
+`target/remaining-sync-review/implementation.patch`，被测源码身份、精确差异命令与
+执行证据见 `target/remaining-sync-review/RESULTS.md`。
 本地 outbox 写入后，数据库读取与后台状态刷新均显示待上传数量，包括仅手动模式；
 授权、离线、隔离及连接中的状态保持可见。手动立即同步允许上传，自动上传仍遵守
 防抖及最小间隔。空设备选择已有数据集先在隔离库核验完整检查点与增量，再只拉取，
 不发布设置操作或额外检查点；不完整增量保留原空库。完成拉取后持久保存状态与时间。
 两个阈值夹具在单个事务批量准备合法操作，并在封存／同步前提交。
 
+非空库首次 Merge 发布失败后，账号、已合并学习与待上传操作保留，目录仍未绑定，
+重启显示首次连接入口。已绑定设备的纯拉取记录成功时间及准确的待上传状态；
+空库完整引导记录成功状态。状态和客户端模式使用枚举，已有 IPC 字符串契约保持，
+错误在格式化前按类型分类，附加持久化失败保留原始原因。原生入口、状态、凭据、
+连接、命令、Drive 持久化和调度各自拥有实现；两种下载路径及构建／运行时 OAuth
+配置共用校验。便携 v6 与冲突／历史计数纳入 PR #239，完整保留稳定身份、冲突备选
+及已选／未选复习历史。CI 保持优化级别 1、单线程与串行 Cargo 执行。
+
 | 检查 | 结果与证据 |
 | --- | --- |
-| `pnpm rust:test:build` | 通过；独立预编译及准备 42 个可执行文件；`target/review-diagnosis/publication-backend-build.log` |
-| `pnpm test:rust` | 362 项通过，42 个可执行文件及四个 doctest 包完成，保留硬 60 秒执行限制；`target/review-diagnosis/publication-backend-tests.log` |
-| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 通过；`target/review-diagnosis/publication-native-build.log` |
-| `node scripts/test-rust.mjs --desktop-lib sync_runtime::tests:: --test-threads=1` | 15 项通过，包含状态刷新与完整／异常空库引导；`target/review-diagnosis/publication-native-runtime-tests.log` |
-| `node scripts/test-rust.mjs --desktop-lib sync_schedule::tests:: --test-threads=1` | 3 项通过，覆盖手动、自动、防抖与重启计时；`target/review-diagnosis/publication-native-schedule-tests.log` |
-| `node --test scripts/test-rust.test.mjs` | 5 项通过；执行上限、进程树清理及独占 V03 保持；`target/review-diagnosis/runner-tests.log` |
-| Playwright 同步相关九份测试文件，`--workers=2` | 47 项通过，覆盖连接、状态、设置、裁决、恢复及三语言／三主题；`target/review-diagnosis/sync-e2e.log` |
-| Rust 格式、文档及差异检查 | 结果与完整命令见 `target/review-diagnosis/RESULTS.md` |
+| `pnpm rust:test:build` | 通过；独立预编译 42 个可执行文件；`target/remaining-sync-review/publication-backend-build.log` |
+| `pnpm test:rust` | 362 项通过，42 个可执行文件及四个 doctest 包完成，保留硬 60 秒执行限制；`target/remaining-sync-review/publication-backend-tests.log` |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 通过；`target/remaining-sync-review/publication-native-build.log` |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime::tests:: --test-threads=1` | 17 项通过，包含首次 Merge 失败／旧状态重启恢复、状态刷新与完整／异常空库引导；`target/remaining-sync-review/publication-native-runtime-tests.log` |
+| `node scripts/test-rust.mjs --desktop-lib sync_schedule::tests:: --test-threads=1` | 3 项通过，覆盖手动、自动、防抖与重启计时；`target/remaining-sync-review/publication-native-schedule-tests.log` |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 39 项通过；私有编译期 OAuth 验收测试忽略；`target/remaining-sync-review/publication-native-google-tests.log` |
+| 严格后端 Clippy | 通过；`target/remaining-sync-review/publication-backend-clippy.log` |
+| Playwright 同步相关九份测试文件，`--workers=2` | `fa7f2032` 的 47 项 renderer fixture 证据保留于 `target/review-diagnosis/sync-e2e.log`；本次前端文件未变更 |
+| Rust 格式、文档及差异检查 | 结果与完整命令见 `target/remaining-sync-review/RESULTS.md` |
 
 本次验证限于本机存储、原生单元测试与 renderer fixture。真实 Google Drive 完整矩阵、
 跨计算机、其他平台及正式发行验收保留在 #231／#238；PR #239 保持草稿。

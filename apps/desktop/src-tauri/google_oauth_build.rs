@@ -1,46 +1,18 @@
-use std::{io::Read, path::Path};
+use std::path::Path;
+#[path = "google_oauth_config.rs"]
+mod config;
 
 pub fn stage(source: Option<&Path>, output: &Path) -> Result<(), &'static str> {
     let bytes = if let Some(source) = source {
-        let mut bytes = Vec::new();
-        std::fs::File::open(source)
-            .map_err(|_| "Desktop OAuth build configuration is unreadable")?
-            .take(16_385)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "Desktop OAuth build configuration is unreadable")?;
-        if bytes.len() > 16_384 {
-            return Err("Desktop OAuth build configuration exceeds its size limit");
-        }
-        let config: serde_json::Value = serde_json::from_slice(&bytes)
-            .map_err(|_| "Invalid Desktop OAuth build configuration")?;
-        let installed = &config["installed"];
-        let id = installed["client_id"]
-            .as_str()
-            .filter(|id| {
-                id.ends_with(".apps.googleusercontent.com")
-                    && id.len() > ".apps.googleusercontent.com".len()
-                    && id.len() <= 512
-                    && id
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-            })
-            .ok_or("Invalid Desktop OAuth build configuration")?;
-        let secret = match &installed["client_secret"] {
-            serde_json::Value::Null => None,
-            serde_json::Value::String(secret)
-                if !secret.is_empty()
-                    && secret.len() <= 4096
-                    && secret.is_ascii()
-                    && !secret.chars().any(|c| c.is_control() || c.is_whitespace()) =>
-            {
-                Some(secret)
+        let installed = config::read(source).map_err(|error| match error {
+            config::ConfigError::Unreadable => "Desktop OAuth build configuration is unreadable",
+            config::ConfigError::TooLarge => {
+                "Desktop OAuth build configuration exceeds its size limit"
             }
-            _ => return Err("Invalid Desktop OAuth build configuration"),
-        };
-        serde_json::to_vec(&serde_json::json!({"installed": {
-            "client_id": id, "client_secret": secret
-        }}))
-        .map_err(|_| "Could not encode Desktop OAuth build configuration")?
+            config::ConfigError::Invalid => "Invalid Desktop OAuth build configuration",
+        })?;
+        serde_json::to_vec(&serde_json::json!({"installed": installed}))
+            .map_err(|_| "Could not encode Desktop OAuth build configuration")?
     } else {
         Vec::new()
     };
@@ -68,6 +40,7 @@ mod tests {
             b"not-json fixture-secret".as_slice(),
             br#"{"web":{"client_id":"fixture.apps.googleusercontent.com"}}"#,
             br#"{"installed":{"client_id":"wrong","client_secret":"fixture-secret"}}"#,
+            br#"{"installed":{"client_id":"first.apps.googleusercontent.com","client_id":"second.apps.googleusercontent.com"}}"#,
         ] {
             std::fs::write(&source, bytes).unwrap();
             assert_eq!(

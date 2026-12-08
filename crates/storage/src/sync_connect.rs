@@ -564,9 +564,14 @@ pub async fn bootstrap_empty_sync_dataset<R: wire::RemoteSyncStore>(
     if !crate::sync_local_is_empty(db)? {
         return Ok(None);
     }
-    crate::synchronize_with_upload(db, remote, false)
-        .await
-        .map(Some)
+    let report = crate::synchronize_with_upload(db, remote, false).await?;
+    if report.status == crate::SyncStatus::UpToDate {
+        db.execute(
+            "UPDATE sync_state SET last_sync_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),status='synced' WHERE id=1",
+            [],
+        )?;
+    }
+    Ok(Some(report))
 }
 
 pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
@@ -668,44 +673,36 @@ async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
     )?;
     let mut checkpoints = Vec::new();
     let discovered = crate::sync_remote::list_all(remote, "").await?;
-    'commits: for object in discovered.iter().filter(|o| o.path.starts_with("commits/")) {
-        let decoded = wire::decode_json::<wire::CommitManifest>(
-            remote
-                .get(&object.path, wire::MAX_LINE_BYTES + 1)
-                .await
-                .map_err(crate::SyncError::Remote)?
-                .as_slice(),
-        );
-        let m = match decoded {
-            Ok(m) => m,
-            Err(wire::ProtocolError::Json(e)) if e.is_eof() => continue,
-            Err(e) => return Err(e.into()),
-        };
-        if object.path != format!("commits/{}.json", m.commit_id)
-            || m.dataset_id != metadata.dataset_id
-            || m.epoch != metadata.epoch
-        {
-            return Err(invalid("Invalid checkpoint path, dataset or epoch").into());
-        }
-        if m.commit_type != wire::CommitType::Checkpoint {
+    for object in discovered.iter().filter(|o| o.path.starts_with("commits/")) {
+        let manifest =
+            match crate::sync_download::read_manifest(remote, &object.path, &metadata, false)
+                .await?
+            {
+                crate::sync_download::ReadResult::Complete(manifest) => manifest,
+                crate::sync_download::ReadResult::Incomplete(_) => continue,
+                crate::sync_download::ReadResult::Invalid(detail) => {
+                    return Err(invalid(&detail).into());
+                }
+            };
+        if manifest.commit_type != wire::CommitType::Checkpoint {
             continue;
         }
-        let mut objects = Vec::new();
-        for o in &m.objects {
-            if !discovered.iter().any(|listed| listed.path == o.path) {
-                continue 'commits;
+        let objects = match crate::sync_download::read_objects(
+            remote,
+            &manifest,
+            &discovered,
+            false,
+        )
+        .await?
+        {
+            crate::sync_download::ReadResult::Complete(objects) => objects,
+            crate::sync_download::ReadResult::Incomplete(_) => continue,
+            crate::sync_download::ReadResult::Invalid(detail) => {
+                return Err(invalid(&detail).into());
             }
-            let bytes = remote
-                .get(&o.path, wire::object_limit(o.role))
-                .await
-                .map_err(crate::SyncError::Remote)?;
-            if bytes.len() < o.bytes as usize {
-                continue 'commits;
-            }
-            objects.push(bytes);
-        }
+        };
         checkpoints.push(wire::verify_checkpoint(
-            &m,
+            &manifest,
             &objects.iter().map(Vec::as_slice).collect::<Vec<_>>(),
         )?);
     }

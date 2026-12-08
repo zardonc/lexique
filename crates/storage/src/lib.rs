@@ -10,6 +10,7 @@ pub use sync::*;
 mod sync_apply;
 mod sync_checkpoint;
 mod sync_connect;
+mod sync_download;
 mod sync_engine;
 mod sync_history;
 mod sync_remote;

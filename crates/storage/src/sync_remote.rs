@@ -600,39 +600,17 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     let mut manifests = Vec::new();
     let mut waiting = None;
     for object in all.iter().filter(|o| o.path.starts_with("commits/")) {
-        let decoded = wire::decode_json::<CommitManifest>(
-            remote
-                .get(&object.path, wire::MAX_LINE_BYTES + 1)
-                .await
-                .map_err(SyncError::Remote)?
-                .as_slice(),
-        );
-        let m = match decoded {
-            Ok(m) => m,
-            Err(wire::ProtocolError::Json(e)) if e.is_eof() => {
-                if known
-                    .iter()
-                    .any(|(id, _)| object.path == format!("commits/{id}.json"))
-                {
-                    return quarantine(
-                        db,
-                        format!("Verified manifest {} was truncated", object.path),
-                    )
-                    .map_err(Into::into);
-                }
-                waiting = Some(format!("Waiting for complete {}", object.path));
-                continue;
-            }
-            Err(e) => return Err(e.into()),
-        };
-        if object.path != format!("commits/{}.json", m.commit_id)
-            || m.dataset_id != metadata.dataset_id
-            || m.epoch != metadata.epoch
+        let verified = known
+            .iter()
+            .any(|(id, _)| object.path == format!("commits/{id}.json"));
+        match crate::sync_download::read_manifest(remote, &object.path, &metadata, verified).await?
         {
-            return quarantine(db, format!("Invalid remote commit {}", object.path))
-                .map_err(Into::into);
+            crate::sync_download::ReadResult::Complete(manifest) => manifests.push(manifest),
+            crate::sync_download::ReadResult::Incomplete(detail) => waiting = Some(detail),
+            crate::sync_download::ReadResult::Invalid(detail) => {
+                return quarantine(db, detail).map_err(Into::into);
+            }
         }
-        manifests.push(m);
     }
     if !known.is_empty() && metadata != self::metadata(db)? {
         return quarantine(db, "Remote dataset metadata changed".into()).map_err(Into::into);
@@ -647,40 +625,17 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     let mut complete = Vec::new();
     let mut checkpoints = Vec::new();
     for m in manifests {
-        let mut objects = Vec::new();
-        let mut missing = false;
-        for descriptor in &m.objects {
-            if !all.iter().any(|o| o.path == descriptor.path) {
-                if known.iter().any(|(id, _)| id == &m.commit_id) {
-                    return quarantine(
-                        db,
-                        format!("Remote object {} was deleted", descriptor.path),
-                    )
-                    .map_err(Into::into);
-                }
-                waiting = Some(format!("Waiting for {}", descriptor.path));
-                missing = true;
-                break;
+        let verified = known.iter().any(|(id, _)| id == &m.commit_id);
+        let objects = match crate::sync_download::read_objects(remote, &m, &all, verified).await? {
+            crate::sync_download::ReadResult::Complete(objects) => objects,
+            crate::sync_download::ReadResult::Incomplete(detail) => {
+                waiting = Some(detail);
+                continue;
             }
-            let bytes = remote
-                .get(&descriptor.path, wire::object_limit(descriptor.role))
-                .await
-                .map_err(SyncError::Remote)?;
-            if bytes.len() < descriptor.bytes as usize
-                && !known.iter().any(|(id, _)| id == &m.commit_id)
-            {
-                waiting = Some(format!("Waiting for complete {}", descriptor.path));
-                missing = true;
-                break;
+            crate::sync_download::ReadResult::Invalid(detail) => {
+                return quarantine(db, detail).map_err(Into::into);
             }
-            if let Err(e) = wire::verify_object(descriptor, &bytes) {
-                return quarantine(db, format!("{}: {e}", descriptor.path)).map_err(Into::into);
-            }
-            objects.push(bytes);
-        }
-        if missing {
-            continue;
-        }
+        };
         let refs = objects.iter().map(Vec::as_slice).collect::<Vec<_>>();
         if m.commit_type == CommitType::Checkpoint {
             let checkpoint = wire::verify_checkpoint(&m, &refs)?;
@@ -795,8 +750,8 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     )?;
     if !upload {
         db.execute(
-            "UPDATE sync_state SET last_sync_at=?1,status='synced' WHERE id=1",
-            [now(db)?],
+            "UPDATE sync_state SET status=CASE WHEN EXISTS(SELECT 1 FROM sync_outbox WHERE published_at IS NULL) THEN 'pending_upload' ELSE 'synced' END,last_sync_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=1 AND drive_folder_id IS NOT NULL",
+            [],
         )?;
         return report(db, SyncStatus::UpToDate, applied, 0, None).map_err(Into::into);
     }

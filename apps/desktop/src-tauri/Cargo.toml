@@ -10,6 +10,7 @@ name = "lexique_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+serde.workspace = true
 tauri-build = { version = "2", features = [] }
 serde_json = "1"
 

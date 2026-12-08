@@ -1,0 +1,210 @@
+use crate::{
+    google_drive::{DriveError, GoogleDriveStore},
+    vocabulary::DatabasePath,
+};
+use lexique_sync as wire;
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub(super) struct DurableDrive {
+    pub(super) store: GoogleDriveStore,
+    pub(super) folder: String,
+    pub(super) database: PathBuf,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct DriveInventory {
+    pub(super) objects: Vec<wire::RemoteObject>,
+    pub(super) token: String,
+    #[serde(default)]
+    pub(super) rescanned_at: Option<i64>,
+}
+
+pub(super) fn rescan_due(inventory: &DriveInventory, now: i64) -> bool {
+    inventory
+        .rescanned_at
+        .is_none_or(|at| now < at || now.saturating_sub(at) >= 86_400)
+}
+
+pub(super) fn update_inventory(
+    objects: &mut Vec<wire::RemoteObject>,
+    page: &crate::google_drive::ChangePage,
+) {
+    if page.rescanned {
+        objects.clear();
+    }
+    objects.retain(|object| {
+        !page.removed_ids.contains(&object.object_id)
+            && !page
+                .objects
+                .iter()
+                .any(|changed| changed.object_id == object.object_id)
+    });
+    objects.extend(page.objects.iter().cloned());
+}
+
+pub(super) fn retain_anomaly(database: &Path, path: &str, reason: &str) -> Result<(), String> {
+    let db = crate::vocabulary::open(&DatabasePath(database.to_owned()))?;
+    db.execute("INSERT INTO sync_media_anomalies(path,reason) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET reason=excluded.reason", params![path,reason]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+impl wire::RemoteSyncStore for DurableDrive {
+    type Error = DurableError;
+    async fn list(
+        &self,
+        prefix: &str,
+        _cursor: Option<&str>,
+    ) -> Result<wire::RemotePage, Self::Error> {
+        let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
+            .map_err(DurableError::Storage)?;
+        let key = format!("sync-drive-inventory:{}", self.folder);
+        let json: Option<String> = db
+            .query_row("SELECT value FROM app_metadata WHERE key=?1", [&key], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        let cache: Option<DriveInventory> = json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        let now = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).timestamp();
+        let (mut objects, mut cursor, mut rescanned_at) = match cache {
+            Some(cache) if !rescan_due(&cache, now) => {
+                (cache.objects, Some(cache.token), cache.rescanned_at)
+            }
+            _ => (Vec::new(), None, None),
+        };
+        let token = loop {
+            let page = self.store.changes(cursor.as_deref()).await?;
+            if page.rescanned {
+                rescanned_at = Some(now);
+            }
+            update_inventory(&mut objects, &page);
+            if let Some(token) = page.new_start_page_token {
+                break token;
+            }
+            cursor = page.next_page_token;
+        };
+        let inventory = DriveInventory {
+            objects,
+            token,
+            rescanned_at,
+        };
+        let json =
+            serde_json::to_string(&inventory).map_err(|e| DurableError::Storage(e.to_string()))?;
+        let tx = db
+            .unchecked_transaction()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,json]).map_err(|e| DurableError::Storage(e.to_string()))?;
+        tx.execute(
+            "UPDATE sync_state SET drive_changes_page_token=?1 WHERE id=1 AND drive_folder_id=?2",
+            params![inventory.token, self.folder],
+        )
+        .map_err(|e| DurableError::Storage(e.to_string()))?;
+        tx.commit()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+        Ok(wire::RemotePage {
+            objects: inventory
+                .objects
+                .into_iter()
+                .filter(|object| object.path.starts_with(prefix))
+                .collect(),
+            next_cursor: None,
+        })
+    }
+    async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
+        let result = self.store.get(path, max).await;
+        if matches!(result, Err(DriveError::Conflict | DriveError::NotFound)) {
+            retain_anomaly(
+                &self.database,
+                path,
+                &result
+                    .as_ref()
+                    .err()
+                    .expect("Error was matched")
+                    .to_string(),
+            )
+            .map_err(|detail| DurableError::Retention {
+                cause: result.as_ref().err().expect("Error was matched").clone(),
+                detail,
+            })?;
+        }
+        result.map_err(Into::into)
+    }
+    async fn put_immutable(
+        &self,
+        path: &str,
+        bytes: &[u8],
+    ) -> Result<wire::PutOutcome, Self::Error> {
+        let existing = {
+            let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
+                .map_err(DurableError::Storage)?;
+            db.query_row(
+                "SELECT file_id FROM sync_upload_ids WHERE folder_id=?1 AND path=?2",
+                params![self.folder, path],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| DurableError::Storage(e.to_string()))?
+        };
+        let id = if let Some(id) = existing {
+            id
+        } else {
+            let id = self.store.generate_id().await?;
+            let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
+                .map_err(DurableError::Storage)?;
+            db.execute(
+                "INSERT INTO sync_upload_ids(folder_id,path,file_id) VALUES(?1,?2,?3)",
+                params![self.folder, path, id],
+            )
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
+            if path.starts_with("commits/") {
+                db.execute("UPDATE sync_batches SET commit_drive_file_id=?1 WHERE 'commits/'||commit_id||'.json'=?2", params![id,path]).map_err(|e| DurableError::Storage(e.to_string()))?;
+            } else {
+                db.execute("UPDATE sync_batches SET drive_file_id=?1 WHERE batch_id IN (SELECT b.batch_id FROM sync_batches b,json_each(b.manifest_json,'$.objects') o WHERE json_extract(o.value,'$.path')=?2)", params![id,path]).map_err(|e| DurableError::Storage(e.to_string()))?;
+            }
+            id
+        };
+        let result = self.store.put_reserved(path, bytes, &id).await;
+        if matches!(result, Err(DriveError::Conflict)) {
+            retain_anomaly(
+                &self.database,
+                path,
+                "Google Drive immutable object differs",
+            )
+            .map_err(|detail| DurableError::Retention {
+                cause: DriveError::Conflict,
+                detail,
+            })?;
+        }
+        result.map_err(Into::into)
+    }
+}
+
+#[derive(Debug)]
+pub(super) enum DurableError {
+    Drive(DriveError),
+    Storage(String),
+    Retention { cause: DriveError, detail: String },
+}
+impl From<DriveError> for DurableError {
+    fn from(e: DriveError) -> Self {
+        Self::Drive(e)
+    }
+}
+impl std::fmt::Display for DurableError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Drive(e) => write!(f, "{e}"),
+            Self::Storage(e) => write!(f, "Native sync storage failed: {e}"),
+            Self::Retention { cause, detail } => {
+                write!(f, "{cause}; could not retain media anomaly: {detail}")
+            }
+        }
+    }
+}
+impl std::error::Error for DurableError {}

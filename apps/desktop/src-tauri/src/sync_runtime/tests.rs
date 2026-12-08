@@ -1,8 +1,59 @@
 use super::*;
+use super::{
+    connection::bootstrap_empty_dataset,
+    credentials::{load_client, read_client, save_client},
+    drive::{DriveInventory, rescan_due, update_inventory},
+    state::{append_error, persisted_failure_state, retain_sync_error},
+    worker::native_cycle,
+};
+use crate::{
+    google_drive::DriveError, sync_schedule::Schedule, translation_store::CredentialStore,
+};
 use lexique_sync as wire;
+use rusqlite::Connection;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct PendingRemote(AtomicUsize);
+
+#[test]
+fn status_contract_serializes_existing_values_and_classifies_typed_errors() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let mut view = read_view(&db, false).unwrap();
+    view.state = SyncState::PendingUpload;
+    view.client_mode = super::state::ClientMode::Byo;
+    let serialized = serde_json::to_value(view).unwrap();
+    assert_eq!(serialized["state"], "pending_upload");
+    assert_eq!(serialized["client_mode"], "byo");
+    assert!(SyncState::read("unsupported-status".into()).is_err());
+    assert_eq!(
+        SyncFailure::from("Google Drive requires signing in again").state,
+        SyncState::Unavailable
+    );
+    let failure = SyncFailure::from(super::drive::DurableError::Retention {
+        cause: DriveError::Conflict,
+        detail: "fixture write failed".into(),
+    });
+    assert_eq!(failure.state, SyncState::Quarantined);
+    assert!(failure.message.contains("fixture write failed"));
+    for (error, expected) in [
+        (DriveError::Transport, SyncState::Offline),
+        (DriveError::Http(503), SyncState::Offline),
+        (
+            DriveError::ReauthorizationNeeded,
+            SyncState::ReauthorizationNeeded,
+        ),
+        (
+            DriveError::ConfigurationNeeded,
+            SyncState::ConfigurationNeeded,
+        ),
+        (DriveError::Conflict, SyncState::Quarantined),
+    ] {
+        let failure = SyncFailure::from(storage::SyncError::Remote(error.clone()));
+        assert_eq!(failure.state, expected);
+        assert!(failure.message.contains(&error.to_string()));
+    }
+}
 
 #[test]
 fn local_edits_show_pending_upload_in_manual_only_mode_without_hiding_failures() {
@@ -14,11 +65,11 @@ fn local_edits_show_pending_upload_in_manual_only_mode_without_hiding_failures()
     )
     .unwrap();
     let mut view = read_view(&db, false).unwrap();
-    assert_eq!(view.state, "synced");
+    assert_eq!(view.state, SyncState::Synced);
     storage::create_category(&db, "Pending category").unwrap();
     view.refresh(read_view(&db, false).unwrap());
     assert_eq!(view.pending, 1);
-    assert_eq!(view.state, "pending_upload");
+    assert_eq!(view.state, SyncState::PendingUpload);
     for status in [
         "offline",
         "reauthorization_needed",
@@ -28,10 +79,10 @@ fn local_edits_show_pending_upload_in_manual_only_mode_without_hiding_failures()
     ] {
         db.execute("UPDATE sync_state SET status=?1 WHERE id=1", [status])
             .unwrap();
-        assert_eq!(read_view(&db, false).unwrap().state, status);
-        view.state = status.into();
+        assert_eq!(read_view(&db, false).unwrap().state.as_str(), status);
+        view.state = SyncState::read(status.into()).unwrap();
         view.refresh(read_view(&db, false).unwrap());
-        assert_eq!(view.state, status);
+        assert_eq!(view.state.as_str(), status);
     }
     db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
         .unwrap();
@@ -40,10 +91,10 @@ fn local_edits_show_pending_upload_in_manual_only_mode_without_hiding_failures()
         [],
     )
     .unwrap();
-    view.state = "pending_upload".into();
+    view.state = SyncState::PendingUpload;
     view.refresh(read_view(&db, false).unwrap());
     assert_eq!(view.pending, 0);
-    assert_eq!(view.state, "synced");
+    assert_eq!(view.state, SyncState::Synced);
 }
 
 #[test]
@@ -138,16 +189,17 @@ fn unrecognized_storage_errors_preserve_persisted_quarantine() {
             "Frozen batch bytes are incomplete".into(),
         )),
     );
-    assert!(error.contains("Frozen batch bytes are incomplete"));
-    assert_eq!(
-        persisted_failure_state(&db, "Frozen batch bytes are incomplete"),
-        "quarantined"
+    assert!(
+        error
+            .to_string()
+            .contains("Frozen batch bytes are incomplete")
     );
+    assert_eq!(persisted_failure_state(&db, &error), SyncState::Quarantined);
     db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
         .unwrap();
     assert_eq!(
-        persisted_failure_state(&db, &DriveError::Transport.to_string()),
-        "offline"
+        persisted_failure_state(&db, &DriveError::Transport.into()),
+        SyncState::Offline
     );
 }
 
@@ -171,12 +223,12 @@ fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() 
     storage::initialize(&db).unwrap();
     let mut view = read_view(&db, false).unwrap();
     assert!(load_client(&Unreadable, &mut view).is_none());
-    assert_eq!(view.state, "reauthorization_needed");
+    assert_eq!(view.state, SyncState::ReauthorizationNeeded);
     assert!(view.error.unwrap().contains("DPAPI cannot decrypt"));
     let mut errors = Some("Original sync failure".into());
     append_error(&mut errors, "Secondary storage failure");
     assert_eq!(
-        errors.as_deref(),
+        errors.as_ref().map(ToString::to_string).as_deref(),
         Some("Original sync failure; Secondary storage failure")
     );
     for error in [
@@ -184,7 +236,7 @@ fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() 
         "Invalid local backup",
         "Could not retain sync retry timer",
     ] {
-        assert_eq!(failure_state(error), "unavailable");
+        assert_eq!(SyncFailure::from(error).state, SyncState::Unavailable);
     }
 }
 
@@ -221,7 +273,7 @@ fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recove
     let original = std::fs::read(&file).unwrap();
     let mut view = read_view(&db, false).unwrap();
     assert!(load_client(&credentials, &mut view).is_none());
-    assert_eq!(view.state, "reauthorization_needed");
+    assert_eq!(view.state, SyncState::ReauthorizationNeeded);
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert!(save_client(&credentials, Some("replacement.apps.googleusercontent.com")).unwrap());
     assert_eq!(
@@ -317,16 +369,16 @@ fn ipc_validates_all_payload_boundaries_and_provider_status_is_durable() {
         Some("provider@example.test")
     );
     assert_eq!(
-        failure_state("Google Drive requires signing in again"),
-        "reauthorization_needed"
+        SyncFailure::from(DriveError::ReauthorizationNeeded).state,
+        SyncState::ReauthorizationNeeded
     );
     assert_eq!(
-        failure_state("Google desktop OAuth configuration is needed"),
-        "configuration_needed"
+        SyncFailure::from(DriveError::ConfigurationNeeded).state,
+        SyncState::ConfigurationNeeded
     );
     assert_eq!(
-        failure_state("Google Drive immutable object differs"),
-        "quarantined"
+        SyncFailure::from(DriveError::Conflict).state,
+        SyncState::Quarantined
     );
 }
 
@@ -370,7 +422,7 @@ async fn shutdown_cancels_pending_native_network_without_losing_durable_outbox()
         interrupt.send_replace(1);
     };
     let (result, _) = tokio::join!(work, stop);
-    assert_eq!(result.unwrap_err(), "sync_cancelled");
+    assert_eq!(result.unwrap_err().state, SyncState::Cancelled);
     assert_eq!(remote.0.load(Ordering::SeqCst), 1);
     assert_eq!(lexique_storage::sync_outbox(&db).unwrap(), pending);
 }
@@ -457,6 +509,7 @@ struct BatchRemote {
     files: Mutex<std::collections::BTreeMap<String, Vec<u8>>>,
     requests: AtomicUsize,
     uploads: AtomicUsize,
+    fail_upload: AtomicBool,
 }
 impl wire::RemoteSyncStore for BatchRemote {
     type Error = std::io::Error;
@@ -495,6 +548,9 @@ impl wire::RemoteSyncStore for BatchRemote {
         path: &str,
         bytes: &[u8],
     ) -> Result<wire::PutOutcome, Self::Error> {
+        if self.fail_upload.load(Ordering::SeqCst) {
+            return Err(std::io::ErrorKind::ConnectionReset.into());
+        }
         self.requests.fetch_add(1, Ordering::SeqCst);
         self.uploads.fetch_add(1, Ordering::SeqCst);
         let mut files = self.files.lock().unwrap();
@@ -505,6 +561,85 @@ impl wire::RemoteSyncStore for BatchRemote {
         files.insert(path.into(), bytes.into());
         Ok(wire::PutOutcome::Created)
     }
+}
+
+#[tokio::test]
+async fn failed_first_merge_preserves_connect_controls_after_restart() {
+    let remote = BatchRemote::default();
+    let mut cloud = Connection::open_in_memory().unwrap();
+    storage::initialize(&cloud).unwrap();
+    let save = |db: &Connection, title: &str| {
+        storage::save_grammar(
+            db,
+            &storage::GrammarSaveRequest {
+                operation: title.replace(' ', "-"),
+                id: None,
+                revision: None,
+                title: title.into(),
+                body: title.into(),
+                category_ids: vec![],
+            },
+            100,
+        )
+        .unwrap();
+    };
+    save(&cloud, "Cloud note");
+    storage::synchronize(&mut cloud, &remote).await.unwrap();
+    let root = std::env::temp_dir().join(format!("lexique-first-merge-{}", std::process::id()));
+    assert!(!root.exists());
+    std::fs::create_dir(&root).unwrap();
+    let path = root.join("learning.sqlite3");
+    let mut local = Connection::open(&path).unwrap();
+    storage::initialize(&local).unwrap();
+    save(&local, "Local note");
+    local.execute("INSERT INTO app_metadata(key,value) VALUES('sync-account-email','provider@example.test')", []).unwrap();
+    remote.fail_upload.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        storage::connect_sync_dataset(
+            &mut local,
+            &remote,
+            storage::FirstConnectChoice::Merge,
+            |_| Ok(())
+        )
+        .await,
+        Err(storage::SyncError::Remote(_))
+    ));
+    assert_eq!(
+        persisted_failure_state(&local, &DriveError::Transport.into()),
+        SyncState::NeedsFirstConnect
+    );
+    assert_eq!(
+        persisted_failure_state(&local, &DriveError::ReauthorizationNeeded.into()),
+        SyncState::ReauthorizationNeeded
+    );
+    assert_eq!(
+        local
+            .query_row("SELECT status FROM sync_state WHERE id=1", [], |r| r
+                .get::<_, String>(0))
+            .unwrap(),
+        "disconnected"
+    );
+    for status in ["synced", "pending_upload", "offline"] {
+        local
+            .execute("UPDATE sync_state SET status=?1 WHERE id=1", [status])
+            .unwrap();
+        assert_eq!(
+            read_view(&local, false).unwrap().state,
+            SyncState::NeedsFirstConnect
+        );
+    }
+    drop(local);
+    let local = Connection::open(&path).unwrap();
+    let view = read_view(&local, false).unwrap();
+    let notes = storage::list_grammar(&local, "", "created-asc").unwrap();
+    drop(local);
+    std::fs::remove_dir_all(root).unwrap();
+    assert_eq!(view.state, SyncState::NeedsFirstConnect);
+    assert!(view.last_sync_at.is_none());
+    assert!(view.folder_id.is_none());
+    assert!(view.account_email.is_some());
+    assert!(view.pending > 0);
+    assert_eq!(notes.len(), 2);
 }
 
 #[tokio::test]
@@ -551,7 +686,7 @@ async fn native_cycle_preserves_protocol_quarantine_and_pending_learning() {
         let error = native_cycle(&mut db, &remote, true, &mut cancellation)
             .await
             .unwrap_err();
-        assert_eq!(failure_state(&error), "quarantined", "{error}");
+        assert_eq!(error.state, SyncState::Quarantined, "{error}");
         assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
         assert_eq!(
             storage::list_grammar(&db, "", "created-asc").unwrap().len(),
@@ -597,7 +732,7 @@ async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_
     assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
     assert!(storage::sync_outbox(&empty).unwrap().is_empty());
     let view = read_view(&empty, false).unwrap();
-    assert_eq!(view.state, "synced");
+    assert_eq!(view.state, SyncState::Synced);
     assert!(view.last_sync_at.is_some());
     let requests = remote.requests.load(Ordering::SeqCst);
     assert!(
@@ -741,6 +876,16 @@ async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_up
         schedule.due(start + Duration::from_secs(50), false),
         Some(true)
     );
+    db.execute("UPDATE sync_state SET drive_folder_id='connected-folder',last_sync_at='2026-12-01T00:00:00Z' WHERE id=1", []).unwrap();
+    let uploads = remote.uploads.load(Ordering::SeqCst);
+    let pulled = native_cycle(&mut db, &remote, false, &mut cancellation)
+        .await
+        .unwrap();
+    assert_eq!(pulled.status, storage::SyncStatus::PendingUpload);
+    assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+    let view = read_view(&db, false).unwrap();
+    assert_eq!(view.state, SyncState::PendingUpload);
+    assert_ne!(view.last_sync_at.as_deref(), Some("2026-12-01T00:00:00Z"));
     let report = native_cycle(&mut db, &remote, true, &mut cancellation)
         .await
         .unwrap();
