@@ -1,5 +1,19 @@
 # 骨架验证记录
 
+2026-12-08，PR #239 新 UI 适配源码 `e80c0a7b2a73fa3c0aee459dc733d0fa06b0df5c`
+整合 `main` 的 `ef54c3e184658ed739df9d16feab0e69a1a0bf62`：云端同步纳入独立设置分组，
+侧栏状态保留同步／设置／冲突入口，首次连接与修复复用主题 Dialog／Button。
+三语、三主题、360×600 窗口、隐藏分组、草稿保留、焦点恢复及电子墨水选中标签对比度均有回归覆盖。
+`pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm desktop:build --no-bundle` 通过；
+`pnpm test:e2e --workers=4` **693 项通过（8.5 分钟）**，见[最终浏览器日志](../target/pr239-ui/e2e-e80c0a7.log)。
+整合源码 `d4a2b3d` 的 `pnpm rust:test:build`、`pnpm test:rust` **361 项通过**及 rustfmt 通过，
+后续提交仅修改 UI／夹具；后端执行硬限仍为 60 秒，见[后端日志](../target/pr239-ui/rust-tests.log)。
+Windows x64 最终可执行文件的真实原生检查通过：同步状态与设置页、三主题、侧栏定位、
+自动同步间隔／主题的正常重启持久化；[原生结果](../target/review-fixes/pr239-ui-native-e80c0a7/sync-ui-results.json)
+与[清理结果](../target/review-fixes/pr239-ui-native-e80c0a7/cleanup.json)确认本次 host／worker／helper 均为零。
+Standards／Spec 均按仓库的审查不可用规则在本地完成，无剩余发现，见[审查记录](../target/pr239-ui/review.json)。
+本轮未重验全新 Google 授权、跨电脑真实 Drive、完整音频、其他平台原生或干净机器发行；PR 保持 draft。
+
 `ae10ad7` 的全部 11 项 CI 检查通过。Windows x64 真实 Drive A/B/C 验收在
 2026-12-02–03 UTC 完成：同账号授权、完整发布与空设备初始化、离线写入／重启／自动
 上传、复制副本换身份、冲突裁决、删除／晚到撤销及配额、元数据损坏／删除隔离与修复均通过。
