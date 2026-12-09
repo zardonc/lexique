@@ -214,7 +214,7 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
       <Button className="nav-toggle" variant="ghost" size="icon" disabled={backupPaused || notesBusy} aria-label={collapsed ? text.expand : text.collapse} aria-expanded={!collapsed} onClick={state.toggleCollapsed}><ToggleIcon size={18} aria-hidden="true" /></Button>
     </WindowTitlebar><fieldset className="backup-controls" disabled={backupPaused || notesBusy}><Header text={text} preferences={preferences} navigation={navigation} onLocal={selection.local} selectionError={selection.error} /></fieldset></div>
     <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage}
-      footer={<SyncSidebar sync={state.sync} locale={locale} disabled={backupPaused || notesBusy} onSettings={state.openSyncSettings} onConflicts={() => navigation.changePage(8)} />} />
+      footer={<SyncSidebar sync={state.sync} locale={locale} localeReady={!preferences.disabled} disabled={backupPaused || notesBusy} onSettings={state.openSyncSettings} onConflicts={() => navigation.changePage(8)} />} />
     <div className="workspace">
       <main id="main-content" tabIndex={-1}>
         {page !== 5 && <h1 id="main-page-heading">{page === 8 ? syncMessages[locale].conflicts : text.modules[page]}</h1>}<StartupFeedback runtime={runtime} status={startup} locale={locale} />

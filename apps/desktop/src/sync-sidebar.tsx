@@ -6,17 +6,17 @@ import type { Locale } from './content';
 import type { SyncController } from './use-sync';
 import { syncMessages } from './sync-content';
 
-export function SyncSidebar({ sync, locale, disabled, onSettings, onConflicts }: {
-  readonly sync: SyncController; readonly locale: Locale; readonly disabled?: boolean; readonly onSettings: () => void; readonly onConflicts: () => void;
+export function SyncSidebar({ sync, locale, localeReady, disabled, onSettings, onConflicts }: {
+  readonly sync: SyncController; readonly locale: Locale; readonly localeReady: boolean; readonly disabled?: boolean; readonly onSettings: () => void; readonly onConflicts: () => void;
 }) {
   const text = syncMessages[locale], view = sync.view;
   const notify = useToast(), notifiedReplica = useRef<string | null>(null);
   useEffect(() => {
-    if (view?.replica_rotated && notifiedReplica.current !== view.replica_id) {
+    if (localeReady && view?.replica_rotated && notifiedReplica.current !== view.replica_id) {
       notifiedReplica.current = view.replica_id;
       notify(text.replicaHint);
     }
-  }, [view, text.replicaHint, notify]);
+  }, [view, text.replicaHint, localeReady, notify]);
   const state = view && !sync.error ? text.states[view.state] : text.states.unavailable;
   const label = view?.conflicts ? `${text.conflicts} · ${view.conflicts}` : view?.state === 'pending_upload' ? `${state} · ${view.pending}` : state;
   function activate() {

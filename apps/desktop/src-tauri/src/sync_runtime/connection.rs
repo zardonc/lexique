@@ -292,11 +292,6 @@ impl Backend {
         self.app
             .state::<crate::speech_tasks::SpeechTasks>()
             .wake()?;
-        Ok(SyncResponse::Status(
-            self.view
-                .lock()
-                .map_err(|_| "Sync status unavailable")?
-                .clone(),
-        ))
+        self.status_response()
     }
 }

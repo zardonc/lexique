@@ -1,6 +1,30 @@
 import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 import { syncView } from './sync-fixture';
+import { syncMessages } from '../src/sync-content';
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`portable-copy notice waits for saved ${locale} preferences`, async ({ page }) => {
+    const view = { ...syncView, replica_rotated: true };
+    await nativeFixture(page, {
+      sync_status: [{ gate: 'sync', value: view }],
+      interface_preferences: [{ gate: 'preferences', value: { locale, theme: 'neo_ink' } }],
+    });
+    await page.goto('/');
+    await expect.poll(() => page.evaluate(() => window.testNative.calls.some((call) => call.command === 'sync_status'))).toBe(true);
+    await page.evaluate(() => window.testNative.release('sync'));
+    await expect(page.locator('.sync-sidebar')).toContainText('已同步');
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await page.locator('.success-toast [role="status"]').textContent()).toBe('');
+    await page.evaluate(() => window.testNative.release('preferences'));
+    const translated = page.getByRole('region', { name: 'Notifications', exact: true });
+    await expect(translated.getByRole('status')).toHaveText(syncMessages[locale].replicaHint);
+    await translated.getByRole('button', { name: locale === 'en' ? 'Close' : 'Fermer', exact: true }).click();
+    await page.evaluate((value) => window.testNative.emit('lexique-sync-status', value), { ...view, pending: 1, state: 'pending_upload' });
+    await expect(page.locator('.sync-sidebar')).toContainText(syncMessages[locale].states.pending_upload);
+    await expect(translated).toBeHidden();
+  });
+}
 
 test('portable-copy notice appears on startup once per replica without opening settings', async ({ page }) => {
   const view = { ...syncView, replica_rotated: true };

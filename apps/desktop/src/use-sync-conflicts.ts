@@ -41,7 +41,7 @@ export function useSyncConflicts(runtime: RuntimeAdapter, sync: SyncController) 
     if (draft?.kind !== 'vocabulary' || draft.value.more_examples.length >= 100) return;
     setDraft({ ...draft, value: { ...draft.value, more_examples: [...draft.value.more_examples, example] } });
   }
-  return { items, selected, draft, loading, error, resolved, stale, dirty, deletion, canSelectBranch,
+  return { items, selected, draft, loading, error, resolved, stale, dirty, canSelectBranch,
     canMergeBranch: (branch: SyncConflict['branch_a']) => !deletion && canMergeSyncValue(branch.value),
     canAddExamples: !deletion && draft?.kind === 'vocabulary', busy: sync.busy, clear, open,
     change: (value: ConflictValue) => { if (!deletion) setDraft(value); }, addExample,

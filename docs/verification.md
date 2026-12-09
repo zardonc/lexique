@@ -2093,3 +2093,20 @@ Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
 本节为 Windows x64 本机存储、原生单元测试与 renderer fixture 证据。真实 Google Drive 完整矩阵、
 跨计算机及其他平台未在本节执行，#231／#238 的正式验收仍开放，PR #239 保持草稿。
 保留既有前端主 JS 块超过 500 KB 的构建提示；便携备份 v6 与冲突／历史计数属于已确认范围。
+
+## 同步启动通知语言就绪（2026-12-08）
+
+复制目录的身份提示在界面偏好就绪后使用保存的语言显示，同一 replica 的状态更新不重复通知。
+原生连接复用统一状态回复；冲突编辑器仅公开实际使用的操作能力。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| Playwright 同步相关九份测试文件，`--workers=2` | 58 项通过，包含同步状态先于英语／法语偏好返回、加载期间无通知、就绪后正确语言及去重；`target/sync-locale-review/frontend-{tests,additional-tests}.log` |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/sync-locale-review/{lint,typecheck,build}.log` |
+| 原生 release 独立预编译、同步运行时测试 | 命令、提交身份及结果见 `target/sync-locale-review/RESULTS.md` |
+| Rust 格式、文档与差异检查 | 命令及完整补丁见 `target/sync-locale-review/RESULTS.md` |
+
+### 验证限制
+
+本节为 Windows x64 renderer fixture 与原生单元测试证据。真实 Google Drive、跨计算机及其他平台
+验收仍在 #231／#238；PR #239 保持草稿，发布提交的 CI 结果单独验收。
