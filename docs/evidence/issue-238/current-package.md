@@ -1,4 +1,44 @@
-# Current Windows x64 acceptance package
+# Windows x64 acceptance packages
+
+## Dual-device package at 4e23be8
+
+The [new portable ZIP](../../../target/issue-238-two-device-4e23be8/package/Lexique-0.1.0-windows-x64-portable.zip)
+is built from `4e23be8a20b32ffd5059c6b357e3c7d8b261d61c`, including the real-provider
+corrections through native runtime `9644a70`. It contains 188 verified files,
+53,359,501 compressed bytes and 289,486,302 installed bytes. SHA256:
+`e4650653567b09b2c04660e3cb6ce41aa4fd629706fbea96fa41d8c1351319ff`.
+The original packages and prior synthetic devices remain preserved.
+
+Use the [Chinese dual-device acceptance steps](../../../target/issue-238-two-device-4e23be8/双设备验收步骤.md)
+on A/B with the same external Desktop OAuth configuration and Google account.
+Each device extracts the same ZIP into an independent writable directory.
+Configuration, credentials and learning data are absent from the delivery.
+
+`pnpm test:native:fixtures`, `pnpm desktop:build --no-bundle` and
+`python -X utf8 scripts/package_portable.py --output-dir target/issue-238-two-device-4e23be8/package`
+passed using pinned Cargo/pnpm, portable Python and MSVC. The locked native build
+used the packaged custom protocol; external OAuth configuration was unset.
+ZIP readback and CRC checks passed. Actual client and prior A/B/C token values
+matched zero bytes in the package, current renderer and build/evidence outputs
+(91 files plus one archive, 317,472,466 audited bytes).
+
+Two fresh ZIP extractions ran through native WebView2/SQLite schema 24. A queried
+`école`, saved a synthetic note and bilingual example; B remained empty. Replica
+identities differed. Normal restart retained A's exact note/source/example,
+replica and entire pending outbox row/provenance. All three owned launches exited
+normally. [Delivery receipt](../../../target/issue-238-two-device-4e23be8/delivery.json),
+[restart readback](../../../target/issue-238-two-device-4e23be8/smoke-restart.json),
+[outbox equality](../../../target/issue-238-two-device-4e23be8/smoke-outbox-after.json)
+and [credential audit](../../../target/issue-238-two-device-4e23be8/credential-audit.json)
+retain the results; build and fixture logs are alongside them.
+
+This new ZIP has not yet completed cross-computer real Google Drive acceptance.
+Its text-only package has no speech bundle. Listening/full-audio, production
+OAuth review, other-platform, clean-machine and release gates remain open.
+The earlier rebuilt-native [real Drive evidence](real-drive.md) retains its own
+source/platform attribution. #238 remains open and PR #239 remains draft.
+
+## Earlier package at 20b83f3
 
 Date: 2026-12-02. Build source: `20b83f3d4936e0c214ae6cf1573ccca4091a14cc`.
 Runtime source: `a01a5451e94987f8142f7590a5b8493f4af9c2b3`.

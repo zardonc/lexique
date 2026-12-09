@@ -1,5 +1,12 @@
 # 骨架验证记录
 
+新增源码 `4e23be8` 的 Windows x64 双设备测试 ZIP：53,359,501 字节，188 文件及 ZIP
+回读/CRC 通过。两份独立解压包的原生 WebView2/SQLite schema 24 启动、查词/保存/例句、
+B 空库隔离、A 正常重启后内容/副本身份/完整 pending outbox 保留通过，测试进程正常退出。
+客户端原值与此前 A/B/C 实际令牌对新包/前端/构建输出审计零命中；OAuth 配置未参与构建。
+新 ZIP 已准备好，跨电脑真实 Drive 与完整音频验收仍待执行，见
+[双设备测试包与步骤](evidence/issue-238/current-package.md#dual-device-package-at-4e23be8)。
+
 2026-12-08，PR #239 新 UI 适配源码 `e80c0a7b2a73fa3c0aee459dc733d0fa06b0df5c`
 整合 `main` 的 `ef54c3e184658ed739df9d16feab0e69a1a0bf62`：云端同步纳入独立设置分组，
 侧栏状态保留同步／设置／冲突入口，首次连接与修复复用主题 Dialog／Button。
