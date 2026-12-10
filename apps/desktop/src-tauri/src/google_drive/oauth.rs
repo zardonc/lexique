@@ -100,6 +100,7 @@ impl OAuth {
     }
 
     pub(crate) async fn begin(&self) -> Result<PendingAuthorization, DriveError> {
+        self.config.require_secret()?;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|_| DriveError::Transport)?;
@@ -154,10 +155,8 @@ impl OAuth {
     async fn token_request(&self, form: &[(&str, &str)]) -> Result<TokenResponse, DriveError> {
         let mut form = form.to_vec();
         form.push(("client_id", self.config.client_id.as_str()));
-        let secret = self.config.client_secret()?;
-        if let Some(secret) = &secret {
-            form.push(("client_secret", secret.as_str()));
-        }
+        let secret = self.config.require_secret()?;
+        form.push(("client_secret", secret.as_str()));
         let mut encoded = Url::parse("http://localhost/").map_err(|_| DriveError::InvalidInput)?;
         encoded.query_pairs_mut().extend_pairs(&form);
         let response = self
@@ -482,6 +481,9 @@ impl OAuthConfig {
             }),
         };
         if let Some(byo) = byo {
+            if byo.client_secret()?.is_some() {
+                return Ok(byo);
+            }
             return match default {
                 Ok(config) if config.client_id == byo.client_id => Ok(config),
                 _ => Ok(byo),
@@ -492,6 +494,16 @@ impl OAuthConfig {
 
     pub(crate) fn byo(client_id: String) -> Result<Self, DriveError> {
         Self::new(client_id, String::new())
+    }
+
+    pub(crate) fn settings(client_id: String, client_secret: String) -> Result<Self, DriveError> {
+        let config = Self::new(client_id, client_secret)?;
+        config.require_secret()?;
+        Ok(config)
+    }
+
+    fn require_secret(&self) -> Result<String, DriveError> {
+        self.client_secret()?.ok_or(DriveError::ConfigurationNeeded)
     }
 
     pub(crate) fn from_external(path: &std::path::Path) -> Result<Self, DriveError> {

@@ -35,9 +35,13 @@ test('all response envelopes and nested payloads reject undeclared fields', () =
   expect(syncResponseSchema.safeParse({ kind: 'card_history', data: [{ record_type: 'newer_version', payload: {} }] }).success).toBe(false);
 });
 
-test('BYO requests accept only the native client ID format and never accept a client secret', () => {
-  expect(syncActionSchema.safeParse({ action: 'client', client_id: 'fixture-desktop.apps.googleusercontent.com' }).success).toBe(true);
-  expect(syncActionSchema.safeParse({ action: 'client', client_id: null }).success).toBe(true);
+test('BYO requests require a valid client ID and secret together', () => {
+  const configured = { action: 'client', client_id: 'fixture-desktop.apps.googleusercontent.com', client_secret: 'fixture-secret' };
+  expect(syncActionSchema.safeParse(configured).success).toBe(true);
+  expect(syncActionSchema.safeParse({ action: 'client', client_id: null, client_secret: null }).success).toBe(true);
   expect(syncActionSchema.safeParse({ action: 'client', client_id: 'invalid' }).success).toBe(false);
-  expect(syncActionSchema.safeParse({ action: 'client', client_id: 'fixture-desktop.apps.googleusercontent.com', client_secret: 'unexpected-field' }).success).toBe(false);
+  for (const client_secret of ['', 'has whitespace', '秘密', 'x'.repeat(4097), null, undefined]) {
+    expect(syncActionSchema.safeParse({ ...configured, client_secret }).success).toBe(false);
+  }
+  expect(syncActionSchema.safeParse({ ...configured, client_id: null }).success).toBe(false);
 });

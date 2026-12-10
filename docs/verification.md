@@ -2117,3 +2117,25 @@ Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
 
 本节为 Windows x64 renderer fixture 与原生单元测试证据。真实 Google Drive、跨计算机及其他平台
 验收仍在 #231／#238；PR #239 保持草稿，发布提交的 CI 结果单独验收。
+
+## Google OAuth 设置内配置（2026-12-10）
+
+设置页支持同时填写 Client ID 和 Client Secret，通过现有原生加密凭据存储保存。
+旧的仅 ID 配置缺少密钥时在打开浏览器前报配置缺失；授权码交换和令牌刷新都携带密钥。
+完整操作和安全边界见 [配置说明](evidence/issue-239/oauth-settings-2026-12-10.md)。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 修复前回归 | 密钥输入框断言失败；`target/oauth-settings-red.log` |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；保留既有大于 500 KB 的 chunk 提示 |
+| Playwright，`--workers=3` | 705 项通过；`target/oauth-settings-sync-e2e.log` |
+| 原生 release 独立预编译 | 通过；`target/oauth-settings-native-build.log` |
+| 原生 Google Drive／运行时测试 | 分别 39／19 项通过，使用既有硬 60 秒 runner；`target/oauth-settings-{google,runtime}-tests.log` |
+| `pnpm rust:test:build` | 通过；`target/oauth-settings-rust-precompile.log` |
+| `pnpm test:rust` | 未通过：首次 V03 事务 142.168 ms 超过 100 ms；`target/oauth-settings-rust-tests.log`。构建与浏览器测试结束后再次运行，在 sync_engine 阶段触发累计 60 秒上限；`target/oauth-settings-rust-tests-isolated.log`。未放宽阈值或超时，原因尚未确定 |
+| Windows x64 Lite 包及真实原生 UI | 打包成功并校验 188 个文件；实际包保存合成配置、检查加密文件、正常退出／重启及恢复默认通过；`target/review-fixes/oauth-settings-native-20261210/sync-ui-results.json`，夹具清理后无所属进程 |
+
+新包位于主仓库 `target/pr239-oauth-settings-20261210/package/`，私人 OAuth 配置未内置。
+旧 `target/pr239-multidevice-6b9aae5/` 内测试包和本地测试数据已清空，清除 3 个对应的
+本机安装标记；空目录因其他进程占用保留，未终止无关进程。清理记录见新交付目录的 `cleanup.json`。
+本轮没有真实 Client Secret，真实 Google 登录、Drive 读写、跨计算机同步及其他平台仍待验收。

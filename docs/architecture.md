@@ -232,6 +232,10 @@ Windows 缓存以能力目录句柄及 nofollow 打开目录／文件，写入�
 
 仓库中的配置仅包含构建、测试和应用标识，不包含部署配置、凭据、用户数据、服务端点或 OAuth 客户端配置。真实设置在运行时注入并与秘密分开保存；#235 的默认 Desktop OAuth 客户端可通过 `LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG` 从私有 JSON 在编译时注入原生二进制，运行时外部配置和 BYO 可覆盖默认值。客户端配置不进入版本控制、日志、SQLite 或 `VITE_*` 前端；访问／刷新令牌仅保存在受保护的系统凭据边界。
 
+设置页的 BYO Client ID／Client Secret 经严格 IPC 校验后，以同一 JSON 记录写入既有 `google_drive_client` 加密凭据槽，Windows 使用 DPAPI，macOS 使用既有系统凭据存储。前端仅在编辑和提交期间持有输入，保存成功清空；状态响应不回传客户端值，SQLite、浏览器存储和学习备份不保存这份配置。相同配置不撤销已有授权；任一值更换或恢复默认配置时清除旧 OAuth 令牌并要求重新连接，保留学习与待上传操作。完整 BYO 配置优先于同 Client ID 的外部／内置默认配置；缺少 Client Secret 时在授权和令牌刷新前返回配置提示。
+
+读取仍接受旧凭据槽中的单独 Client ID，但继续登录前须在设置中补全密钥或使用匹配的默认配置。旧版客户端不能读取新的双字段记录；若需回退，先在新版设置中恢复默认配置，再在旧版重新配置和登录。此变更不修改学习库 schema 或云端数据协议。
+
 安装器、签名、公证、更新和完整默认离线资源尚未就绪，`bundle.active` 因此关闭。开发图标是随骨架提供的原创临时 L 字形，不代表最终品牌。`pnpm desktop:build` 仅编译程序，不声称生成完整可分发安装包。CI 对四个系统 / 架构做编译检查，不能替代实际安装、首装断网和 TTS 验收。
 
 依据：[Tauri Vite 配置](https://v2.tauri.app/start/frontend/vite/)、[命令调用](https://v2.tauri.app/develop/calling-rust/)、[权限能力](https://v2.tauri.app/security/capabilities/)。

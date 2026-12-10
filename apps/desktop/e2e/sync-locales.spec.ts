@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 import { syncView } from './sync-fixture';
 import { noteConflict } from './sync-conflict-fixture';
+import { syncMessages } from '../src/sync-content';
 
 const cases = [
   { locale: 'zh', title: '云端同步（Google Drive）', conflicts: '同步冲突' },
@@ -24,6 +25,9 @@ for (const item of cases) for (const theme of themes) {
     await page.locator('.sidebar > button[data-page="7"]').click();
     await page.getByRole('tab', { name: item.title, exact: true }).click();
     await expect(page.getByRole('region', { name: item.title, exact: true })).toContainText('fixture@example.invalid');
+    const panel = page.getByRole('region', { name: item.title, exact: true });
+    await panel.getByText(syncMessages[item.locale].advanced, { exact: true }).click();
+    await expect(panel.getByLabel(syncMessages[item.locale].clientSecret, { exact: true })).toHaveAttribute('type', 'password');
     await expect(page.locator('.app')).toHaveCSS('background-color', theme.color);
     const root = resolve('../../target/pr239-ui/screens'); await mkdir(root, { recursive: true });
     await page.screenshot({ path: resolve(root, `${item.locale}-${theme.theme}-settings.png`), fullPage: true });

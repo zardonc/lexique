@@ -27,16 +27,49 @@ async fn retry_after_http_dates_are_honored() {
 }
 
 #[tokio::test]
-async fn secretless_byo_refresh_omits_the_client_secret() {
-    let service = mock(vec![(200, "", token("new-access", None))]).await;
+async fn legacy_client_id_only_configuration_requires_settings_before_login_or_refresh() {
+    let service = mock(vec![]).await;
     let oauth = OAuth::new(
         OAuthConfig::byo("fixture.apps.googleusercontent.com".into()).unwrap(),
         saved_tokens(0),
     )
     .unwrap()
     .with_endpoints(&service.url);
-    assert!(oauth.access_token().await.is_ok());
-    assert!(!service.requests.lock().unwrap()[0].contains("client_secret"));
+    assert_eq!(
+        oauth.begin().await.err(),
+        Some(DriveError::ConfigurationNeeded)
+    );
+    assert_eq!(
+        oauth.access_token().await.err(),
+        Some(DriveError::ConfigurationNeeded)
+    );
+    assert!(service.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn settings_client_secret_is_sent_on_refresh() {
+    let service = mock(vec![(200, "", token("new-access", None))]).await;
+    let config = OAuthConfig::settings(
+        "fixture.apps.googleusercontent.com".into(),
+        "settings-secret".into(),
+    )
+    .unwrap();
+    let credentials = saved_tokens(0);
+    let oauth = OAuth::new(config, credentials.clone())
+        .unwrap()
+        .with_endpoints(&service.url);
+    oauth.access_token().await.unwrap();
+    let requests = service.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].contains("client_secret=settings-secret"));
+    assert!(requests[0].contains("grant_type=refresh_token"));
+    assert!(
+        !credentials
+            .read("google_drive_oauth")
+            .unwrap()
+            .unwrap()
+            .contains("settings-secret")
+    );
 }
 
 #[tokio::test]
@@ -1132,6 +1165,7 @@ async fn loopback_authorization_exchanges_pkce_and_saves_only_native_credentials
             .collect();
     assert_eq!(form["code"], "fixture-code");
     assert_eq!(form["grant_type"], "authorization_code");
+    assert_eq!(form["client_secret"], "fixture-secret");
     use base64::Engine;
     use sha2::Digest;
     assert_eq!(
@@ -1148,8 +1182,8 @@ async fn loopback_authorization_exchanges_pkce_and_saves_only_native_credentials
     );
 }
 
-#[test]
-fn byo_configuration_supports_native_secretless_clients() {
+#[tokio::test]
+async fn settings_configuration_requires_both_values_and_overrides_same_id_defaults() {
     let config = OAuthConfig::resolve(Some(
         OAuthConfig::new(
             "fixture.apps.googleusercontent.com".into(),
@@ -1159,7 +1193,19 @@ fn byo_configuration_supports_native_secretless_clients() {
     ))
     .unwrap();
     assert_eq!(config.client_id, "fixture.apps.googleusercontent.com");
-    assert!(OAuthConfig::new("fixture.apps.googleusercontent.com".into(), String::new()).is_ok());
+    assert!(
+        OAuthConfig::settings("fixture.apps.googleusercontent.com".into(), String::new()).is_err()
+    );
+    let config = OAuthConfig::resolve_sources(Some(config), None,
+        br#"{"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"default-secret"}}"#).unwrap();
+    let service = mock(vec![(200, "", token("new-access", None))]).await;
+    OAuth::new(config, saved_tokens(0))
+        .unwrap()
+        .with_endpoints(&service.url)
+        .access_token()
+        .await
+        .unwrap();
+    assert!(service.requests.lock().unwrap()[0].contains("client_secret=fixture-client-secret"));
 }
 
 #[tokio::test]

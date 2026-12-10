@@ -1,6 +1,6 @@
 /* global process, window */
 import assert from 'node:assert/strict';
-import { cp, writeFile } from 'node:fs/promises';
+import { cp, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { expect } from '@playwright/test';
 import { native24Fixture } from './native-24-harness.mjs';
@@ -23,6 +23,15 @@ try {
   await panel.getByLabel('自动同步', { exact: true }).selectOption('15');
   await expect(panel.getByLabel('自动同步', { exact: true })).toHaveValue('15');
   evidence.checks.push('Native sync status and settings group; interval persisted through native IPC');
+  if (!await panel.getByLabel('自定义 OAuth Client ID', { exact: true }).isVisible()) await panel.getByText('高级', { exact: true }).click();
+  await panel.getByLabel('自定义 OAuth Client ID', { exact: true }).fill('fixture.apps.googleusercontent.com');
+  await panel.getByLabel('Client Secret（客户端密钥）', { exact: true }).fill('native-fixture-client-secret');
+  await panel.getByRole('button', { name: '使用此客户端', exact: true }).click();
+  await expect(panel.getByLabel('Client Secret（客户端密钥）', { exact: true })).toHaveValue('');
+  await expect(panel.getByRole('status')).toContainText('自定义客户端配置已保存在本机');
+  const saved = await readFile(join(destination, 'Lexique-data/config/service-credentials.json'), 'utf8');
+  assert.ok(!saved.includes('native-fixture-client-secret') && !saved.includes('fixture.apps.googleusercontent.com'));
+  evidence.checks.push('Settings saved both client values through native IPC into encrypted storage and cleared the fields');
   for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
     await chooseInterface(page, 'theme', theme);
     await expect(panel).toBeVisible();
@@ -36,6 +45,13 @@ try {
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'gray_eink');
   await openSettings(page, 'sync');
   await expect(page.getByRole('region', { name: '云端同步（Google Drive）' }).getByLabel('自动同步', { exact: true })).toHaveValue('15');
+  const restarted = page.getByRole('region', { name: '云端同步（Google Drive）' });
+  await restarted.getByText('高级', { exact: true }).click();
+  await expect(restarted.getByRole('status')).toContainText('自定义客户端配置已保存在本机');
+  assert.equal((await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_status'))).client_mode, 'byo');
+  await restarted.getByRole('button', { name: '使用默认配置', exact: true }).click();
+  await expect(restarted.getByRole('status')).not.toBeVisible();
+  evidence.checks.push('Normal restart retained native client configuration; restoring defaults cleared it');
   evidence.checks.push('Normal native restart retained theme and sync interval');
   await fixture.stop(true);
   evidence.passed = true;

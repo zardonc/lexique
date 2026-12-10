@@ -1,7 +1,7 @@
 use super::*;
 use super::{
     connection::bootstrap_empty_dataset,
-    credentials::{load_client, read_client, save_client},
+    credentials::{load_client, read_client, read_oauth_config, save_client},
     drive::{DriveInventory, rescan_due, update_inventory},
     state::{append_error, persisted_failure_state, retain_sync_error},
     worker::native_cycle,
@@ -230,19 +230,52 @@ fn unchanged_byo_client_keeps_tokens_and_reloads_after_restart() {
     }
     let credentials = Credentials::default();
     let client = "fixture.apps.googleusercontent.com";
-    assert!(save_client(&credentials, Some(client)).unwrap());
+    assert!(save_client(&credentials, Some(client), Some("fixture-secret")).unwrap());
     credentials
         .write("google_drive_oauth", "retained-token")
         .unwrap();
     assert_eq!(read_client(&credentials).unwrap().as_deref(), Some(client));
-    assert!(!save_client(&credentials, Some(client)).unwrap());
+    assert!(!save_client(&credentials, Some(client), Some("fixture-secret")).unwrap());
     assert_eq!(
         credentials.read("google_drive_oauth").unwrap().as_deref(),
         Some("retained-token")
     );
-    assert!(save_client(&credentials, None).unwrap());
+    let config = read_oauth_config(&credentials).unwrap().unwrap();
+    assert!(crate::google_drive::OAuth::new(config, Arc::new(Credentials::default())).is_ok());
+    assert!(save_client(&credentials, Some(client), Some("")).is_err());
+    assert_eq!(
+        credentials.read("google_drive_oauth").unwrap().as_deref(),
+        Some("retained-token")
+    );
+    assert!(save_client(&credentials, Some(client), Some("replacement-secret")).unwrap());
+    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+    assert!(save_client(&credentials, None, None).unwrap());
     assert!(credentials.read("google_drive_oauth").unwrap().is_none());
     assert!(read_client(&credentials).unwrap().is_none());
+}
+
+#[test]
+fn ipc_client_configuration_rejects_partial_or_invalid_secrets() {
+    for input in [
+        r#"{"action":"client","client_id":"fixture.apps.googleusercontent.com"}"#,
+        r#"{"action":"client","client_id":"fixture.apps.googleusercontent.com","client_secret":""}"#,
+        r#"{"action":"client","client_id":"fixture.apps.googleusercontent.com","client_secret":"has space"}"#,
+        r#"{"action":"client","client_id":null,"client_secret":"fixture-secret"}"#,
+    ] {
+        assert!(
+            serde_json::from_str::<SyncAction>(input)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    let input = r#"{"action":"client","client_id":"fixture.apps.googleusercontent.com","client_secret":"fixture-secret"}"#;
+    assert!(
+        serde_json::from_str::<SyncAction>(input)
+            .unwrap()
+            .validate()
+            .is_ok()
+    );
 }
 
 #[test]
@@ -283,8 +316,15 @@ fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() 
             Ok(())
         }
     }
-    assert!(save_client(&Unreadable, Some("replacement.apps.googleusercontent.com")).unwrap());
-    assert!(save_client(&Unreadable, None).unwrap());
+    assert!(
+        save_client(
+            &Unreadable,
+            Some("replacement.apps.googleusercontent.com"),
+            Some("fixture-secret")
+        )
+        .unwrap()
+    );
+    assert!(save_client(&Unreadable, None, None).unwrap());
     let db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();
     let mut view = read_view(&db, false).unwrap();
@@ -341,7 +381,14 @@ fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recove
     assert!(load_client(&credentials, &mut view).is_none());
     assert_eq!(view.state, SyncState::ReauthorizationNeeded);
     assert_eq!(std::fs::read(&file).unwrap(), original);
-    assert!(save_client(&credentials, Some("replacement.apps.googleusercontent.com")).unwrap());
+    assert!(
+        save_client(
+            &credentials,
+            Some("replacement.apps.googleusercontent.com"),
+            Some("fixture-secret")
+        )
+        .unwrap()
+    );
     assert_eq!(
         read_client(&credentials).unwrap().as_deref(),
         Some("replacement.apps.googleusercontent.com")

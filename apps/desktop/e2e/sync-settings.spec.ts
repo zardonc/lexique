@@ -58,11 +58,33 @@ test('intervals and explicit BYO input stay at the native boundary with no rende
   await panel.getByText('高级', { exact: true }).click();
   await expect(panel).toContainText('相同的 Client ID');
   const input = panel.getByLabel('自定义 OAuth Client ID', { exact: true });
-  await input.fill(syntheticClient); await panel.getByRole('button', { name: '使用此客户端' }).click(); await expect(input).toHaveValue('');
+  const secret = panel.getByLabel('Client Secret（客户端密钥）', { exact: true });
+  await expect(secret).toHaveAttribute('type', 'password');
+  await input.fill(syntheticClient);
+  await panel.getByRole('button', { name: '使用此客户端' }).click();
+  expect(await page.evaluate(() => window.testNative.calls.some((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'client'))).toBe(false);
+  await secret.fill('fixture-client-secret');
+  await secret.press('Enter');
+  await expect(input).toHaveValue('');
+  await expect(secret).toHaveValue('');
   await panel.getByRole('button', { name: '使用默认配置' }).click();
   const clients = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'client').map((call) => call.args?.action));
-  expect(clients).toEqual([{ action: 'client', client_id: syntheticClient }, { action: 'client', client_id: null }]);
+  expect(clients).toEqual([{ action: 'client', client_id: syntheticClient, client_secret: 'fixture-client-secret' }, { action: 'client', client_id: null, client_secret: null }]);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain(syntheticClient);
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain('fixture-client-secret');
+});
+
+test('failed credential save preserves the draft and reports the native error', async ({ page }) => {
+  await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'configuration_needed' } }],
+    'sync_action:client': [{ error: 'Could not save Google credentials' }] });
+  await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click(); await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
+  const panel = page.getByRole('region', { name: '云端同步（Google Drive）' });
+  await panel.getByLabel('自定义 OAuth Client ID', { exact: true }).fill('fixture.apps.googleusercontent.com');
+  const secret = panel.getByLabel('Client Secret（客户端密钥）', { exact: true });
+  await secret.fill('fixture-secret'); await panel.getByRole('button', { name: '使用此客户端' }).click();
+  await expect(panel.getByRole('alert').filter({ hasText: 'Could not save Google credentials' })).toBeVisible();
+  await expect(secret).toHaveValue('fixture-secret');
+  await expect(panel.getByRole('button', { name: '使用此客户端' })).toBeEnabled();
 });
 
 test('first connection recommends merge after both datasets are previewed', async ({ page }) => {

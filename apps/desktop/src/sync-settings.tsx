@@ -18,13 +18,21 @@ function SyncMetadata({ view, locale }: { readonly view: SyncView; readonly loca
 }
 
 function SyncAdvanced({ sync, locale }: { readonly sync: SyncController; readonly locale: Locale }) {
-  const text = syncMessages[locale], [client, setClient] = useState('');
-  async function apply() { if (await sync.run({ action: 'client', client_id: client.trim() })) setClient(''); }
-  return <details><summary>{text.advanced}</summary>
+  const text = syncMessages[locale], [client, setClient] = useState(''), [secret, setSecret] = useState('');
+  async function apply() {
+    if (await sync.run({ action: 'client', client_id: client.trim(), client_secret: secret.trim() })) {
+      setClient(''); setSecret('');
+    }
+  }
+  return <details open={sync.view?.state === 'configuration_needed' || undefined}><summary>{text.advanced}</summary>
     <p id="sync-client-hint">{text.clientHint}</p>
-    <label>{text.client}<input autoComplete="off" spellCheck={false} aria-describedby="sync-client-hint" value={client} maxLength={512} disabled={!sync.view || sync.busy} onChange={(event) => setClient(event.target.value)} /></label>
-    <div className="actions"><Button variant="outline" disabled={!sync.view || sync.busy || !client.trim()} onClick={() => { void apply(); }}>{text.applyClient}</Button>
-      <Button variant="outline" disabled={!sync.view || sync.busy} onClick={() => { void sync.run({ action: 'client', client_id: null }); }}>{text.external}</Button></div>
+    {sync.view?.client_mode === 'byo' && <p role="status">{text.clientSaved}</p>}
+    <form aria-label={text.advanced} onSubmit={(event) => { event.preventDefault(); void apply(); }}>
+      <label htmlFor="sync-client-id">{text.client}<input id="sync-client-id" name="client_id" required autoComplete="off" autoCapitalize="none" spellCheck={false} pattern="[A-Za-z0-9_.\-]+\.apps\.googleusercontent\.com" aria-describedby="sync-client-hint" value={client} maxLength={512} disabled={!sync.view || sync.busy} onChange={(event) => setClient(event.target.value)} /></label>
+      <label htmlFor="sync-client-secret">{text.clientSecret}<input id="sync-client-secret" name="client_secret" type="password" required autoComplete="new-password" autoCapitalize="none" spellCheck={false} pattern="[!-~]+" aria-describedby="sync-client-hint" value={secret} maxLength={4096} disabled={!sync.view || sync.busy} onChange={(event) => setSecret(event.target.value)} /></label>
+      <div className="actions"><Button type="submit" variant="outline" disabled={!sync.view || sync.busy}>{text.applyClient}</Button>
+        <Button type="button" variant="outline" disabled={!sync.view || sync.busy} onClick={() => { void sync.run({ action: 'client', client_id: null, client_secret: null }).then((result) => { if (result) { setClient(''); setSecret(''); } }); }}>{text.external}</Button></div>
+    </form>
   </details>;
 }
 

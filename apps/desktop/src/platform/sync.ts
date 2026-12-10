@@ -17,12 +17,17 @@ export const syncViewSchema = z.object({ state, pending: count, conflicts: count
 const summary = z.object({ vocabulary: count, grammar: count, categories: count, recent_update: syncIso.nullable() }).strict().readonly();
 export const syncPreviewSchema = z.object({ local: summary, local_empty: z.boolean().default(false), remote: z.object({ summary, ready: z.boolean(), report }).strict().readonly().nullable() }).strict().readonly();
 const resolveFields = { action: z.literal('resolve'), conflict_id: syncIdentifier };
+const clientConfiguration = z.union([
+  z.object({ action: z.literal('client'), client_id: z.string().max(512).regex(/^[A-Za-z0-9_.-]+\.apps\.googleusercontent\.com$/),
+    client_secret: z.string().min(1).max(4096).regex(/^[\x21-\x7e]+$/) }).strict().readonly(),
+  z.object({ action: z.literal('client'), client_id: z.null(), client_secret: z.null() }).strict().readonly(),
+]);
 export const syncActionSchema = z.union([
   ...(['manual', 'oauth_start', 'oauth_cancel', 'disconnect', 'datasets', 'create_dataset', 'conflicts', 'media_anomalies'] as const).map((action) => z.object({ action: z.literal(action) }).strict().readonly()),
   z.object({ action: z.literal('preview'), folder_id: syncIdentifier.nullable() }).strict().readonly(),
   z.object({ action: z.literal('connect'), folder_id: syncIdentifier.nullable(), choice: z.enum(['merge', 'replace_local', 'new_dataset']) }).strict().readonly().refine((value) => value.folder_id !== null || value.choice === 'new_dataset'),
   z.object({ action: z.literal('interval'), minutes: interval }).strict().readonly(),
-  z.object({ action: z.literal('client'), client_id: z.string().max(512).regex(/^[A-Za-z0-9_.-]+\.apps\.googleusercontent\.com$/).nullable() }).strict().readonly(),
+  clientConfiguration,
   z.object({ action: z.literal('history'), limit: z.number().int().min(1).max(100) }).strict().readonly(),
   z.object({ action: z.literal('card_history'), card_sync_id: syncIdentity }).strict().readonly(),
   z.object({ ...resolveFields, selected_op_id: syncIdentifier }).strict().readonly(),

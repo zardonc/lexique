@@ -129,9 +129,16 @@ impl Backend {
                 self.refresh()?;
                 self.status_response()
             }
-            SyncAction::Client { client_id } => {
+            SyncAction::Client {
+                client_id,
+                client_secret,
+            } => {
                 let _admission = self.maintenance.admit()?;
-                if !save_client(self.credentials.as_ref(), client_id.as_deref())? {
+                if !save_client(
+                    self.credentials.as_ref(),
+                    client_id.as_deref(),
+                    client_secret.as_deref(),
+                )? {
                     return self.status_response();
                 }
                 reset_connection(&mut self.db, SyncState::ReauthorizationNeeded)?;

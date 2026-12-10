@@ -29,7 +29,7 @@ use credentials::{external_markers, installation, load_client, native_credential
 use state::{SyncFailure, SyncState, SyncView, read_view};
 use worker::worker;
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum SyncAction {
     Manual {},
@@ -52,6 +52,7 @@ pub(crate) enum SyncAction {
     },
     Client {
         client_id: Option<String>,
+        client_secret: Option<String>,
     },
     History {
         limit: u32,
@@ -96,9 +97,16 @@ impl SyncAction {
                 folder_id.as_deref().is_none_or(identifier)
                     && (folder_id.is_some() || *choice == storage::FirstConnectChoice::NewDataset)
             }
-            Self::Client { client_id } => client_id
-                .as_ref()
-                .is_none_or(|id| OAuthConfig::byo(id.clone()).is_ok()),
+            Self::Client {
+                client_id,
+                client_secret,
+            } => match (client_id, client_secret) {
+                (Some(id), Some(secret)) => {
+                    OAuthConfig::settings(id.clone(), secret.clone()).is_ok()
+                }
+                (None, None) => true,
+                _ => false,
+            },
             Self::CardHistory { card_sync_id } => identifier(card_sync_id),
             Self::Resolve {
                 conflict_id,
