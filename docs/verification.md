@@ -2139,3 +2139,14 @@ Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
 旧 `target/pr239-multidevice-6b9aae5/` 内测试包和本地测试数据已清空，清除 3 个对应的
 本机安装标记；空目录因其他进程占用保留，未终止无关进程。清理记录见新交付目录的 `cleanup.json`。
 本轮没有真实 Client Secret，真实 Google 登录、Drive 读写、跨计算机同步及其他平台仍待验收。
+
+### OAuth 配置审查修复（2026-12-10）
+
+`4955bb7` 上的本地修改补齐持久化 JSON 密钥校验、保存失败回退、配置错误分类、
+保存后状态清理及授权等待中断；凭据形状和学习库 schema 不变。
+前端 lint／typecheck／build、705 项完整浏览器回归、原生 release 预编译、23 项运行时
+及 40 项 Google Drive 测试通过；1 项私有编译期配置测试跳过。
+`pnpm rust:test:build` 通过；`pnpm test:rust` 在复习测试阶段触发累计硬 60 秒上限，
+未完成全套执行，超时前未见失败断言。未放宽阈值，超时原因未确定。
+复现、命令与完整执行边界见 [修复记录](evidence/issue-239/oauth-review-fixes-2026-12-10.md)。
+此前 Lite 包未包含本轮修改；真实 Google／跨电脑和 macOS 验收仍待完成。

@@ -236,6 +236,15 @@ Windows 缓存以能力目录句柄及 nofollow 打开目录／文件，写入�
 
 读取仍接受旧凭据槽中的单独 Client ID，但继续登录前须在设置中补全密钥或使用匹配的默认配置。旧版客户端不能读取新的双字段记录；若需回退，先在新版设置中恢复默认配置，再在旧版重新配置和登录。此变更不修改学习库 schema 或云端数据协议。
 
+双字段 JSON 读取时同时验证 ID 与密钥，空密钥不作为旧记录兼容。配置保存先写客户端槽，
+成功后清除令牌；清除失败恢复旧客户端，恢复失败保留完整诊断并使内存授权实例失效。
+系统凭据槽与 SQLite 不构成跨存储事务，连接重置失败仍报告原始错误。
+保存成功进入未连接态并清除旧错误与发现结果；配置动作先中断正在等待的授权。
+token 端点的 `invalid_client`／`unauthorized_client` 属于配置错误，`invalid_grant`
+和已授权 Drive 请求的 401 属于重新授权。原生客户端密钥、IPC 动作中的密钥和序列化
+配置副本使用现有依赖树中的 `zeroize`，在释放其缓冲区时清零；网络框架与系统凭据 API
+内部副本不属于该保证。具体回归与执行边界见 [审查修复记录](evidence/issue-239/oauth-review-fixes-2026-12-10.md)。
+
 安装器、签名、公证、更新和完整默认离线资源尚未就绪，`bundle.active` 因此关闭。开发图标是随骨架提供的原创临时 L 字形，不代表最终品牌。`pnpm desktop:build` 仅编译程序，不声称生成完整可分发安装包。CI 对四个系统 / 架构做编译检查，不能替代实际安装、首装断网和 TTS 验收。
 
 依据：[Tauri Vite 配置](https://v2.tauri.app/start/frontend/vite/)、[命令调用](https://v2.tauri.app/develop/calling-rust/)、[权限能力](https://v2.tauri.app/security/capabilities/)。

@@ -30,7 +30,9 @@ impl Http {
                 .await;
             match result {
                 Ok(response) => {
-                    if response.status() == StatusCode::UNAUTHORIZED {
+                    if response.status() == StatusCode::UNAUTHORIZED
+                        && request.headers().get("authorization").is_some()
+                    {
                         return Err(DriveError::ReauthorizationNeeded);
                     }
                     if retry

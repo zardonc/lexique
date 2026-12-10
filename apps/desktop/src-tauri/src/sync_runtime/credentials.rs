@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use zeroize::Zeroizing;
 
 pub(super) fn random_id() -> Result<String, SyncFailure> {
     let mut bytes = [0_u8; 16];
@@ -83,26 +84,24 @@ pub(super) fn native_credentials(
 #[serde(deny_unknown_fields)]
 struct ClientConfiguration {
     client_id: String,
-    client_secret: String,
+    client_secret: Zeroizing<String>,
 }
 
 fn read_configuration(
     credentials: &dyn CredentialStore,
-) -> Result<Option<ClientConfiguration>, SyncFailure> {
+) -> Result<Option<OAuthConfig>, SyncFailure> {
     credentials
         .read("google_drive_client")?
         .map(|saved| {
-            let config = if saved.starts_with('{') {
-                serde_json::from_str::<ClientConfiguration>(&saved)
-                    .map_err(|_| SyncFailure::from("Invalid saved Google client configuration"))?
+            let saved = Zeroizing::new(saved);
+            if saved.starts_with('{') {
+                let config = serde_json::from_str::<ClientConfiguration>(&saved)
+                    .map_err(|_| SyncFailure::from("Invalid saved Google client configuration"))?;
+                OAuthConfig::settings(config.client_id, config.client_secret.to_string())
             } else {
-                ClientConfiguration {
-                    client_id: saved,
-                    client_secret: String::new(),
-                }
-            };
-            OAuthConfig::byo(config.client_id.clone()).map_err(SyncFailure::from)?;
-            Ok(config)
+                OAuthConfig::byo(saved.to_string())
+            }
+            .map_err(SyncFailure::from)
         })
         .transpose()
 }
@@ -110,22 +109,16 @@ fn read_configuration(
 pub(super) fn read_client(
     credentials: &dyn CredentialStore,
 ) -> Result<Option<String>, SyncFailure> {
-    Ok(read_configuration(credentials)?.map(|config| config.client_id))
+    Ok(read_configuration(credentials)?.map(|config| config.client_id().to_owned()))
 }
 
 pub(super) fn read_oauth_config(
     credentials: &dyn CredentialStore,
 ) -> Result<Option<OAuthConfig>, SyncFailure> {
-    read_configuration(credentials)?
-        .map(|config| {
-            if config.client_secret.is_empty() {
-                OAuthConfig::byo(config.client_id)
-            } else {
-                OAuthConfig::settings(config.client_id, config.client_secret)
-            }
-            .map_err(SyncFailure::from)
-        })
-        .transpose()
+    read_configuration(credentials).map_err(|error| SyncFailure {
+        state: SyncState::ConfigurationNeeded,
+        message: format!("Google Drive client configuration unavailable: {error}"),
+    })
 }
 
 pub(super) fn load_client(
@@ -143,10 +136,26 @@ pub(super) fn load_client(
         }
         Err(error) => {
             view.client_mode = ClientMode::Byo;
-            view.state = SyncState::ReauthorizationNeeded;
-            view.error = Some(format!("Google Drive requires signing in again: {error}"));
+            view.state = SyncState::ConfigurationNeeded;
+            view.error = Some(format!(
+                "Google Drive client configuration unavailable: {error}"
+            ));
             None
         }
+    }
+}
+
+pub(super) fn validate_client(
+    client: Option<&str>,
+    secret: Option<&str>,
+) -> Result<(), SyncFailure> {
+    match (client, secret) {
+        (Some(id), Some(secret)) => {
+            OAuthConfig::settings(id.into(), secret.into()).map_err(SyncFailure::from)?;
+            Ok(())
+        }
+        (None, None) => Ok(()),
+        _ => Err("Google Client ID and Client Secret are required".into()),
     }
 }
 
@@ -155,30 +164,43 @@ pub(super) fn save_client(
     client: Option<&str>,
     secret: Option<&str>,
 ) -> Result<bool, SyncFailure> {
+    validate_client(client, secret)?;
     let value = match (client, secret) {
-        (Some(id), Some(secret)) => {
-            OAuthConfig::settings(id.into(), secret.into()).map_err(SyncFailure::from)?;
-            Some(
-                serde_json::to_string(&ClientConfiguration {
-                    client_id: id.into(),
-                    client_secret: secret.into(),
-                })
-                .map_err(|_| SyncFailure::from("Could not encode Google client configuration"))?,
-            )
-        }
+        (Some(id), Some(secret)) => Some(Zeroizing::new(
+            serde_json::to_string(&ClientConfiguration {
+                client_id: id.into(),
+                client_secret: Zeroizing::new(secret.into()),
+            })
+            .map_err(|_| SyncFailure::from("Could not encode Google client configuration"))?,
+        )),
         (None, None) => None,
         _ => return Err("Google Client ID and Client Secret are required".into()),
     };
-    if credentials
+    let previous = credentials
         .read("google_drive_client")
-        .is_ok_and(|saved| saved == value)
-    {
+        .map(|saved| saved.map(Zeroizing::new));
+    if previous.as_ref().is_ok_and(|saved| saved == &value) {
         return Ok(false);
     }
-    credentials.clear("google_drive_oauth")?;
-    match value {
+    match &value {
         Some(value) => credentials.write("google_drive_client", &value)?,
         None => credentials.clear("google_drive_client")?,
+    }
+    if let Err(error) = credentials.clear("google_drive_oauth") {
+        let restored = match previous {
+            Ok(Some(saved)) => credentials.write("google_drive_client", &saved),
+            Ok(None) => credentials.clear("google_drive_client"),
+            Err(error) => Err(error),
+        };
+        return Err(match restored {
+            Ok(()) => SyncFailure::from(error),
+            Err(restore) => SyncFailure {
+                state: SyncState::ConfigurationNeeded,
+                message: format!(
+                    "{error}; could not restore Google client configuration: {restore}"
+                ),
+            },
+        });
     }
     Ok(true)
 }

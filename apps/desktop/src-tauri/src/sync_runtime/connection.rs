@@ -72,11 +72,7 @@ pub(super) struct Backend {
 impl Backend {
     pub(super) fn google(&mut self) -> Result<GoogleDriveStore, SyncFailure> {
         if self.oauth.is_none() {
-            let byo =
-                read_oauth_config(self.credentials.as_ref()).map_err(|error| SyncFailure {
-                    state: SyncState::ReauthorizationNeeded,
-                    message: format!("Google Drive requires signing in again: {error}"),
-                })?;
+            let byo = read_oauth_config(self.credentials.as_ref())?;
             let config = OAuthConfig::resolve(byo).map_err(SyncFailure::from)?;
             self.oauth = Some(Arc::new(
                 OAuth::new(config, self.credentials.clone()).map_err(SyncFailure::from)?,

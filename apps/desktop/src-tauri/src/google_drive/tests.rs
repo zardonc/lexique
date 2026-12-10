@@ -630,23 +630,29 @@ async fn drive_401_requires_reauthorization_and_preserves_credentials() {
 }
 
 #[tokio::test]
-async fn invalid_grant_preserves_the_native_token_record_for_explicit_reconnection() {
-    let service = mock(vec![(
-        400,
-        "",
-        "{\"error\":\"invalid_grant\",\"error_description\":\"fixture-refresh\"}".into(),
-    )])
-    .await;
-    let credentials = saved_tokens(0);
-    let original = credentials.read("google_drive_oauth").unwrap();
-    let error = oauth(credentials.clone())
-        .with_endpoints(&service.url)
-        .access_token()
-        .await
-        .unwrap_err();
-    assert_eq!(error, DriveError::ReauthorizationNeeded);
-    assert!(!error.to_string().contains("fixture-refresh"));
-    assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+async fn token_errors_preserve_credentials_and_distinguish_configuration_from_reauthorization() {
+    for (status, code, expected) in [
+        (400, "invalid_grant", DriveError::ReauthorizationNeeded),
+        (401, "invalid_client", DriveError::ConfigurationNeeded),
+        (400, "unauthorized_client", DriveError::ConfigurationNeeded),
+    ] {
+        let service = mock(vec![(
+            status,
+            "",
+            serde_json::json!({"error": code, "error_description": "fixture-refresh"}).to_string(),
+        )])
+        .await;
+        let credentials = saved_tokens(0);
+        let original = credentials.read("google_drive_oauth").unwrap();
+        let error = oauth(credentials.clone())
+            .with_endpoints(&service.url)
+            .access_token()
+            .await
+            .unwrap_err();
+        assert_eq!(error, expected);
+        assert!(!error.to_string().contains("fixture-refresh"));
+        assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+    }
 }
 
 #[tokio::test]

@@ -1,6 +1,4 @@
-use crate::{
-    google_drive::OAuthConfig, maintenance::MaintenanceCoordinator, vocabulary::DatabasePath,
-};
+use crate::{maintenance::MaintenanceCoordinator, vocabulary::DatabasePath};
 use lexique_storage as storage;
 use lexique_sync as wire;
 use serde::{Deserialize, Serialize};
@@ -20,6 +18,9 @@ mod credentials;
 mod drive;
 mod state;
 mod worker;
+
+#[cfg(test)]
+mod credential_tests;
 
 const ACCOUNT_EMAIL: &str = "sync-account-email";
 
@@ -52,7 +53,7 @@ pub(crate) enum SyncAction {
     },
     Client {
         client_id: Option<String>,
-        client_secret: Option<String>,
+        client_secret: Option<zeroize::Zeroizing<String>>,
     },
     History {
         limit: u32,
@@ -100,13 +101,11 @@ impl SyncAction {
             Self::Client {
                 client_id,
                 client_secret,
-            } => match (client_id, client_secret) {
-                (Some(id), Some(secret)) => {
-                    OAuthConfig::settings(id.clone(), secret.clone()).is_ok()
-                }
-                (None, None) => true,
-                _ => false,
-            },
+            } => credentials::validate_client(
+                client_id.as_deref(),
+                client_secret.as_ref().map(|secret| secret.as_str()),
+            )
+            .is_ok(),
             Self::CardHistory { card_sync_id } => identifier(card_sync_id),
             Self::Resolve {
                 conflict_id,
@@ -307,7 +306,7 @@ impl SyncRuntime {
                 self.interrupt();
                 return Ok(SyncResponse::Accepted { started: true });
             }
-            SyncAction::Disconnect {} => self.interrupt(),
+            SyncAction::Disconnect {} | SyncAction::Client { .. } => self.interrupt(),
             _ => (),
         }
         let (reply, receive) = oneshot::channel();

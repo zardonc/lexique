@@ -3,7 +3,7 @@ use super::{
     connection::Backend,
     credentials::save_client,
     publish,
-    state::{ClientMode, SyncFailure, SyncState},
+    state::{SyncFailure, SyncState},
 };
 use lexique_storage as storage;
 use std::sync::atomic::AtomicBool;
@@ -134,25 +134,23 @@ impl Backend {
                 client_secret,
             } => {
                 let _admission = self.maintenance.admit()?;
-                if !save_client(
+                let saved = save_client(
                     self.credentials.as_ref(),
                     client_id.as_deref(),
-                    client_secret.as_deref(),
-                )? {
+                    client_secret.as_ref().map(|secret| secret.as_str()),
+                );
+                if saved.is_err() {
+                    self.oauth = None;
+                }
+                if !saved? {
                     return self.status_response();
                 }
-                reset_connection(&mut self.db, SyncState::ReauthorizationNeeded)?;
-                self.byo = client_id;
                 self.oauth = None;
+                reset_connection(&mut self.db, SyncState::Disconnected)?;
+                self.byo = client_id;
                 self.refresh()?;
                 publish(&self.app, &self.view, |v| {
-                    v.client_mode = if self.byo.is_some() {
-                        ClientMode::Byo
-                    } else {
-                        ClientMode::External
-                    };
-                    v.state = SyncState::ReauthorizationNeeded;
-                    v.account_email = None;
+                    v.client_saved(self.byo.is_some());
                 });
                 self.status_response()
             }

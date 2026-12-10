@@ -14,6 +14,7 @@ use tokio::{
     net::TcpListener,
     sync::Mutex,
 };
+use zeroize::Zeroizing;
 
 #[cfg(test)]
 #[path = "../../google_oauth_build.rs"]
@@ -34,7 +35,7 @@ pub(crate) struct OAuthConfig {
 }
 
 enum SecretSource {
-    Memory(Option<String>),
+    Memory(Option<Zeroizing<String>>),
     External(std::path::PathBuf),
 }
 
@@ -177,10 +178,14 @@ impl OAuth {
                 error: String,
             }
             let body = http::bytes(response, 65536).await?;
-            if serde_json::from_slice::<ErrorResponse>(&body)
-                .is_ok_and(|error| error.error == "invalid_grant")
-            {
-                return Err(DriveError::ReauthorizationNeeded);
+            if let Ok(error) = serde_json::from_slice::<ErrorResponse>(&body) {
+                match error.error.as_str() {
+                    "invalid_grant" => return Err(DriveError::ReauthorizationNeeded),
+                    "invalid_client" | "unauthorized_client" => {
+                        return Err(DriveError::ConfigurationNeeded);
+                    }
+                    _ => (),
+                }
             }
             return Err(DriveError::Http(status));
         }
@@ -449,7 +454,12 @@ fn random_secret() -> Result<String, DriveError> {
 }
 
 impl OAuthConfig {
+    pub(crate) fn client_id(&self) -> &str {
+        &self.client_id
+    }
+
     pub(super) fn new(client_id: String, client_secret: String) -> Result<Self, DriveError> {
+        let client_secret = Zeroizing::new(client_secret);
         if !config::valid_client_id(&client_id)
             || (!client_secret.is_empty() && !valid_token(&client_secret))
         {
@@ -502,7 +512,7 @@ impl OAuthConfig {
         Ok(config)
     }
 
-    fn require_secret(&self) -> Result<String, DriveError> {
+    fn require_secret(&self) -> Result<Zeroizing<String>, DriveError> {
         self.client_secret()?.ok_or(DriveError::ConfigurationNeeded)
     }
 
@@ -516,7 +526,7 @@ impl OAuthConfig {
         Ok(config)
     }
 
-    fn client_secret(&self) -> Result<Option<String>, DriveError> {
+    fn client_secret(&self) -> Result<Option<Zeroizing<String>>, DriveError> {
         match &self.secret {
             SecretSource::Memory(secret) => Ok(secret.clone()),
             SecretSource::External(path) => {
@@ -524,7 +534,7 @@ impl OAuthConfig {
                 if config.client_id != self.client_id {
                     return Err(DriveError::ConfigurationNeeded);
                 }
-                Ok(config.client_secret)
+                Ok(config.client_secret.map(Zeroizing::new))
             }
         }
     }

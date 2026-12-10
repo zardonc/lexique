@@ -4,6 +4,7 @@ import type { Locale } from './content';
 import type { SyncController } from './use-sync';
 import { syncDate, syncMessages } from './sync-content';
 import type { SyncView } from './platform/sync';
+import { googleClientIdPattern, googleClientSecretPattern, googleClientIdMaxLength, googleClientSecretMaxLength } from './platform/sync';
 import type { RuntimeAdapter } from './platform/runtime';
 import { SyncConnectDialog } from './sync-connect';
 import { SyncMedia } from './sync-media';
@@ -28,8 +29,8 @@ function SyncAdvanced({ sync, locale }: { readonly sync: SyncController; readonl
     <p id="sync-client-hint">{text.clientHint}</p>
     {sync.view?.client_mode === 'byo' && <p role="status">{text.clientSaved}</p>}
     <form aria-label={text.advanced} onSubmit={(event) => { event.preventDefault(); void apply(); }}>
-      <label htmlFor="sync-client-id">{text.client}<input id="sync-client-id" name="client_id" required autoComplete="off" autoCapitalize="none" spellCheck={false} pattern="[A-Za-z0-9_.\-]+\.apps\.googleusercontent\.com" aria-describedby="sync-client-hint" value={client} maxLength={512} disabled={!sync.view || sync.busy} onChange={(event) => setClient(event.target.value)} /></label>
-      <label htmlFor="sync-client-secret">{text.clientSecret}<input id="sync-client-secret" name="client_secret" type="password" required autoComplete="new-password" autoCapitalize="none" spellCheck={false} pattern="[!-~]+" aria-describedby="sync-client-hint" value={secret} maxLength={4096} disabled={!sync.view || sync.busy} onChange={(event) => setSecret(event.target.value)} /></label>
+      <label htmlFor="sync-client-id">{text.client}<input id="sync-client-id" name="client_id" required autoComplete="off" autoCapitalize="none" spellCheck={false} pattern={googleClientIdPattern} aria-describedby="sync-client-hint" value={client} maxLength={googleClientIdMaxLength} disabled={!sync.view || sync.busy} onChange={(event) => setClient(event.target.value.trim())} /></label>
+      <label htmlFor="sync-client-secret">{text.clientSecret}<input id="sync-client-secret" name="client_secret" type="password" required autoComplete="new-password" autoCapitalize="none" spellCheck={false} pattern={googleClientSecretPattern} aria-describedby="sync-client-hint" value={secret} maxLength={googleClientSecretMaxLength} disabled={!sync.view || sync.busy} onChange={(event) => setSecret(event.target.value.trim())} /></label>
       <div className="actions"><Button type="submit" variant="outline" disabled={!sync.view || sync.busy}>{text.applyClient}</Button>
         <Button type="button" variant="outline" disabled={!sync.view || sync.busy} onClick={() => { void sync.run({ action: 'client', client_id: null, client_secret: null }).then((result) => { if (result) { setClient(''); setSecret(''); } }); }}>{text.external}</Button></div>
     </form>

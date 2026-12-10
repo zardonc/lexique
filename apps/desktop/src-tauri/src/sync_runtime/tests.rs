@@ -329,7 +329,7 @@ fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() 
     storage::initialize(&db).unwrap();
     let mut view = read_view(&db, false).unwrap();
     assert!(load_client(&Unreadable, &mut view).is_none());
-    assert_eq!(view.state, SyncState::ReauthorizationNeeded);
+    assert_eq!(view.state, SyncState::ConfigurationNeeded);
     assert!(view.error.unwrap().contains("DPAPI cannot decrypt"));
     let mut errors = Some("Original sync failure".into());
     append_error(&mut errors, "Secondary storage failure");
@@ -379,7 +379,7 @@ fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recove
     let original = std::fs::read(&file).unwrap();
     let mut view = read_view(&db, false).unwrap();
     assert!(load_client(&credentials, &mut view).is_none());
-    assert_eq!(view.state, SyncState::ReauthorizationNeeded);
+    assert_eq!(view.state, SyncState::ConfigurationNeeded);
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert!(
         save_client(

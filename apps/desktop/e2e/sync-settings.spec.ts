@@ -60,10 +60,10 @@ test('intervals and explicit BYO input stay at the native boundary with no rende
   const input = panel.getByLabel('自定义 OAuth Client ID', { exact: true });
   const secret = panel.getByLabel('Client Secret（客户端密钥）', { exact: true });
   await expect(secret).toHaveAttribute('type', 'password');
-  await input.fill(syntheticClient);
+  await input.fill(`  ${syntheticClient}  `);
   await panel.getByRole('button', { name: '使用此客户端' }).click();
   expect(await page.evaluate(() => window.testNative.calls.some((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'client'))).toBe(false);
-  await secret.fill('fixture-client-secret');
+  await secret.fill('  fixture-client-secret  ');
   await secret.press('Enter');
   await expect(input).toHaveValue('');
   await expect(secret).toHaveValue('');

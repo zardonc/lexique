@@ -177,6 +177,20 @@ pub(crate) struct SyncView {
 }
 
 impl SyncView {
+    pub(super) fn client_saved(&mut self, byo: bool) {
+        self.client_mode = if byo {
+            ClientMode::Byo
+        } else {
+            ClientMode::External
+        };
+        self.state = SyncState::Disconnected;
+        self.account_email = None;
+        self.error = None;
+        self.datasets.clear();
+        self.created_folder_id = None;
+        self.report = None;
+    }
+
     pub(super) fn refresh(&mut self, fresh: Self) {
         if matches!(self.state, SyncState::Synced | SyncState::PendingUpload) {
             self.state = fresh.state;

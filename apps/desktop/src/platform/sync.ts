@@ -17,9 +17,13 @@ export const syncViewSchema = z.object({ state, pending: count, conflicts: count
 const summary = z.object({ vocabulary: count, grammar: count, categories: count, recent_update: syncIso.nullable() }).strict().readonly();
 export const syncPreviewSchema = z.object({ local: summary, local_empty: z.boolean().default(false), remote: z.object({ summary, ready: z.boolean(), report }).strict().readonly().nullable() }).strict().readonly();
 const resolveFields = { action: z.literal('resolve'), conflict_id: syncIdentifier };
+export const googleClientIdPattern = '[A-Za-z0-9_.\\-]+\\.apps\\.googleusercontent\\.com';
+export const googleClientSecretPattern = '[!-~]+';
+export const googleClientIdMaxLength = 512;
+export const googleClientSecretMaxLength = 4096;
 const clientConfiguration = z.union([
-  z.object({ action: z.literal('client'), client_id: z.string().max(512).regex(/^[A-Za-z0-9_.-]+\.apps\.googleusercontent\.com$/),
-    client_secret: z.string().min(1).max(4096).regex(/^[\x21-\x7e]+$/) }).strict().readonly(),
+  z.object({ action: z.literal('client'), client_id: z.string().max(googleClientIdMaxLength).regex(new RegExp(`^${googleClientIdPattern}$`)),
+    client_secret: z.string().min(1).max(googleClientSecretMaxLength).regex(new RegExp(`^${googleClientSecretPattern}$`)) }).strict().readonly(),
   z.object({ action: z.literal('client'), client_id: z.null(), client_secret: z.null() }).strict().readonly(),
 ]);
 export const syncActionSchema = z.union([
