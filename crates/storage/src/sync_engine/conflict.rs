@@ -89,6 +89,8 @@ pub(super) fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool,
     }
     let mut ancestors = std::collections::HashSet::new();
     for head in candidates.iter().chain(std::iter::once(op)) {
+        // Checkpoint ancestors may have a baseline without a journal record.
+        ancestors.extend(head.entity.as_ref().and_then(|e| e.parent_op_id.clone()));
         for ancestor in lineage(
             db,
             head.entity.as_ref().and_then(|e| e.parent_op_id.as_deref()),
@@ -104,6 +106,9 @@ pub(super) fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool,
         if let Operation::ConflictResolve(r) = &head.operation {
             ancestors.extend(r.branch_a_op_ids.iter().chain(&r.branch_b_op_ids).cloned());
         }
+    }
+    if ancestors.contains(&op.op_id) {
+        return Ok(true);
     }
     let mut conflict = false;
     let local_chain = lineage(db, local.parent_op_id.as_deref())?;

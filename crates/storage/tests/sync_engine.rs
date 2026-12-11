@@ -46,6 +46,211 @@ fn checkpoint_copy(source: &mut Connection) -> Connection {
     target
 }
 
+fn backup_copy(source: &mut Connection) -> Connection {
+    let snapshot = export_learning_snapshot(source, 1_800_000_200).unwrap();
+    let bytes = serde_json::to_vec(&snapshot).unwrap();
+    let snapshot = read_learning_snapshot(bytes.as_slice(), 1_800_000_200).unwrap();
+    let mut target = replica();
+    import_learning_snapshot(&mut target, &snapshot, 1_800_000_200).unwrap();
+    target
+}
+
+#[test]
+fn reconcile_unrenamed_category_keeps_local_rename() {
+    for backup in [false, true] {
+        let mut a = replica();
+        let category = create_category(&a, "Original").unwrap();
+        let mut b = checkpoint_copy(&mut a);
+        if backup {
+            b = backup_copy(&mut b);
+        }
+        rename_category(&b, category.id, "Local").unwrap();
+        let head = sync_identity(&b, wire::EntityKind::Category, category.id).unwrap();
+        let mut pending = sync_outbox(&b).unwrap();
+        for op in &mut pending {
+            op.dataset_id = sync_state(&a).unwrap().dataset_id;
+        }
+        reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+        assert!(sync_conflicts(&b).unwrap().is_empty(), "backup={backup}");
+        assert_eq!(learning_categories(&b).unwrap()[0].name, "Local");
+        assert_eq!(
+            sync_identity(&b, wire::EntityKind::Category, category.id).unwrap(),
+            head
+        );
+        assert_eq!(sync_outbox(&b).unwrap(), pending);
+    }
+}
+
+#[test]
+fn reconcile_checkpoint_ancestor_keeps_local_descendants() {
+    for backup in [false, true] {
+        let mut a = replica();
+        let category = create_category(&a, "Original").unwrap();
+        rename_category(&a, category.id, "Baseline").unwrap();
+        let grammar = note(&a, "create", "Grammar");
+        let mut b = checkpoint_copy(&mut a);
+        if backup {
+            b = backup_copy(&mut b);
+            rename_category(&b, category.id, "Intermediate").unwrap();
+            edit(&b, grammar.id, "intermediate-edit", "Intermediate body");
+        }
+        rename_category(&b, category.id, "Local").unwrap();
+        edit(&b, grammar.id, "local-edit", "Local body");
+        reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+        assert!(sync_conflicts(&b).unwrap().is_empty(), "backup={backup}");
+        assert_eq!(learning_categories(&b).unwrap()[0].name, "Local");
+        assert_eq!(get_grammar(&b, grammar.id).unwrap().body, "Local body");
+    }
+}
+
+#[test]
+fn reconcile_checkpoint_keeps_concurrent_content_branches() {
+    let mut a = replica();
+    let category = create_category(&a, "Original").unwrap();
+    rename_category(&a, category.id, "Baseline").unwrap();
+    let grammar = note(&a, "create", "Grammar");
+    let mut b = checkpoint_copy(&mut a);
+    rename_category(&a, category.id, "Remote").unwrap();
+    edit(&a, grammar.id, "remote-edit", "Remote body");
+    rename_category(&b, category.id, "Local").unwrap();
+    edit(&b, grammar.id, "local-edit", "Local body");
+    reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+    let conflicts = sync_conflicts(&b).unwrap();
+    assert_eq!(conflicts.len(), 2);
+    assert!(
+        conflicts
+            .iter()
+            .any(|c| c.conflict_kind == wire::ConflictKind::CategoryRename)
+    );
+    assert!(
+        conflicts
+            .iter()
+            .any(|c| c.conflict_kind == wire::ConflictKind::NoteContent)
+    );
+    assert_eq!(learning_categories(&b).unwrap()[0].name, "Local");
+    assert_eq!(get_grammar(&b, grammar.id).unwrap().body, "Local body");
+}
+
+#[test]
+fn reconcile_checkpoint_ancestor_keeps_local_vocabulary() {
+    let mut a = replica();
+    let record = vocabulary(&mut a, "create", "bonjour", "Baseline");
+    let mut b = checkpoint_copy(&mut a);
+    edit_vocabulary(&mut b, record.id, "edit", "Local");
+    reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+    assert!(sync_conflicts(&b).unwrap().is_empty());
+    assert_eq!(get(&b, record.id).unwrap().notes, "Local");
+}
+
+fn edit_vocabulary(db: &mut Connection, id: i64, operation: &str, notes: &str) {
+    let old = get(db, id).unwrap();
+    save_imported_note(
+        db,
+        &SaveRequest {
+            operation: operation.into(),
+            id: Some(old.id),
+            revision: Some(old.revision),
+            headword: old.headword,
+            notes: notes.into(),
+            example_fr: old.example_fr,
+            example_zh: old.example_zh,
+            example_source: old.example_source,
+            example_sense: old.example_sense,
+            more_examples: old.more_examples,
+            category_ids: old.category_ids,
+        },
+        None,
+        ImportSource {
+            format: NoteFormat::Csv,
+            filename: "fixture.csv".into(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn reconcile_legacy_grammar_does_not_save_synthetic_head() {
+    let mut source = replica();
+    let grammar = note(&source, "create", "Legacy grammar");
+    let mut snapshot = export_learning_snapshot(&mut source, 1_800_000_200).unwrap();
+    snapshot.snapshot_version = 5;
+    snapshot.sync_learning = None;
+    let bytes = serde_json::to_vec(&snapshot).unwrap();
+    let snapshot = read_learning_snapshot(bytes.as_slice(), 1_800_000_200).unwrap();
+    let mut a = replica();
+    import_learning_snapshot(&mut a, &snapshot, 1_800_000_200).unwrap();
+    let identity = sync_identity(&a, wire::EntityKind::Grammar, grammar.id).unwrap();
+    assert_eq!(identity.parent_op_id, None);
+    let mut b = replica();
+    reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+    let id = sync_local_id(&b, wire::EntityKind::Grammar, &identity.sync_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        sync_identity(&b, wire::EntityKind::Grammar, id)
+            .unwrap()
+            .parent_op_id,
+        None
+    );
+    let mut c = checkpoint_copy(&mut b);
+    let mut d = backup_copy(&mut b);
+    reconcile_sync_checkpoint(&mut d, checkpoint(&mut a)).unwrap();
+    edit(&a, grammar.id, "later-edit", "Later body");
+    let operation = sync_outbox(&a).unwrap().last().unwrap().clone();
+    for db in [&mut b, &mut c, &mut d] {
+        apply_sync_operations(db, std::slice::from_ref(&operation), "later-edit").unwrap();
+        reconcile_sync_checkpoint(db, checkpoint(&mut a)).unwrap();
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(get_grammar(db, id).unwrap().body, "Later body");
+    }
+}
+
+#[test]
+fn reconcile_legacy_vocabulary_does_not_save_synthetic_head() {
+    let mut source = replica();
+    let record = vocabulary(&mut source, "create", "bonjour", "Legacy notes");
+    let mut snapshot = export_learning_snapshot(&mut source, 1_800_000_200).unwrap();
+    snapshot.snapshot_version = 5;
+    snapshot.sync_learning = None;
+    let bytes = serde_json::to_vec(&snapshot).unwrap();
+    let snapshot = read_learning_snapshot(bytes.as_slice(), 1_800_000_200).unwrap();
+    let mut a = replica();
+    import_learning_snapshot(&mut a, &snapshot, 1_800_000_200).unwrap();
+    let identity = sync_identity(&a, wire::EntityKind::Vocabulary, record.id).unwrap();
+    assert_eq!(identity.parent_op_id, None);
+    let mut b = replica();
+    reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+    let id = sync_local_id(&b, wire::EntityKind::Vocabulary, &identity.sync_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        sync_identity(&b, wire::EntityKind::Vocabulary, id)
+            .unwrap()
+            .parent_op_id,
+        None
+    );
+    let mut c = checkpoint_copy(&mut b);
+    let mut d = backup_copy(&mut b);
+    for db in [&mut c, &mut d] {
+        reconcile_sync_checkpoint(db, checkpoint(&mut a)).unwrap();
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(
+            sync_identity(db, wire::EntityKind::Vocabulary, id)
+                .unwrap()
+                .parent_op_id,
+            None
+        );
+    }
+    edit_vocabulary(&mut a, record.id, "later-edit", "Later notes");
+    let operation = sync_outbox(&a).unwrap().last().unwrap().clone();
+    for db in [&mut b, &mut c, &mut d] {
+        apply_sync_operations(db, std::slice::from_ref(&operation), "later-edit").unwrap();
+        reconcile_sync_checkpoint(db, checkpoint(&mut a)).unwrap();
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(get(db, id).unwrap().notes, "Later notes");
+    }
+}
+
 #[test]
 fn untouched_checkpoint_head_keeps_concurrent_note_branches() {
     let a = replica();
@@ -743,11 +948,7 @@ fn first_connect_categories_keep_ancestry_through_checkpoint_and_backup() {
         );
 
         let mut c = checkpoint_copy(&mut b);
-        let snapshot = export_learning_snapshot(&mut b, 1_800_000_200).unwrap();
-        let bytes = serde_json::to_vec(&snapshot).unwrap();
-        let snapshot = read_learning_snapshot(bytes.as_slice(), 1_800_000_200).unwrap();
-        let mut d = replica();
-        import_learning_snapshot(&mut d, &snapshot, 1_800_000_200).unwrap();
+        let mut d = backup_copy(&mut b);
         reconcile_sync_checkpoint(&mut d, checkpoint(&mut a)).unwrap();
         rename_category(&a, category.id, "Y").unwrap();
         let rename = sync_outbox(&a).unwrap().last().unwrap().clone();

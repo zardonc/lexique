@@ -106,6 +106,27 @@ pnpm test:e2e sync-ui.spec.ts sync-sidebar.spec.ts sync-settings.spec.ts sync-re
 | `pnpm test:rust` | 371 项通过，42 个程序及四个包的 doctest；命令墙钟 30.85 秒，共用硬 60 秒截止时间 | `backend.log` |
 | `cargo fmt --all --check`、`pnpm test:docs`、`git diff --check` | 通过 | `format.log`、`docs.log`、`diff.log` |
 
+## 检查点对账的内容版本保留（2026-12-11）
+
+生词、语法与分类的创建态检查点保留已有本地版本，新增记录不保存占位内容头。
+已共享的身份、generation 与内容头不合成为新的本地修改；缺少完整 journal 的
+检查点／v6 备份副本仍按已知父操作识别祖先，保留本地后继和待上传操作。
+真实并发分类改名与笔记修改继续保留冲突分支。协议、schema 与备份形状保持一致。
+
+验证平台为 Windows x64，Rust `1.99.1`、pnpm `11.25.0`。源码为
+`31c8eccde3faec3fe844f67749bbfd3a319ddcbe` 及工作区修改，完整差异为
+`target/sync-reconcile-diagnosis/tested-source.patch`，日志位于同一目录。
+
+| 命令／边界 | 结果 | 日志 |
+| --- | --- | --- |
+| 预编译后的 `sync_engine` 程序，过滤 `reconcile_` | 6 项通过，覆盖创建态分类、本地直接／连续后继、v5 生词／语法及检查点／v6 备份恢复、真实并发分支 | `green.log` |
+| `cargo test --locked -p lexique-storage --test sync_engine` 对应的预编译程序 | 39 项通过 | `sync-engine.log` |
+| `pnpm rust:test:build` | 独立预编译通过 | `backend-precompile.log` |
+| `pnpm test:rust` | 377 项通过，42 个测试程序及四个包的 doctest；保留共用硬 60 秒截止时间 | `backend.log` |
+
+本轮未执行原生 UI、浏览器、真实 Google／跨电脑及 POSIX 平台验收，未重新制包。
+下述历史 V03 失败样本的原因仍未确定。
+
 ## 验证边界
 
 同一源码的 V03 事务检查另有 774.1242 ms 的失败样本，原因未确定；

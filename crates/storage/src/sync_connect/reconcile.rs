@@ -25,6 +25,32 @@ fn checkpoint_op(
     }
 }
 
+fn apply_checkpoint_content(
+    tx: &Connection,
+    header: &wire::SnapshotHeader,
+    entity: &EntityIdentity,
+    operation: Operation,
+) -> Result<(), StorageError> {
+    // An unedited checkpoint baseline cannot replace a local content version.
+    if entity.parent_op_id.is_none()
+        && sync_engine::sync_local_id(tx, entity.entity_kind, &entity.sync_id)?.is_some()
+    {
+        return Ok(());
+    }
+    let op = checkpoint_op(header, entity, operation);
+    sync_engine::apply_operation(tx, &op)?;
+    if entity.parent_op_id.is_none()
+        && let Some(id) = sync_engine::sync_local_id(tx, entity.entity_kind, &entity.sync_id)?
+    {
+        // A checkpoint placeholder is not a content operation.
+        tx.execute(
+            "UPDATE sync_entity_identities SET parent_op_id=NULL WHERE entity_kind=?1 AND local_id=?2 AND parent_op_id=?3",
+            params![sync::kind_key(entity.entity_kind), id, op.op_id],
+        )?;
+    }
+    Ok(())
+}
+
 /// Reconciles the validated isolated checkpoint into the active SQLite transaction without removing local outbox.
 pub fn reconcile_sync_checkpoint(
     db: &mut Connection,
@@ -47,7 +73,7 @@ pub fn reconcile_sync_checkpoint(
         "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
         [],
     )?;
-    seed_local_records(&tx)?;
+    seed_local_records(&tx, rows)?;
     for row in rows {
         if let SnapshotRecord::SyncTombstone(t) = row {
             let e = EntityIdentity {
@@ -87,44 +113,30 @@ pub fn reconcile_sync_checkpoint(
     for row in rows {
         match row {
             SnapshotRecord::Vocabulary(r) => {
-                sync_engine::apply_operation(
+                apply_checkpoint_content(
                     &tx,
-                    &checkpoint_op(
-                        header,
-                        &r.entity,
-                        Operation::VocabUpsert(Box::new(r.content.clone())),
-                    ),
+                    header,
+                    &r.entity,
+                    Operation::VocabUpsert(Box::new(r.content.clone())),
                 )?;
                 pause(&tx, &r.entity, r.review_paused)?;
             }
             SnapshotRecord::Grammar(r) => {
-                sync_engine::apply_operation(
+                apply_checkpoint_content(
                     &tx,
-                    &checkpoint_op(
-                        header,
-                        &r.entity,
-                        Operation::GrammarUpsert(r.content.clone()),
-                    ),
+                    header,
+                    &r.entity,
+                    Operation::GrammarUpsert(r.content.clone()),
                 )?;
                 pause(&tx, &r.entity, r.review_paused)?;
             }
             SnapshotRecord::Category(r) => {
-                let op = checkpoint_op(
+                apply_checkpoint_content(
+                    &tx,
                     header,
                     &r.entity,
                     Operation::CategoryCreate(r.content.clone()),
-                );
-                sync_engine::apply_operation(&tx, &op)?;
-                if r.entity.parent_op_id.is_none()
-                    && let Some(id) =
-                        sync_engine::sync_local_id(&tx, EntityKind::Category, &r.entity.sync_id)?
-                {
-                    // A checkpoint placeholder is not a category name operation.
-                    tx.execute(
-                        "UPDATE sync_entity_identities SET parent_op_id=NULL WHERE entity_kind='category' AND local_id=?1 AND parent_op_id=?2",
-                        params![id, op.op_id],
-                    )?;
-                }
+                )?;
             }
             SnapshotRecord::IdentityAlias(r) => {
                 tx.execute("INSERT INTO sync_identity_aliases(entity_kind,alias_sync_id,canonical_sync_id,generation) VALUES(?1,?2,?3,?4) ON CONFLICT DO NOTHING",params![sync::kind_key(r.entity_kind),r.alias_sync_id,r.canonical_sync_id,sync::sql_counter(r.generation.0)?])?;
@@ -332,7 +344,24 @@ pub fn reconcile_sync_checkpoint(
     Ok(())
 }
 
-fn seed_local_records(tx: &Connection) -> Result<(), StorageError> {
+fn seed_local_records(tx: &Connection, checkpoint: &[SnapshotRecord]) -> Result<(), StorageError> {
+    let remote_heads = checkpoint
+        .iter()
+        .filter_map(|row| match row {
+            SnapshotRecord::Vocabulary(r) => Some(&r.entity),
+            SnapshotRecord::Grammar(r) => Some(&r.entity),
+            SnapshotRecord::Category(r) => Some(&r.entity),
+            _ => None,
+        })
+        .map(|entity| {
+            (
+                sync::kind_key(entity.entity_kind),
+                entity.sync_id.as_str(),
+                entity.generation.0,
+                entity.parent_op_id.as_deref(),
+            )
+        })
+        .collect::<std::collections::HashSet<_>>();
     let state = sync::sync_state(tx)?;
     let records = crate::sync_checkpoint::capture_sync_checkpoint(tx, &state.dataset_id)?;
     let journal = tx.prepare("SELECT record_json FROM sync_operation_records WHERE record_json IS NOT NULL UNION ALL SELECT payload_json FROM sync_outbox")?
@@ -377,7 +406,15 @@ fn seed_local_records(tx: &Connection) -> Result<(), StorageError> {
             ),
             _ => continue,
         };
-        if content.contains(&(sync::kind_key(entity.entity_kind), entity.sync_id.clone())) {
+        // A shared checkpoint version does not need a new local content operation.
+        if content.contains(&(sync::kind_key(entity.entity_kind), entity.sync_id.clone()))
+            || remote_heads.contains(&(
+                sync::kind_key(entity.entity_kind),
+                entity.sync_id.as_str(),
+                entity.generation.0,
+                entity.parent_op_id.as_deref(),
+            ))
+        {
             continue;
         }
         tx.execute(
