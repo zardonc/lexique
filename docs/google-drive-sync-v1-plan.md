@@ -4,6 +4,13 @@
 
 本计划将 v1 拆分为七张原生子票（[#232](https://github.com/zardonc/lexique/issues/232)–[#238](https://github.com/zardonc/lexique/issues/238)，均挂在 [#231](https://github.com/zardonc/lexique/issues/231) 下并配置原生 blocked-by 依赖），对应[开发路线](roadmap.md)中的 M4-S0 至 M4-S3；每个切片独立编译、测试与验收，不提前引入 OneDrive、浏览器端或自动 GC 代码。
 
+## 已确认的范围修订
+
+在原始分片基础上保留以下两项扩展：
+
+- 学习快照导出 v6，保全冲突备选、稳定身份和复习历史；继续支持 v1–v5 历史备份恢复，并在备份界面显示对应计数。
+- 设置页支持自定义 OAuth Client ID 与 Client Secret，在应用内完成配置；客户端配置保存在系统保护的 `google_drive_client` 槽，令牌保存在 `google_drive_oauth` 槽。
+
 ## 已发布工单与依赖图
 
 ```mermaid
