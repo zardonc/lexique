@@ -1,12 +1,13 @@
 use serde::{Deserialize, Serialize};
 use std::{io::Read, path::Path};
+use zeroize::Zeroizing;
 
 const MAX_BYTES: u64 = 16_384;
 
 #[derive(Deserialize, Serialize)]
 pub struct InstalledConfig {
     pub client_id: String,
-    pub client_secret: Option<String>,
+    pub client_secret: Option<Zeroizing<String>>,
 }
 
 #[derive(Deserialize)]
@@ -45,7 +46,7 @@ pub fn decode(bytes: &[u8]) -> Result<InstalledConfig, ConfigError> {
         || config
             .installed
             .client_secret
-            .as_deref()
+            .as_ref()
             .is_some_and(|s| !valid_secret(s))
     {
         return Err(ConfigError::Invalid);
@@ -54,7 +55,7 @@ pub fn decode(bytes: &[u8]) -> Result<InstalledConfig, ConfigError> {
 }
 
 pub fn read(path: &Path) -> Result<InstalledConfig, ConfigError> {
-    let mut bytes = Vec::new();
+    let mut bytes = Zeroizing::new(Vec::new());
     std::fs::File::open(path)
         .map_err(|_| ConfigError::Unreadable)?
         .take(MAX_BYTES + 1)

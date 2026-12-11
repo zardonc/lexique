@@ -2,6 +2,7 @@ use std::time::{Duration, SystemTime};
 
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
+use zeroize::Zeroizing;
 
 use super::DriveError;
 
@@ -96,14 +97,23 @@ pub(super) fn backoff(attempt: u32, retry_after: Option<&str>) -> Result<Duratio
     Ok(delay.max(minimum))
 }
 
-pub(super) async fn bytes(mut response: Response, max: usize) -> Result<Vec<u8>, DriveError> {
+pub(super) async fn bytes(response: Response, max: usize) -> Result<Vec<u8>, DriveError> {
+    secret_bytes(response, max)
+        .await
+        .map(|mut bytes| std::mem::take(&mut *bytes))
+}
+
+pub(super) async fn secret_bytes(
+    mut response: Response,
+    max: usize,
+) -> Result<Zeroizing<Vec<u8>>, DriveError> {
     if response
         .content_length()
         .is_some_and(|size| size > max as u64)
     {
         return Err(DriveError::LimitExceeded);
     }
-    let mut result = Vec::new();
+    let mut result = Zeroizing::new(Vec::new());
     while let Some(chunk) = response.chunk().await.map_err(|_| DriveError::Transport)? {
         if chunk.len() > max.saturating_sub(result.len()) {
             return Err(DriveError::LimitExceeded);
@@ -117,6 +127,6 @@ pub(super) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, D
     if !response.status().is_success() {
         return Err(DriveError::Http(response.status().as_u16()));
     }
-    serde_json::from_slice(&bytes(response, 1024 * 1024).await?)
+    serde_json::from_slice(&secret_bytes(response, 1024 * 1024).await?)
         .map_err(|_| DriveError::InvalidResponse)
 }

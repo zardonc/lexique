@@ -1,4 +1,5 @@
 use std::path::Path;
+use zeroize::Zeroizing;
 #[path = "google_oauth_config.rs"]
 mod config;
 
@@ -11,12 +12,18 @@ pub fn stage(source: Option<&Path>, output: &Path) -> Result<(), &'static str> {
             }
             config::ConfigError::Invalid => "Invalid Desktop OAuth build configuration",
         })?;
-        serde_json::to_vec(&serde_json::json!({"installed": installed}))
-            .map_err(|_| "Could not encode Desktop OAuth build configuration")?
+        #[derive(serde::Serialize)]
+        struct DesktopConfig {
+            installed: config::InstalledConfig,
+        }
+        Zeroizing::new(
+            serde_json::to_vec(&DesktopConfig { installed })
+                .map_err(|_| "Could not encode Desktop OAuth build configuration")?,
+        )
     } else {
-        Vec::new()
+        Zeroizing::new(Vec::new())
     };
-    std::fs::write(output, bytes).map_err(|_| "Could not stage Desktop OAuth build configuration")
+    std::fs::write(output, &*bytes).map_err(|_| "Could not stage Desktop OAuth build configuration")
 }
 
 #[cfg(test)]

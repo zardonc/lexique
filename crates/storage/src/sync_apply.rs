@@ -385,8 +385,22 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             } else {
                 EntityKind::Vocabulary
             };
-            let id = sync_engine::sync_local_id(db, kind, &c.record_sync_id)?
-                .ok_or_else(|| invalid("Card references a missing record"))?;
+            let id = match sync_engine::sync_local_id(db, kind, &c.record_sync_id)? {
+                Some(id) => id,
+                None => {
+                    let owner = sync_engine::canonical_sync_id(db, kind, &c.record_sync_id)?;
+                    let deletion: Option<(String, i64)> = db.query_row(
+                        "SELECT deleted_by_op,deleted_at FROM sync_tombstones WHERE entity_kind=?1 AND sync_id=?2 ORDER BY generation DESC LIMIT 1",
+                        params![sync::kind_key(kind), owner],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    ).optional()?;
+                    if let Some((operation, at)) = deletion {
+                        tombstone(db, e, &operation, at)?;
+                        return Ok(());
+                    }
+                    return Err(invalid("Card references a missing record"));
+                }
+            };
             let key = match c.card_kind {
                 wire::CardKind::Grammar => "grammar",
                 wire::CardKind::Recognition => "recognition",

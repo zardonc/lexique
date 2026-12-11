@@ -176,7 +176,7 @@ impl OAuth {
             struct ErrorResponse {
                 error: String,
             }
-            let body = http::bytes(response, 65536).await?;
+            let body = http::secret_bytes(response, 65536).await?;
             if let Ok(error) = serde_json::from_slice::<ErrorResponse>(&body) {
                 match error.error.as_str() {
                     "invalid_grant" => return Err(DriveError::ReauthorizationNeeded),
@@ -539,11 +539,9 @@ impl OAuthConfig {
     ) -> Result<Self, DriveError> {
         let default = match external {
             Some(path) => Self::from_external(path),
-            None => decode_config(packaged).and_then(|installed| {
-                Self::new(
-                    installed.client_id,
-                    installed.client_secret.unwrap_or_default(),
-                )
+            None => decode_config(packaged).map(|installed| Self {
+                client_id: installed.client_id,
+                secret: SecretSource::Memory(installed.client_secret),
             }),
         };
         if let Some(byo) = byo {
@@ -574,12 +572,10 @@ impl OAuthConfig {
 
     pub(crate) fn from_external(path: &std::path::Path) -> Result<Self, DriveError> {
         let installed = external_config(path)?;
-        let mut config = Self::new(
-            installed.client_id,
-            installed.client_secret.unwrap_or_default(),
-        )?;
-        config.secret = SecretSource::External(path.into());
-        Ok(config)
+        Ok(Self {
+            client_id: installed.client_id,
+            secret: SecretSource::External(path.into()),
+        })
     }
 
     fn client_secret(&self) -> Result<Option<Zeroizing<String>>, DriveError> {
@@ -590,7 +586,7 @@ impl OAuthConfig {
                 if config.client_id != self.client_id {
                     return Err(DriveError::ConfigurationNeeded);
                 }
-                Ok(config.client_secret.map(Zeroizing::new))
+                Ok(config.client_secret)
             }
         }
     }

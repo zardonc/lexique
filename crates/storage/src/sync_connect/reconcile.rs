@@ -69,31 +69,64 @@ pub fn reconcile_sync_checkpoint(
             header.metadata.epoch,
         )?;
     }
-    tx.execute(
-        "UPDATE sync_state SET write_group_id=lower(hex(randomblob(16))) WHERE id=1",
-        [],
-    )?;
-    seed_local_records(&tx, rows)?;
+    tx.execute("UPDATE sync_state SET write_group_id=NULL WHERE id=1", [])?;
+    let shared_checkpoint_covered = tx
+        .prepare("SELECT 1 FROM sync_state WHERE id=1 AND last_checkpoint_id IS NOT NULL")?
+        .exists([])?
+        && crate::sync_frontier(&tx)?.iter().all(|(replica, seq)| {
+            header
+                .covered_frontier
+                .get(replica)
+                .copied()
+                .unwrap_or_default()
+                >= *seq
+        });
+    let retained_review_usage = rows
+        .iter()
+        .filter_map(|row| match row {
+            SnapshotRecord::RetainedReviewUsage(u) => Some(u.clone()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
     for row in rows {
         if let SnapshotRecord::SyncTombstone(t) = row {
-            let e = EntityIdentity {
+            let mut e = EntityIdentity {
                 entity_kind: t.entity_kind,
                 sync_id: t.sync_id.clone(),
                 generation: t.generation,
                 parent_op_id: None,
             };
+            if let Some(id) = sync_engine::sync_local_id(&tx, e.entity_kind, &e.sync_id)? {
+                let current = sync::sync_identity(&tx, e.entity_kind, id)?;
+                if let Some(head) = current.parent_op_id.as_deref() {
+                    let covered = match sync_engine::journal(&tx, head)? {
+                        Some(op) => {
+                            header
+                                .covered_frontier
+                                .get(&op.replica_id)
+                                .copied()
+                                .unwrap_or_default()
+                                >= op.seq
+                        }
+                        None => shared_checkpoint_covered,
+                    };
+                    if covered {
+                        e.parent_op_id = current.parent_op_id;
+                    }
+                }
+            }
             let operation = match t.entity_kind {
                 EntityKind::Category => Operation::CategoryDelete(wire::DeleteCategory {
                     deleted_at: t.deleted_at,
                 }),
                 EntityKind::Grammar => Operation::GrammarDelete(wire::DeleteRecord {
                     deleted_at: t.deleted_at,
-                    retained_review_usage: vec![],
+                    retained_review_usage: retained_review_usage.clone(),
                     deleted_grammar_operations: vec![],
                 }),
                 EntityKind::Vocabulary => Operation::VocabDelete(wire::DeleteRecord {
                     deleted_at: t.deleted_at,
-                    retained_review_usage: vec![],
+                    retained_review_usage: retained_review_usage.clone(),
                     deleted_grammar_operations: vec![],
                 }),
                 EntityKind::Card => {
@@ -101,15 +134,18 @@ pub fn reconcile_sync_checkpoint(
                     continue;
                 }
             };
-            sync_apply::apply(
+            let mut op = checkpoint_op(header, &e, operation);
+            op.entity = Some(e);
+            sync_engine::apply_operation(
                 &tx,
                 &OplogRecord {
                     op_id: t.deleted_by_op.clone(),
-                    ..checkpoint_op(header, &e, operation)
+                    ..op
                 },
             )?;
         }
     }
+    seed_local_records(&tx, rows)?;
     for row in rows {
         match row {
             SnapshotRecord::Vocabulary(r) => {
@@ -119,7 +155,7 @@ pub fn reconcile_sync_checkpoint(
                     &r.entity,
                     Operation::VocabUpsert(Box::new(r.content.clone())),
                 )?;
-                pause(&tx, &r.entity, r.review_paused)?;
+                pause(&tx, header, &r.entity, r.review_paused)?;
             }
             SnapshotRecord::Grammar(r) => {
                 apply_checkpoint_content(
@@ -128,7 +164,7 @@ pub fn reconcile_sync_checkpoint(
                     &r.entity,
                     Operation::GrammarUpsert(r.content.clone()),
                 )?;
-                pause(&tx, &r.entity, r.review_paused)?;
+                pause(&tx, header, &r.entity, r.review_paused)?;
             }
             SnapshotRecord::Category(r) => {
                 apply_checkpoint_content(
@@ -145,6 +181,8 @@ pub fn reconcile_sync_checkpoint(
         }
     }
     let mut conflicted = std::collections::HashSet::new();
+    let mut adopted = std::collections::HashSet::new();
+    let mut deleted_cards = std::collections::HashSet::new();
     for row in rows {
         match row {
             SnapshotRecord::Membership(c) => {
@@ -161,12 +199,17 @@ pub fn reconcile_sync_checkpoint(
             }
             SnapshotRecord::Card(c) => {
                 if sync_apply::is_deleted(&tx, &c.entity)? {
+                    deleted_cards.insert(c.entity.sync_id.clone());
                     continue;
                 }
                 sync_apply::apply(
                     &tx,
                     &checkpoint_op(header, &c.entity, Operation::CardEnsure(c.record.clone())),
                 )?;
+                if sync_apply::is_deleted(&tx, &c.entity)? {
+                    deleted_cards.insert(c.entity.sync_id.clone());
+                    continue;
+                }
                 let id = sync_engine::sync_local_id(&tx, EntityKind::Card, &c.entity.sync_id)?
                     .ok_or_else(|| invalid("Missing checkpoint card"))?;
                 if let (Some(question), Some(answer)) = (&c.question, &c.answer) {
@@ -230,7 +273,37 @@ pub fn reconcile_sync_checkpoint(
                         local_heads.sort();
                         remote_heads.sort();
                         if current != *incoming || local_heads != remote_heads {
-                            let identity = sync::sync_identity(&tx, EntityKind::Card, id)?;
+                            if progress_descends_from(
+                                &tx,
+                                rows,
+                                &local_history,
+                                c.entity.parent_op_id.as_deref(),
+                                identity.parent_op_id.as_deref(),
+                            )? && c.entity.parent_op_id != identity.parent_op_id
+                            {
+                                sync_apply::progress(&tx, id, incoming)?;
+                                sync_engine::set_identity(
+                                    &tx,
+                                    id,
+                                    &c.entity,
+                                    c.entity
+                                        .parent_op_id
+                                        .as_deref()
+                                        .unwrap_or(&header.checkpoint_id),
+                                )?;
+                                adopted.insert(c.entity.sync_id.clone());
+                                continue;
+                            }
+                            if progress_descends_from(
+                                &tx,
+                                rows,
+                                &local_history,
+                                identity.parent_op_id.as_deref(),
+                                c.entity.parent_op_id.as_deref(),
+                            )? && c.entity.parent_op_id != identity.parent_op_id
+                            {
+                                continue;
+                            }
                             let mut ids = local_heads;
                             let mut remote = remote_heads;
                             if let Some(head) = &identity.parent_op_id {
@@ -271,6 +344,7 @@ pub fn reconcile_sync_checkpoint(
                         }
                     } else {
                         sync_apply::progress(&tx, id, incoming)?;
+                        adopted.insert(c.entity.sync_id.clone());
                         sync_engine::set_identity(
                             &tx,
                             id,
@@ -289,24 +363,37 @@ pub fn reconcile_sync_checkpoint(
     for row in rows {
         match row {
             SnapshotRecord::Rating(r) => {
-                if !tx
-                    .prepare("SELECT 1 FROM sync_review_history WHERE op_id=?1")?
-                    .exists([&r.op_id])?
+                if adopted.contains(&r.card_sync_id)
+                    || !tx
+                        .prepare("SELECT 1 FROM sync_review_history WHERE op_id=?1")?
+                        .exists([&r.op_id])?
                 {
                     let mut row = r.clone();
-                    if conflicted.contains(&r.card_sync_id) {
+                    if deleted_cards.contains(&r.card_sync_id) {
+                        if r.active {
+                            crate::sync_history::retain_rating(&tx, &r.op_id, &r.rating)?;
+                        }
+                        row.active = false;
+                    } else if conflicted.contains(&r.card_sync_id) {
                         row.active = false;
                     }
                     crate::sync_history::store(&tx, &r.op_id, &SnapshotRecord::Rating(row))?;
                 }
             }
             SnapshotRecord::Undo(r) => {
-                if !tx
-                    .prepare("SELECT 1 FROM sync_review_history WHERE op_id=?1")?
-                    .exists([&r.op_id])?
+                if adopted.contains(&r.card_sync_id)
+                    || !tx
+                        .prepare("SELECT 1 FROM sync_review_history WHERE op_id=?1")?
+                        .exists([&r.op_id])?
                 {
                     let mut row = r.clone();
-                    if conflicted.contains(&r.card_sync_id) {
+                    if deleted_cards.contains(&r.card_sync_id) {
+                        if r.active {
+                            tx.execute("DELETE FROM sync_retained_usage WHERE json_extract(record_json,'$.source_op_id')=?1", [&r.undo.rating_op_id])?;
+                            sync_apply::set_history_active(&tx, &r.undo.rating_op_id, false)?;
+                        }
+                        row.active = false;
+                    } else if conflicted.contains(&r.card_sync_id) {
                         row.active = false;
                     }
                     crate::sync_history::store(&tx, &r.op_id, &SnapshotRecord::Undo(row))?;
@@ -408,6 +495,7 @@ fn seed_local_records(tx: &Connection, checkpoint: &[SnapshotRecord]) -> Result<
         };
         // A shared checkpoint version does not need a new local content operation.
         if content.contains(&(sync::kind_key(entity.entity_kind), entity.sync_id.clone()))
+            || known_local_operation(tx, entity.parent_op_id.as_deref())?
             || remote_heads.contains(&(
                 sync::kind_key(entity.entity_kind),
                 entity.sync_id.as_str(),
@@ -489,15 +577,103 @@ fn known_local_operation(tx: &Connection, op: Option<&str>) -> Result<bool, Stor
     let Some(op) = op else {
         return Ok(false);
     };
-    Ok(tx.prepare("SELECT 1 FROM sync_operation_records WHERE op_id=?1 AND record_json IS NOT NULL AND json_extract(record_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1) UNION ALL SELECT 1 FROM sync_outbox WHERE op_id=?1 AND json_extract(payload_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1)")?.exists([op])?)
+    Ok(tx.prepare("SELECT 1 FROM sync_operation_records WHERE op_id=?1 AND (baseline_json IS NOT NULL OR (record_json IS NOT NULL AND json_extract(record_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1))) UNION ALL SELECT 1 FROM sync_review_history WHERE op_id=?1 UNION ALL SELECT 1 FROM sync_outbox WHERE op_id=?1 AND json_extract(payload_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1)")?.exists([op])?)
 }
 
-fn pause(db: &Connection, e: &EntityIdentity, paused: bool) -> Result<(), StorageError> {
-    if paused && let Some(id) = sync_engine::sync_local_id(db, e.entity_kind, &e.sync_id)? {
-        db.execute(
-            "INSERT INTO review_paused(vocabulary_id) VALUES(?1) ON CONFLICT DO NOTHING",
-            [id],
-        )?;
+fn pause(
+    db: &Connection,
+    header: &wire::SnapshotHeader,
+    e: &EntityIdentity,
+    paused: bool,
+) -> Result<(), StorageError> {
+    if let Some(id) = sync_engine::sync_local_id(db, e.entity_kind, &e.sync_id)? {
+        let pending = db.prepare("SELECT payload_json FROM sync_outbox WHERE entity_kind=?1 AND entity_sync_id=?2 AND op_type IN ('vocab.set_paused','grammar.set_paused')")?
+            .query_map(params![sync::kind_key(e.entity_kind), e.sync_id], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for json in pending {
+            let op = sync::decode_local_operation(&json)?;
+            if header
+                .covered_frontier
+                .get(&op.replica_id)
+                .copied()
+                .unwrap_or_default()
+                < op.seq
+            {
+                return Ok(());
+            }
+        }
+        if paused {
+            db.execute(
+                "INSERT INTO review_paused(vocabulary_id) VALUES(?1) ON CONFLICT DO NOTHING",
+                [id],
+            )?;
+        } else {
+            db.execute("DELETE FROM review_paused WHERE vocabulary_id=?1", [id])?;
+        }
     }
     Ok(())
+}
+
+fn progress_descends_from(
+    db: &Connection,
+    remote: &[SnapshotRecord],
+    local: &[SnapshotRecord],
+    head: Option<&str>,
+    ancestor: Option<&str>,
+) -> Result<bool, StorageError> {
+    let Some(ancestor) = ancestor else {
+        return Ok(true);
+    };
+    let mut pending = head.map(str::to_owned).into_iter().collect::<Vec<_>>();
+    let mut seen = std::collections::HashSet::new();
+    while let Some(id) = pending.pop() {
+        if id == ancestor {
+            return Ok(true);
+        }
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let history = local.iter().chain(remote).find_map(|row| match row {
+            SnapshotRecord::Rating(r) if r.op_id == id => Some(r.parent_op_id.clone()),
+            SnapshotRecord::Undo(r) if r.op_id == id => Some(r.parent_op_id.clone()),
+            _ => None,
+        });
+        if let Some(parent) = history {
+            pending.extend(parent);
+        } else if let Some(op) = sync_engine::journal(db, &id)? {
+            pending.extend(match op.operation {
+                Operation::ConflictResolve(r) => r.selected_branch,
+                _ => op.entity.and_then(|e| e.parent_op_id),
+            });
+        } else {
+            if let Some(card) = remote.iter().find_map(|row| match row {
+                SnapshotRecord::Card(c) if c.entity.parent_op_id.as_deref() == Some(&id) => {
+                    Some(&c.entity.sync_id)
+                }
+                _ => None,
+            }) {
+                pending.extend(remote.iter().filter_map(|row| match row {
+                    SnapshotRecord::Rating(r) if r.card_sync_id == *card && r.active => {
+                        Some(r.op_id.clone())
+                    }
+                    SnapshotRecord::Undo(r) if r.card_sync_id == *card && r.active => {
+                        Some(r.op_id.clone())
+                    }
+                    _ => None,
+                }));
+            }
+            let history: Option<String> = db
+                .query_row(
+                    "SELECT history_json FROM sync_operation_records WHERE op_id=?1",
+                    [&id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .flatten();
+            if let Some(history) = history {
+                pending.extend(serde_json::from_str::<Vec<String>>(&history)?);
+            }
+        }
+    }
+    Ok(false)
 }

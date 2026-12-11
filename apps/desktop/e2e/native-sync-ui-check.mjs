@@ -20,8 +20,9 @@ try {
   assert.ok(['configuration_needed', 'disconnected'].includes(status.state));
   const panel = page.getByRole('region', { name: '云端同步（Google Drive）' });
   await expect(panel).toBeVisible();
-  await panel.getByLabel('自动同步', { exact: true }).selectOption('15');
-  await expect(panel.getByLabel('自动同步', { exact: true })).toHaveValue('15');
+  await expect(panel.getByLabel('自动同步', { exact: true })).not.toBeVisible();
+  await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_action', { action: { action: 'interval', minutes: 15 } }));
+  assert.equal((await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_status'))).interval_minutes, 15);
   evidence.checks.push('Native sync status and settings group; interval persisted through native IPC');
   if (!await panel.getByLabel('Client ID', { exact: true }).isVisible()) await panel.getByRole('button', { name: /高级设置/ }).click();
   await panel.getByLabel('Client ID', { exact: true }).fill('fixture.apps.googleusercontent.com');
@@ -44,7 +45,8 @@ try {
   await fixture.stop(true); page = await fixture.start();
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'gray_eink');
   await openSettings(page, 'sync');
-  await expect(page.getByRole('region', { name: '云端同步（Google Drive）' }).getByLabel('自动同步', { exact: true })).toHaveValue('15');
+  await expect(page.getByRole('region', { name: '云端同步（Google Drive）' }).getByLabel('自动同步', { exact: true })).not.toBeVisible();
+  assert.equal((await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_status'))).interval_minutes, 15);
   const restarted = page.getByRole('region', { name: '云端同步（Google Drive）' });
   await restarted.getByRole('button', { name: /高级设置/ }).click();
   await expect(restarted.getByRole('status')).toContainText('自定义凭据已加密保存在本机');

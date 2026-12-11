@@ -552,7 +552,10 @@ pub(super) fn deletion_conflict(db: &Connection, op: &OplogRecord) -> Result<(),
     let content = journal(db, head)?
         .as_ref()
         .and_then(|o| value(&o.operation))
-        .or(baseline_value(db, head)?);
+        .or(baseline_value(db, head)?)
+        .or(lineage(db, Some(head))?
+            .iter()
+            .find_map(|o| value(&o.operation)));
     let Some(content) = content else {
         return Ok(());
     };

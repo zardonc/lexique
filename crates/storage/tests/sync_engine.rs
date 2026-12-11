@@ -1,5 +1,8 @@
 use lexique_storage::*;
 use lexique_sync as wire;
+
+#[path = "sync_engine_review/mod.rs"]
+mod review_regressions;
 use rusqlite::Connection;
 
 fn replica() -> Connection {
@@ -1112,7 +1115,7 @@ fn category_snapshots_follow_name_ancestry_through_saved_memberships() {
             rename_category(&a, category.id, "X").unwrap();
         }
         let n = note(&a, "saved-membership", "A record");
-        let mut b = checkpoint_copy(&mut a);
+        let b = checkpoint_copy(&mut a);
         bulk_classify(
             &a,
             &CategoryBulkRequest {
