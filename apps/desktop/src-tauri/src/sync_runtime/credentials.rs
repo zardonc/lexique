@@ -1,6 +1,8 @@
 use super::state::{ClientMode, SyncFailure, SyncState, SyncView};
 use crate::{
-    google_drive::OAuthConfig, translation_store::CredentialStore, vocabulary::DatabasePath,
+    google_drive::OAuthConfig,
+    translation_store::{CredentialStore, GOOGLE_DRIVE_CLIENT_SLOT, GOOGLE_DRIVE_OAUTH_SLOT},
+    vocabulary::DatabasePath,
 };
 use lexique_storage as storage;
 use rusqlite::Connection;
@@ -91,7 +93,7 @@ fn read_configuration(
     credentials: &dyn CredentialStore,
 ) -> Result<Option<OAuthConfig>, SyncFailure> {
     credentials
-        .read("google_drive_client")?
+        .read(GOOGLE_DRIVE_CLIENT_SLOT)?
         .map(|saved| {
             let saved = Zeroizing::new(saved);
             if saved.starts_with('{') {
@@ -149,12 +151,22 @@ pub(super) fn validate_client(
     client: Option<&str>,
     secret: Option<&str>,
 ) -> Result<(), SyncFailure> {
+    client_configuration(client, secret).map(|_| ())
+}
+
+fn client_configuration(
+    client: Option<&str>,
+    secret: Option<&str>,
+) -> Result<Option<ClientConfiguration>, SyncFailure> {
     match (client, secret) {
         (Some(id), Some(secret)) => {
             OAuthConfig::settings(id.into(), secret.into()).map_err(SyncFailure::from)?;
-            Ok(())
+            Ok(Some(ClientConfiguration {
+                client_id: id.into(),
+                client_secret: Zeroizing::new(secret.into()),
+            }))
         }
-        (None, None) => Ok(()),
+        (None, None) => Ok(None),
         _ => Err("Google Client ID and Client Secret are required".into()),
     }
 }
@@ -164,32 +176,24 @@ pub(super) fn save_client(
     client: Option<&str>,
     secret: Option<&str>,
 ) -> Result<bool, SyncFailure> {
-    validate_client(client, secret)?;
-    let value = match (client, secret) {
-        (Some(id), Some(secret)) => Some(Zeroizing::new(
-            serde_json::to_string(&ClientConfiguration {
-                client_id: id.into(),
-                client_secret: Zeroizing::new(secret.into()),
-            })
-            .map_err(|_| SyncFailure::from("Could not encode Google client configuration"))?,
-        )),
-        (None, None) => None,
-        _ => return Err("Google Client ID and Client Secret are required".into()),
-    };
+    let value = client_configuration(client, secret)?
+        .map(|config| serde_json::to_string(&config).map(Zeroizing::new))
+        .transpose()
+        .map_err(|_| SyncFailure::from("Could not encode Google client configuration"))?;
     let previous = credentials
-        .read("google_drive_client")
+        .read(GOOGLE_DRIVE_CLIENT_SLOT)
         .map(|saved| saved.map(Zeroizing::new));
     if previous.as_ref().is_ok_and(|saved| saved == &value) {
         return Ok(false);
     }
     match &value {
-        Some(value) => credentials.write("google_drive_client", &value)?,
-        None => credentials.clear("google_drive_client")?,
+        Some(value) => credentials.write(GOOGLE_DRIVE_CLIENT_SLOT, &value)?,
+        None => credentials.clear(GOOGLE_DRIVE_CLIENT_SLOT)?,
     }
-    if let Err(error) = credentials.clear("google_drive_oauth") {
+    if let Err(error) = credentials.clear(GOOGLE_DRIVE_OAUTH_SLOT) {
         let restored = match previous {
-            Ok(Some(saved)) => credentials.write("google_drive_client", &saved),
-            Ok(None) => credentials.clear("google_drive_client"),
+            Ok(Some(saved)) => credentials.write(GOOGLE_DRIVE_CLIENT_SLOT, &saved),
+            Ok(None) => credentials.clear(GOOGLE_DRIVE_CLIENT_SLOT),
             Err(error) => Err(error),
         };
         return Err(match restored {

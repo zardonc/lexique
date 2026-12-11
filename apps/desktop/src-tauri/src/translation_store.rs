@@ -1,3 +1,6 @@
+pub(crate) const GOOGLE_DRIVE_CLIENT_SLOT: &str = "google_drive_client";
+pub(crate) const GOOGLE_DRIVE_OAUTH_SLOT: &str = "google_drive_oauth";
+
 pub(crate) trait CredentialStore {
     fn read(&self, slot: &str) -> Result<Option<String>, String>;
     fn write(&self, slot: &str, secret: &str) -> Result<(), String>;
@@ -21,7 +24,7 @@ mod tests {
 pub(crate) fn valid_slot(slot: &str) -> Result<(), String> {
     if matches!(
         slot,
-        "deepl" | "openai_compatible" | "google_drive_oauth" | "google_drive_client"
+        "deepl" | "openai_compatible" | GOOGLE_DRIVE_OAUTH_SLOT | GOOGLE_DRIVE_CLIENT_SLOT
     ) {
         Ok(())
     } else {

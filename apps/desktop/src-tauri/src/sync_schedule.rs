@@ -61,6 +61,9 @@ impl Schedule {
         if manual {
             return Some(true);
         }
+        if self.interval == 0 {
+            return None;
+        }
         let upload = self
             .last_upload
             .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(30));
@@ -70,9 +73,6 @@ impl Schedule {
         if self.startup.is_some_and(|at| now >= at) {
             self.startup = None;
             return Some(false);
-        }
-        if self.interval == 0 {
-            return None;
         }
         if self.retry_at.is_some_and(|retry| now >= retry) {
             return Some(upload);
@@ -108,6 +108,23 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_only_never_pulls_on_startup_or_after_interval_changes() {
+        let start = Instant::now();
+        let mut schedule = Schedule::new(start, 0);
+        schedule.observe(start, Some(1));
+        assert_eq!(schedule.due(start + Duration::from_secs(5), false), None);
+        assert_eq!(schedule.due(start + Duration::from_secs(300), false), None);
+        assert_eq!(
+            schedule.due(start + Duration::from_secs(300), true),
+            Some(true)
+        );
+
+        let mut schedule = Schedule::new(start, 5);
+        schedule.interval(start, 0, 0);
+        assert_eq!(schedule.due(start + Duration::from_secs(5), false), None);
+    }
 
     #[test]
     fn ratings_wait_for_quiet_period_and_startup_only_pulls() {

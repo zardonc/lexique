@@ -81,8 +81,8 @@ function DatasetSelector({ state, locale, folder, onChange }: { readonly state: 
 
 function connectionAllowed(preview: SyncPreview | undefined, choice: ConnectChoice | undefined) { return !!preview && !!choice && (choice === 'new_dataset' || preview.remote?.ready === true); }
 
-function useEmptyConnection(preview: SyncPreview | undefined, folder: string, { repair, sync, onClose }: { readonly repair: boolean | undefined; readonly sync: SyncController; readonly onClose: () => void }) {
-  const automatic = !repair && preview?.local_empty === true && !!preview.remote;
+function useEmptyConnection(preview: SyncPreview | undefined, folder: string, { repair, sync, onClose, singleDataset }: { readonly repair: boolean | undefined; readonly sync: SyncController; readonly onClose: () => void; readonly singleDataset: boolean }) {
+  const automatic = !repair && singleDataset && preview?.local_empty === true && !!preview.remote;
   const previous = useRef<SyncPreview | undefined>(undefined);
   useEffect(() => {
     if (!automatic || !folder || !preview?.remote?.ready || previous.current === preview) return;
@@ -102,7 +102,7 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
   const [choice, setChoice] = useState<ConnectChoice | undefined>(repair ? undefined : 'merge');
   const previewState = useSyncPreview(runtime, folder);
   const preview = discovery.loading ? undefined : previewState.preview;
-  const automatic = useEmptyConnection(preview, folder, { repair, sync, onClose });
+  const automatic = useEmptyConnection(preview, folder, { repair, sync, onClose, singleDataset: discovery.datasets.length === 1 });
   const effectiveChoice = automatic ? 'merge' : choice;
   const allowed = connectionAllowed(preview, effectiveChoice);
   const title = repair ? text.newRepair : text.firstTitle;

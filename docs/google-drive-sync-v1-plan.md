@@ -33,7 +33,7 @@ flowchart LR
 | 位置 | v1 同步职责 | 边界约束 |
 | --- | --- | --- |
 | `crates/sync`（新建纯 Rust crate，或先作为 `crates/storage` 内独立协议子模块按需拆出） | 跨云文件协议模型（`dataset.json`、JSONL 分段/检查点、commit 清单）、严格流式编解码与上限校验、SHA-256 校验、合并/冲突裁决与字段级 LWW 逻辑、抽象 `RemoteSyncStore` trait | 不依赖 Tauri、HTTP 客户端、OAuth 令牌或平台文件系统 |
-| `crates/storage` | schema 22 迁移（同步表、身份映射、tombstones、outbox、冲突与时钟表）；现有业务写入接入同一 `IMMEDIATE` 事务 outbox；一致只读检查点导出与暂存导入；显式 `busy_timeout`/`synchronous=FULL` | 保留既有本地整数主键与 v1–v5 恢复兼容；导出 v6，保存冲突备选、稳定身份和保留的复习历史，并显示对应备份计数；此扩展纳入 PR #239 |
+| `crates/storage` | schema 22 迁移（同步表、身份映射、tombstones、outbox、冲突与时钟表）；现有业务写入接入同一 `IMMEDIATE` 事务 outbox；一致只读检查点导出与暂存导入；显式 `busy_timeout`/`synchronous=FULL` | 保留既有本地整数主键与 v1–v5 恢复兼容；导出 v6，保存冲突备选、稳定身份和保留的复习历史，并显示对应备份计数 |
 | `apps/desktop/src-tauri` | `CredentialStore` 扩展 `google_drive_oauth` 槽位；桌面 OAuth PKCE + loopback 回调；基于 `reqwest` 的 `GoogleDriveStore` 适配；后台同步调度器、便携目录复制检测、非阻塞退出取消、受限 Tauri IPC 命令 | 仅授权本地 main 窗口；官方 Client 配置仅编译/打包期注入，不入库源码或 `VITE_*` |
 | `apps/desktop/src` | Zod 同步 IPC 契约；设置页“云端同步”面板；侧栏底部紧凑状态条；首次连接三选一引导弹窗；专用冲突裁决视图 | 不在前端持有令牌、Drive URL 或原始路径 |
 

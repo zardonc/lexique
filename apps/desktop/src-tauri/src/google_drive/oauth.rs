@@ -1,6 +1,6 @@
 use super::DriveError;
 use super::http::{self, Http};
-use crate::translation_store::CredentialStore;
+use crate::translation_store::{CredentialStore, GOOGLE_DRIVE_OAUTH_SLOT as SLOT};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -26,7 +26,6 @@ mod config;
 use config::InstalledConfig;
 
 pub(crate) const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
-const SLOT: &str = "google_drive_oauth";
 
 // Desktop clients are public clients; PKCE remains required with a client secret.
 pub(crate) struct OAuthConfig {

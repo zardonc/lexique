@@ -540,6 +540,84 @@ fn checkpoint_restores_selected_history_ancestry_through_later_card_conflicts() 
     }
 }
 #[test]
+fn concurrent_category_rename_and_create_merge_on_both_replicas() {
+    let mut a = replica();
+    let initial = create_category(&a, "Original").unwrap();
+    let first = note(&a, "category-first", "First");
+    bulk_classify(
+        &a,
+        &CategoryBulkRequest {
+            record_kind: "grammar".into(),
+            ids: vec![first.id],
+            category_id: initial.id,
+            action: "add".into(),
+        },
+    )
+    .unwrap();
+    set_review_scope(
+        &a,
+        &ReviewScope::Vocabulary {
+            category_ids: vec![initial.id],
+            include_uncategorized: false,
+        },
+    )
+    .unwrap();
+    let mut b = checkpoint_copy(&mut a);
+    rename_category(&a, initial.id, "X").unwrap();
+    let second_category = create_category(&b, "X").unwrap();
+    let second = note(&b, "category-second", "Second");
+    bulk_classify(
+        &b,
+        &CategoryBulkRequest {
+            record_kind: "grammar".into(),
+            ids: vec![second.id],
+            category_id: second_category.id,
+            action: "add".into(),
+        },
+    )
+    .unwrap();
+    set_review_scope(
+        &b,
+        &ReviewScope::Vocabulary {
+            category_ids: vec![second_category.id],
+            include_uncategorized: false,
+        },
+    )
+    .unwrap();
+    let aa = sync_outbox(&a).unwrap();
+    let bb = sync_outbox(&b).unwrap();
+    apply_sync_operations(&mut a, &bb, "create").unwrap();
+    apply_sync_operations(&mut b, &aa, "rename").unwrap();
+    let mut canonical = None;
+    for db in [&a, &b] {
+        let categories = learning_categories(db).unwrap();
+        assert_eq!(categories.len(), 1);
+        assert_eq!(categories[0].name, "X");
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM record_categories WHERE category_id=?1",
+                [categories[0].id],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            2
+        );
+        assert_eq!(
+            review_scope(db).unwrap(),
+            ReviewScope::Vocabulary {
+                category_ids: vec![categories[0].id],
+                include_uncategorized: false
+            }
+        );
+        let id = sync_identity(db, wire::EntityKind::Category, categories[0].id)
+            .unwrap()
+            .sync_id;
+        assert_eq!(canonical.get_or_insert_with(|| id.clone()), &id);
+        assert!(sync_conflicts(db).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn category_aliases_edges_deletion_and_field_clocks_merge() {
     let mut a = replica();
     let mut b = replica();

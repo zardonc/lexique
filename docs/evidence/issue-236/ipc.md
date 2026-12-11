@@ -60,7 +60,7 @@ Post-checkpoint operations are included in the remote summary.
 `last_sync_at`, boolean `replica_rotated`, `client_mode` (`external` or `byo`),
 `datasets`, nullable `created_folder_id`, `report` and `error`. State values are
 `disconnected`, `needs_first_connect`, `authorizing`, `syncing`, `synced`,
-`pending_upload`, `waiting_for_complete_batch`, `quarantined`, `cancelled`,
+`pending_upload`, `waiting_for_complete_batch`, `quarantined`, `upgrade_required`, `cancelled`,
 `configuration_needed`, `reauthorization_needed`, `offline`, `unavailable`.
 `account_email` comes from Drive `about.get` with `fields=user(emailAddress)`;
 the scope remains `drive.file`. It is retained as device-only metadata.

@@ -13,7 +13,7 @@ use crate::{
 };
 use lexique_storage as storage;
 use lexique_sync as wire;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, atomic::AtomicBool},
@@ -58,6 +58,70 @@ where
         .map_err(|e| retain_sync_error(db, e))
 }
 
+pub(super) fn retain_authorized_account(
+    db: &mut Connection,
+    email: &str,
+) -> Result<(), SyncFailure> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let previous: Option<String> = tx
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key=?1",
+            [super::ACCOUNT_EMAIL],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if previous.as_deref() != Some(email) {
+        detach_authorized_dataset(&tx)?;
+    }
+    tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [super::ACCOUNT_EMAIL, email])?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn detach_authorized_dataset(db: &Connection) -> Result<(), SyncFailure> {
+    db.execute(
+        "DELETE FROM app_metadata WHERE key LIKE ?1",
+        [super::drive::INVENTORY_PATTERN],
+    )?;
+    db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status='needs_first_connect' WHERE id=1", [])?;
+    Ok(())
+}
+
+pub(super) fn authorization_state(
+    db: &mut Connection,
+    datasets: &[DatasetRoot],
+    created: bool,
+) -> Result<SyncState, SyncFailure> {
+    let view = read_view(db, false)?;
+    if let Some(folder) = view.folder_id {
+        if let Some(root) = datasets
+            .iter()
+            .find(|root| root.folder_id == folder && root.dataset_id == view.dataset_id)
+        {
+            let state = if view.pending > 0 {
+                SyncState::PendingUpload
+            } else {
+                SyncState::Synced
+            };
+            db.execute(
+                "UPDATE sync_state SET drive_folder_name=?1,status=?2 WHERE id=1",
+                params![root.name, state.as_str()],
+            )?;
+            return Ok(state);
+        }
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        detach_authorized_dataset(&tx)?;
+        tx.commit()?;
+    }
+    Ok(
+        if datasets.len() == 1 && (created || storage::sync_local_is_empty(db)?) {
+            SyncState::Syncing
+        } else {
+            SyncState::NeedsFirstConnect
+        },
+    )
+}
+
 pub(super) struct Backend {
     pub(super) db: Connection,
     pub(super) database: PathBuf,
@@ -65,7 +129,6 @@ pub(super) struct Backend {
     pub(super) maintenance: MaintenanceCoordinator,
     pub(super) credentials: Arc<dyn CredentialStore + Send + Sync>,
     pub(super) oauth: Option<Arc<OAuth>>,
-    pub(super) byo: Option<String>,
     pub(super) view: Arc<Mutex<SyncView>>,
 }
 
@@ -107,6 +170,10 @@ impl Backend {
     }
 
     pub(super) async fn authorize(&mut self, cancelled: &AtomicBool) -> Result<(), SyncFailure> {
+        {
+            let _admission = self.maintenance.admit()?;
+            self.db.execute("UPDATE sync_state SET status='reauthorization_needed' WHERE id=1 AND drive_folder_id IS NOT NULL", [])?;
+        }
         self.google()?;
         let oauth = self.oauth.as_ref().ok_or("OAuth unavailable")?.clone();
         let pending = oauth.begin().await.map_err(SyncFailure::from)?;
@@ -116,8 +183,16 @@ impl Backend {
         let email = google.account_email().await.map_err(SyncFailure::from)?;
         {
             let _admission = self.maintenance.admit()?;
-            self.db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [super::ACCOUNT_EMAIL, &email]).map_err(SyncFailure::from)?;
+            retain_authorized_account(&mut self.db, &email)?;
         }
+        let fresh = read_view(&self.db, false)?;
+        publish(&self.app, &self.view, |v| {
+            v.refresh(fresh);
+            v.state = SyncState::Authorizing;
+            v.datasets.clear();
+            v.created_folder_id = None;
+            v.report = None;
+        });
         let metadata = self.metadata(false)?;
         let (datasets, created) = match google
             .discover_or_create(&metadata)
@@ -130,20 +205,22 @@ impl Backend {
             }
             DatasetDiscovery::Choose(roots) => (roots, None),
         };
-        let automatic = datasets.len() == 1
-            && (created.is_some()
-                || storage::sync_local_is_empty(&self.db).map_err(SyncFailure::from)?);
+        let state = {
+            let _admission = self.maintenance.admit()?;
+            authorization_state(&mut self.db, &datasets, created.is_some())?
+        };
+        let fresh = read_view(&self.db, false)?;
         publish(&self.app, &self.view, |v| {
+            v.refresh(fresh);
             v.account_email = Some(email);
             v.datasets = datasets.clone();
             v.created_folder_id = created.clone();
-            v.state = if automatic {
-                SyncState::Syncing
-            } else {
-                SyncState::NeedsFirstConnect
-            };
+            v.state = state;
             v.error = None;
         });
+        if matches!(state, SyncState::Synced | SyncState::PendingUpload) {
+            return Ok(());
+        }
         if let [root] = datasets.as_slice() {
             if created.is_some() {
                 self.connect(

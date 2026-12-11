@@ -52,7 +52,7 @@ impl Backend {
                         .map_err(SyncFailure::from),
                     Err(error) => {
                         self.credentials
-                            .clear("google_drive_oauth")
+                            .clear(crate::translation_store::GOOGLE_DRIVE_OAUTH_SLOT)
                             .map_err(|clear| SyncFailure {
                                 state: error.state,
                                 message: format!(
@@ -147,10 +147,9 @@ impl Backend {
                 }
                 self.oauth = None;
                 reset_connection(&mut self.db, SyncState::Disconnected)?;
-                self.byo = client_id;
                 self.refresh()?;
                 publish(&self.app, &self.view, |v| {
-                    v.client_saved(self.byo.is_some());
+                    v.client_saved(client_id.is_some());
                 });
                 self.status_response()
             }

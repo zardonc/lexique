@@ -104,7 +104,10 @@ pub fn set_review_scope(connection: &Connection, scope: &ReviewScope) -> Result<
     Ok(())
 }
 
-fn persist_review_scope(connection: &Connection, scope: &ReviewScope) -> Result<(), StorageError> {
+pub(crate) fn persist_review_scope(
+    connection: &Connection,
+    scope: &ReviewScope,
+) -> Result<(), StorageError> {
     connection.execute("INSERT INTO app_metadata(key,value) VALUES('review-scope',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [serde_json::to_string(scope)?])?;
     connection.execute(
         "INSERT INTO review_queue_changes(kind) VALUES('context')",

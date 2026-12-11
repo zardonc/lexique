@@ -205,7 +205,7 @@ impl SyncRuntime {
         let notify = runtime.notify.clone();
         let maintenance = app.state::<MaintenanceCoordinator>().inner().clone();
         let credentials = native_credentials(path)?;
-        let byo = load_client(
+        load_client(
             credentials.as_ref(),
             &mut *view.lock().map_err(|_| "Sync status unavailable")?,
         );
@@ -225,7 +225,6 @@ impl SyncRuntime {
                             maintenance,
                             credentials,
                             oauth: None,
-                            byo,
                             view: view.clone(),
                         },
                         receiver,

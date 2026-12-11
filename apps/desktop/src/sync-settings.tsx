@@ -45,7 +45,7 @@ function SyncAccount({ sync, locale }: { readonly sync: SyncController; readonly
   return <div className="actions">
     {(!connected || view.state === 'reauthorization_needed') && <Button variant="outline" disabled={sync.busy} onClick={() => { void sync.run({ action: 'oauth_start' }); }}>{text.connect}</Button>}
     {connected && <Button variant="outline" disabled={sync.busy} onClick={() => { void sync.run({ action: 'disconnect' }); }}>{text.disconnect}</Button>}
-    {view.folder_id && <Button variant="outline" disabled={sync.busy} onClick={() => { void sync.run({ action: 'manual' }); }}>{text.syncNow}</Button>}
+    {view.folder_id && <Button variant="outline" disabled={sync.busy || view.state === 'upgrade_required' || view.state === 'reauthorization_needed'} onClick={() => { void sync.run({ action: 'manual' }); }}>{text.syncNow}</Button>}
   </div>;
 }
 
@@ -58,6 +58,7 @@ function SyncPreferences({ sync, view, locale }: { readonly sync: SyncController
     {view.replica_rotated && <p>{text.replicaHint}</p>}
     {view.state === 'reauthorization_needed' && <p role="alert">{text.authHint}</p>}
     {view.state === 'configuration_needed' && <p role="alert">{text.configHint}</p>}
+    {view.state === 'upgrade_required' && <p role="alert">{text.upgradeHint}</p>}
   </>;
 }
 

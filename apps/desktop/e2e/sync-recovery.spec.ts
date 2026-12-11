@@ -70,6 +70,21 @@ test('closing first connection ignores late dataset discovery', async ({ page })
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'connect'))).toHaveLength(0);
 });
 
+test('empty device waits for confirmation while choosing among multiple datasets', async ({ page }) => {
+  await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'needs_first_connect', folder_id: null, datasets: datasetRoots } }],
+    'sync_action:preview': [{ value: { kind: 'preview', data: { ...preview, local_empty: true } } }] });
+  await page.goto('/'); await page.locator('.sync-sidebar button').click();
+  const dialog = page.getByRole('dialog', { name: '选择同步数据集' });
+  const selector = dialog.getByRole('combobox', { name: '云端数据集' });
+  await selector.selectOption(datasetRoots[0].folder_id);
+  await expect(dialog.getByRole('button', { name: '确认选择' })).toBeEnabled();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'connect'))).toHaveLength(0);
+  await selector.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  await expect(selector).toHaveValue(datasetRoots[1].folder_id);
+  await dialog.getByRole('button', { name: '确认选择' }).click();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'connect', folder_id: datasetRoots[1].folder_id, choice: 'merge' });
+});
+
 test('media anomalies show affected objects and require a local summary before new-dataset repair', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'quarantined', error: 'Cloud commit is damaged' } }],
     'sync_action:media_anomalies': [{ value: { kind: 'media_anomalies', data: [{ path: 'commits/damaged.json', reason: 'Digest mismatch' }] } }],

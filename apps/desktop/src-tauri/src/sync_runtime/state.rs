@@ -15,6 +15,7 @@ pub(crate) enum SyncState {
     PendingUpload,
     WaitingForCompleteBatch,
     Quarantined,
+    UpgradeRequired,
     Cancelled,
     ConfigurationNeeded,
     ReauthorizationNeeded,
@@ -37,6 +38,7 @@ impl SyncState {
             Self::PendingUpload => "pending_upload",
             Self::WaitingForCompleteBatch => "waiting_for_complete_batch",
             Self::Quarantined => "quarantined",
+            Self::UpgradeRequired => "upgrade_required",
             Self::Cancelled => "cancelled",
             Self::ConfigurationNeeded => "configuration_needed",
             Self::ReauthorizationNeeded => "reauthorization_needed",
@@ -148,6 +150,10 @@ impl<E: std::fmt::Display + Into<SyncFailure>> From<storage::SyncError<E>> for S
         let message = error.to_string();
         let state = match error {
             storage::SyncError::Remote(error) => error.into().state,
+            storage::SyncError::Protocol(
+                lexique_sync::ProtocolError::UnsupportedVersion(_)
+                | lexique_sync::ProtocolError::UnsupportedEncryption(_),
+            ) => SyncState::UpgradeRequired,
             storage::SyncError::Storage(_) | storage::SyncError::Protocol(_) => {
                 SyncState::Quarantined
             }
@@ -278,6 +284,9 @@ pub(super) fn append_error(error: &mut Option<SyncFailure>, detail: impl std::fm
 }
 
 pub(super) fn persisted_failure_state(db: &Connection, error: &SyncFailure) -> SyncState {
+    if error.state == SyncState::UpgradeRequired {
+        return SyncState::UpgradeRequired;
+    }
     let persisted = db.query_row(
         "SELECT status,drive_folder_id,EXISTS(SELECT 1 FROM app_metadata WHERE key=?1) FROM sync_state WHERE id=1",
         [super::ACCOUNT_EMAIL],
@@ -287,6 +296,10 @@ pub(super) fn persisted_failure_state(db: &Connection, error: &SyncFailure) -> S
     });
     match persisted {
         Ok((SyncState::Quarantined, _, _)) => SyncState::Quarantined,
+        Ok((SyncState::UpgradeRequired, _, _)) => SyncState::UpgradeRequired,
+        Ok((SyncState::ReauthorizationNeeded, _, _)) if error.state == SyncState::Offline => {
+            SyncState::ReauthorizationNeeded
+        }
         Ok((_, None, true)) if error.state == SyncState::Offline => SyncState::NeedsFirstConnect,
         Ok(_) => error.state,
         Err(_) => SyncState::Unavailable,
@@ -298,12 +311,13 @@ pub(super) fn retain_sync_error<E: std::fmt::Display + Into<SyncFailure>>(
     error: storage::SyncError<E>,
 ) -> SyncFailure {
     let mut error = SyncFailure::from(error);
-    if error.state == SyncState::Quarantined
-        && let Err(retain) = db.execute(
-            "UPDATE sync_state SET status=?1 WHERE id=1",
-            [SyncState::Quarantined.as_str()],
-        )
-    {
+    if matches!(
+        error.state,
+        SyncState::Quarantined | SyncState::UpgradeRequired
+    ) && let Err(retain) = db.execute(
+        "UPDATE sync_state SET status=?1 WHERE id=1",
+        [error.state.as_str()],
+    ) {
         error
             .message
             .push_str(&format!("; could not retain quarantine: {retain}"));

@@ -250,8 +250,12 @@ pub(super) async fn worker(
             .view
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .folder_id
-            .is_some();
+            .clone();
+        let connected = connected.folder_id.is_some()
+            && !matches!(
+                connected.state,
+                SyncState::UpgradeRequired | SyncState::ReauthorizationNeeded
+            );
         if !connected {
             manual.store(false, Ordering::Release);
             if let Some(reply) = recheck_reply {

@@ -41,6 +41,7 @@ pnpm rust:fmt
 pnpm rust:check
 pnpm rust:test:build      # 先编译测试，避免将首次编译计入运行预算
 pnpm test:rust            # 真正执行后端测试，硬性 60 秒超时并终止进程树
+pnpm test:rust:runner     # 并发边界、失败传播和全进程树超时终止回归
 pnpm core:prepare         # 从逐字段独立复核的选编输入生成 D2 只读核心及来源材料
 pnpm test:core            # 完整性、材料中的准入计数、许可／署名材料、覆盖缺口及可复现转换检查
 pnpm mdict:test:build     # 独立 MDX/MDD 兼容探针；预编译可公开夹具检查
@@ -60,6 +61,8 @@ pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序八次执行�
 ```
 
 GitHub Actions 的 `scaffold checks` 在 PR（含草稿）创建、重新打开或收到新提交时自动运行。合并或直接推送到 `main` 后，CI 检查 `main` 上的新提交。尚未开 PR 的分支可手动运行 `scaffold checks`。详见 [CI 工作流](../.github/workflows/ci.yml)。
+
+后端 runner 在独立预编译后读取 Cargo 测试程序清单，V03 独占执行，其他测试程序最多三个并发，最后执行四个包的 doctest。全部测试执行共用一个硬 60 秒截止时间；失败停止后续排队，超时终止正在运行的进程树。
 
 ### 手动预发行
 

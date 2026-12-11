@@ -16,6 +16,72 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct PendingRemote(AtomicUsize);
 
 #[test]
+fn reauthorization_resumes_matching_binding_and_detaches_on_account_switch() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    storage::create_category(&db, "Local outbox").unwrap();
+    let pending = storage::sync_outbox(&db).unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES(?1,'first@example.test')",
+        [ACCOUNT_EMAIL],
+    )
+    .unwrap();
+    db.execute("UPDATE sync_state SET drive_folder_id='existing',drive_folder_name='Existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
+    let root = crate::google_drive::DatasetRoot {
+        folder_id: "existing".into(),
+        name: "Existing".into(),
+        dataset_id: storage::sync_state(&db).unwrap().dataset_id,
+        modified_time: None,
+    };
+    connection::retain_authorized_account(&mut db, "first@example.test").unwrap();
+    assert_eq!(
+        connection::authorization_state(&mut db, &[root], false).unwrap(),
+        SyncState::PendingUpload
+    );
+    connection::retain_authorized_account(&mut db, "second@example.test").unwrap();
+    let view = read_view(&db, false).unwrap();
+    assert!(view.folder_id.is_none());
+    assert_eq!(view.state, SyncState::NeedsFirstConnect);
+    assert_eq!(view.account_email.as_deref(), Some("second@example.test"));
+    assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+}
+
+#[test]
+fn reauthorization_detaches_missing_or_changed_datasets_without_touching_outbox() {
+    for changed in [false, true] {
+        let mut db = Connection::open_in_memory().unwrap();
+        storage::initialize(&db).unwrap();
+        storage::create_category(&db, "Pending").unwrap();
+        let pending = storage::sync_outbox(&db).unwrap();
+        db.execute("UPDATE sync_state SET drive_folder_id='existing',drive_folder_name='Existing',drive_changes_page_token='old-cursor' WHERE id=1", []).unwrap();
+        db.execute(
+            "INSERT INTO app_metadata(key,value) VALUES(?1,'first@example.test')",
+            [ACCOUNT_EMAIL],
+        )
+        .unwrap();
+        connection::retain_authorized_account(&mut db, "first@example.test").unwrap();
+        let datasets = if changed {
+            vec![crate::google_drive::DatasetRoot {
+                folder_id: "existing".into(),
+                name: "Changed".into(),
+                dataset_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                modified_time: None,
+            }]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            connection::authorization_state(&mut db, &datasets, false).unwrap(),
+            SyncState::NeedsFirstConnect
+        );
+        let view = read_view(&db, false).unwrap();
+        assert!(view.folder_id.is_none() && view.folder_name.is_none());
+        assert_eq!(view.account_email.as_deref(), Some("first@example.test"));
+        assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+    }
+}
+
+#[test]
 fn connection_reset_keeps_learning_and_rolls_back_metadata_on_failure() {
     let mut db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();
@@ -756,7 +822,7 @@ async fn failed_first_merge_preserves_connect_controls_after_restart() {
 }
 
 #[tokio::test]
-async fn native_cycle_preserves_protocol_quarantine_and_pending_learning() {
+async fn native_cycle_blocks_unsupported_formats_and_quarantines_damaged_media() {
     let mut db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();
     let remote = BatchRemote::default();
@@ -799,7 +865,14 @@ async fn native_cycle_preserves_protocol_quarantine_and_pending_learning() {
         let error = native_cycle(&mut db, &remote, true, &mut cancellation)
             .await
             .unwrap_err();
-        assert_eq!(error.state, SyncState::Quarantined, "{error}");
+        let expected = if mutation == "truncated" {
+            SyncState::Quarantined
+        } else {
+            SyncState::UpgradeRequired
+        };
+        assert_eq!(error.state, expected, "{error}");
+        assert_eq!(persisted_failure_state(&db, &error), expected);
+        assert_eq!(read_view(&db, false).unwrap().state, expected);
         assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
         assert_eq!(
             storage::list_grammar(&db, "", "created-asc").unwrap().len(),

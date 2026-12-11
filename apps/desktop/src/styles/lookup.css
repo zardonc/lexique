@@ -29,7 +29,7 @@
 .dictionary-source { clear: both; }
 .conjugation-link { margin-top: 22px; padding-top: 16px; border-top: var(--lx-border-width) solid var(--lx-border); font-size: 13px; }
 .conjugation-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; justify-content: space-between; margin: 0 0 20px; padding-bottom: 12px; border-bottom: var(--lx-border-width) solid var(--lx-border); }
-.conjugation-selectors { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; min-width: 0; max-width: 100%; }
+.conjugation-selectors { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; min-width: 0; max-width: 100%; }
 .conjugation-controls .conjugation-coloring { margin-inline-start: auto; }
 .conjugation-coloring-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; font-size: 13px; }
 .conjugation-coloring .segmented { flex-wrap: nowrap; padding: 3px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-pill); }

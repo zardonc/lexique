@@ -289,8 +289,8 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
                 )
                 .optional()?;
             if let Some(id) = local {
-                if same.is_some_and(|other| other != id) {
-                    return Err(invalid("Category rename collides with another category"));
+                if let Some(other) = same.filter(|other| *other != id) {
+                    merge_category(db, id, other)?;
                 }
                 db.execute(
                     "UPDATE learning_categories SET name=?1,name_key=?2 WHERE id=?3",
@@ -490,6 +490,27 @@ pub(crate) fn project_usage(db: &Connection) -> Result<(), StorageError> {
             .map_err(StorageError::Invalid)?;
         db.execute("INSERT INTO retained_review_usage(learning_day,reviewed_at,new_cards,review_cards) VALUES(?1,?2,?3,?4) ON CONFLICT(learning_day,reviewed_at) DO UPDATE SET new_cards=new_cards+excluded.new_cards,review_cards=review_cards+excluded.review_cards",params![u.learning_day,u.reviewed_at.0,sync::sql_counter(u.new_cards.0)?,sync::sql_counter(u.review_cards.0)?])?;
     }
+    Ok(())
+}
+
+fn merge_category(db: &Connection, retained: i64, removed: i64) -> Result<(), StorageError> {
+    let other = sync::sync_identity(db, EntityKind::Category, removed)?;
+    let mut scope = crate::review_scope(db)?;
+    if let crate::ReviewScope::Vocabulary { category_ids, .. } = &mut scope
+        && category_ids.contains(&removed)
+    {
+        for id in category_ids.iter_mut() {
+            if *id == removed {
+                *id = retained;
+            }
+        }
+        category_ids.sort_unstable();
+        category_ids.dedup();
+        crate::review_scope::persist_review_scope(db, &scope)?;
+    }
+    db.execute("INSERT INTO record_categories(record_id,category_id) SELECT record_id,?1 FROM record_categories WHERE category_id=?2 ON CONFLICT DO NOTHING", params![retained,removed])?;
+    db.execute("DELETE FROM learning_categories WHERE id=?1", [removed])?;
+    merge_identity(db, retained, &other)?;
     Ok(())
 }
 

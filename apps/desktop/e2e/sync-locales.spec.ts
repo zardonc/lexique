@@ -17,6 +17,20 @@ const themes = [
   { theme: 'gray_eink', color: 'rgb(234, 234, 229)', surface: 'rgb(246, 246, 242)' },
 ] as const;
 
+for (const [locale, hint] of [['zh', '请升级应用'], ['en', 'Upgrade the app'], ['fr', 'Mettez l’application à jour']] as const) {
+  test(`${locale} unsupported cloud formats show an upgrade prompt without repair actions`, async ({ page }) => {
+    await nativeFixture(page, { interface_preferences: [{ value: { locale, theme: 'neo_ink' } }],
+      sync_status: [{ value: { ...syncView, state: 'upgrade_required', error: 'Unsupported protocol version 2' } }] });
+    await page.goto('/'); await page.locator('.sync-sidebar button').click();
+    const text = syncMessages[locale];
+    const panel = page.getByRole('region', { name: text.title, exact: true });
+    await expect(panel.getByRole('alert').filter({ hasText: hint })).toBeVisible();
+    await expect(panel.getByRole('button', { name: text.recheck, exact: true })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: text.newRepair, exact: true })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: text.syncNow, exact: true })).toBeDisabled();
+  });
+}
+
 for (const item of cases) for (const theme of themes) {
   test(`${item.locale} sync controls and comparison inherit the ${theme.theme} theme`, async ({ page }) => {
     await nativeFixture(page, { interface_preferences: [{ value: { locale: item.locale, theme: theme.theme } }], sync_status: [{ value: { ...syncView, conflicts: 1 } }],

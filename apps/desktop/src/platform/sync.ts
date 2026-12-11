@@ -9,7 +9,7 @@ const dataset = z.object({ folder_id: syncIdentifier, name: z.string(), dataset_
 const report = z.object({ status: z.enum(['up_to_date', 'pending_upload', 'waiting_for_complete_batch', 'needs_first_connect', 'quarantined']),
   applied: count, published: count, pending: count, conflicts: count, detail: z.string().nullable() }).strict().readonly();
 const state = z.enum(['disconnected', 'needs_first_connect', 'authorizing', 'syncing', 'synced', 'pending_upload', 'waiting_for_complete_batch',
-  'quarantined', 'cancelled', 'configuration_needed', 'reauthorization_needed', 'offline', 'unavailable']);
+  'quarantined', 'upgrade_required', 'cancelled', 'configuration_needed', 'reauthorization_needed', 'offline', 'unavailable']);
 export const syncViewSchema = z.object({ state, pending: count, conflicts: count, interval_minutes: interval,
   dataset_id: syncIdentity, replica_id: syncIdentity, folder_id: syncIdentifier.nullable(), folder_name: z.string().nullable(), account_email: z.string().nullable(),
   last_sync_at: syncIso.nullable(), replica_rotated: z.boolean(), client_mode: z.enum(['external', 'byo']), datasets: z.array(dataset).readonly(),

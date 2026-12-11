@@ -3,16 +3,14 @@
 基线：`4955bb7c7fc7fb41f135378a2d7583d4d0257f05`，Windows x64，2026-12-10。
 验证对象为本工作区在该提交上的未提交修改，日志保留于本工作区 `target/oauth-*`。
 
-## 规范核对
+## 配置与错误分类
 
-审查引用的双字段配置、安全边界、失败保留草稿和旧版仅 ID 兼容要求仍有效。
-这些问题属于实现缺陷；[操作说明](oauth-settings-2026-12-10.md)和
-[架构](../../architecture.md)已补充失败回退、状态分类与内存缓冲区清理边界。
+客户端配置支持双字段校验、失败保留草稿及旧版仅 ID 兼容。
+[操作说明](oauth-settings-2026-12-10.md)和[架构](../../architecture.md)
+说明失败回退、状态分类与内存缓冲区清理边界。
 
-原实现的 token 401 被通用 HTTP 层提前归为 `ReauthorizationNeeded`；审查中
-“401 → Offline”的描述不符合当前代码。非 401 的 `invalid_client` 原先才会落到
-通用 HTTP 错误。现在两者都按 token 响应中的错误代码归为 `ConfigurationNeeded`，
-普通已授权 Drive 请求的 401 仍要求重新登录。
+token 端点的 `invalid_client`（包括 HTTP 401 响应）归为 `ConfigurationNeeded`；
+普通已授权 Drive 请求的 401 归为 `ReauthorizationNeeded`，要求重新登录。
 
 ## 修复行为
 

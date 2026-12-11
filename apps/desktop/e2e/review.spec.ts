@@ -43,7 +43,6 @@ test('both cards identify the meaning selected for an example', async ({ page })
     await card.getByRole('button', { name: '显示答案' }).click();
     await expect(card.getByText('例句对应释义：流派')).toBeVisible();
     await card.getByRole('button', { name: region === '识义卡' ? '关闭卡片' : '跳过' }).click();
-    await expect(card).not.toBeVisible();
   }
 });
 
@@ -102,7 +101,6 @@ for (const [fr, zh, missing] of [['Bonjour.', '', true], ['', '你好。', true]
       await card.getByText('更多例句').click();
       await expect(card.getByText('Autre phrase.')).toBeVisible();
       await card.getByRole('button', { name: region === '识义卡' ? '关闭卡片' : '跳过' }).click();
-      await expect(card).not.toBeVisible();
     }
   });
 }

@@ -80,21 +80,11 @@ pub(crate) fn bind_dataset_in_transaction(
                 params![bytes, id],
             )?;
         }
-        tx.execute(
-            "UPDATE sync_batches SET state='quarantined' WHERE state!='published'",
-            [],
-        )?;
+        reset_remote_tracking(tx)?;
         tx.execute(
             "UPDATE sync_state SET replica_id=lower(hex(randomblob(16))),next_seq=1 WHERE id=1",
             [],
         )?;
-        for table in [
-            "sync_verified_commits",
-            "sync_applied_ops",
-            "sync_remote_frontiers",
-        ] {
-            tx.execute(&format!("DELETE FROM {table}"), [])?;
-        }
         tx.execute("UPDATE sync_state SET last_checkpoint_id=NULL,drive_changes_page_token=NULL WHERE id=1", [])?;
     }
     let mut records = sync::sync_outbox(tx)?;
@@ -125,6 +115,21 @@ pub(crate) fn bind_dataset_in_transaction(
     tx.execute(
         "UPDATE sync_state SET dataset_id=?1,epoch=?2 WHERE id=1",
         params![dataset_id, epoch],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn reset_remote_tracking(tx: &Connection) -> Result<(), StorageError> {
+    for table in [
+        "sync_verified_commits",
+        "sync_applied_ops",
+        "sync_remote_frontiers",
+    ] {
+        tx.execute(&format!("DELETE FROM {table}"), [])?;
+    }
+    tx.execute(
+        "UPDATE sync_batches SET state='quarantined' WHERE state!='published'",
+        [],
     )?;
     Ok(())
 }
