@@ -70,6 +70,23 @@ test('closing first connection ignores late dataset discovery', async ({ page })
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'connect'))).toHaveLength(0);
 });
 
+test('incompatible preview keeps dataset selection available after closing the dialog', async ({ page }) => {
+  const unbound = { ...syncView, state: 'needs_first_connect', folder_id: null, datasets: datasetRoots };
+  await nativeFixture(page, { sync_status: [{ value: unbound }],
+    'sync_action:preview': [{ error: 'Unsupported protocol version' }, { value: { kind: 'preview', data: preview } }] });
+  await localPreviewWithoutFolder(page);
+  await page.goto('/'); await page.locator('.sync-sidebar button').click();
+  const dialog = page.getByRole('dialog', { name: '选择同步数据集' });
+  await dialog.getByRole('combobox', { name: '云端数据集' }).selectOption(datasetRoots[0].folder_id);
+  await expect(dialog.getByRole('alert')).toContainText('Unsupported protocol version');
+  await page.evaluate((value) => window.testNative.emit('lexique-sync-status', value), { ...unbound, state: 'upgrade_required', error: 'Unsupported protocol version' });
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('button', { name: '选择同步数据集', exact: true }).click();
+  await dialog.getByRole('combobox', { name: '云端数据集' }).selectOption(datasetRoots[1].folder_id);
+  await expect(dialog.getByRole('radio', { name: '合并两端（推荐）', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action' && (call.args?.action as { action: string }).action === 'connect'))).toHaveLength(0);
+});
+
 test('empty device waits for confirmation while choosing among multiple datasets', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'needs_first_connect', folder_id: null, datasets: datasetRoots } }],
     'sync_action:preview': [{ value: { kind: 'preview', data: { ...preview, local_empty: true } } }] });

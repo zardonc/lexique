@@ -15,11 +15,23 @@ pub(super) fn reset_connection(
 ) -> Result<(), SyncFailure> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute(
-        "DELETE FROM app_metadata WHERE key=?1 OR key LIKE ?2",
-        rusqlite::params![super::ACCOUNT_EMAIL, super::drive::INVENTORY_PATTERN],
+        "DELETE FROM app_metadata WHERE key=?1",
+        [super::ACCOUNT_EMAIL],
     )?;
-    tx.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status=?1 WHERE id=1", [state.as_str()])?;
+    unbind_dataset(&tx, state)?;
     tx.commit()?;
+    Ok(())
+}
+
+pub(super) fn unbind_dataset(
+    db: &rusqlite::Connection,
+    state: SyncState,
+) -> Result<(), SyncFailure> {
+    db.execute(
+        "DELETE FROM app_metadata WHERE key LIKE ?1",
+        [super::drive::INVENTORY_PATTERN],
+    )?;
+    db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status=?1 WHERE id=1", [state.as_str()])?;
     Ok(())
 }
 

@@ -615,6 +615,27 @@ fn concurrent_category_rename_and_create_merge_on_both_replicas() {
         assert_eq!(canonical.get_or_insert_with(|| id.clone()), &id);
         assert!(sync_conflicts(db).unwrap().is_empty());
     }
+    let mut restored = checkpoint_copy(&mut a);
+    let a_id = learning_categories(&a).unwrap()[0].id;
+    rename_category(&a, a_id, "Y").unwrap();
+    apply_sync_operations(&mut b, &sync_outbox(&a).unwrap(), "rename-after-merge").unwrap();
+    apply_sync_operations(
+        &mut restored,
+        &sync_outbox(&a).unwrap(),
+        "rename-after-checkpoint",
+    )
+    .unwrap();
+    for db in [&a, &b, &restored] {
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(learning_categories(db).unwrap()[0].name, "Y");
+    }
+    let b_id = learning_categories(&b).unwrap()[0].id;
+    rename_category(&b, b_id, "Z").unwrap();
+    apply_sync_operations(&mut a, &sync_outbox(&b).unwrap(), "rename-back").unwrap();
+    for db in [&a, &b] {
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(learning_categories(db).unwrap()[0].name, "Z");
+    }
 }
 
 #[test]

@@ -123,10 +123,7 @@ pub(super) fn read_oauth_config(
     })
 }
 
-pub(super) fn load_client(
-    credentials: &dyn CredentialStore,
-    view: &mut SyncView,
-) -> Option<String> {
+pub(super) fn load_client(credentials: &dyn CredentialStore, view: &mut SyncView) {
     match read_client(credentials) {
         Ok(client) => {
             view.client_mode = if client.is_some() {
@@ -134,7 +131,6 @@ pub(super) fn load_client(
             } else {
                 ClientMode::External
             };
-            client
         }
         Err(error) => {
             view.client_mode = ClientMode::Byo;
@@ -142,7 +138,6 @@ pub(super) fn load_client(
             view.error = Some(format!(
                 "Google Drive client configuration unavailable: {error}"
             ));
-            None
         }
     }
 }

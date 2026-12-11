@@ -70,6 +70,10 @@ function SyncStatusLine({ sync, locale }: { readonly sync: SyncController; reado
     {view?.error && <p role="alert">{view.error}</p>}</>;
 }
 
+function canChooseDataset(view: SyncController['view']) {
+  return view?.state === 'needs_first_connect' || (view?.state === 'upgrade_required' && !view.folder_id);
+}
+
 export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
   readonly runtime: RuntimeAdapter; readonly sync: SyncController; readonly locale: Locale; readonly visible: boolean; readonly onConflicts: () => void;
 }) {
@@ -80,7 +84,7 @@ export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
     <h3 id="sync-settings-heading">{text.title}</h3><SyncStatusLine sync={sync} locale={locale} />
     {view && <><SyncMetadata view={view} locale={locale} /><SyncPreferences sync={sync} view={view} locale={locale} /></>}
     <SyncAccount sync={sync} locale={locale} /><p>{text.disconnectedHint}</p>
-    {view?.state === 'needs_first_connect' && <Button variant="outline" disabled={sync.busy} onClick={() => setDialog('connect')}>{text.firstTitle}</Button>}
+    {canChooseDataset(view) && <Button variant="outline" disabled={sync.busy} onClick={() => setDialog('connect')}>{text.firstTitle}</Button>}
     {!!view?.conflicts && <Button variant="outline" onClick={onConflicts}>{text.openConflicts} · {view.conflicts}</Button>}
     <SyncMedia runtime={runtime} sync={sync} locale={locale} onNewDataset={() => setDialog('repair')} />
     <SyncAdvanced sync={sync} locale={locale} />

@@ -40,23 +40,18 @@ async function discoverRustTests(spawnProcess = spawn) {
   return executables;
 }
 
-export async function prepareRustTests(spawnProcess = spawn) {
-  const executables = await discoverRustTests(spawnProcess);
-  // Prepare measured Windows executable startup separately from the timed assertions.
-  for (const executable of executables) {
-    const code = await completion(spawnProcess(executable, ['--list'], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true }));
-    if (code !== 0) throw new Error(`Rust test executable preparation failed: ${executable} (${code})`);
-  }
-  return executables.size;
-}
-
 function terminate(child) {
   if (!child.pid) return;
   if (IS_WINDOWS) {
     const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'inherit', windowsHide: true });
     killer.on('error', (error) => { console.error(error); child.kill('SIGKILL'); });
   } else {
-    process.kill(-child.pid, 'SIGKILL');
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch (error) {
+      // An exited process group can still be awaiting its stdio close event.
+      if (error.code !== 'ESRCH') console.error(error);
+    }
   }
 }
 
@@ -104,9 +99,7 @@ export async function runRustTests(executables, spawnProcess = spawn, timeoutMs 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.includes('--warmup')) {
-    console.log(`Prepared ${await prepareRustTests()} Rust test executables; no tests executed.`);
-  } else if (targets === BACKEND_TARGETS) {
+  if (targets === BACKEND_TARGETS) {
     process.exitCode = await runRustTests(await discoverRustTests());
   } else {
     const child = spawn('cargo', ['test', '--locked', ...targets], {

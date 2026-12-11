@@ -71,26 +71,16 @@ pub(super) fn retain_authorized_account(
         )
         .optional()?;
     if previous.as_deref() != Some(email) {
-        detach_authorized_dataset(&tx)?;
+        super::commands::unbind_dataset(&tx, SyncState::NeedsFirstConnect)?;
     }
     tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [super::ACCOUNT_EMAIL, email])?;
     tx.commit()?;
     Ok(())
 }
 
-fn detach_authorized_dataset(db: &Connection) -> Result<(), SyncFailure> {
-    db.execute(
-        "DELETE FROM app_metadata WHERE key LIKE ?1",
-        [super::drive::INVENTORY_PATTERN],
-    )?;
-    db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status='needs_first_connect' WHERE id=1", [])?;
-    Ok(())
-}
-
 pub(super) fn authorization_state(
     db: &mut Connection,
     datasets: &[DatasetRoot],
-    created: bool,
 ) -> Result<SyncState, SyncFailure> {
     let view = read_view(db, false)?;
     if let Some(folder) = view.folder_id {
@@ -110,11 +100,11 @@ pub(super) fn authorization_state(
             return Ok(state);
         }
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        detach_authorized_dataset(&tx)?;
+        super::commands::unbind_dataset(&tx, SyncState::NeedsFirstConnect)?;
         tx.commit()?;
     }
     Ok(
-        if datasets.len() == 1 && (created || storage::sync_local_is_empty(db)?) {
+        if datasets.len() == 1 && storage::sync_local_is_empty(db)? {
             SyncState::Syncing
         } else {
             SyncState::NeedsFirstConnect
@@ -170,6 +160,7 @@ impl Backend {
     }
 
     pub(super) async fn authorize(&mut self, cancelled: &AtomicBool) -> Result<(), SyncFailure> {
+        let metadata = initial_dataset_metadata(&self.db)?;
         {
             let _admission = self.maintenance.admit()?;
             self.db.execute("UPDATE sync_state SET status='reauthorization_needed' WHERE id=1 AND drive_folder_id IS NOT NULL", [])?;
@@ -193,9 +184,8 @@ impl Backend {
             v.created_folder_id = None;
             v.report = None;
         });
-        let metadata = self.metadata(false)?;
         let (datasets, created) = match google
-            .discover_or_create(&metadata)
+            .discover_or_create(metadata.as_ref())
             .await
             .map_err(SyncFailure::from)?
         {
@@ -207,7 +197,7 @@ impl Backend {
         };
         let state = {
             let _admission = self.maintenance.admit()?;
-            authorization_state(&mut self.db, &datasets, created.is_some())?
+            authorization_state(&mut self.db, &datasets)?
         };
         let fresh = read_view(&self.db, false)?;
         publish(&self.app, &self.view, |v| {
@@ -218,7 +208,7 @@ impl Backend {
             v.state = state;
             v.error = None;
         });
-        if matches!(state, SyncState::Synced | SyncState::PendingUpload) {
+        if state != SyncState::Syncing {
             return Ok(());
         }
         if let [root] = datasets.as_slice() {
@@ -247,18 +237,6 @@ impl Backend {
         Ok(())
     }
 
-    pub(super) fn metadata(&self, fresh: bool) -> Result<wire::DatasetMetadata, SyncFailure> {
-        let mut metadata = storage::sync_dataset_metadata(&self.db).map_err(SyncFailure::from)?;
-        if fresh {
-            metadata.dataset_id = random_id()?;
-            metadata.epoch = 1;
-            metadata.created_by_replica = storage::sync_state(&self.db)
-                .map_err(SyncFailure::from)?
-                .replica_id;
-        }
-        Ok(metadata)
-    }
-
     pub(super) async fn connect(
         &mut self,
         folder: Option<String>,
@@ -277,7 +255,7 @@ impl Backend {
             folder,
             choice,
             created_folder.as_deref(),
-            &self.metadata(true)?,
+            &new_dataset_metadata(&self.db)?,
         )
         .await?;
         let created = self
@@ -361,5 +339,25 @@ impl Backend {
             .state::<crate::speech_tasks::SpeechTasks>()
             .wake()?;
         self.status_response()
+    }
+}
+
+pub(super) fn new_dataset_metadata(db: &Connection) -> Result<wire::DatasetMetadata, SyncFailure> {
+    let mut metadata = storage::sync_dataset_metadata(db)?;
+    metadata.dataset_id = random_id()?;
+    metadata.epoch = 1;
+    metadata.created_by_replica = storage::sync_state(db)?.replica_id;
+    Ok(metadata)
+}
+
+pub(super) fn initial_dataset_metadata(
+    db: &Connection,
+) -> Result<Option<wire::DatasetMetadata>, SyncFailure> {
+    let view = read_view(db, false)?;
+    if view.folder_id.is_none() && view.account_email.is_none() && storage::sync_local_is_empty(db)?
+    {
+        new_dataset_metadata(db).map(Some)
+    } else {
+        Ok(None)
     }
 }

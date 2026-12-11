@@ -35,7 +35,7 @@ fn reauthorization_resumes_matching_binding_and_detaches_on_account_switch() {
     };
     connection::retain_authorized_account(&mut db, "first@example.test").unwrap();
     assert_eq!(
-        connection::authorization_state(&mut db, &[root], false).unwrap(),
+        connection::authorization_state(&mut db, &[root]).unwrap(),
         SyncState::PendingUpload
     );
     connection::retain_authorized_account(&mut db, "second@example.test").unwrap();
@@ -71,7 +71,7 @@ fn reauthorization_detaches_missing_or_changed_datasets_without_touching_outbox(
             vec![]
         };
         assert_eq!(
-            connection::authorization_state(&mut db, &datasets, false).unwrap(),
+            connection::authorization_state(&mut db, &datasets).unwrap(),
             SyncState::NeedsFirstConnect
         );
         let view = read_view(&db, false).unwrap();
@@ -79,6 +79,65 @@ fn reauthorization_detaches_missing_or_changed_datasets_without_touching_outbox(
         assert_eq!(view.account_email.as_deref(), Some("first@example.test"));
         assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
     }
+}
+
+#[test]
+fn cancelled_reauthorization_keeps_reconnect_required_and_outbox() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    storage::create_category(&db, "Pending").unwrap();
+    let pending = storage::sync_outbox(&db).unwrap();
+    db.execute("UPDATE sync_state SET drive_folder_id='existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
+    for error in [
+        SyncFailure::cancelled(),
+        DriveError::AuthorizationDenied.into(),
+        DriveError::Transport.into(),
+        DriveError::ConfigurationNeeded.into(),
+    ] {
+        assert_eq!(
+            persisted_failure_state(&db, &error),
+            SyncState::ReauthorizationNeeded
+        );
+    }
+    assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+}
+
+#[test]
+fn missing_binding_never_autoconnects_a_newly_created_dataset() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    assert!(connection::initial_dataset_metadata(&db).unwrap().is_some());
+    storage::create_category(&db, "Pending").unwrap();
+    assert!(connection::initial_dataset_metadata(&db).unwrap().is_none());
+    db.execute("UPDATE sync_state SET drive_folder_id='deleted',status='reauthorization_needed' WHERE id=1", []).unwrap();
+    let root = crate::google_drive::DatasetRoot {
+        folder_id: "new-folder".into(),
+        name: "New".into(),
+        dataset_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+        modified_time: None,
+    };
+    assert_eq!(
+        connection::authorization_state(&mut db, &[root]).unwrap(),
+        SyncState::NeedsFirstConnect
+    );
+}
+
+#[test]
+fn previously_authorized_empty_replica_requires_explicit_creation() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "UPDATE sync_state SET drive_folder_id='deleted' WHERE id=1",
+        [],
+    )
+    .unwrap();
+    assert!(connection::initial_dataset_metadata(&db).unwrap().is_none());
+    connection::retain_authorized_account(&mut db, "other@example.test").unwrap();
+    assert!(connection::initial_dataset_metadata(&db).unwrap().is_none());
+    assert_eq!(
+        connection::authorization_state(&mut db, &[]).unwrap(),
+        SyncState::NeedsFirstConnect
+    );
 }
 
 #[test]
@@ -394,7 +453,7 @@ fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() 
     let db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();
     let mut view = read_view(&db, false).unwrap();
-    assert!(load_client(&Unreadable, &mut view).is_none());
+    load_client(&Unreadable, &mut view);
     assert_eq!(view.state, SyncState::ConfigurationNeeded);
     assert!(view.error.unwrap().contains("DPAPI cannot decrypt"));
     let mut errors = Some("Original sync failure".into());
@@ -444,7 +503,7 @@ fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recove
     std::fs::write(&file, serde_json::to_vec(&slots).unwrap()).unwrap();
     let original = std::fs::read(&file).unwrap();
     let mut view = read_view(&db, false).unwrap();
-    assert!(load_client(&credentials, &mut view).is_none());
+    load_client(&credentials, &mut view);
     assert_eq!(view.state, SyncState::ConfigurationNeeded);
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert!(
@@ -689,6 +748,52 @@ struct BatchRemote {
     requests: AtomicUsize,
     uploads: AtomicUsize,
     fail_upload: AtomicBool,
+}
+
+#[tokio::test]
+async fn joined_replica_can_explicitly_create_its_own_dataset() {
+    let cloud = BatchRemote::default();
+    let mut creator = Connection::open_in_memory().unwrap();
+    storage::initialize(&creator).unwrap();
+    storage::create_category(&creator, "From creator").unwrap();
+    storage::synchronize(&mut creator, &cloud).await.unwrap();
+    let mut joined = Connection::open_in_memory().unwrap();
+    storage::initialize(&joined).unwrap();
+    bootstrap_empty_dataset(&mut joined, &cloud)
+        .await
+        .unwrap()
+        .unwrap();
+    let old = storage::sync_dataset_metadata(&joined).unwrap();
+    let replica = storage::sync_state(&joined).unwrap().replica_id;
+    assert_ne!(old.created_by_replica, replica);
+    storage::create_category(&joined, "Local pending").unwrap();
+    let fresh = connection::new_dataset_metadata(&joined).unwrap();
+    assert_eq!(fresh.created_by_replica, replica);
+    assert_ne!(fresh.dataset_id, old.dataset_id);
+    let remote = BatchRemote::default();
+    remote
+        .files
+        .lock()
+        .unwrap()
+        .insert("dataset.json".into(), wire::encode_json(&fresh).unwrap());
+    let report = storage::connect_sync_dataset(
+        &mut joined,
+        &remote,
+        storage::FirstConnectChoice::NewDataset,
+        |_| Ok(()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.status, storage::SyncStatus::UpToDate);
+    assert_eq!(storage::learning_categories(&joined).unwrap().len(), 2);
+    assert_eq!(
+        storage::sync_state(&joined).unwrap().dataset_id,
+        fresh.dataset_id
+    );
+    assert_eq!(
+        storage::sync_state(&creator).unwrap().dataset_id,
+        old.dataset_id
+    );
 }
 impl wire::RemoteSyncStore for BatchRemote {
     type Error = std::io::Error;

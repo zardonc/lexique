@@ -351,11 +351,24 @@ async fn first_dataset_creation_publishes_the_root_and_immutable_metadata() {
         (200, "", String::from_utf8(bytes).unwrap()),
     ])
     .await;
-    let result = drive(&service).discover_or_create(&metadata).await.unwrap();
+    let result = drive(&service)
+        .discover_or_create(Some(&metadata))
+        .await
+        .unwrap();
     assert!(
         matches!(result, DatasetDiscovery::Selected { root, created: true } if root.folder_id == "root")
     );
     assert!(service.requests.lock().unwrap()[2].contains("\"lexique_role\":\"dataset_root\""));
+}
+
+#[tokio::test]
+async fn missing_datasets_remain_read_only_without_initialization_metadata() {
+    let service = mock(vec![(200, "", "{\"files\":[]}".into())]).await;
+    let result = drive(&service).discover_or_create(None).await.unwrap();
+    assert!(matches!(result, DatasetDiscovery::Choose(roots) if roots.is_empty()));
+    let requests = service.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].starts_with("GET "));
 }
 
 #[tokio::test]
@@ -455,7 +468,7 @@ async fn existing_single_and_multiple_datasets_are_selected_without_creating_fil
         )])
         .await;
         let result = drive(&service)
-            .discover_or_create(&dataset())
+            .discover_or_create(Some(&dataset()))
             .await
             .unwrap();
         if ids.len() == 1 {

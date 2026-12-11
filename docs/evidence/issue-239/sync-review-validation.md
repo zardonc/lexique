@@ -55,9 +55,40 @@ doctest。全部执行共用硬 60 秒截止时间，失败停止后续排队，
 pnpm test:e2e sync-ui.spec.ts sync-sidebar.spec.ts sync-settings.spec.ts sync-replacement.spec.ts sync-recovery.spec.ts sync-locales.spec.ts sync-learning.spec.ts sync-contract.spec.ts sync-conflicts.spec.ts --workers=3
 ```
 
+## 数据集恢复与分类连续修改
+
+验证源码为 `d6b33d4882319326c82508a47f7b1bc79c177261` 及本次工作区修改，
+完整差异为 `target/sync-followup/tested-source-final.patch`，日志位于同一目录。
+
+- 只有首次连接的空库允许自动创建空数据集。重新授权、账号切换或本地已有数据时，
+  发现操作不创建目录、不发布本地整库；缺失的数据集等待显式新建确认。
+- 新数据集使用本机副本身份作为创建者，已加入其他设备数据集的副本也可显式新建，
+  保留本地内容及原设备的数据集。
+- 取消、拒绝或未能完成重新授权时保持 `reauthorization_needed`，保留学习与 outbox，
+  继续显示重新连接入口并阻断自动和手动同步。
+- 同名分类合并后的连续重命名在两端及检查点恢复副本上收敛；真正并发的重命名仍保留冲突。
+- 未绑定客户端关闭不兼容数据集的预览后可重新打开选择列表，同时保留升级提示和发布阻断。
+- POSIX 超时清理忽略已退出进程组的 `ESRCH`，其他清理错误保持可见并继续终止剩余进程组；
+  移除未使用的 warmup 入口。共用解绑 SQL，客户端加载不返回未使用的值，状态保存错误明确分类。
+
+| 命令／边界 | 结果 | 日志 |
+| --- | --- | --- |
+| `pnpm test:rust:runner` | 5 项通过，含 `ESRCH`／其他清理错误及剩余进程终止 | `runner-final.log` |
+| `pnpm rust:test:build`、原生 release `--no-run` | 独立预编译通过 | `backend-precompile-final.log`、`native-precompile-final.log` |
+| `pnpm test:rust` | 364 项通过，42 个程序及四个包的 doctest；含准备的命令墙钟 51.19 秒，执行硬限保持 60 秒 | `backend-final.log` |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime::` | 29 项通过 | `native-runtime-final.log` |
+| `node scripts/test-rust.mjs --desktop-lib google_drive::` | 41 项通过，1 项私有编译期配置验收忽略 | `native-drive-final.log` |
+| 九个同步 Playwright 文件，`--workers=3` | 64 项通过 | `sync-e2e-final.log` |
+| `sync-recovery.spec.ts --grep 'incompatible preview' --workers=1` | 不兼容预览后的选择入口回归通过 | `preview-final.log` |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过，保留既有大 chunk 提示 | `lint-final.log`、`typecheck-final.log`、`build-final.log` |
+| 严格后端 Clippy、`cargo fmt --all --check` | 通过 | `clippy-final.log`、`fmt-final.log` |
+
 ## 验证边界
 
 这些原生与浏览器夹具不替代真实 Google 授权、Drive 读写或跨电脑同步。Windows ARM、
 macOS 与发布提交的 CI 仍须分别通过；本轮没有重新制包或执行干净机器验收。
+本轮 POSIX 清理错误路径在 Windows 子进程夹具中执行，真实 POSIX 运行仍由平台 CI 验收。
+基线 `d6b33d4` 的 CI 有两项失败：前端交互尺寸读为 39.999969 像素，Windows V03
+事务样本为 165.1611 ms；这些不是本轮新发布提交的通过证据，后者须单独验收。
 旧应用回退须使用旧 reader 支持的升级前备份和独立数据目录，保留当前库及完整 v6 备份，
 详见[架构中的快照契约](../../architecture.md)。

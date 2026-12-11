@@ -297,9 +297,7 @@ pub(super) fn persisted_failure_state(db: &Connection, error: &SyncFailure) -> S
     match persisted {
         Ok((SyncState::Quarantined, _, _)) => SyncState::Quarantined,
         Ok((SyncState::UpgradeRequired, _, _)) => SyncState::UpgradeRequired,
-        Ok((SyncState::ReauthorizationNeeded, _, _)) if error.state == SyncState::Offline => {
-            SyncState::ReauthorizationNeeded
-        }
+        Ok((SyncState::ReauthorizationNeeded, _, _)) => SyncState::ReauthorizationNeeded,
         Ok((_, None, true)) if error.state == SyncState::Offline => SyncState::NeedsFirstConnect,
         Ok(_) => error.state,
         Err(_) => SyncState::Unavailable,
@@ -318,9 +316,10 @@ pub(super) fn retain_sync_error<E: std::fmt::Display + Into<SyncFailure>>(
         "UPDATE sync_state SET status=?1 WHERE id=1",
         [error.state.as_str()],
     ) {
-        error
-            .message
-            .push_str(&format!("; could not retain quarantine: {retain}"));
+        error.message.push_str(&format!(
+            "; could not retain {}: {retain}",
+            error.state.as_str()
+        ));
     }
     error
 }

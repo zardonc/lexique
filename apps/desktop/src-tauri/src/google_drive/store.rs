@@ -139,15 +139,15 @@ impl GoogleDriveStore {
 
     pub(crate) async fn discover_or_create(
         &self,
-        metadata: &lexique_sync::DatasetMetadata,
+        metadata: Option<&lexique_sync::DatasetMetadata>,
     ) -> Result<DatasetDiscovery, DriveError> {
         let mut roots = self.discover_datasets().await?;
-        match roots.len() {
-            0 => Ok(DatasetDiscovery::Selected {
+        match (roots.len(), metadata) {
+            (0, Some(metadata)) => Ok(DatasetDiscovery::Selected {
                 root: self.create_dataset(metadata).await?,
                 created: true,
             }),
-            1 => Ok(DatasetDiscovery::Selected {
+            (1, _) => Ok(DatasetDiscovery::Selected {
                 root: roots.remove(0),
                 created: false,
             }),

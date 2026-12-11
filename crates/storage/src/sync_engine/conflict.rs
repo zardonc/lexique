@@ -156,6 +156,8 @@ pub(super) fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool,
     for current in candidates
         .iter()
         .filter(|head| !ancestors.contains(&head.op_id) && head.op_id != op.op_id)
+        // Same-name creates establish the merged category, not a competing rename.
+        .filter(|head| !matches!(head.operation, Operation::CategoryCreate(_)))
     {
         conflict |= detect_pair(db, op, &local, current)?;
     }

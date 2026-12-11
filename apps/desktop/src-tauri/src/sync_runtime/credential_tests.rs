@@ -51,7 +51,7 @@ fn saved_json_requires_a_valid_secret_but_legacy_id_remains_readable() {
         assert!(read_client(&credentials).is_err());
         assert!(read_oauth_config(&credentials).is_err());
         let mut view = read_view(&db, false).unwrap();
-        assert!(load_client(&credentials, &mut view).is_none());
+        load_client(&credentials, &mut view);
         assert_eq!(view.state, SyncState::ConfigurationNeeded);
         assert!(!view.error.unwrap().contains(secret) || secret.is_empty());
     }

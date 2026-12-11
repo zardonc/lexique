@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import test from 'node:test';
-import { prepareRustTests, runRustTests } from './test-rust.mjs';
-
-const artifact = (executable, isTest = true) => ({
-  reason: 'compiler-artifact', profile: { test: isTest }, executable,
-});
+import { runRustTests } from './test-rust.mjs';
 
 test('backend execution runs V03 exclusively, each artifact once, three at a time, then doctests', async () => {
   const events = [];
@@ -91,35 +87,39 @@ test('timeout terminates every active process tree and leaves queued work unstar
   assert.ok(children.every((child) => child.exitCode !== null || child.signalCode !== null));
 });
 
-function processes(records, cargoExit = 0, listExit = 0) {
-  const calls = [];
-  const launch = (command, args, options) => {
-    calls.push({ command, args });
-    const script = command === 'cargo'
-      ? `process.stdout.write(${JSON.stringify(records.map((r) => JSON.stringify(r)).join('\n'))}); process.exitCode=${cargoExit};`
-      : `process.exitCode=${listExit};`;
-    return spawn(process.execPath, ['-e', script], options);
-  };
-  return { calls, launch };
-}
-
-test('preparation lists only exact test artifacts and propagates process failures', async () => {
-  const selected = processes([
-    { reason: 'build-finished', success: true }, artifact('library', false),
-    artifact(null), artifact('first'), artifact('first'), artifact('second'),
-  ]);
-  assert.equal(await prepareRustTests(selected.launch), 2);
-  assert.deepEqual(selected.calls[0].args, [
-    'test', '--locked', '-p', 'lexique-core', '-p', 'lexique-storage',
-    '-p', 'lexique-dictionary', '-p', 'lexique-sync', '--no-run', '--message-format=json',
-  ]);
-  assert.deepEqual(selected.calls.slice(1), [
-    { command: 'first', args: ['--list'] }, { command: 'second', args: ['--list'] },
-  ]);
-  const failedCargo = processes([artifact('first')], 7);
-  await assert.rejects(prepareRustTests(failedCargo.launch), /Cargo.*failed \(7\)/);
-  assert.equal(failedCargo.calls.length, 1);
-  await assert.rejects(prepareRustTests(processes([artifact('first')], 0, 9).launch), /first \(9\)/);
-  await assert.rejects(prepareRustTests(processes([]).launch), /no Rust test executables/);
-  await assert.rejects(prepareRustTests(() => spawn(process.execPath + '.missing', [], { stdio: ['ignore', 'pipe', 'pipe'] })), /ENOENT/);
+test('POSIX timeout continues cleanup when an exited group is awaiting close', async () => {
+  for (const errorCode of ['ESRCH', 'EPERM']) {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import { EventEmitter } from 'node:events';
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      const { runRustTests } = await import(${JSON.stringify(new URL('./test-rust.mjs', import.meta.url).href)});
+      const children = [];
+      const killed = [];
+      process.kill = (pid) => {
+        killed.push(pid);
+        if (pid === -1001) throw Object.assign(new Error('fixture ${errorCode}'), { code: '${errorCode}' });
+        setImmediate(() => children[1].emit('close', null));
+      };
+      const launch = () => {
+        const child = new EventEmitter();
+        child.pid = 1001 + children.length;
+        children.push(child);
+        if (children.length === 1) setTimeout(() => {
+          child.emit('exit', 0);
+          setTimeout(() => child.emit('close', 0), 100);
+        }, 5);
+        return child;
+      };
+      const watchdog = setTimeout(() => process.exit(99), 2000);
+      assert.equal(await runRustTests(['exited', 'running'], launch, 40), 1);
+      clearTimeout(watchdog);
+      assert.deepEqual(killed, [-1001, -1002]);
+    `], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let errors = '';
+    child.stderr.on('data', (data) => { errors += data; });
+    const code = await new Promise((resolve) => child.once('close', resolve));
+    assert.equal(code, 0, errors);
+    assert.equal(errors.includes(`fixture ${errorCode}`), errorCode !== 'ESRCH');
+  }
 });
