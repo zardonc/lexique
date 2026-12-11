@@ -108,14 +108,24 @@ pub fn reconcile_sync_checkpoint(
                 )?;
                 pause(&tx, &r.entity, r.review_paused)?;
             }
-            SnapshotRecord::Category(r) => sync_engine::apply_operation(
-                &tx,
-                &checkpoint_op(
+            SnapshotRecord::Category(r) => {
+                let op = checkpoint_op(
                     header,
                     &r.entity,
                     Operation::CategoryCreate(r.content.clone()),
-                ),
-            )?,
+                );
+                sync_engine::apply_operation(&tx, &op)?;
+                if r.entity.parent_op_id.is_none()
+                    && let Some(id) =
+                        sync_engine::sync_local_id(&tx, EntityKind::Category, &r.entity.sync_id)?
+                {
+                    // A checkpoint placeholder is not a category name operation.
+                    tx.execute(
+                        "UPDATE sync_entity_identities SET parent_op_id=NULL WHERE entity_kind='category' AND local_id=?1 AND parent_op_id=?2",
+                        params![id, op.op_id],
+                    )?;
+                }
+            }
             SnapshotRecord::IdentityAlias(r) => {
                 tx.execute("INSERT INTO sync_identity_aliases(entity_kind,alias_sync_id,canonical_sync_id,generation) VALUES(?1,?2,?3,?4) ON CONFLICT DO NOTHING",params![sync::kind_key(r.entity_kind),r.alias_sync_id,r.canonical_sync_id,sync::sql_counter(r.generation.0)?])?;
             }

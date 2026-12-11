@@ -28,9 +28,15 @@ pub(crate) fn capture(db: &Connection) -> Result<SnapshotSyncLearning, StorageEr
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
         .map(|row| {
             let (kind, id) = row?;
+            let kind = sync::convert(&kind)?;
+            let entity = if kind == EntityKind::Category {
+                crate::sync_checkpoint::category_identity(db, id)?
+            } else {
+                sync::sync_identity(db, kind, id)?
+            };
             Ok(SnapshotSyncIdentity {
                 local_id: id,
-                entity: sync::sync_identity(db, sync::convert(&kind)?, id)?,
+                entity,
             })
         })
         .collect::<Result<_, StorageError>>()?;

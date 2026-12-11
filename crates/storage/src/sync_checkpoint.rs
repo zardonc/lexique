@@ -10,6 +10,26 @@ fn ids(connection: &Connection, sql: &str) -> Result<Vec<i64>, StorageError> {
         .collect::<Result<_, _>>()?)
 }
 
+pub(crate) fn category_identity(
+    connection: &Connection,
+    id: i64,
+) -> Result<EntityIdentity, StorageError> {
+    let mut entity = sync::sync_identity(connection, EntityKind::Category, id)?;
+    while let Some(head) = entity.parent_op_id.as_deref()
+        && let Some(record) = crate::sync_engine::journal(connection, head)?
+    {
+        // Category creation establishes the shared base for same-name merges.
+        entity.parent_op_id = match record.operation {
+            wire::Operation::CategoryCreate(_) => None,
+            wire::Operation::CategorySetMembership(_) => {
+                record.entity.and_then(|entity| entity.parent_op_id)
+            }
+            _ => break,
+        };
+    }
+    Ok(entity)
+}
+
 pub fn sync_frontier(connection: &Connection) -> Result<wire::Frontier, StorageError> {
     let state = sync::sync_state(connection)?;
     let mut frontier = connection
@@ -71,7 +91,7 @@ pub(crate) fn capture_sync_checkpoint(
     }
     for category in crate::learning_categories(tx)? {
         records.push(SnapshotRecord::Category(wire::CategoryRecord {
-            entity: sync::sync_identity(tx, EntityKind::Category, category.id)?,
+            entity: category_identity(tx, category.id)?,
             content: wire::CategoryContent {
                 name_key: crate::categories::category_name_key(&category.name),
                 name: category.name,

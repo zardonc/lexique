@@ -8,7 +8,7 @@ fn replica() -> Connection {
     db
 }
 
-fn checkpoint_copy(source: &mut Connection) -> Connection {
+fn checkpoint(source: &mut Connection) -> StagedSyncCheckpoint {
     let records = export_sync_checkpoint(source, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
     let wire::SnapshotRecord::Header(header) = &records[0] else {
         panic!("header")
@@ -36,8 +36,13 @@ fn checkpoint_copy(source: &mut Connection) -> Connection {
         }],
     };
     let verified = wire::verify_checkpoint(&manifest, &[&bytes]).unwrap();
+    stage_sync_checkpoint(&verified).unwrap()
+}
+
+fn checkpoint_copy(source: &mut Connection) -> Connection {
+    let staged = checkpoint(source);
     let mut target = replica();
-    activate_sync_checkpoint(&mut target, stage_sync_checkpoint(&verified).unwrap()).unwrap();
+    activate_sync_checkpoint(&mut target, staged).unwrap();
     target
 }
 
@@ -636,6 +641,348 @@ fn concurrent_category_rename_and_create_merge_on_both_replicas() {
         assert!(sync_conflicts(db).unwrap().is_empty());
         assert_eq!(learning_categories(db).unwrap()[0].name, "Z");
     }
+}
+
+#[test]
+fn checkpointed_concurrent_category_creates_accept_later_renames() {
+    let mut a = replica();
+    let mut b = replica();
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    let ca = create_category(&a, "X").unwrap();
+    let cb = create_category(&b, "X").unwrap();
+    let aa = sync_outbox(&a).unwrap();
+    let bb = sync_outbox(&b).unwrap();
+    apply_sync_operations(&mut a, &bb, "create-b").unwrap();
+    apply_sync_operations(&mut b, &aa, "create-a").unwrap();
+    let mut c = checkpoint_copy(&mut b);
+    let mut d = checkpoint_copy(&mut a);
+
+    rename_category(&a, ca.id, "Y").unwrap();
+    let rename = sync_outbox(&a).unwrap().last().unwrap().clone();
+    for db in [&mut c, &mut d] {
+        apply_sync_operations(db, std::slice::from_ref(&rename), "rename-a").unwrap();
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(learning_categories(db).unwrap()[0].name, "Y");
+    }
+    apply_sync_operations(&mut b, std::slice::from_ref(&rename), "rename-a").unwrap();
+
+    rename_category(&b, cb.id, "Z").unwrap();
+    let rename = sync_outbox(&b).unwrap().last().unwrap().clone();
+    apply_sync_operations(&mut a, std::slice::from_ref(&rename), "rename-b").unwrap();
+    apply_sync_operations(&mut c, std::slice::from_ref(&rename), "rename-b").unwrap();
+    apply_sync_operations(&mut d, std::slice::from_ref(&rename), "rename-b").unwrap();
+    for db in [&a, &b, &c, &d] {
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(learning_categories(db).unwrap()[0].name, "Z");
+    }
+}
+
+#[test]
+fn checkpoint_before_category_create_merge_accepts_later_renames() {
+    let mut a = replica();
+    let mut b = replica();
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    create_category(&a, "X").unwrap();
+    create_category(&b, "X").unwrap();
+    if sync_outbox(&a).unwrap()[0].op_id < sync_outbox(&b).unwrap()[0].op_id {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let aa = sync_outbox(&a).unwrap();
+    let bb = sync_outbox(&b).unwrap();
+    let mut c = checkpoint_copy(&mut a);
+    apply_sync_operations(&mut a, &bb, "create-b").unwrap();
+    apply_sync_operations(&mut b, &aa, "create-a").unwrap();
+    apply_sync_operations(&mut c, &bb, "create-b").unwrap();
+
+    let a_id = learning_categories(&a).unwrap()[0].id;
+    rename_category(&a, a_id, "Y").unwrap();
+    let rename = sync_outbox(&a).unwrap().last().unwrap().clone();
+    apply_sync_operations(&mut b, std::slice::from_ref(&rename), "rename-a").unwrap();
+    apply_sync_operations(&mut c, std::slice::from_ref(&rename), "rename-a").unwrap();
+    for db in [&a, &b, &c] {
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(learning_categories(db).unwrap()[0].name, "Y");
+    }
+    let mut d = checkpoint_copy(&mut c);
+    let b_id = learning_categories(&b).unwrap()[0].id;
+    rename_category(&b, b_id, "Z").unwrap();
+    let rename = sync_outbox(&b).unwrap().last().unwrap().clone();
+    for db in [&mut a, &mut c, &mut d] {
+        apply_sync_operations(db, std::slice::from_ref(&rename), "rename-b").unwrap();
+        assert!(sync_conflicts(db).unwrap().is_empty());
+        assert_eq!(learning_categories(db).unwrap()[0].name, "Z");
+    }
+}
+
+#[test]
+fn first_connect_categories_keep_ancestry_through_checkpoint_and_backup() {
+    for renamed in [false, true] {
+        let mut a = replica();
+        let category = create_category(&a, if renamed { "Original" } else { "X" }).unwrap();
+        if renamed {
+            rename_category(&a, category.id, "X").unwrap();
+        }
+        let identity = sync_identity(&a, wire::EntityKind::Category, category.id).unwrap();
+        let mut b = replica();
+        let local = create_category(&b, "Local original").unwrap();
+        rename_category(&b, local.id, "Local").unwrap();
+        let local_head = sync_identity(&b, wire::EntityKind::Category, local.id).unwrap();
+        let local_ops = sync_outbox(&b).unwrap();
+        reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+        assert_eq!(
+            sync_identity(&b, wire::EntityKind::Category, local.id).unwrap(),
+            local_head
+        );
+        assert_eq!(
+            sync_outbox(&b)
+                .unwrap()
+                .iter()
+                .map(|op| &op.op_id)
+                .collect::<Vec<_>>(),
+            local_ops.iter().map(|op| &op.op_id).collect::<Vec<_>>()
+        );
+
+        let mut c = checkpoint_copy(&mut b);
+        let snapshot = export_learning_snapshot(&mut b, 1_800_000_200).unwrap();
+        let bytes = serde_json::to_vec(&snapshot).unwrap();
+        let snapshot = read_learning_snapshot(bytes.as_slice(), 1_800_000_200).unwrap();
+        let mut d = replica();
+        import_learning_snapshot(&mut d, &snapshot, 1_800_000_200).unwrap();
+        reconcile_sync_checkpoint(&mut d, checkpoint(&mut a)).unwrap();
+        rename_category(&a, category.id, "Y").unwrap();
+        let rename = sync_outbox(&a).unwrap().last().unwrap().clone();
+        for (name, db) in [
+            ("merged", &mut b),
+            ("checkpoint", &mut c),
+            ("backup", &mut d),
+        ] {
+            apply_sync_operations(db, std::slice::from_ref(&rename), "rename-a").unwrap();
+            assert!(
+                sync_conflicts(db).unwrap().is_empty(),
+                "{name}, renamed={renamed}"
+            );
+            let id = sync_local_id(db, wire::EntityKind::Category, &identity.sync_id).unwrap();
+            assert!(
+                learning_categories(db)
+                    .unwrap()
+                    .iter()
+                    .any(|row| Some(row.id) == id && row.name == "Y")
+            );
+            assert_eq!(learning_categories(db).unwrap().len(), 2);
+        }
+    }
+}
+
+#[test]
+fn first_connect_categories_preserve_local_and_checkpoint_rename_heads() {
+    for same_name in [false, true] {
+        let mut a = replica();
+        let remote = create_category(&a, if same_name { "X" } else { "Original" }).unwrap();
+        if !same_name {
+            rename_category(&a, remote.id, "X").unwrap();
+        }
+        let remote_identity = sync_identity(&a, wire::EntityKind::Category, remote.id).unwrap();
+        let mut b = replica();
+        let local = create_category(&b, "Local original").unwrap();
+        rename_category(&b, local.id, if same_name { "X" } else { "Local" }).unwrap();
+        let local_identity = sync_identity(&b, wire::EntityKind::Category, local.id).unwrap();
+        reconcile_sync_checkpoint(&mut b, checkpoint(&mut a)).unwrap();
+        assert!(sync_conflicts(&b).unwrap().is_empty());
+        let id = sync_local_id(&b, wire::EntityKind::Category, &remote_identity.sync_id)
+            .unwrap()
+            .unwrap();
+        let expected_head = if same_name {
+            &local_identity.parent_op_id
+        } else {
+            &remote_identity.parent_op_id
+        };
+        assert_eq!(
+            &sync_identity(&b, wire::EntityKind::Category, id)
+                .unwrap()
+                .parent_op_id,
+            expected_head
+        );
+        if same_name {
+            assert_eq!(
+                sync_local_id(&b, wire::EntityKind::Category, &local_identity.sync_id).unwrap(),
+                Some(id)
+            );
+            assert_eq!(learning_categories(&b).unwrap().len(), 1);
+        }
+        let mut c = checkpoint_copy(&mut b);
+        if same_name {
+            rename_category(&a, remote.id, "Y").unwrap();
+        } else {
+            let c_id = sync_local_id(&c, wire::EntityKind::Category, &remote_identity.sync_id)
+                .unwrap()
+                .unwrap();
+            rename_category(&c, c_id, "Z").unwrap();
+            rename_category(&a, remote.id, "Y").unwrap();
+        }
+        let rename = sync_outbox(&a).unwrap().last().unwrap().clone();
+        apply_sync_operations(&mut c, std::slice::from_ref(&rename), "rename-a").unwrap();
+        let conflicts = sync_conflicts(&c).unwrap();
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(
+            conflicts[0].conflict_kind,
+            wire::ConflictKind::CategoryRename
+        );
+    }
+}
+
+#[test]
+fn category_memberships_preserve_checkpoint_rename_ancestry() {
+    for renamed in [false, true] {
+        let mut a = replica();
+        let category = create_category(&a, if renamed { "W" } else { "X" }).unwrap();
+        if renamed {
+            rename_category(&a, category.id, "X").unwrap();
+        }
+        let n = note(&a, "membership-note", "A record");
+        let mut b = checkpoint_copy(&mut a);
+        let b_id = learning_categories(&b).unwrap()[0].id;
+        let a_head = sync_identity(&a, wire::EntityKind::Category, category.id)
+            .unwrap()
+            .parent_op_id;
+        let b_head = sync_identity(&b, wire::EntityKind::Category, b_id)
+            .unwrap()
+            .parent_op_id;
+        bulk_classify(
+            &a,
+            &CategoryBulkRequest {
+                record_kind: "grammar".into(),
+                ids: vec![n.id],
+                category_id: category.id,
+                action: "add".into(),
+            },
+        )
+        .unwrap();
+        apply_sync_operations(&mut b, &sync_outbox(&a).unwrap(), "membership").unwrap();
+        let mut c = checkpoint_copy(&mut a);
+        rename_category(&b, b_id, "Y").unwrap();
+        let rename = sync_outbox(&b).unwrap().last().unwrap().clone();
+        apply_sync_operations(&mut c, std::slice::from_ref(&rename), "rename-b").unwrap();
+        assert!(sync_conflicts(&c).unwrap().is_empty());
+        assert_eq!(learning_categories(&c).unwrap()[0].name, "Y");
+        assert_eq!(
+            sync_identity(&a, wire::EntityKind::Category, category.id)
+                .unwrap()
+                .parent_op_id,
+            a_head
+        );
+        assert_eq!(rename.entity.as_ref().unwrap().parent_op_id, b_head);
+        apply_sync_operations(&mut a, std::slice::from_ref(&rename), "rename-b").unwrap();
+        let head = sync_identity(&a, wire::EntityKind::Category, category.id)
+            .unwrap()
+            .parent_op_id;
+        bulk_classify(
+            &a,
+            &CategoryBulkRequest {
+                record_kind: "grammar".into(),
+                ids: vec![n.id],
+                category_id: category.id,
+                action: "remove".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            sync_identity(&a, wire::EntityKind::Category, category.id)
+                .unwrap()
+                .parent_op_id,
+            head
+        );
+        for db in [&mut b, &mut c] {
+            apply_sync_operations(db, &sync_outbox(&a).unwrap(), "remove-membership").unwrap();
+            let edges: i64 = db
+                .query_row("SELECT count(*) FROM record_categories", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(edges, 0);
+            assert!(sync_conflicts(db).unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn category_snapshots_follow_name_ancestry_through_saved_memberships() {
+    for renamed in [false, true] {
+        let mut a = replica();
+        let category = create_category(&a, if renamed { "W" } else { "X" }).unwrap();
+        if renamed {
+            rename_category(&a, category.id, "X").unwrap();
+        }
+        let n = note(&a, "saved-membership", "A record");
+        let mut b = checkpoint_copy(&mut a);
+        bulk_classify(
+            &a,
+            &CategoryBulkRequest {
+                record_kind: "grammar".into(),
+                ids: vec![n.id],
+                category_id: category.id,
+                action: "add".into(),
+            },
+        )
+        .unwrap();
+        let membership = sync_outbox(&a).unwrap().last().unwrap().op_id.clone();
+        a.execute(
+            "UPDATE sync_entity_identities SET parent_op_id=?1 WHERE entity_kind='category' AND local_id=?2",
+            rusqlite::params![membership, category.id],
+        )
+        .unwrap();
+        let mut c = checkpoint_copy(&mut a);
+        let snapshot = export_learning_snapshot(&mut a, 1_800_000_200).unwrap();
+        let bytes = serde_json::to_vec(&snapshot).unwrap();
+        let snapshot = read_learning_snapshot(bytes.as_slice(), 1_800_000_200).unwrap();
+        let mut d = replica();
+        import_learning_snapshot(&mut d, &snapshot, 1_800_000_200).unwrap();
+        bind_sync_dataset(&mut d, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+        let b_id = learning_categories(&b).unwrap()[0].id;
+        rename_category(&b, b_id, "Y").unwrap();
+        let rename = sync_outbox(&b).unwrap().last().unwrap().clone();
+        for db in [&mut c, &mut d] {
+            apply_sync_operations(db, std::slice::from_ref(&rename), "rename-b").unwrap();
+            assert!(sync_conflicts(db).unwrap().is_empty());
+            assert_eq!(learning_categories(db).unwrap()[0].name, "Y");
+            assert_eq!(get_grammar(db, n.id).unwrap().category_ids.len(), 1);
+        }
+        assert_eq!(
+            sync_identity(&a, wire::EntityKind::Category, category.id)
+                .unwrap()
+                .parent_op_id,
+            Some(membership)
+        );
+    }
+}
+
+#[test]
+fn checkpointed_category_rename_preserves_concurrent_names() {
+    let mut a = replica();
+    let mut b = replica();
+    bind_sync_dataset(&mut b, &sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    let ca = create_category(&a, "X").unwrap();
+    let cb = create_category(&b, "X").unwrap();
+    let aa = sync_outbox(&a).unwrap();
+    let bb = sync_outbox(&b).unwrap();
+    apply_sync_operations(&mut a, &bb, "create-b").unwrap();
+    apply_sync_operations(&mut b, &aa, "create-a").unwrap();
+
+    rename_category(&a, ca.id, "Y").unwrap();
+    rename_category(&b, cb.id, "Z").unwrap();
+    let rename = sync_outbox(&a).unwrap().last().unwrap().clone();
+    let mut c = checkpoint_copy(&mut b);
+    apply_sync_operations(&mut c, std::slice::from_ref(&rename), "rename-a").unwrap();
+    let conflicts = sync_conflicts(&c).unwrap();
+    assert_eq!(conflicts.len(), 1);
+    let conflict = &conflicts[0];
+    assert_eq!(conflict.conflict_kind, wire::ConflictKind::CategoryRename);
+    let mut names = [&conflict.branch_a.value, &conflict.branch_b.value].map(|value| match value {
+        wire::ConflictValue::Category(content) => content.name.as_str(),
+        _ => panic!("category"),
+    });
+    names.sort();
+    assert_eq!(names, ["Y", "Z"]);
+    resolve_sync_conflict_branch(&mut c, &conflict.conflict_id, &rename.op_id).unwrap();
+    assert!(sync_conflicts(&c).unwrap().is_empty());
+    assert_eq!(learning_categories(&c).unwrap()[0].name, "Y");
 }
 
 #[test]

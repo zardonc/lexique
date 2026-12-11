@@ -202,7 +202,9 @@ pub(crate) fn enqueue_identified(
     let tag = serde_json::to_value(&record.operation)?;
     connection.prepare_cached("INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?.execute(params![sql_counter(state.next_seq)?,record.replica_id,record.op_id,record.tx_group_id,tag["op_type"].as_str(),record.entity.as_ref().map(|e|kind_key(e.entity_kind)),record.entity.as_ref().map(|e|&e.sync_id),encoded,record.created_at])?;
     connection.prepare_cached("UPDATE sync_state SET next_seq=next_seq+1,ops_since_checkpoint=ops_since_checkpoint+1 WHERE id=1")?.execute([])?;
-    if let Some(entity) = &record.entity {
+    if let Some(entity) = &record.entity
+        && !matches!(record.operation, Operation::CategorySetMembership(_))
+    {
         connection.prepare_cached(
             "UPDATE sync_entity_identities SET parent_op_id=?1 WHERE entity_kind=?2 AND sync_id=?3")?.execute(
             params![record.op_id, kind_key(entity.entity_kind), entity.sync_id],

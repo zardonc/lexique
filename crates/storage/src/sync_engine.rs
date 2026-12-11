@@ -5,9 +5,9 @@ use wire::{EntityIdentity, EntityKind, Operation, OplogRecord, ProtocolRecord};
 
 mod conflict;
 use conflict::{
-    apply_resolution, deleted_conflict, deletion_conflict, detect_conflict, journal, same_content,
+    apply_resolution, deleted_conflict, deletion_conflict, detect_conflict, same_content,
 };
-pub(crate) use conflict::{conflicts, create_conflict, deleted_rating_conflict};
+pub(crate) use conflict::{conflicts, create_conflict, deleted_rating_conflict, journal};
 pub use conflict::{resolve_sync_conflict, resolve_sync_conflict_branch, sync_conflicts};
 
 fn invalid(message: impl Into<String>) -> StorageError {

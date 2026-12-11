@@ -69,7 +69,7 @@ pnpm test:e2e sync-ui.spec.ts sync-sidebar.spec.ts sync-settings.spec.ts sync-re
 - 同名分类合并后的连续重命名在两端及检查点恢复副本上收敛；真正并发的重命名仍保留冲突。
 - 未绑定客户端关闭不兼容数据集的预览后可重新打开选择列表，同时保留升级提示和发布阻断。
 - POSIX 超时清理忽略已退出进程组的 `ESRCH`，其他清理错误保持可见并继续终止剩余进程组；
-  移除未使用的 warmup 入口。共用解绑 SQL，客户端加载不返回未使用的值，状态保存错误明确分类。
+  连接重置与授权状态共用解绑 SQL，客户端加载仅更新配置，状态保存错误保留原始类别。
 
 | 命令／边界 | 结果 | 日志 |
 | --- | --- | --- |
@@ -83,7 +83,33 @@ pnpm test:e2e sync-ui.spec.ts sync-sidebar.spec.ts sync-settings.spec.ts sync-re
 | `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过，保留既有大 chunk 提示 | `lint-final.log`、`typecheck-final.log`、`build-final.log` |
 | 严格后端 Clippy、`cargo fmt --all --check` | 通过 | `clippy-final.log`、`fmt-final.log` |
 
+## 同名分类创建的检查点恢复
+
+同名分类创建合并保留身份别名；检查点与学习备份以创建态作为共享基线，
+仅为实际改名保留内容头。归属增删不推进分类内容头；已保存的归属头沿原操作链
+投影到名称版本。合并前或合并后的检查点恢复副本均可接收连续改名，
+并发改名保留双方名称并支持显式裁决。沿用已有可空 `parent_op_id`，
+协议 v1、SQLite schema 与备份形状保持一致，导出不修改本地身份。
+
+首次连接合并沿用检查点中的分类内容头，创建态保持可空父操作；同名合并与冲突
+保留本地内容头、身份别名及待上传操作。合并后再次导出检查点或完整 v6 备份，
+恢复副本可继续接收普通改名，实际并发改名仍保留双方分支。
+
+验证平台为 Windows x64，Rust `1.99.1`、pnpm `11.25.0`。
+源码为 `257caec0c8a2e1be611748ae8a791f24e6bf5e4e` 及工作区修改，
+完整差异为 `target/sync-category-lineage-review/tested-source.patch`，日志位于同一目录。
+
+| 命令／边界 | 结果 | 日志 |
+| --- | --- | --- |
+| `cargo test --locked -p lexique-storage --test sync_engine` | 33 项通过，包含首次连接合并后的检查点／v6 备份恢复、本地内容头与 outbox 保留、归属增删及并发改名裁决 | `sync-engine.log` |
+| `pnpm rust:test:build` | 独立预编译通过 | `backend-precompile.log` |
+| `pnpm test:rust` | 371 项通过，42 个程序及四个包的 doctest；命令墙钟 30.85 秒，共用硬 60 秒截止时间 | `backend.log` |
+| `cargo fmt --all --check`、`pnpm test:docs`、`git diff --check` | 通过 | `format.log`、`docs.log`、`diff.log` |
+
 ## 验证边界
+
+同一源码的 V03 事务检查另有 774.1242 ms 的失败样本，原因未确定；
+日志为 `target/sync-category-lineage-review/backend-first-attempt.log`。
 
 这些原生与浏览器夹具不替代真实 Google 授权、Drive 读写或跨电脑同步。Windows ARM、
 macOS 与发布提交的 CI 仍须分别通过；本轮没有重新制包或执行干净机器验收。

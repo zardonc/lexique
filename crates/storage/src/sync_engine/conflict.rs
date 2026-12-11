@@ -7,7 +7,7 @@ use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, params};
 use wire::{EntityIdentity, EntityKind, Operation, OplogRecord};
 
-pub(super) fn journal(db: &Connection, op_id: &str) -> Result<Option<OplogRecord>, StorageError> {
+pub(crate) fn journal(db: &Connection, op_id: &str) -> Result<Option<OplogRecord>, StorageError> {
     let json: Option<String> = db
         .query_row(
             "SELECT record_json FROM sync_operation_records WHERE op_id=?1 AND record_json IS NOT NULL UNION ALL SELECT payload_json FROM sync_outbox WHERE op_id=?1 LIMIT 1",

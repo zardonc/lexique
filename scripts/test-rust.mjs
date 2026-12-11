@@ -21,8 +21,8 @@ function completion(child) {
   });
 }
 
-async function discoverRustTests(spawnProcess = spawn) {
-  const compiler = spawnProcess('cargo', ['test', '--locked', ...BACKEND_TARGETS, '--no-run', '--message-format=json'], {
+async function discoverRustTests() {
+  const compiler = spawn('cargo', ['test', '--locked', ...BACKEND_TARGETS, '--no-run', '--message-format=json'], {
     stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
   });
   const executables = new Set();
