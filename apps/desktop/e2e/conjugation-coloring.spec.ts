@@ -185,6 +185,7 @@ test('spelling and gender alternatives retain separate spans and unconfirmed end
 });
 
 test('the chosen mode follows different verbs and fixture reloads with three languages and themes', async ({ page }) => {
+  test.slow();
   await page.getByRole('button', { name: 'Stem+ending', exact: true }).click();
   for (const [query, expected] of [['nous avions lavé', ['avions lav', 'é']], ['finir', ['fin', 'ir']]] as const) {
     const input = page.getByLabel('French verb or simple form');

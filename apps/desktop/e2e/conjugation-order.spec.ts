@@ -115,3 +115,27 @@ test('mood filtering covers every tense once and respects the saved order', asyn
   await page.getByLabel('Verb mood', { exact: true }).selectOption('all');
   await expect(page.locator('.conjugation-block')).toHaveCount(23);
 });
+
+test('opening block order keeps the mood selector in place', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [1366, 900, 676]) {
+    await page.setViewportSize({ width, height: 768 });
+    const mood = page.getByLabel('Verb mood', { exact: true });
+    const summary = page.locator('.conjugation-order summary');
+    const before = await mood.boundingBox();
+    expect(before).not.toBeNull();
+    await summary.click();
+    await expect(page.locator('.conjugation-order-panel')).toBeVisible();
+    const after = await mood.boundingBox();
+    expect(after).not.toBeNull();
+    expect(after!.x, `mood x at ${width}px`).toBeCloseTo(before!.x, 0);
+    expect(after!.y, `mood y at ${width}px`).toBeCloseTo(before!.y, 0);
+    await mood.selectOption('subjonctif');
+    await expect(mood).toHaveValue('subjonctif');
+    await expect(page.locator('.conjugation-order details')).toHaveAttribute('open', '');
+    await summary.click();
+    const closed = await mood.boundingBox();
+    expect(closed).not.toBeNull();
+    expect(closed!.y).toBeCloseTo(before!.y, 0);
+  }
+});
