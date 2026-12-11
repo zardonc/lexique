@@ -14,18 +14,21 @@ test('selected sync settings retain e-ink contrast while hovered', async ({ page
   await expect(selected).toHaveCSS('background-color', 'rgb(10, 10, 10)');
 });
 
-test('sidebar opens the sync settings group and switching groups retains its client draft', async ({ page }) => {
+test('sidebar opens the sync settings group and switching groups clears sensitive client drafts', async ({ page }) => {
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'disconnected', account_email: null, folder_id: null } }] });
   await page.goto('/'); await page.locator('.sync-sidebar button').click();
   await expect(page.locator('[data-settings-group="sync"]')).toHaveAttribute('aria-selected', 'true');
   const panel = page.getByRole('region', { name: '云端同步（Google Drive）' });
-  await panel.getByText('高级', { exact: true }).click();
-  const client = panel.getByLabel('自定义 OAuth Client ID', { exact: true });
+  await panel.getByRole('button', { name: /高级设置/ }).click();
+  const client = panel.getByLabel('Client ID', { exact: true });
+  const secret = panel.getByLabel('OAuth Secret', { exact: true });
   await client.fill('fixture-draft.apps.googleusercontent.com');
+  await secret.fill('fixture-draft-secret');
   await page.locator('[data-settings-group="interface"]').click();
   await expect(panel).not.toBeVisible();
   await page.locator('[data-settings-group="sync"]').click();
-  await expect(client).toHaveValue('fixture-draft.apps.googleusercontent.com');
+  await expect(client).toHaveValue('');
+  await expect(secret).toHaveValue('');
   expect(await page.evaluate(() => window.testNative.calls.some((call) => call.command === 'sync_action'))).toBe(false);
 });
 

@@ -124,9 +124,9 @@ test('a valid envelope with the wrong command response kind is rejected by the r
   await nativeFixture(page, { sync_status: [{ value: disconnected }], 'sync_action:oauth_start': [{ value: { kind: 'status', data: syncView } }] });
   await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click(); await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
   const panel = page.getByRole('region', { name: '云端同步（Google Drive）' });
-  await panel.getByRole('button', { name: '连接 Google Drive', exact: true }).click();
+  await panel.getByRole('button', { name: '登录 Google Drive', exact: true }).click();
   await expect(panel.getByRole('alert')).toContainText('Unexpected synchronization response kind');
-  await expect(panel.getByRole('button', { name: '连接 Google Drive', exact: true })).toBeEnabled();
+  await expect(panel.getByRole('button', { name: '登录 Google Drive', exact: true })).toBeEnabled();
 });
 
 test('failed event subscription can be retried before authorizing', async ({ page }) => {
@@ -142,9 +142,9 @@ test('failed event subscription can be retried before authorizing', async ({ pag
   await expect(panel.getByRole('alert')).toContainText('Event registration unavailable');
   await page.evaluate(() => Reflect.set(window, 'testSyncListenReady', true));
   await panel.getByRole('button', { name: '重新加载', exact: true }).click();
-  await expect(panel.getByRole('button', { name: '连接 Google Drive', exact: true })).toBeEnabled();
+  await expect(panel.getByRole('button', { name: '登录 Google Drive', exact: true })).toBeEnabled();
   await page.evaluate((value) => window.testNative.emit('lexique-sync-status', value), { ...syncView, state: 'authorizing' });
-  await expect(panel.getByRole('button', { name: '取消授权', exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: '取消登录', exact: true })).toBeVisible();
 });
 
 test('expired authorization and portable replica rotation retain actionable notices', async ({ page }) => {
@@ -153,7 +153,7 @@ test('expired authorization and portable replica rotation retain actionable noti
   await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click(); await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: '授权已失效' })).toBeVisible();
   await expect(page.getByRole('region', { name: '云端同步（Google Drive）', exact: true }).getByText('新的设备身份', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: '连接 Google Drive', exact: true }).click();
+  await page.getByRole('button', { name: '重新登录 Google Drive', exact: true }).click();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'oauth_start' });
 });
 

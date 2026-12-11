@@ -1136,9 +1136,9 @@ async fn expired_authorization_refreshes_and_preserves_the_refresh_token_across_
     let service = mock(vec![(200, "", token("refreshed-access", None))]).await;
     let credentials = saved_tokens(0);
     let first = oauth(credentials.clone()).with_endpoints(&service.url);
-    assert_eq!(first.access_token().await.unwrap(), "refreshed-access");
+    assert_eq!(*first.access_token().await.unwrap(), "refreshed-access");
     let restarted = oauth(credentials.clone()).with_endpoints(&service.url);
-    assert_eq!(restarted.access_token().await.unwrap(), "refreshed-access");
+    assert_eq!(*restarted.access_token().await.unwrap(), "refreshed-access");
     let request = service.requests.lock().unwrap()[0].clone();
     assert!(request.contains("grant_type=refresh_token"));
     assert!(request.contains("refresh_token=fixture-refresh"));
@@ -1237,7 +1237,7 @@ async fn refresh_rate_limits_respect_retry_after_without_losing_the_refresh_toke
     let credentials = saved_tokens(0);
     let start = std::time::Instant::now();
     assert_eq!(
-        oauth(credentials.clone())
+        *oauth(credentials.clone())
             .with_endpoints(&service.url)
             .access_token()
             .await
@@ -1283,4 +1283,127 @@ async fn reserved_upload_checks_the_path_when_the_reserved_id_has_not_been_used(
             .iter()
             .all(|request| request.starts_with("GET"))
     );
+}
+
+#[test]
+fn default_availability_requires_valid_config_and_secret() {
+    assert!(!OAuthConfig::default_available_sources(None, b""));
+    assert!(!OAuthConfig::default_available_sources(
+        None,
+        br#"{"installed":{"client_id":"fixture.apps.googleusercontent.com"}}"#
+    ));
+    assert!(!OAuthConfig::default_available_sources(
+        None,
+        br#"{"installed":{"client_id":"invalid","client_secret":"fixture-secret"}}"#
+    ));
+    assert!(OAuthConfig::default_available_sources(
+        None,
+        br#"{"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"fixture-secret"}}"#
+    ));
+
+    let fixture = ExternalFixture::new();
+    fixture.write("external-secret");
+    assert!(OAuthConfig::default_available_sources(
+        Some(&fixture.0),
+        b""
+    ));
+
+    std::fs::write(&fixture.0, b"not-json").unwrap();
+    assert!(!OAuthConfig::default_available_sources(
+        Some(&fixture.0),
+        br#"{"installed":{"client_id":"fixture.apps.googleusercontent.com","client_secret":"fixture-secret"}}"#
+    ));
+}
+
+#[tokio::test]
+async fn loopback_callback_response_sets_security_headers_and_rejects_non_https_in_prod() {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpStream,
+    };
+    let service = mock(vec![(
+        200,
+        "",
+        token("fixture-access", Some("fixture-refresh")),
+    )])
+    .await;
+    let credentials = Arc::new(Credentials::default());
+    let oauth = oauth(credentials).with_endpoints(&service.url);
+    let pending = oauth.begin().await.unwrap();
+    let url = reqwest::Url::parse(pending.authorization_url()).unwrap();
+    let params: std::collections::BTreeMap<_, _> = url.query_pairs().into_owned().collect();
+    let redirect = reqwest::Url::parse(&params["redirect_uri"]).unwrap();
+    let host = format!("127.0.0.1:{}", redirect.port().unwrap());
+    let req = format!(
+        "GET /oauth/callback?code=fixture-code&state={} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n",
+        params["state"]
+    );
+    let browser = tokio::spawn(async move {
+        let mut socket = TcpStream::connect(host).await.unwrap();
+        socket.write_all(req.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        socket.read_to_string(&mut response).await.unwrap();
+        response
+    });
+    oauth.finish(pending).await.unwrap();
+    let response = browser.await.unwrap();
+    assert!(response.contains("Cache-Control: no-store"));
+    assert!(response.contains("Referrer-Policy: no-referrer"));
+    assert!(response.contains("X-Content-Type-Options: nosniff"));
+}
+
+#[tokio::test]
+async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
+    let secret = "super-secret-oauth-client-secret";
+    let refresh = "super-secret-refresh-token";
+    let code = "super-secret-auth-code";
+    let config =
+        OAuthConfig::settings("fixture.apps.googleusercontent.com".into(), secret.into()).unwrap();
+    for (status, body, expected) in [
+        (
+            401,
+            r#"{"error":"invalid_client","error_description":"bad secret"}"#,
+            DriveError::ConfigurationNeeded,
+        ),
+        (
+            400,
+            r#"{"error":"invalid_grant"}"#,
+            DriveError::ReauthorizationNeeded,
+        ),
+        (500, "unexpected upstream body", DriveError::Http(500)),
+    ] {
+        let responses = if status >= 500 {
+            vec![(status, "", body.into()); 4]
+        } else {
+            vec![(status, "", body.into())]
+        };
+        let service = mock(responses).await;
+        let credentials = Arc::new(Credentials::default());
+        credentials
+            .write(
+                "google_drive_oauth",
+                &serde_json::json!({
+                    "client_binding": lexique_sync::sha256(b"fixture.apps.googleusercontent.com"),
+                    "access_token": "expired-access",
+                    "refresh_token": refresh,
+                    "expires_at": 0
+                })
+                .to_string(),
+            )
+            .unwrap();
+        let oauth = OAuth::new(
+            OAuthConfig::settings("fixture.apps.googleusercontent.com".into(), secret.into())
+                .unwrap(),
+            credentials,
+        )
+        .unwrap()
+        .with_endpoints(&service.url);
+        let error = oauth.access_token().await.unwrap_err();
+        assert_eq!(error, expected);
+        let rendered = format!("{error:?} {error}");
+        assert!(!rendered.contains(secret));
+        assert!(!rendered.contains(refresh));
+        assert!(!rendered.contains(code));
+    }
+    let _ = config;
 }

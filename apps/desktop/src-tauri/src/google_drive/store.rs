@@ -203,7 +203,7 @@ impl GoogleDriveStore {
                     .http
                     .client
                     .request(method, url)
-                    .bearer_auth(token),
+                    .bearer_auth(&*token),
                 true,
             )
             .await
@@ -444,7 +444,7 @@ impl GoogleDriveStore {
                 .http
                 .client
                 .post(format!("{}/files?uploadType=multipart", self.upload))
-                .bearer_auth(token)
+                .bearer_auth(&*token)
                 .header(
                     "Content-Type",
                     format!("multipart/related; boundary={boundary}"),
@@ -642,7 +642,7 @@ impl GoogleDriveStore {
                     .http
                     .client
                     .post(format!("{}/files?fields={FILE_FIELDS}", self.api))
-                    .bearer_auth(token)
+                    .bearer_auth(&*token)
                     .json(metadata),
                 true,
             )

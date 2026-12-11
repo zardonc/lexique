@@ -43,7 +43,7 @@ class NativeFixture {
       startup_status: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       startup_retry: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       sync_status: { state: 'disconnected', pending: 0, conflicts: 0, interval_minutes: 5, dataset_id: '1'.repeat(32), replica_id: '2'.repeat(32),
-        folder_id: null, folder_name: null, account_email: null, last_sync_at: null, replica_rotated: false, client_mode: 'external', datasets: [], created_folder_id: null, report: null, error: null },
+        folder_id: null, folder_name: null, account_email: null, last_sync_at: null, replica_rotated: false, client_mode: 'external', default_client_available: true, datasets: [], created_folder_id: null, report: null, error: null },
       dictionary_lookup: lookup, dictionary_settings: [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
         { id: 'builtin-fra-eng', title: 'FreeDict fra-eng 0.4.1', content_hash: null, availability: 'available' },
         { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' }],

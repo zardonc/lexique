@@ -77,14 +77,14 @@ fn failed_client_save_preserves_previous_client_and_tokens() {
             ("google_drive_oauth".into(), "retained-token".into()),
         ]);
         *credentials.slots.lock().unwrap() = original.clone();
-        assert!(
-            save_client(
-                &credentials,
-                Some("replacement.apps.googleusercontent.com"),
-                Some("replacement-secret")
-            )
-            .is_err()
+        let result = save_client(
+            &credentials,
+            Some("replacement.apps.googleusercontent.com"),
+            Some("replacement-secret"),
         );
+        let error = result.unwrap_err();
+        assert!(!error.to_string().contains("replacement-secret"));
+        assert!(!error.to_string().contains("retained-token"));
         assert_eq!(*credentials.slots.lock().unwrap(), original);
         assert!(save_client(&credentials, None, None).is_err());
         assert_eq!(*credentials.slots.lock().unwrap(), original);

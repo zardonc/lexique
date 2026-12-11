@@ -43,15 +43,15 @@ enum SecretSource {
 struct Tokens {
     // Bind cached tokens without persisting the external client configuration.
     client_binding: String,
-    access_token: String,
-    refresh_token: String,
+    access_token: Zeroizing<String>,
+    refresh_token: Zeroizing<String>,
     expires_at: u64,
 }
 
 #[derive(Deserialize)]
 struct TokenResponse {
-    access_token: String,
-    refresh_token: Option<String>,
+    access_token: Zeroizing<String>,
+    refresh_token: Option<Zeroizing<String>>,
     expires_in: u64,
     token_type: String,
     scope: Option<String>,
@@ -69,8 +69,8 @@ pub(crate) struct OAuth {
 
 pub(crate) struct PendingAuthorization {
     listener: TcpListener,
-    state: String,
-    verifier: String,
+    state: Zeroizing<String>,
+    verifier: Zeroizing<String>,
     redirect_uri: String,
     url: Url,
 }
@@ -114,13 +114,13 @@ impl OAuth {
         let state = random_secret()?;
         let verifier = random_secret()?;
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-        let mut url = Url::parse(&self.authorization_url).map_err(|_| DriveError::InvalidInput)?;
+        let mut url = validate_endpoint(&self.authorization_url)?;
         url.query_pairs_mut().extend_pairs([
             ("client_id", self.config.client_id.as_str()),
             ("redirect_uri", &redirect_uri),
             ("response_type", "code"),
             ("scope", DRIVE_SCOPE),
-            ("state", &state),
+            ("state", state.as_str()),
             ("code_challenge", &challenge),
             ("code_challenge_method", "S256"),
             ("access_type", "offline"),
@@ -157,16 +157,16 @@ impl OAuth {
         form.push(("client_id", self.config.client_id.as_str()));
         let secret = self.config.require_secret()?;
         form.push(("client_secret", secret.as_str()));
-        let mut encoded = Url::parse("http://localhost/").map_err(|_| DriveError::InvalidInput)?;
-        encoded.query_pairs_mut().extend_pairs(&form);
+        let token_url = validate_endpoint(&self.token_url)?;
+        let body = encode_form(&form);
         let response = self
             .http
             .send(
                 self.http
                     .client
-                    .post(&self.token_url)
+                    .post(token_url)
                     .header("Content-Type", "application/x-www-form-urlencoded")
-                    .body(encoded.query().unwrap_or_default().to_owned()),
+                    .body(body.as_bytes().to_vec()),
                 true,
             )
             .await?;
@@ -220,16 +220,16 @@ impl OAuth {
                 .checked_add(response.expires_in)
                 .ok_or(DriveError::InvalidResponse)?,
         };
+        let encoded = Zeroizing::new(
+            serde_json::to_string(&tokens).map_err(|_| DriveError::InvalidResponse)?,
+        );
         self.credentials
-            .write(
-                SLOT,
-                &serde_json::to_string(&tokens).map_err(|_| DriveError::InvalidResponse)?,
-            )
+            .write(SLOT, &encoded)
             .map_err(|_| DriveError::CredentialUnavailable)?;
         Ok(tokens)
     }
 
-    pub(crate) async fn access_token(&self) -> Result<String, DriveError> {
+    pub(crate) async fn access_token(&self) -> Result<Zeroizing<String>, DriveError> {
         let mut tokens = self.tokens.lock().await;
         if tokens.is_none() {
             *tokens = Some(self.load()?);
@@ -239,7 +239,7 @@ impl OAuth {
             let response = self
                 .token_request(&[
                     ("grant_type", "refresh_token"),
-                    ("refresh_token", &previous.refresh_token),
+                    ("refresh_token", previous.refresh_token.as_str()),
                 ])
                 .await?;
             *tokens = Some(self.persist(response, Some(previous))?);
@@ -261,6 +261,7 @@ impl OAuth {
             .credentials
             .read(SLOT)
             .map_err(|_| DriveError::ReauthorizationNeeded)?
+            .map(Zeroizing::new)
         else {
             return Ok(None);
         };
@@ -288,17 +289,16 @@ impl OAuth {
         let result = if let Err(error) = stored.as_ref() {
             Err(error.clone())
         } else if let Some(token) = token {
-            let mut form = Url::parse("http://localhost/").map_err(|_| DriveError::InvalidInput)?;
-            form.query_pairs_mut()
-                .append_pair("token", &token.refresh_token);
+            let revoke_url = validate_endpoint(&self.revoke_url)?;
+            let body = encode_form(&[("token", token.refresh_token.as_str())]);
             match self
                 .http
                 .send(
                     self.http
                         .client
-                        .post(&self.revoke_url)
+                        .post(revoke_url)
                         .header("Content-Type", "application/x-www-form-urlencoded")
-                        .body(form.query().unwrap_or_default().to_owned()),
+                        .body(body.as_bytes().to_vec()),
                     true,
                 )
                 .await
@@ -337,7 +337,7 @@ impl PendingAuthorization {
         .map_err(|_| DriveError::BrowserUnavailable)?
     }
 
-    async fn callback(&self) -> Result<String, DriveError> {
+    async fn callback(&self) -> Result<Zeroizing<String>, DriveError> {
         let (mut socket, address) = self
             .listener
             .accept()
@@ -346,7 +346,7 @@ impl PendingAuthorization {
         if !address.ip().is_loopback() {
             return Err(DriveError::CallbackRejected);
         }
-        let mut request = Vec::new();
+        let mut request = Zeroizing::new(Vec::new());
         loop {
             let mut chunk = [0; 1024];
             let count = socket
@@ -368,7 +368,7 @@ impl PendingAuthorization {
             ("400 Bad Request", "Authorization callback rejected.")
         };
         let response = format!(
-            "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{text}",
+            "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n{text}",
             text.len()
         );
         socket
@@ -378,7 +378,7 @@ impl PendingAuthorization {
         result
     }
 
-    fn validate_callback(&self, request: &[u8]) -> Result<String, DriveError> {
+    fn validate_callback(&self, request: &[u8]) -> Result<Zeroizing<String>, DriveError> {
         let request = std::str::from_utf8(request).map_err(|_| DriveError::CallbackRejected)?;
         let mut lines = request.lines();
         let first: Vec<_> = lines
@@ -420,7 +420,7 @@ impl PendingAuthorization {
                 return Err(DriveError::CallbackRejected);
             }
         }
-        if query.get("state") != Some(&self.state) {
+        if query.get("state").map(String::as_str) != Some(self.state.as_str()) {
             return Err(DriveError::CallbackRejected);
         }
         if query.contains_key("error") {
@@ -431,8 +431,49 @@ impl PendingAuthorization {
             .filter(|code| {
                 !code.is_empty() && code.len() <= 4096 && !code.chars().any(char::is_control)
             })
+            .map(Zeroizing::new)
             .ok_or(DriveError::CallbackRejected)
     }
+}
+
+fn validate_endpoint(endpoint: &str) -> Result<Url, DriveError> {
+    let url = Url::parse(endpoint).map_err(|_| DriveError::InvalidInput)?;
+    if url.scheme() == "https" {
+        return Ok(url);
+    }
+    #[cfg(test)]
+    if url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost")) {
+        return Ok(url);
+    }
+    Err(DriveError::InvalidInput)
+}
+
+fn push_form_component(out: &mut String, value: &str) {
+    use std::fmt::Write as _;
+    for byte in value.as_bytes() {
+        match *byte {
+            b' ' => out.push('+'),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
+                out.push(*byte as char);
+            }
+            other => {
+                let _ = write!(out, "%{other:02X}");
+            }
+        }
+    }
+}
+
+fn encode_form(form: &[(&str, &str)]) -> Zeroizing<String> {
+    let mut out = Zeroizing::new(String::new());
+    for (index, (key, value)) in form.iter().enumerate() {
+        if index > 0 {
+            out.push('&');
+        }
+        push_form_component(&mut out, key);
+        out.push('=');
+        push_form_component(&mut out, value);
+    }
+    out
 }
 
 fn valid_token(token: &str) -> bool {
@@ -446,15 +487,31 @@ fn now() -> Result<u64, DriveError> {
         .map_err(|_| DriveError::InvalidInput)
 }
 
-fn random_secret() -> Result<String, DriveError> {
+fn random_secret() -> Result<Zeroizing<String>, DriveError> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes).map_err(|_| DriveError::Transport)?;
-    Ok(URL_SAFE_NO_PAD.encode(bytes))
+    let encoded = Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes));
+    zeroize::Zeroize::zeroize(&mut bytes);
+    Ok(encoded)
 }
 
 impl OAuthConfig {
     pub(crate) fn client_id(&self) -> &str {
         &self.client_id
+    }
+
+    pub(crate) fn default_available() -> bool {
+        let path = std::env::var_os("LEXIQUE_GOOGLE_OAUTH_CONFIG").map(std::path::PathBuf::from);
+        Self::default_available_sources(path.as_deref(), PACKAGED_CONFIG)
+    }
+
+    pub(super) fn default_available_sources(
+        external: Option<&std::path::Path>,
+        packaged: &[u8],
+    ) -> bool {
+        Self::resolve_sources(None, external, packaged)
+            .and_then(|config| config.require_secret().map(|_| ()))
+            .is_ok()
     }
 
     pub(super) fn new(client_id: String, client_secret: String) -> Result<Self, DriveError> {

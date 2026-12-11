@@ -216,6 +216,7 @@ fn status_contract_serializes_existing_values_and_classifies_typed_errors() {
     let serialized = serde_json::to_value(view).unwrap();
     assert_eq!(serialized["state"], "pending_upload");
     assert_eq!(serialized["client_mode"], "byo");
+    assert!(serialized["default_client_available"].is_boolean());
     assert!(SyncState::read("unsupported-status".into()).is_err());
     assert_eq!(
         SyncFailure::from("Google Drive requires signing in again").state,

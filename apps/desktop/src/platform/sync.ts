@@ -12,7 +12,8 @@ const state = z.enum(['disconnected', 'needs_first_connect', 'authorizing', 'syn
   'quarantined', 'upgrade_required', 'cancelled', 'configuration_needed', 'reauthorization_needed', 'offline', 'unavailable']);
 export const syncViewSchema = z.object({ state, pending: count, conflicts: count, interval_minutes: interval,
   dataset_id: syncIdentity, replica_id: syncIdentity, folder_id: syncIdentifier.nullable(), folder_name: z.string().nullable(), account_email: z.string().nullable(),
-  last_sync_at: syncIso.nullable(), replica_rotated: z.boolean(), client_mode: z.enum(['external', 'byo']), datasets: z.array(dataset).readonly(),
+  last_sync_at: syncIso.nullable(), replica_rotated: z.boolean(), client_mode: z.enum(['external', 'byo']),
+  default_client_available: z.boolean(), datasets: z.array(dataset).readonly(),
   created_folder_id: syncIdentifier.nullable(), report: report.nullable(), error: z.string().nullable() }).strict().readonly();
 const summary = z.object({ vocabulary: count, grammar: count, categories: count, recent_update: syncIso.nullable() }).strict().readonly();
 export const syncPreviewSchema = z.object({ local: summary, local_empty: z.boolean().default(false), remote: z.object({ summary, ready: z.boolean(), report }).strict().readonly().nullable() }).strict().readonly();

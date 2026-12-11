@@ -1,5 +1,22 @@
 # 骨架验证记录
 
+## Google Drive 登录配置、UI 优化与安全加固（2026-12-11）
+
+基于 `feat/google-drive-sync-v1`（`d22ec4f`）创建工作分支 `feat/google-drive-sync-oauth-ui`：重构设置页「云端同步（Google Drive）」布局（顶部主登录卡片、按状态渐进展示详情与偏好、底部默认折叠的「高级设置」卡片），抽取 `CollapsibleSection`、`SecretInput` 与 `StatusBadge` 主题适配 UI 组件及 `sync-credentials.ts` / `use-sync-credentials.ts` 凭据逻辑模块；后端 `SyncView` 新增非敏感 `default_client_available` 字段，扩展 `OAuthConfig::default_available()`、`Zeroizing` 内存清零（含令牌、PKCE `verifier`/`state`、授权码、表单体及 Windows DPAPI `LocalFree` 前明文缓冲）、生产 OAuth 端点 `https://` 校验与 loopback 回调安全响应头，并同步更新术语表、规格、架构、产品、路线与 ADR 0013。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过（0 错误 / 0 警告）；`apps/desktop/dist` 扫描未命中任何凭据或环境变量模式 |
+| `pnpm test:e2e sync- --workers=3 --reporter=list` | 80 项全部通过（覆盖默认一键登录、一步自定义凭据登录、部分填写阻断、折叠态沿用已保存自定义凭据、已连接切换确认、无内置默认凭据引导、Secret 显隐与折叠/切页清空、三语及三主题窄屏适配） |
+| `pnpm --filter @lexique/desktop exec playwright test settings-layout.spec.ts ui-theme-polish.spec.ts --workers=2 --reporter=list` | 13 项全部通过 |
+| `cargo fmt --all --check` 与 `cargo check --locked --workspace` | 通过 |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` + 预编译库测试 | `google_drive::` 44 项通过（1 项需私有编译期配置的测试忽略）；`sync_runtime::` 29 项通过；`translation_credentials::` 4 项通过 |
+| `pnpm rust:test:build && pnpm test:rust` | 377 项通过（42 个测试程序及 4 个 crate doctest，在 60 秒硬限内完成） |
+
+限制：未执行真实 Google 账号 OAuth 授权、真实 Google Drive 读写、跨计算机同步、macOS 实机检查及新版 portable 安装包构建。
+
+---
+
 新增源码 `4e23be8` 的 Windows x64 双设备测试 ZIP：53,359,501 字节，188 文件及 ZIP
 回读/CRC 通过。两份独立解压包的原生 WebView2/SQLite schema 24 启动、查词/保存/例句、
 B 空库隔离、A 正常重启后内容/副本身份/完整 pending outbox 保留通过，测试进程正常退出。

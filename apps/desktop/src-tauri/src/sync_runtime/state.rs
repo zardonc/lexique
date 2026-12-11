@@ -176,6 +176,7 @@ pub(crate) struct SyncView {
     pub last_sync_at: Option<String>,
     pub replica_rotated: bool,
     pub client_mode: ClientMode,
+    pub default_client_available: bool,
     pub datasets: Vec<DatasetRoot>,
     pub created_folder_id: Option<String>,
     pub report: Option<storage::SyncReport>,
@@ -210,6 +211,7 @@ impl SyncView {
         self.folder_name = fresh.folder_name;
         self.last_sync_at = fresh.last_sync_at;
         self.account_email = fresh.account_email;
+        self.default_client_available = fresh.default_client_available;
     }
 }
 
@@ -266,6 +268,7 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         last_sync_at,
         replica_rotated: rotated,
         client_mode: ClientMode::External,
+        default_client_available: crate::google_drive::OAuthConfig::default_available(),
         datasets: vec![],
         created_folder_id: None,
         report: None,

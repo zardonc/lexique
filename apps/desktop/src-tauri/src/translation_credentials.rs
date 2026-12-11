@@ -134,6 +134,7 @@ use windows::Win32::{
         CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
     },
 };
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::translation_store::{CredentialStore, valid_slot};
 
@@ -311,8 +312,8 @@ impl CredentialStore for WindowsCredentials {
                 let encrypted = STANDARD
                     .decode(encoded)
                     .map_err(|_| "Unreadable credential")?;
-                let plain = unprotect(&encrypted, slot)?;
-                String::from_utf8(plain).map_err(|_| "Unreadable credential".into())
+                let plain = Zeroizing::new(unprotect(&encrypted, slot)?);
+                String::from_utf8(plain.to_vec()).map_err(|_| "Unreadable credential".into())
             })
             .transpose()
     }
@@ -378,7 +379,10 @@ fn crypt(input: &[u8], slot: &str, encrypt: bool) -> Result<Vec<u8>, String> {
         let bytes = if output.cbData == 0 {
             Vec::new()
         } else {
-            std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec()
+            let slice = std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize);
+            let copy = slice.to_vec();
+            slice.zeroize();
+            copy
         };
         let _ = LocalFree(Some(HLOCAL(output.pbData.cast())));
         Ok(bytes)

@@ -1,4 +1,5 @@
 use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain};
+use zeroize::Zeroize;
 
 use crate::translation_store::{CredentialStore, valid_slot};
 
@@ -19,9 +20,13 @@ impl CredentialStore for MacCredentials {
     fn read(&self, slot: &str) -> Result<Option<String>, String> {
         valid_slot(slot)?;
         match self.0.find_generic_password(SERVICE, slot) {
-            Ok((password, _)) => String::from_utf8(password.as_ref().to_vec())
-                .map(Some)
-                .map_err(|_| "Unreadable credential".into()),
+            Ok((password, _)) => match String::from_utf8(password.as_ref().to_vec()) {
+                Ok(text) => Ok(Some(text)),
+                Err(error) => {
+                    error.into_bytes().zeroize();
+                    Err("Unreadable credential".into())
+                }
+            },
             Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
             Err(error) => Err(format!("Unreadable credential (OS code {})", error.code())),
         }
