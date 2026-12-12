@@ -1,4 +1,4 @@
-use lexique_dictionary::core;
+use lexique_dictionary::{LookupMode, core};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -37,7 +37,7 @@ fn interactive_core_lookup_restores_the_standard_headword() {
         );
         assert!(!result.entries.is_empty(), "{query}");
         assert!(
-            core::lookup_with_options(&path, query, &hash(&path), false)
+            core::lookup_with_options(&path, query, &hash(&path), LookupMode::ExactOnly)
                 .unwrap()
                 .entries
                 .is_empty(),
@@ -45,7 +45,8 @@ fn interactive_core_lookup_restores_the_standard_headword() {
         );
     }
     for query in ["aujourd’hui", "œil", "cœur"] {
-        let result = core::lookup_with_options(&path, query, &hash(&path), false).unwrap();
+        let result =
+            core::lookup_with_options(&path, query, &hash(&path), LookupMode::ExactOnly).unwrap();
         assert_eq!(result.match_kind, lexique_dictionary::MatchKind::Exact);
         assert!(!result.entries.is_empty());
     }
@@ -250,7 +251,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
     }
     for query in ["cote", "côtés", "coeurs", "aujourdhui", "l", "d"] {
         assert!(
-            core::lookup_with_options(&path, query, &expected, false)
+            core::lookup_with_options(&path, query, &expected, LookupMode::ExactOnly)
                 .unwrap()
                 .entries
                 .is_empty(),

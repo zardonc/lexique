@@ -8,7 +8,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lexique_dictionary::{DictionaryError, Lookup, LookupWarning, Source, mdx};
+use lexique_dictionary::{DictionaryError, Lookup, LookupMode, LookupWarning, Source, mdx};
 use lexique_storage::{DictionaryCatalog, DictionaryCatalogEntry, custom_dictionary_number};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -652,7 +652,7 @@ impl Registry {
         config: &DictionaryCatalogEntry,
         key: &str,
     ) -> Result<Lookup, DictionaryError> {
-        self.lookup_source_with_options(path, builtin, config, key, false)
+        self.lookup_source_with_options(path, builtin, config, key, LookupMode::ExactOnly)
     }
 
     fn lookup_source_with_options(
@@ -661,14 +661,14 @@ impl Registry {
         builtin: &Path,
         config: &DictionaryCatalogEntry,
         key: &str,
-        allow_approximate: bool,
+        mode: LookupMode,
     ) -> Result<Lookup, DictionaryError> {
         if config.id == lexique_dictionary::CORE_DICTIONARY_ID {
             return lexique_dictionary::core::lookup_with_options(
                 &builtin.with_file_name("core-pilot-79").join("core.sqlite3"),
                 key,
                 env!("LEXIQUE_CORE_SHA256"),
-                allow_approximate,
+                mode,
             );
         }
         if config.id == "builtin" {
@@ -676,7 +676,7 @@ impl Registry {
                 builtin,
                 key,
                 env!("LEXIQUE_DICTIONARY_SHA256"),
-                allow_approximate,
+                mode,
             )?;
             result.dictionary_id = Some("builtin".into());
             return Ok(result);
@@ -734,9 +734,7 @@ impl Registry {
                 dictionary: mdx::Dictionary::open(&file_path, &config.id, &config.title)?,
             },
         };
-        let result = cached
-            .dictionary
-            .lookup_with_options(key, allow_approximate);
+        let result = cached.dictionary.lookup_with_options(key, mode);
         cache.push(cached);
         let mut result = result?;
         if config
@@ -772,7 +770,7 @@ impl Registry {
         key: &str,
         id: Option<&str>,
     ) -> Result<Lookup, DictionaryError> {
-        self.lookup_with_options(path, builtin, key, id, true)
+        self.lookup_with_options(path, builtin, key, id, LookupMode::ExactThenApproximate)
     }
 
     fn lookup_with_options(
@@ -781,7 +779,7 @@ impl Registry {
         builtin: &Path,
         key: &str,
         id: Option<&str>,
-        allow_approximate: bool,
+        mode: LookupMode,
     ) -> Result<Lookup, DictionaryError> {
         if key.trim().is_empty() || key.len() > 512 || key.chars().any(char::is_control) {
             return Err(failure(
@@ -795,11 +793,11 @@ impl Registry {
                 .iter()
                 .find(|item| item.id == id)
                 .ok_or_else(|| failure("missing", "Dictionary is not registered"))?;
-            return self.lookup_source_with_options(path, builtin, config, key, allow_approximate);
+            return self.lookup_source_with_options(path, builtin, config, key, mode);
         }
         let mut warnings = Vec::new();
         for config in &catalog {
-            match self.lookup_source_with_options(path, builtin, config, key, allow_approximate) {
+            match self.lookup_source_with_options(path, builtin, config, key, mode) {
                 Ok(mut lookup) => {
                     lookup.warnings = warnings;
                     return Ok(lookup);
@@ -827,14 +825,14 @@ pub(crate) fn lookup_from_app_exact(
     key: &str,
     id: Option<&str>,
 ) -> Result<Lookup, DictionaryError> {
-    lookup_from_app_with_options(app, key, id, false)
+    lookup_from_app_with_options(app, key, id, LookupMode::ExactOnly)
 }
 
 fn lookup_from_app_with_options(
     app: &tauri::AppHandle,
     key: &str,
     id: Option<&str>,
-    allow_approximate: bool,
+    mode: LookupMode,
 ) -> Result<Lookup, DictionaryError> {
     let builtin = app
         .path()
@@ -846,7 +844,7 @@ fn lookup_from_app_with_options(
         &builtin,
         key,
         id,
-        allow_approximate,
+        mode,
     )
 }
 
@@ -865,7 +863,11 @@ pub async fn dictionary_lookup(
             &app,
             &key,
             dictionary_id.as_deref(),
-            allow_approximate.unwrap_or(true),
+            if allow_approximate.unwrap_or(true) {
+                LookupMode::ExactThenApproximate
+            } else {
+                LookupMode::ExactOnly
+            },
         )
     })
     .await

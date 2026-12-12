@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs::File, io::Read, path::Path, sync::OnceLock};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{DictionaryError, Entry, Lookup, Source, failure, validate_query};
+use crate::{DictionaryError, Entry, Lookup, LookupMode, Source, failure, validate_query};
 
 const MIB: usize = 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 128 * MIB;
@@ -117,7 +117,7 @@ impl Dictionary {
     }
 
     pub fn lookup(&self, key: &str) -> Result<Lookup, DictionaryError> {
-        self.lookup_with_options(key, true)
+        self.lookup_with_options(key, LookupMode::ExactThenApproximate)
     }
 
     fn folded_keys(&self) -> Result<&[(String, KeyOrdinal)], DictionaryError> {
@@ -168,7 +168,7 @@ impl Dictionary {
     pub fn lookup_with_options(
         &self,
         key: &str,
-        allow_approximate: bool,
+        mode: LookupMode,
     ) -> Result<Lookup, DictionaryError> {
         validate_query(key)?;
         let normalized: String = key.trim().nfc().collect();
@@ -185,7 +185,7 @@ impl Dictionary {
                 .filter(|matches| matches.basis() == MatchBasis::RawExact);
         }
         let mut approximate_candidates = Vec::new();
-        if matches.is_none() && allow_approximate {
+        if matches.is_none() && mode == LookupMode::ExactThenApproximate {
             approximate_candidates = self.approximate_candidates(&normalized)?;
             if let Some(candidate) = approximate_candidates.first() {
                 matches = self.file.locate(candidate).map_err(parser_error)?;
@@ -223,11 +223,7 @@ impl Dictionary {
             }
         }
         Ok(Lookup {
-            match_kind: if approximate_candidates.is_empty() {
-                crate::MatchKind::Exact
-            } else {
-                crate::MatchKind::Approximate
-            },
+            match_kind: crate::MatchKind::for_candidates(&approximate_candidates),
             approximate_candidates,
             dictionary_id: Some(self.id.clone()),
             sha256: self.sha256.clone(),

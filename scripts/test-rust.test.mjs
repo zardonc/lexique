@@ -3,6 +3,17 @@ import { spawn } from 'node:child_process';
 import test from 'node:test';
 import { runRustTests } from './test-rust.mjs';
 
+test('backend execution prioritizes long review suites after exclusive V03', async () => {
+  const calls = [];
+  const executables = ['first', 'second', 'third', 'preflight_24-abcd.exe', 'review_scope-abcd.exe', 'review-abcd.exe'];
+  const launch = (command, args, options) => {
+    calls.push(command);
+    return spawn(process.execPath, ['-e', ''], options);
+  };
+  assert.equal(await runRustTests(executables, launch), 0);
+  assert.deepEqual(calls.slice(0, 4), ['preflight_24-abcd.exe', 'review_scope-abcd.exe', 'review-abcd.exe', 'first']);
+});
+
 test('backend execution runs V03 exclusively, each artifact once, three at a time, then doctests', async () => {
   const events = [];
   const calls = [];

@@ -49,6 +49,22 @@ pub enum MatchKind {
     Approximate,
 }
 
+impl MatchKind {
+    fn for_candidates(candidates: &[String]) -> Self {
+        if candidates.is_empty() {
+            Self::Exact
+        } else {
+            Self::Approximate
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LookupMode {
+    ExactOnly,
+    ExactThenApproximate,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct LookupWarning {
     pub dictionary_id: String,
@@ -89,21 +105,21 @@ fn validate_query(key: &str) -> Result<(), DictionaryError> {
 }
 
 pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, DictionaryError> {
-    lookup_with_options(path, key, expected_sha256, true)
+    lookup_with_options(path, key, expected_sha256, LookupMode::ExactThenApproximate)
 }
 
 pub fn lookup_with_options(
     path: &Path,
     key: &str,
     expected_sha256: &str,
-    allow_approximate: bool,
+    mode: LookupMode,
 ) -> Result<Lookup, DictionaryError> {
     validate_query(key)?;
     let connection = snapshot::open(path, expected_sha256, 16_000_000)?;
     let normalized = key.trim().nfc().collect::<String>();
     let mut entries = read_entries(&connection, &normalized)?;
     let mut approximate_candidates = Vec::new();
-    if entries.is_empty() && allow_approximate {
+    if entries.is_empty() && mode == LookupMode::ExactThenApproximate {
         approximate_candidates =
             matching::candidates(&connection, "SELECT DISTINCT key FROM entries", &normalized)?;
         if let Some(candidate) = approximate_candidates.first() {
@@ -111,11 +127,7 @@ pub fn lookup_with_options(
         }
     }
     let lookup = Lookup {
-        match_kind: if approximate_candidates.is_empty() {
-            MatchKind::Exact
-        } else {
-            MatchKind::Approximate
-        },
+        match_kind: MatchKind::for_candidates(&approximate_candidates),
         approximate_candidates,
         dictionary_id: None,
         source: serde_json::from_str(PROVENANCE)

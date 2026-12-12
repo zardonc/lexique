@@ -20,7 +20,7 @@ async function read(runtime: RuntimeAdapter, query: string, id: string): Promise
 
 async function readCandidate(runtime: RuntimeAdapter, key: string, context: DictionaryLookup): Promise<Visit> {
   try {
-    const result = await runtime.lookupDictionary(key, context.dictionary_id ?? 'builtin', false);
+    const result = await runtime.lookupDictionary(key, context.dictionary_id ?? 'builtin', 'exact-only');
     return { result: result && result.entries.length ? { ...result, match_kind: 'approximate', approximate_candidates: context.approximate_candidates } : result };
   } catch (cause) { return { error: dictionaryFailure(cause) }; }
 }

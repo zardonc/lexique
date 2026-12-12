@@ -1,4 +1,4 @@
-use lexique_dictionary::mdx::Dictionary;
+use lexique_dictionary::{LookupMode, mdx::Dictionary};
 use std::path::PathBuf;
 
 fn fixture(name: &str) -> PathBuf {
@@ -33,7 +33,7 @@ fn mdx_approximation_reports_a_control_character_in_a_source_key_as_corrupt() {
         assert!(dictionary.lookup("missing").unwrap().entries.is_empty());
         assert!(
             dictionary
-                .lookup_with_options(query, false)
+                .lookup_with_options(query, LookupMode::ExactOnly)
                 .unwrap()
                 .entries
                 .is_empty()
@@ -54,7 +54,10 @@ fn mdx_approximation_enforces_the_source_key_byte_limit_without_blame_on_the_que
     let key = "é".repeat(256);
     let dictionary = written_dictionary("512-byte-key.mdx", &[(key.as_str(), "")]);
     let result = dictionary.lookup(&"e".repeat(256)).unwrap();
-    assert_eq!(result.approximate_candidates, [key.clone()]);
+    assert_eq!(
+        result.approximate_candidates.as_slice(),
+        std::slice::from_ref(&key)
+    );
     assert_eq!(result.entries[0].key, key);
 
     let key = key + "e";
@@ -74,10 +77,8 @@ fn mdx_lookup_keeps_invalid_user_queries_distinct_from_corrupt_source_keys() {
     let dictionary = written_dictionary("valid-key.mdx", &[("a", "")]);
     assert_eq!(dictionary.lookup("a").unwrap().entries[0].key, "a");
     for query in [" ".to_owned(), "a\t".to_owned(), "a".repeat(513)] {
-        for allow_approximate in [false, true] {
-            let error = dictionary
-                .lookup_with_options(&query, allow_approximate)
-                .unwrap_err();
+        for mode in [LookupMode::ExactOnly, LookupMode::ExactThenApproximate] {
+            let error = dictionary.lookup_with_options(&query, mode).unwrap_err();
             assert_eq!(error.code, "invalid_query");
             assert!(error.message.starts_with("Invalid query: "));
         }
@@ -118,7 +119,7 @@ fn mdx_approximation_returns_all_sorted_candidates_and_the_first_headwords_full_
     assert_eq!(apostrophe.entries[0].key, "aujourd’hui");
     assert!(
         dictionary
-            .lookup_with_options("aujourd'hui", false)
+            .lookup_with_options("aujourd'hui", LookupMode::ExactOnly)
             .unwrap()
             .entries
             .is_empty()
@@ -181,7 +182,9 @@ fn mdx_interactive_lookup_falls_back_to_the_original_accented_headword() {
 #[test]
 fn mdx_strict_lookup_rejects_header_case_normalization() {
     let dictionary = Dictionary::open(&fixture("v2-utf8-none.mdx"), "mdx-1", "first.mdx").unwrap();
-    let result = dictionary.lookup_with_options("DOUBLE", false).unwrap();
+    let result = dictionary
+        .lookup_with_options("DOUBLE", LookupMode::ExactOnly)
+        .unwrap();
     assert!(result.entries.is_empty());
     assert!(result.approximate_candidates.is_empty());
     let result = dictionary.lookup("DOUBLE").unwrap();

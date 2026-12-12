@@ -22,6 +22,28 @@ pub struct Lookup {
     pub tables: Vec<Table>,
 }
 
+struct QueryMatch {
+    key: String,
+    kind: MatchKind,
+}
+
+impl QueryMatch {
+    fn new(key: &str, kind: MatchKind) -> Self {
+        Self {
+            key: normalize_query(key, kind),
+            kind,
+        }
+    }
+
+    fn normalize(&self, expression: &str) -> String {
+        normalize_query(expression, self.kind)
+    }
+
+    fn matches(&self, expression: &str) -> bool {
+        self.normalize(expression) == self.key
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Table {
     pub lemma: String,
@@ -79,15 +101,19 @@ pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, D
         .map_err(|error| failure("corrupt", "Could not read construction forms", error))?;
     let construction: generation::Construction = serde_json::from_str(&construction)
         .map_err(|error| failure("corrupt", "Invalid construction forms", error))?;
-    let mut tables = lookup_tables(&connection, key, &models, &construction, MatchKind::Exact)?;
+    let mut tables = lookup_tables(
+        &connection,
+        &QueryMatch::new(key, MatchKind::Exact),
+        &models,
+        &construction,
+    )?;
     let mut match_kind = MatchKind::Exact;
     if tables.is_empty() {
         tables = lookup_tables(
             &connection,
-            key,
+            &QueryMatch::new(key, MatchKind::Approximate),
             &models,
             &construction,
-            MatchKind::Approximate,
         )?;
         if !tables.is_empty() {
             match_kind = MatchKind::Approximate;
@@ -102,14 +128,12 @@ pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, D
 
 fn lookup_tables(
     connection: &Connection,
-    key: &str,
+    query: &QueryMatch,
     models: &BTreeMap<i64, Vec<generation::Pattern>>,
     construction: &generation::Construction,
-    match_kind: MatchKind,
 ) -> Result<Vec<Table>, DictionaryError> {
-    let normalized = normalize_query(key, match_kind);
     let mut tables = Vec::new();
-    for base in candidates(connection, &normalized, models, match_kind)? {
+    for base in candidates(connection, query, models)? {
         let mut identities = read_identities(connection, &base)?;
         let position = identities
             .iter()
@@ -143,9 +167,9 @@ fn lookup_tables(
                 ordinary.h_aspire,
                 construction,
             )?;
-            append_table(&mut tables, identity, expanded, &normalized, match_kind)?;
+            append_table(&mut tables, identity, expanded, query)?;
         }
-        append_table(&mut tables, ordinary, cells, &normalized, match_kind)?;
+        append_table(&mut tables, ordinary, cells, query)?;
     }
     tables.sort_by(|a, b| a.lemma.cmp(&b.lemma));
     Ok(tables)
@@ -198,15 +222,15 @@ fn read_models(
 
 fn candidates(
     connection: &Connection,
-    key: &str,
+    query: &QueryMatch,
     models: &BTreeMap<i64, Vec<generation::Pattern>>,
-    match_kind: MatchKind,
 ) -> Result<BTreeSet<String>, DictionaryError> {
+    let key = query.key.as_str();
     let mut suffixes: HashMap<String, HashSet<(i64, u32)>> = HashMap::new();
     for (&model, cells) in models {
         for cell in cells {
             suffixes
-                .entry(normalize_query(&cell.suffix, match_kind))
+                .entry(query.normalize(&cell.suffix))
                 .or_default()
                 .insert((model, cell.cut));
         }
@@ -232,7 +256,7 @@ fn candidates(
         .map_err(|error| failure("query_failed", "Could not prepare conjugation stems", error))?;
     let mut bases = BTreeSet::new();
     let mut folded_stems: HashMap<String, Vec<(i64, u32, String)>> = HashMap::new();
-    if match_kind == MatchKind::Approximate {
+    if query.kind == MatchKind::Approximate {
         let mut stems = connection
             .prepare("SELECT stem, model, cut, lemma FROM stems")
             .map_err(|error| {
@@ -262,7 +286,7 @@ fn candidates(
             let (stem, model, cut, lemma) =
                 row.map_err(|error| failure("corrupt", "Could not read conjugation stem", error))?;
             folded_stems
-                .entry(normalize_query(&stem, match_kind))
+                .entry(query.normalize(&stem))
                 .or_default()
                 .push((model, cut, lemma));
         }
@@ -276,7 +300,7 @@ fn candidates(
             let Some(patterns) = suffixes.get(&probe[boundary..]) else {
                 continue;
             };
-            if match_kind == MatchKind::Approximate {
+            if query.kind == MatchKind::Approximate {
                 if let Some(stems) = folded_stems.get(&probe[..boundary]) {
                     for (model, cut, lemma) in stems {
                         if patterns.contains(&(*model, *cut)) {
@@ -394,8 +418,7 @@ fn append_table(
     tables: &mut Vec<Table>,
     identity: Identity,
     mut cells: Vec<Cell>,
-    key: &str,
-    match_kind: MatchKind,
+    query: &QueryMatch,
 ) -> Result<(), DictionaryError> {
     if cells.len() != identity.slots as usize {
         return Err(failure(
@@ -405,11 +428,11 @@ fn append_table(
         ));
     }
     if cells.iter().any(|cell| {
-        normalize_query(&cell.form, match_kind) == key
+        query.matches(&cell.form)
             || cell
                 .expressions
                 .iter()
-                .any(|expression| normalize_query(expression, match_kind) == key)
+                .any(|expression| query.matches(expression))
     }) {
         cells.sort_by(|a, b| {
             a.tense

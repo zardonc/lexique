@@ -49,7 +49,7 @@ export function useLookupNavigation(beforeLeave: (action: () => void) => void) {
 }
 
 function correspondingConjugation(previous: ConjugationView | undefined, dictionaryKey: string, dictionaryId?: string) {
-  return previous?.result && expressionMatches(previous.selected, dictionaryKey)
+  return previous?.result && expressionMatches(previous.selected, { query: dictionaryKey, match_kind: 'exact' })
     && (previous.dictionaryId ?? 'builtin') === (dictionaryId ?? 'builtin') ? previous : undefined;
 }
 
@@ -75,7 +75,7 @@ export function DictionaryConjugation({ runtime, locale, dictionaryKey, dictiona
   if (error) return <p role="alert">{text[error.code]} {error.message}</p>;
   if (result === undefined) return <p>{text.loading}</p>;
   if (result === null) return <p>{text.linksPreview}</p>;
-  const candidates = result.tables.filter((table) => expressionMatches(table.lemma, dictionaryKey));
+  const candidates = result.tables.filter((table) => expressionMatches(table.lemma, { query: dictionaryKey, match_kind: 'exact' }));
   return <div className="conjugation-link">
     {posUnknown && <p>{text.dictionaryPosUnknown}</p>}
     {candidates.length === 0 && <p>{text.conjugationUnavailable}</p>}
@@ -86,7 +86,7 @@ export function DictionaryConjugation({ runtime, locale, dictionaryKey, dictiona
 }
 
 function dictionaryKeys(lemma: string, preferred?: string) {
-  return preferred && expressionMatches(preferred, lemma) ? [preferred]
+  return preferred && expressionMatches(preferred, { query: lemma, match_kind: 'exact' }) ? [preferred]
     : [...new Set([lemma, lemma.replaceAll('’', "'"), lemma.replaceAll("'", '’')])];
 }
 
@@ -96,7 +96,7 @@ export function dictionaryVerb(entry: DictionaryLookup['entries'][number]) {
 }
 
 function dictionaryEntries(result: DictionaryLookup, lemma: string) {
-  return result.entries.filter((entry) => expressionMatches(entry.key, lemma)
+  return result.entries.filter((entry) => expressionMatches(entry.key, { query: lemma, match_kind: 'exact' })
     && (dictionaryVerb(entry) || (entry.html !== undefined && entry.grammar.length === 0)));
 }
 
@@ -118,7 +118,7 @@ export function ConjugationDictionary({ runtime, locale, lemma, dictionaryKey, d
     let cancelled = false;
     setResults(undefined); setError(undefined);
     const keys = dictionaryKeys(lemma, dictionaryKey);
-    void Promise.all(keys.map((key) => runtime.lookupDictionary(key, dictionaryId, false)))
+    void Promise.all(keys.map((key) => runtime.lookupDictionary(key, dictionaryId, 'exact-only')))
       .then((values) => { if (!cancelled) setResults(values.includes(null) ? null : values.filter((value) => value !== null)); })
       .catch((cause: unknown) => { if (!cancelled) setError(dictionaryFailure(cause)); });
     return () => { cancelled = true; };
@@ -148,7 +148,7 @@ interface LemmaState extends LemmaTargets { readonly conjugation: ConjugationLoo
 async function lemmaTargets(runtime: RuntimeAdapter, lemma: string, id: string): Promise<LemmaTargets> {
   const targets = await Promise.all(dictionaryKeys(lemma).map(async (key): Promise<LemmaTargets> => {
     try {
-      const result = await runtime.lookupDictionary(key, id, false);
+      const result = await runtime.lookupDictionary(key, id, 'exact-only');
       return { links: result ? dictionaryEntries(result, lemma).map((entry) => ({ lemma, key: entry.key, unknownPos: !dictionaryVerb(entry) })) : [], errors: [] };
     } catch (cause) { const error = dictionaryFailure(cause); return { links: [], errors: [{ ...error, message: `${key}: ${error.message}` }] }; }
   }));
@@ -156,7 +156,7 @@ async function lemmaTargets(runtime: RuntimeAdapter, lemma: string, id: string):
 }
 
 async function loadLemmas(runtime: RuntimeAdapter, conjugation: ConjugationLookup | null, id: string): Promise<LemmaState> {
-  const matches = conjugation?.tables.filter((table) => !expressionMatches(table.lemma, conjugation.query)) ?? [];
+  const matches = conjugation?.tables.filter((table) => !expressionMatches(table.lemma, { query: conjugation.query, match_kind: 'exact' })) ?? [];
   const targets = await Promise.all(matches.map((table) => lemmaTargets(runtime, table.lemma, id)));
   return { conjugation, hasMatches: matches.length > 0, links: targets.flatMap((target) => target.links).sort((a, b) => a.key.localeCompare(b.key, 'fr')),
     errors: targets.flatMap((target) => target.errors) };

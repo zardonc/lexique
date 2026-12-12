@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { listen } from '@tauri-apps/api/event';
 import { recordSchema, saveRequestSchema, saveResultSchema, sortSchema, type SaveRequest, type SaveResult, type VocabularyRecord, type VocabularySort } from './vocabulary';
 import { dictionarySchema, dictionaryQuery, dictionaryId, dictionaryCatalog, dictionaryOrder, dictionaryContentHash, dictionaryRelink } from './dictionary';
-import type { DictionaryLookup, DictionaryCatalog, DictionaryRelink } from './dictionary';
+import type { DictionaryLookup, DictionaryLookupMode, DictionaryCatalog, DictionaryRelink } from './dictionary';
 import { frequencyQuery, frequencySchema, type FrequencyLookup } from './frequency';
 import { cefrRuntime } from './cefr';
 import { speechAudioSchema, speechPreferencesSchema, speechPackRuntime, speechVoiceSchema } from './speech';
@@ -142,7 +142,7 @@ export interface RuntimeAdapter extends Readonly<typeof recentLookupsRuntime>, R
   readonly onBackupPreviewProgress: (callback: (status: BackupPreviewStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
   readonly getStatus: () => Promise<RuntimeStatus | null>;
   readonly interfacePreferences: (preferences?: InterfacePreferences) => Promise<InterfacePreferences | null>;
-  readonly lookupDictionary: (key: string, dictionaryId?: string, allowApproximate?: boolean) => Promise<DictionaryLookup | null>;
+  readonly lookupDictionary: (key: string, dictionaryId?: string, mode?: DictionaryLookupMode) => Promise<DictionaryLookup | null>;
   readonly dictionarySettings: (order?: readonly string[]) => Promise<DictionaryCatalog | null>;
   readonly importDictionary: (file: File) => Promise<DictionaryCatalog | null>;
   readonly relinkDictionary: (id: string, file: File, confirmedHash?: string) => Promise<DictionaryRelink | null>;
@@ -346,10 +346,10 @@ export const runtime: RuntimeAdapter = {
     if (!isTauri()) return null;
     return dictionaryCatalog.parse(await invoke('dictionary_remove', { id: dictionaryId.parse(id) }));
   },
-  async lookupDictionary(key, id, allowApproximate) {
+  async lookupDictionary(key, id, mode) {
     if (!isTauri()) return null;
     if (!dictionaryQuery.safeParse(key).success) throw { code: 'invalid_query', message: 'Enter 1–512 UTF-8 bytes without control characters' };
-    const result = dictionarySchema.parse(await invoke('dictionary_lookup', { key, dictionary_id: id === undefined ? null : dictionaryId.parse(id), ...(allowApproximate === undefined ? {} : { allow_approximate: allowApproximate }) }));
+    const result = dictionarySchema.parse(await invoke('dictionary_lookup', { key, dictionary_id: id === undefined ? null : dictionaryId.parse(id), ...(mode === undefined ? {} : { allow_approximate: mode === 'exact-then-approximate' }) }));
     if (id !== undefined && (result.dictionary_id ?? 'builtin') !== id) throw new Error('Dictionary response source differs from the request');
     return result;
   },

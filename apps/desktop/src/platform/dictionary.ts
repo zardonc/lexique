@@ -76,6 +76,7 @@ const errorSchema = z.object({
 }).strict().readonly();
 
 export type DictionaryLookup = z.infer<typeof dictionarySchema>;
+export type DictionaryLookupMode = 'exact-only' | 'exact-then-approximate';
 export type DictionaryFailure = z.infer<typeof errorSchema>;
 
 export function dictionaryFailure(error: unknown): DictionaryFailure {

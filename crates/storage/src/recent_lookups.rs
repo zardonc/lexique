@@ -2,6 +2,17 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
 use crate::StorageError;
 
+pub(crate) const METADATA_KEY: &str = "dictionary-recent-lookups";
+
+fn write_recent_lookups(db: &Connection, headwords: &[String]) -> Result<(), StorageError> {
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES(?1,?2)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        [METADATA_KEY, &serde_json::to_string(headwords)?],
+    )?;
+    Ok(())
+}
+
 fn validate_headword(headword: &str) -> Result<(), StorageError> {
     if headword.trim().is_empty()
         || headword.chars().count() > 200
@@ -18,8 +29,8 @@ fn validate_headword(headword: &str) -> Result<(), StorageError> {
 pub fn dictionary_recent_lookups(db: &Connection) -> Result<Vec<String>, StorageError> {
     let value: Option<String> = db
         .query_row(
-            "SELECT value FROM app_metadata WHERE key='dictionary-recent-lookups'",
-            [],
+            "SELECT value FROM app_metadata WHERE key=?1",
+            [METADATA_KEY],
             |row| row.get(0),
         )
         .optional()?;
@@ -52,11 +63,7 @@ pub fn record_dictionary_lookup(
     headwords.retain(|existing| existing != &headword);
     headwords.insert(0, headword);
     headwords.truncate(10);
-    tx.execute(
-        "INSERT INTO app_metadata(key,value) VALUES('dictionary-recent-lookups',?1)
-         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        [serde_json::to_string(&headwords)?],
-    )?;
+    write_recent_lookups(&tx, &headwords)?;
     tx.commit()?;
     Ok(headwords)
 }
@@ -68,16 +75,9 @@ pub fn preserve_dictionary_recent_lookups(
 ) -> Result<(), StorageError> {
     let headwords = dictionary_recent_lookups(source)?;
     if headwords.is_empty() {
-        destination.execute(
-            "DELETE FROM app_metadata WHERE key = 'dictionary-recent-lookups'",
-            [],
-        )?;
+        destination.execute("DELETE FROM app_metadata WHERE key=?1", [METADATA_KEY])?;
     } else {
-        destination.execute(
-            "INSERT INTO app_metadata(key,value) VALUES('dictionary-recent-lookups',?1)
-             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            [serde_json::to_string(&headwords)?],
-        )?;
+        write_recent_lookups(destination, &headwords)?;
     }
     Ok(())
 }

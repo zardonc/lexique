@@ -86,14 +86,19 @@ fn source(connection: &Connection) -> Result<Source, DictionaryError> {
 }
 
 pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, DictionaryError> {
-    lookup_with_options(path, key, expected_sha256, true)
+    lookup_with_options(
+        path,
+        key,
+        expected_sha256,
+        crate::LookupMode::ExactThenApproximate,
+    )
 }
 
 pub fn lookup_with_options(
     path: &Path,
     key: &str,
     expected_sha256: &str,
-    allow_approximate: bool,
+    mode: crate::LookupMode,
 ) -> Result<Lookup, DictionaryError> {
     crate::validate_query(key)?;
     let connection = snapshot::open(path, expected_sha256, MAX_RESOURCE_BYTES)?;
@@ -118,7 +123,8 @@ pub fn lookup_with_options(
             |row| row.get(0),
         )
         .map_err(|error| failure("query_failed", "Could not locate core headword", error))?;
-    let approximate_candidates = if !exact_exists && allow_approximate {
+    let approximate_candidates = if !exact_exists && mode == crate::LookupMode::ExactThenApproximate
+    {
         crate::matching::candidates(
             &connection,
             "SELECT DISTINCT headword FROM senses",
@@ -199,11 +205,7 @@ pub fn lookup_with_options(
         }
     }
     let lookup = Lookup {
-        match_kind: if approximate_candidates.is_empty() {
-            crate::MatchKind::Exact
-        } else {
-            crate::MatchKind::Approximate
-        },
+        match_kind: crate::MatchKind::for_candidates(&approximate_candidates),
         approximate_candidates,
         dictionary_id: Some(CORE_DICTIONARY_ID.into()),
         source,
@@ -211,14 +213,7 @@ pub fn lookup_with_options(
         entries,
         warnings: Vec::new(),
     };
-    let bytes = serde_json::to_vec(&lookup)
-        .map_err(|error| failure("query_failed", "Could not serialize core response", error))?;
-    if bytes.len() > mdx::MAX_RESPONSE_BYTES {
-        return Err(failure(
-            "limit",
-            "Core lookup exceeds the content limit",
-            "maximum 4 MiB response",
-        ));
-    }
+    crate::validate_response(&lookup)
+        .map_err(|error| failure(error.code, "Core lookup", error.message))?;
     Ok(lookup)
 }

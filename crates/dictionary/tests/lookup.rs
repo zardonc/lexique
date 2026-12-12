@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lexique_dictionary::{MatchKind, lookup, lookup_with_options};
+use lexique_dictionary::{LookupMode, MatchKind, lookup, lookup_with_options};
 use sha2::{Digest, Sha256};
 
 fn sample() -> (PathBuf, String) {
@@ -25,7 +25,7 @@ fn interactive_lookup_falls_back_to_the_original_accented_headword() {
     assert_eq!(result.match_kind, MatchKind::Approximate);
     assert_eq!(result.approximate_candidates, ["école"]);
     assert!(
-        lookup_with_options(&path, "ecole", &hash, false)
+        lookup_with_options(&path, "ecole", &hash, LookupMode::ExactOnly)
             .unwrap()
             .entries
             .is_empty()
@@ -115,7 +115,7 @@ fn real_sample_preserves_spelling_translations_and_separate_entries() {
     }
     for key in ["ecole", "École", "aujourd'hui", "sommes", "' OR 1=1 --"] {
         assert!(
-            lookup_with_options(&path, key, &hash, false)
+            lookup_with_options(&path, key, &hash, LookupMode::ExactOnly)
                 .unwrap()
                 .entries
                 .is_empty(),

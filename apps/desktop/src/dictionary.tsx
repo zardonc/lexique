@@ -37,7 +37,7 @@ function Senses({ senses }: { readonly senses: readonly DictionarySense[] }) {
 function linkedVerb(entry: DictionaryLookup['entries'][number], result: DictionaryLookup, previous?: ConjugationView) {
   if (dictionaryVerb(entry)) return true;
   return entry.html !== undefined && (previous?.dictionaryId ?? 'builtin') === (result.dictionary_id ?? 'builtin')
-    && (previous?.result?.tables.some((table) => table.lemma === previous.selected && expressionMatches(table.lemma, entry.key)) ?? false);
+    && (previous?.result?.tables.some((table) => table.lemma === previous.selected && expressionMatches(table.lemma, { query: entry.key, match_kind: 'exact' })) ?? false);
 }
 
 function DictionaryGrammar({ entry, compact }: { readonly entry: DictionaryLookup['entries'][number]; readonly compact: boolean }) {
@@ -131,7 +131,7 @@ export function RecordOriginal({ reference, runtime, text, title }: {
   useEffect(() => {
     let cancelled = false;
     setResult(undefined); setError(undefined);
-    void runtime.lookupDictionary(reference.lookup_key, reference.dictionary_id ?? 'builtin', false).then((value) => { if (!cancelled) setResult(value); })
+    void runtime.lookupDictionary(reference.lookup_key, reference.dictionary_id ?? 'builtin', 'exact-only').then((value) => { if (!cancelled) setResult(value); })
       .catch((cause: unknown) => { if (!cancelled) setError(dictionaryFailure(cause)); });
     return () => { cancelled = true; };
   }, [runtime, reference.lookup_key, reference.dictionary_id]);
