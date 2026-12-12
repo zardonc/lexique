@@ -86,7 +86,7 @@ for (const [theme, locale, action] of [
   });
 }
 
-test('one dictionary action retains explicit choice between matching conjugation identities', async ({ page }) => {
+test('one dictionary action selects the exact lemma and retains distinct conjugation choices', async ({ page }) => {
   const alternate = { ...coloring.laver, lemma: 'LAVER', cells: coloring.laver.cells.map((cell) => ({ ...cell, lemma: 'LAVER' })) };
   await nativeFixture(page, {
     dictionary_lookup: [{ value: { ...dictionary, entries: [entry] } }],
@@ -99,7 +99,13 @@ test('one dictionary action retains explicit choice between matching conjugation
   const actions = page.locator('.lookup-aside .conjugation-link button');
   await expect(actions).toHaveCount(1); await actions.click();
   await expect(page.locator('.conjugation-choices button')).toHaveCount(2);
-  await expect(page.locator('.conjugation-table')).toHaveCount(0);
-  await page.locator('.conjugation-choices button').first().click();
+  await expect(page.locator('.conjugation-table h3')).toHaveText('laver');
+  const choices = page.locator('.conjugation-choices');
+  await expect(choices.getByRole('button', { name: /^laver ·/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(choices.getByRole('button', { name: /^LAVER ·/ })).toHaveAttribute('aria-pressed', 'false');
+  await choices.getByRole('button', { name: /^LAVER ·/ }).click();
+  await expect(page.locator('.conjugation-table h3')).toHaveText('LAVER');
+  await expect(choices.getByRole('button', { name: /^laver ·/ })).toHaveAttribute('aria-pressed', 'false');
+  await choices.getByRole('button', { name: /^laver ·/ }).click();
   await expect(page.locator('.conjugation-table h3')).toHaveText('laver');
 });
