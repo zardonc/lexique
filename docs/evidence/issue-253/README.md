@@ -1,0 +1,108 @@
+# Windows 近似查词与最近记录验收（#253）
+
+2026-12-12；对应[规格](../../approximate-lookup-recent-history-spec.md)、
+[分片计划](../../approximate-lookup-recent-history-plan.md)与
+[#253](https://github.com/zardonc/lexique/issues/253)。Windows 11 Home x64
+`10.0.26300`，现有 WebView2；使用实际 Windows release 程序与便携资源，
+用户应用、RTSS、个人数据库和其他开发服务保持。
+
+## 源码与证据位置
+
+集成基线 `68822a1ab0ea90f80b314dac18a0228374bfdb76`，包含 #249–#252。
+运行时代码与验收驱动提交 `4c9a7886b9254391448d28b66829341b08c1904e`，
+tree `3d5624fa12be1d6d0f09396aa36960dc0b82c669`。
+原生程序在提交前由同一基线加本提交的 `restore.rs` 修复构建；随后只改测试驱动和文档，
+原生运行时代码及资源与该提交一致。编译、执行与文档收尾分别记录。
+
+拥有证据的工作树为
+`C:\Users\inthe\.t3\worktrees\lexique\t3-bcf6f167-4064bd5e113df6b2`，
+证据根为 `target/issue-253/`。完整日志、原生数据库、截图、备份和崩溃 dump
+留在此工作树；其他审查工作树应从此路径读取。
+
+- 程序：`target/release/lexique-desktop.exe`，SHA-256
+  `95d5168c09673e4bcfe1b4c3d4f4169c0994014188704fc9b6e67fe365cf6a7c`。
+- 便携 ZIP：`target/issue-253/package-fixed/Lexique-0.1.0-beta.2-windows-x64-portable.zip`，
+  57,105,325 字节，SHA-256
+  `f0e0999897e6183e916c48029b8121cd61e90ecb40d5723499ad96eddf921a58`。
+  解压 293,446,983 字节，188 个文件通过打包器校验。
+- 原生行为：`target/issue-253/native-behavior-06/`；
+  原生整包恢复：`target/issue-253/native-backup-green/`；
+  性能：`target/issue-253/native-latency-05/`；
+  实际学习快照与检查点：`target/issue-253/snapshot-checkpoint/`。
+- 执行日志：`target/issue-253/evidence/`，每个原生目录另含
+  `run-metadata.json`、`lifecycle.jsonl`、结果和 `cleanup.json`。
+
+## 原生行为与学习数据
+
+[原生验收驱动](../../../apps/desktop/e2e/native-approximate-check.mjs)
+复用既有 native24、设置和 Windows 文件选择器入口。`behavior` 模式通过
+真实 IPC 验证核心、法中、随包法英与实际导入自定义 MDX 的精确优先、近似回退和
+严格关闭开关；真实 UI 验证全局提示、标签恢复、多候选切换保留输入、历史更新、
+未保存笔记离开保护、变位近似格与 D3 原形／变位关联。`j'ai` 保持撇号等价的精确结果。
+
+收藏拒绝未经严格词典核实的 `ETRE`；`a`、`à`、`été`、`être`、`école`
+保持五个标准词头，NFD 输入仍读取 NFC `été`。真实加入复习后保留两卡与一条评分。
+12 次查询后历史为 `école, onze, dix, neuf, huit, sept, six, cinq, quatre, trois`，
+最多 10 条、去重、排序、无结果排除和原生重启均通过；主窗口实际命令调用通过权限清单。
+
+`backup` 模式通过真实文件选择器创建、预览、整包恢复和重启。
+学习备份不包含本机历史；目标历史 `être, école`、标准词头、原笔记、记录 ID
+和保存操作重放保持。整包恢复在 staging 中按原顺序保留目标历史，
+对应[既有恢复回归](../../../apps/desktop/src-tauri/src/restore_domain_tests.rs)。
+
+[公开存储验收入口](../../../crates/storage/examples/recent_lookup_acceptance.rs)
+读取已经停止的原生行为数据库，实际导出／读取／导入 61,118 字节学习快照，
+并编码／验证／替换 39,028 字节、14 条记录的同步检查点。
+五条记录、两卡、一评分、笔记、保存操作与标准词头身份保持；快照后的公开编辑保持 ID，
+源数据库不变，目标本机历史分别保持 `local-restored-history` 和
+`local-checkpoint-history`，均不进入快照或云端记录。
+
+## 实际 MDX IPC 延迟与内存
+
+使用仓库外的实际文件：
+`C:\Users\inthe\.t3\scratch\lexique-spec-248\corpora\larousse.mdx`
+（21,564,863 字节）与同目录 `robert.mdx`（56,125,853 字节）。
+原始文件名、固定来源 URL、大小和实际匹配摘要见 [corpora.json](corpora.json)，
+对应既有 [#3 来源记录](../issue-3/samples.json)。第三方文件和正文未加入仓库或随包资源。
+
+[延迟入口](../../../apps/desktop/e2e/native-dictionary-latency.mjs)
+通过实际设置 UI 导入两文件，用原生 IPC 查询 `ETRE`；每个来源重新启动进程，
+确认页面就绪后测量首次 parser／折叠索引查询和 20 次缓存查询。
+时钟覆盖 `invoke` 发出至响应完成；文件导入、页面就绪与取进程内存均在计时外。
+未清空操作系统文件缓存，冷样本指进程／解析器／索引冷启动。
+
+| 来源与阶段 | 首次 IPC（ms） | 20 次缓存最大值（ms） | 缓存标准词头正文（ms） |
+| --- | ---: | ---: | ---: |
+| 随包 FreeDict，新进程 | 18.7 | 4.3 | 3.8 |
+| Larousse，新进程 | 233.5 | 9.7 | 5.6 |
+| Robert，新进程 | 111.9 | 8.4 | 6.2 |
+| Larousse，三来源轮换 | 228.4 | 8.3 | 5.3 |
+| FreeDict，三来源轮换 | 20.8 | 7.3 | 5.2 |
+| Robert，淘汰后重载 | 155.1 | 8.4 | 7.5 |
+
+126 次近似查询及 6 次严格标准词头正文读取均通过；每次执行继续约束首次
+≤ 1,500 ms、缓存 ≤ 250 ms、≤ 200 条记录／4 MiB 正文响应。
+Larousse 的首候选 `Etre` 为 15 字节重定向，同时实读 `être` 的 2,354 字节正文；
+Robert 实读 78,026 字节正文。未匹配正文不解码与响应边界由既有公开 MDX 回归覆盖。
+
+三来源顺序 `[Larousse, FreeDict, Robert]` 超过现有两解析器缓存，实际覆盖淘汰和重载。
+所属原生 host 最大工作集 66.49 MiB、最大私有提交峰值 40.60 MiB；
+实测增长低于两份 reader／折叠索引的 512 MiB 合计预算
+（每份 reader 192 MiB、索引 64 MiB）。此内存数字不包含 WebView2 子进程。
+每次原生运行保持既有 60 秒硬限，正常退出并清理所属进程。
+全部标量样本见 [native-latency.json](native-latency.json)。
+
+## 检查命令
+
+使用 PowerShell 7、仓库固定 pnpm／Rust、MSVC 初始化与 `--locked`。
+完整命令、退出状态、执行时间和数量随最终检查记录保留。
+
+## 验收限制
+
+使用现有 Windows x64／WebView2 环境，未验证 macOS、ARM64、干净机器、
+整机离线、云端双设备同步、语音模型或正式发行；此包未发布。
+大 MDX 的 Playwright instrumentation 曾触发 WebView2 access violation：
+`0xC0000005`，异常地址 `0x1801490AF` 位于 `RTSSHooks64.dll + 0x1490AF`。
+所属 dump 与诊断保留在证据目录；用户 RTSS 进程及设置保持。
+实际大文件通过原始 CDP 导入／IPC 验收，此结果不证明其他 instrumentation 的稳定性，
+也不沿用旧报告的排除决定。后台计时和 renderer 失败分别记录。

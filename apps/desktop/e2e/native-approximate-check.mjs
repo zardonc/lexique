@@ -79,6 +79,8 @@ async function behavior() {
   await page.locator('.sidebar [data-page="7"]').click();
   await expect(page.locator('.command-bar .approximate-result')).toHaveCount(0);
   await page.locator('.sidebar [data-page="0"]').click();
+  await expect(page.locator('.command-bar .approximate-result')).toHaveCount(0);
+  await search('ETRE');
   await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');
   await page.getByRole('tab', { name: 'FreeDict fra-eng 0.4.1', exact: true }).click();
   await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');

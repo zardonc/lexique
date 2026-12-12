@@ -52,7 +52,7 @@ They run through the existing [tooling checks](../../package.json) and before
 portable packaging, without starting the application.
 
 The tests cover approved fixture descendants, including
-`grammar-classification`, and reject directory roots, sibling prefixes and
+`grammar-classification` and `issue-253`, and reject directory roots, sibling prefixes and
 paths resolving outside them. Each new content batch needs its approved
 destinations covered before a native build.
 
