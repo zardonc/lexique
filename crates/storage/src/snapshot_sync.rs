@@ -150,19 +150,31 @@ pub(crate) fn validate(snapshot: &LearningSnapshot) -> Result<(), StorageError> 
                 .iter()
                 .any(|(k, i, _)| *k == sync::kind_key(kind) && *i == id)
     };
-    let mut aliases = HashSet::new();
+    let mut aliases = HashMap::new();
     for a in &learning.aliases {
         SnapshotRecord::IdentityAlias(a.clone())
             .validate()
             .map_err(sync::protocol_error)?;
         sync::sql_counter(a.generation.0)?;
-        if !aliases.insert((sync::kind_key(a.entity_kind), a.alias_sync_id.as_str()))
+        if aliases
+            .insert(
+                (sync::kind_key(a.entity_kind), a.alias_sync_id.as_str()),
+                a.canonical_sync_id.as_str(),
+            )
+            .is_some()
             || !known(a.entity_kind, &a.canonical_sync_id)
         {
             return Err(invalid("Invalid committed identity alias"));
         }
     }
-    let known = |kind, id: &str| known(kind, id) || aliases.contains(&(sync::kind_key(kind), id));
+    let known =
+        |kind, id: &str| known(kind, id) || aliases.contains_key(&(sync::kind_key(kind), id));
+    let canonical_card = |id| {
+        aliases
+            .get(&(sync::kind_key(EntityKind::Card), id))
+            .copied()
+            .unwrap_or(id)
+    };
     let mut history = HashSet::new();
     let mut ratings = HashMap::new();
     let mut local_operations = HashSet::new();
@@ -171,7 +183,7 @@ pub(crate) fn validate(snapshot: &LearningSnapshot) -> Result<(), StorageError> 
         h.record.validate().map_err(sync::protocol_error)?;
         let (op, card) = match &h.record {
             SnapshotRecord::Rating(r) => {
-                ratings.insert(r.op_id.as_str(), r.card_sync_id.as_str());
+                ratings.insert(r.op_id.as_str(), canonical_card(r.card_sync_id.as_str()));
                 crate::sync_checkpoint_import::local_card(&r.rating.before_state)?;
                 crate::sync_checkpoint_import::local_scheduled(&r.rating.result)?;
                 if lexique_core::scheduling::learning_day_for(
@@ -205,7 +217,8 @@ pub(crate) fn validate(snapshot: &LearningSnapshot) -> Result<(), StorageError> 
     }
     for h in &learning.history {
         if let SnapshotRecord::Undo(u) = &h.record
-            && ratings.get(u.undo.rating_op_id.as_str()) != Some(&u.card_sync_id.as_str())
+            && ratings.get(u.undo.rating_op_id.as_str())
+                != Some(&canonical_card(u.card_sync_id.as_str()))
         {
             return Err(invalid(
                 "Committed undo references a missing or different card rating",

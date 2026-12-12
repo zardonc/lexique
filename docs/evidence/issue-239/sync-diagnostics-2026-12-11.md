@@ -39,3 +39,21 @@
 现行 ADR 0013 和实施计划包含自定义 Client Secret、客户端凭据槽与快照 v6；本次保留这些现有功能。原始票据与后续范围修订的差异，不能仅凭当前文档推断历史授权。测试 runner 未修改，60 秒硬限保持。重复的 `invalid` 帮助函数和既有 SQL JSON 路径未重构。
 
 pnpm 11.25.0 的缓存启动器运行脚本时尝试写入受限制的全局目录；验证使用 `package.json` 中相同的 Cargo、Python 与 Node 入口。资源准备在既有 `target/desktop-core-pilot/COPYING` 的访问限制处停止，测试复用已有夹具。真实 Google 服务、跨计算机和 macOS 验收不在本轮本机自动检查中。
+
+## 评分跨身份合并的撤销恢复
+
+补充修复基于 `508fb2b`。评分保留合并前的别名，撤销保留合并后的规范身份；备份校验在验证别名目标后，按规范卡片身份匹配撤销与其引用的评分。记录原文、操作编号、活动状态与数据格式保持。
+
+真实双设备存储回归覆盖独立建卡、合并前评分、身份合并、合并后撤销、备份导出／读取／恢复、恢复后撤销重试及继续评分。不同卡片和缺失评分引用仍被拒绝。
+
+| 补充检查 | 结果 |
+| --- | --- |
+| `cargo test --locked -p lexique-storage --test sync_engine undo_ -- --test-threads=1` | 6 项通过，含新增的真实合并／撤销恢复与不同卡片／缺失评分拒绝 |
+| 四 crate 后端 `cargo test --locked ... --no-run` | 通过，编译与执行分离 |
+| `cargo check --locked -p lexique-storage`、`cargo fmt --all --check` | 通过 |
+| `node scripts/test-rust.mjs` | 本次已执行 377 项通过、3 项失败，sync_engine 54 项全部通过；3 项失败均为既有 core_pilot 资源访问权限，runner 因失败退出，未触发超时 |
+| `scripts/check-docs.ps1`、`git diff --check` | 通过 |
+
+补充检查仅验证存储与快照边界；未重跑桌面库和真实跨计算机验收。
+
+后续复验使用实际 Python 解释器完成 `pnpm rust:test:build`，随后 `pnpm test:rust` 全部通过；撤销相关 6 项、Rust 格式与文档链接检查也通过。

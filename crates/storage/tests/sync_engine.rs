@@ -2425,3 +2425,130 @@ fn merged_card_alias_history_survives_backup_restore() {
     }
     assert!(retained_alias_history);
 }
+
+#[test]
+fn rating_before_identity_merge_and_undo_after_merge_survive_backup_restore() {
+    let mut a = replica();
+    let n = note(&a, "shared-note", "Undo across card identity merge");
+    let mut b = checkpoint_copy(&mut a);
+    let mut cards = Vec::new();
+    for (db, operation) in [(&mut a, "a-card"), (&mut b, "b-card")] {
+        let old = get_grammar(db, n.id).unwrap();
+        let saved = save_grammar_card(
+            db,
+            &GrammarCardRequest {
+                operation: operation.into(),
+                id: old.id,
+                revision: old.revision,
+                question: "Question ?".into(),
+                answer: "Réponse".into(),
+            },
+            1_800_000_000,
+        )
+        .unwrap();
+        let card = saved.record.card.unwrap().id;
+        let sid = sync_identity(db, wire::EntityKind::Card, card)
+            .unwrap()
+            .sync_id;
+        cards.push((card, sid));
+    }
+    assert_ne!(cards[0].1, cards[1].1);
+    let (rated, other, card, old_sid) = if cards[0].1 > cards[1].1 {
+        (&mut a, &b, cards[0].0, &cards[0].1)
+    } else {
+        (&mut b, &a, cards[1].0, &cards[1].1)
+    };
+    rate(
+        rated,
+        card,
+        "before-merge-rating",
+        Rating::Good,
+        1_800_000_100,
+    );
+    apply_sync_operations(rated, &sync_outbox(other).unwrap(), "merge-card-identities").unwrap();
+    let canonical = sync_identity(rated, wire::EntityKind::Card, card)
+        .unwrap()
+        .sync_id;
+    assert_ne!(&canonical, old_sid);
+    assert!(sync_conflicts(rated).unwrap().is_empty());
+    undo_rating(rated, "after-merge-undo", "before-merge-rating").unwrap();
+    let history = sync_card_history(rated, &canonical).unwrap();
+    assert_eq!(history.len(), 2);
+    let rating = history
+        .iter()
+        .find_map(|r| match r {
+            wire::SnapshotRecord::Rating(r) => Some(r),
+            _ => None,
+        })
+        .unwrap();
+    let undo = history
+        .iter()
+        .find_map(|r| match r {
+            wire::SnapshotRecord::Undo(u) => Some(u),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(&rating.card_sync_id, old_sid);
+    assert_eq!(undo.card_sync_id, canonical);
+    assert_eq!(undo.undo.rating_op_id, rating.op_id);
+    assert!(!rating.active);
+    let expected = serde_json::to_value(review_progress(rated, card).unwrap().card).unwrap();
+    let mut restored = backup_copy(rated);
+    assert_eq!(sync_card_history(&restored, &canonical).unwrap(), history);
+    assert_eq!(
+        serde_json::to_value(review_progress(&restored, card).unwrap().card).unwrap(),
+        expected
+    );
+    undo_rating(&mut restored, "after-merge-undo", "before-merge-rating").unwrap();
+    assert_eq!(sync_card_history(&restored, &canonical).unwrap(), history);
+    rate(
+        &mut restored,
+        card,
+        "after-restored-undo",
+        Rating::Good,
+        1_800_000_200,
+    );
+    assert_eq!(sync_card_history(&restored, &canonical).unwrap().len(), 3);
+}
+
+#[test]
+fn backup_undo_rejects_different_cards_and_missing_ratings() {
+    let mut db = replica();
+    let n = card_note(&db, "rated-note", "Rated card");
+    let card = n.card.unwrap().id;
+    rate(&mut db, card, "rating", Rating::Good, 1_800_000_100);
+    undo_rating(&mut db, "undo", "rating").unwrap();
+    let other = card_note(&db, "other-note", "Different card");
+    let other_sid = sync_identity(&db, wire::EntityKind::Card, other.card.unwrap().id)
+        .unwrap()
+        .sync_id;
+    for different_card in [true, false] {
+        let mut snapshot = export_learning_snapshot(&mut db, 1_800_000_200).unwrap();
+        let undo = snapshot
+            .sync_learning
+            .as_mut()
+            .unwrap()
+            .history
+            .iter_mut()
+            .find_map(|h| match &mut h.record {
+                wire::SnapshotRecord::Undo(u) => Some(u),
+                _ => None,
+            })
+            .unwrap();
+        if different_card {
+            undo.card_sync_id = other_sid.clone();
+        } else {
+            undo.undo.rating_op_id = "ffffffffffffffffffffffffffffffff".into();
+        }
+        let bytes = serde_json::to_vec(&snapshot).unwrap();
+        let error = read_learning_snapshot(bytes.as_slice(), 1_800_000_200)
+            .err()
+            .expect("invalid undo must fail");
+        assert!(
+            error
+                .to_string()
+                .contains("Committed undo references a missing or different card rating"),
+            "{error}"
+        );
+    }
+}
