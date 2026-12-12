@@ -13,7 +13,7 @@ const customOrder = ['GPP', ...defaultOrder.slice(0, -1)];
 const learning = { ...record, headword: 'laver', notes: 'existing notes', reference: { ...record.reference, lookup_key: 'laver' },
   digest: [{ pronunciations: ['la.ve'], grammar: ['v'], translation: '洗' }] };
 
-async function lookupResponses(page: Page, dictionaries: Record<string, typeof dictionary>, conjugations: Record<string, { tables: readonly unknown[]; match_kind?: 'exact' | 'approximate' }>) {
+async function lookupResponses(page: Page, dictionaries: Record<string, typeof dictionary>, conjugations: Record<string, { tables: readonly unknown[]; match_kind?: string }>) {
   await page.addInitScript(({ dictionaries, conjugations, empty }) => {
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     const invoke = native.invoke;
@@ -174,7 +174,7 @@ test('a conjugation lemma can return to its verified straight-apostrophe diction
   await nativeFixture(page, {
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
   });
-  await lookupResponses(page, { "s'abstenir": straight }, { "S'ABSTENIR": pronominal['elles se sont abstenues'] });
+  await lookupResponses(page, { "s'abstenir": straight }, { "S'ABSTENIR": { ...pronominal['elles se sont abstenues'], match_kind: 'approximate' } });
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
   await page.getByLabel('French verb or simple form').fill("S'ABSTENIR");
