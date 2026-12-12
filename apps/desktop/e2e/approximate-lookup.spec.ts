@@ -34,7 +34,8 @@ test('candidate switch preserves the original query and protects an unsaved note
   await expect(page.getByText('桃子', { exact: true })).toBeVisible();
   await expect(page.locator('#dictionary-key')).toHaveValue('peche');
   await expect(page.locator('.command-bar')).toContainText('近似结果');
-  await expect(page.getByRole('button', { name: 'pêche', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: '近似词头', exact: true }).getByRole('button', { name: 'pêche', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: '最近查询', exact: true }).getByRole('button')).toHaveText(['pêche', 'péché']);
   const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').map((call) => call.args));
   expect(calls).toEqual([{ key: 'peche', dictionary_id: 'builtin' }, { key: 'pêche', dictionary_id: 'builtin', allow_approximate: false }]);
 });

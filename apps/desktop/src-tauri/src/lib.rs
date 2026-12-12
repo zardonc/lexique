@@ -9,6 +9,8 @@ mod dictionaries;
 mod dictionary_links;
 pub(crate) mod google_drive;
 mod interface;
+mod recent_lookups;
+use recent_lookups::dictionary_recent_lookups;
 mod translation_commands;
 #[cfg(windows)]
 mod translation_credentials;
@@ -198,6 +200,7 @@ pub fn run() {
             startup::backup_restore_cleanup_begin,
             startup::backup_restore_cleanup_complete,
             dictionary_lookup,
+            dictionary_recent_lookups,
             dictionary_settings,
             dictionary_import,
             dictionary_relink,
