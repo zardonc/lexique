@@ -20,6 +20,7 @@ export interface ConjugationView {
 export interface DictionaryView {
   readonly result: DictionaryLookup;
   readonly ordinal: number;
+  readonly query?: string;
   readonly conjugation?: ConjugationView;
 }
 

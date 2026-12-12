@@ -71,7 +71,7 @@ function InputResults({ input, locale, runtime, onDictionary, onConjugation }: {
     {result && <>{result.entries[0] && <SpeechButton word={result.entries[0].key} runtime={runtime} text={notebookMessages[locale]} />}
       <DictionaryResults result={result} text={dictionaryText} runtime={runtime} compact />
       {result.entries[0] && <div className="translation-lookup-actions">
-        <a href="#main-content" onClick={(event) => { event.preventDefault(); onDictionary({ result, ordinal: result.entries[0]!.ordinal }); }}>{text.full}</a>
+        <a href="#main-content" onClick={(event) => { event.preventDefault(); onDictionary({ result, ordinal: result.entries[0]!.ordinal, query: input.key }); }}>{text.full}</a>
         {result.entries.some(dictionaryVerb) && <Button variant="outline" onClick={() => onConjugation(input.key)}>{conjugationMessages[locale].dictionaryAction}</Button>}
       </div>}
     </>}

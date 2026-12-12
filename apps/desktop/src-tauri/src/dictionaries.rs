@@ -734,7 +734,9 @@ impl Registry {
                 dictionary: mdx::Dictionary::open(&file_path, &config.id, &config.title)?,
             },
         };
-        let result = cached.dictionary.lookup(key);
+        let result = cached
+            .dictionary
+            .lookup_with_options(key, allow_approximate);
         cache.push(cached);
         let mut result = result?;
         if config
@@ -1075,6 +1077,40 @@ mod tests {
     }
 
     #[test]
+    fn mdx_cached_source_keeps_strict_reads_separate_from_interactive_fallback() {
+        let path = database();
+        let builtin = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/desktop-dictionary-sample/dictionary.sqlite3");
+        import(&path, "accented.mdx", &fixture("v2-utf8-none.mdx")).unwrap();
+        let config = portable_catalog(&path)
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|config| config.id == "mdx-1")
+            .unwrap();
+        let registry = Registry::default();
+        for _ in 0..2 {
+            let strict = registry
+                .lookup_source(&path, &builtin, &config, "ETRE")
+                .unwrap();
+            assert!(strict.entries.is_empty());
+            let interactive = registry
+                .lookup(&path, &builtin, "ETRE", Some("mdx-1"))
+                .unwrap();
+            assert_eq!(
+                interactive.match_kind,
+                lexique_dictionary::MatchKind::Approximate
+            );
+            assert_eq!(interactive.approximate_candidates, ["être"]);
+            assert_eq!(interactive.entries[0].key, "être");
+        }
+        let exact = registry
+            .lookup(&path, &builtin, "être", Some("mdx-1"))
+            .unwrap();
+        assert_eq!(exact.match_kind, lexique_dictionary::MatchKind::Exact);
+    }
+
+    #[test]
     fn imports_restore_order_isolate_errors_and_preserve_files_and_learning_records() {
         let path = database();
         let mut connection = open(&path).unwrap();
@@ -1266,6 +1302,31 @@ mod tests {
                 .as_deref()
                 .is_some_and(|html| html.contains("school"))
         }));
+        let config = portable_catalog(&path)
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|config| config.id == BUNDLED_MDX_ID)
+            .unwrap();
+        for key in ["ecole", "ÊTRE"] {
+            let approximate = registry
+                .lookup(&path, &builtin, key, Some(BUNDLED_MDX_ID))
+                .unwrap();
+            assert_eq!(
+                approximate.match_kind,
+                lexique_dictionary::MatchKind::Approximate
+            );
+            assert_eq!(approximate.source.version, "0.4.1");
+            assert_eq!(
+                approximate.source.license.as_deref(),
+                Some("GPL-2.0-or-later")
+            );
+            assert!(!approximate.entries.is_empty());
+            let strict = registry
+                .lookup_source(&path, &builtin, &config, key)
+                .unwrap();
+            assert!(strict.entries.is_empty());
+        }
         fs::write(&mdx_path, b"damaged MDX").unwrap();
         assert_eq!(
             registry
