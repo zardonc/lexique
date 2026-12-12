@@ -69,7 +69,7 @@ fn bundled_materials(resource_dir: &Path) -> Result<PathBuf, DictionaryError> {
 }
 
 #[cfg(target_os = "windows")]
-fn open(url: &str) -> Result<(), DictionaryError> {
+pub(crate) fn open(url: &str) -> Result<(), DictionaryError> {
     use windows::{
         Win32::{
             System::Com::{
@@ -97,7 +97,7 @@ fn open(url: &str) -> Result<(), DictionaryError> {
 }
 
 #[cfg(target_os = "macos")]
-fn open(url: &str) -> Result<(), DictionaryError> {
+pub(crate) fn open(url: &str) -> Result<(), DictionaryError> {
     let status = std::process::Command::new("open")
         .arg(url)
         .status()
@@ -112,7 +112,7 @@ fn open(url: &str) -> Result<(), DictionaryError> {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn open(_url: &str) -> Result<(), DictionaryError> {
+pub(crate) fn open(_url: &str) -> Result<(), DictionaryError> {
     Err(failure(
         "unsupported",
         "Opening resource pages is unavailable on this platform",

@@ -92,7 +92,11 @@ Q1–Q10、[正式规格](issue-24-spec.md)及[十子票依赖图](issue-24-tick
 
 2026-11-30：KittenTTS 2 Pico 替换已完成独立分支 Windows x64 开发集成与测试包；模型始终原速生成，仅播放器调整速度。八组合 Demo、自动检查和余下人工／发行门槛见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。
 
-2026-12-01：第一版云端同步（仅 Google Drive）设计规格与分片实施计划已确认，覆盖 M4-S0 至 M4-S3 及只增不删的基础检查点（含后续删除与 GC 演进预留），自动滚动 GC 与设备退役排入 v1.1（M4-S5），尚未开始代码实现。详见 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)、[v1 规格](google-drive-sync-v1-spec.md)与[分片实施计划](google-drive-sync-v1-plan.md)。
+2026-12-01：第一版云端同步（仅 Google Drive）设计规格与分片实施计划已确认，覆盖 M4-S0 至 M4-S3 及只增不删的基础检查点（含后续删除与 GC 演进预留），自动滚动 GC 与设备退役排入 v1.1（M4-S5）；核心实现、设置页登录／自定义凭据 UI 与本地模拟验收已在同步分支推进，尚未合入正式发布分支，真实 Google 登录与跨设备验收按各自门槛完成。详见 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)、[v1 规格](google-drive-sync-v1-spec.md)与[分片实施计划](google-drive-sync-v1-plan.md)。
+
+2026-12-11：用户确认源码 `985a8b6` 的 Windows x64 Lite 包多设备测试通过，
+M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验收记录](evidence/issue-238/multidevice-2026-12-11.md)。
+完整音频、其他平台、干净机器与正式发行继续按各自门槛验收；本次反馈不改变已公开版本的功能范围。
 
 2026-12-01：Pico FP32 原始孤立词仍读错，Mini 读音正确但女声普遍存在语调上扬（Chloe 略轻、Camille／Manon 始终上扬且与句号无关）；用户决定暂不替换语音模型、暂不混用 KittenTTS 与 Supertonic 3，仅保留本分支验证结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 

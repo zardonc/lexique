@@ -1,6 +1,6 @@
 import { BookOpen, BookMarked, Layers, Languages, Library, ListChecks, Settings, TableProperties } from 'lucide-react';
 import type { Messages } from './content';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './components/ui/button';
 
 const icons = [BookOpen, TableProperties, BookMarked, Layers, Library, Languages, ListChecks, Settings] as const;
@@ -12,9 +12,10 @@ interface NavigationProps {
   readonly collapsed: boolean;
   readonly disabled?: boolean;
   readonly onSelect: (page: number) => void;
+  readonly footer?: ReactNode;
 }
 
-export function Navigation({ text, selected, collapsed, disabled, onSelect }: NavigationProps) {
+export function Navigation({ text, selected, collapsed, disabled, onSelect, footer }: NavigationProps) {
   const nav = useRef<HTMLElement>(null), [offset, setOffset] = useState(0);
   useLayoutEffect(() => {
     const button = nav.current?.querySelector<HTMLButtonElement>('[aria-current="page"]');
@@ -30,9 +31,9 @@ export function Navigation({ text, selected, collapsed, disabled, onSelect }: Na
   };
   return <aside className="sidebar">
     <nav ref={nav} aria-label={text.subtitle}>
-      <span className="nav-active" aria-hidden="true" style={{ transform: `translateY(${offset}px)`, opacity: selected === 7 ? 0 : 1 }} />
+      <span className="nav-active" aria-hidden="true" style={{ transform: `translateY(${offset}px)`, opacity: selected >= 7 ? 0 : 1 }} />
       {groups.map((pages, index) => <div className="nav-group" key={index}><p className="nav-group-title">{text.navigationGroups[index]}</p>{pages.map(item)}</div>)}
     </nav>
-    {item(7)}
+    {footer}{item(7)}
   </aside>;
 }

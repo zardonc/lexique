@@ -11,16 +11,17 @@ import { SelectionSettings } from './selection-settings';
 import { DictionarySettings } from './dictionary-settings';
 import { DictionaryResources } from './dictionary-resources';
 import { CefrSettingsPanel } from './cefr';
+import { syncMessages } from './sync-content';
 
-const groups = ['interface', 'dictionaries', 'speech', 'review', 'shortcuts', 'services', 'backup'] as const;
+const groups = ['interface', 'dictionaries', 'speech', 'review', 'shortcuts', 'services', 'backup', 'sync'] as const;
 
 interface SettingsShellProps {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly text: Messages;
-  readonly preferences: ReturnType<typeof useInterfacePreferences>; readonly backup: ReactNode;
+  readonly preferences: ReturnType<typeof useInterfacePreferences>; readonly backup: ReactNode; readonly sync: ReactNode;
   readonly visible: boolean; readonly disabled: boolean; readonly group: string; readonly onGroup: (value: string) => void;
 }
 
-export function SettingsShell({ runtime, locale, text, preferences, backup, visible, disabled, group, onGroup }: SettingsShellProps) {
+export function SettingsShell({ runtime, locale, text, preferences, backup, sync, visible, disabled, group, onGroup }: SettingsShellProps) {
   const [visited, setVisited] = useState<readonly string[]>([]);
   function changeGroup(next: string) {
     setVisited((current) => [...new Set([...current, group, next])]);
@@ -30,10 +31,10 @@ export function SettingsShell({ runtime, locale, text, preferences, backup, visi
     <><DictionarySettings runtime={runtime} locale={locale} /><CefrSettingsPanel runtime={runtime} locale={locale} /><DictionaryResources runtime={runtime} locale={locale} /></>,
     <SpeechSettings runtime={runtime} locale={locale} />, <ReviewSettingsPanel runtime={runtime} locale={locale} />,
     <><SelectionSettings runtime={runtime} locale={locale} /><SelectionSettings runtime={runtime} locale={locale} ocr /></>,
-    <TranslationSettingsPanel runtime={runtime} locale={locale} />];
+    <TranslationSettingsPanel runtime={runtime} locale={locale} />, backup, sync];
   return <Tabs className={visible ? 'settings-layout' : undefined} value={group} onValueChange={changeGroup} orientation="vertical">
     <TabsList hidden={!visible} className="settings-menu" aria-label={text.modules[7]}>{groups.map((value, index) =>
-      <TabsTrigger key={value} value={value} disabled={disabled} data-settings-group={value}>{text.settingsGroups[index]}</TabsTrigger>)}</TabsList>
+      <TabsTrigger key={value} value={value} disabled={disabled} data-settings-group={value}>{value === 'sync' ? syncMessages[locale].title : text.settingsGroups[index]}</TabsTrigger>)}</TabsList>
     <div>{groups.map((value, index) => {
       const active = visible && group === value, background = value === 'backup';
       return <TabsContent key={value} value={value} forceMount role={background && !active ? undefined : 'tabpanel'}

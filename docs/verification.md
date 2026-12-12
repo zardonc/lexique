@@ -1,5 +1,263 @@
 # 骨架验证记录
 
+## 同步凭据读取与本机诊断（2026-12-11）
+
+Windows x64，源码 `2b3a848`；完整命令日志保留于 `target/review-confirmation/`，
+该目录的 `final.patch` 记录相对基线 `08232a7` 的差异。
+
+- Windows DPAPI 读取回归校验 `CredentialReadFailed` 及原始存储原因，凭据文件、学习数据和其他服务槽保持。
+- 已绑定账号／目录的 `unavailable` 状态提供“重新登录 Google Drive”，错误原因保持可见；界面回归确认仅发起授权，不先断开绑定。
+- 同步 DB 打开及元数据写入集中在连接模块；周期持久化与视图／回复分开。冲突实体、分支内容及 oplog 起始序号缺失时返回错误。
+- 同步请求标识和 Drive 文件标识按各自域命名，保留已有字符集及长度限制。
+- 空库按 v1 规格 §3.5 发布初始检查点：协议头及 5 项调度设置，无空 oplog；回归同时覆盖新建元数据及 Drive 已写入元数据，并验证空设备可拉取且不再次上传。
+- `sync_cycle_history`、上传身份、介质异常及 `history` IPC 为本机运行诊断，规格与实施计划已记录；云端协议和学习快照保持原范围。
+
+| 命令／边界 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过 |
+| `pnpm test:e2e sync-settings.spec.ts sync-connect.spec.ts sync-sidebar.spec.ts sync-contract.spec.ts sync-conflicts.spec.ts --workers=3 --reporter=list` | 50 项通过 |
+| `pnpm rust:test:build`，随后 `pnpm test:rust` | 预编译通过；396 项通过，执行保持 60 秒硬限 |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 原生预编译通过 |
+| `node scripts/test-rust.mjs --desktop-lib translation_credentials:: --test-threads=1` | 4 项通过 |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 47 项通过，1 项跳过 |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 32 项通过 |
+| `cargo check --locked --workspace`、`cargo fmt --all --check` | 通过 |
+
+跳过项为需要私有编译期 Desktop OAuth 配置的 `compiled_default_resolves_without_runtime_configuration`。
+Windows x64 Lite 的用户多设备验收已在源码 `985a8b6` 的交付包上通过；本节的 `2b3a848`
+未重新执行真实 Google Drive 账号／多设备验收，既有记录未附完整逐场景及请求量／耗时证据。
+macOS／Keychain 属于独立平台验收；干净机器与生产 OAuth 属于正式发行门槛；
+OneDrive、浏览器同步及 GC／设备退役属于后续开发。
+具体划分见[实施计划的当前验收状态](google-drive-sync-v1-plan.md#当前验收状态)。
+
+## Windows x64 多设备测试验收（2026-12-11）
+
+用户确认源码 `985a8b6` 的 Windows x64 Lite 包多设备测试通过，Google Drive 多设备
+测试包验收已完成。该包内置指定 Desktop OAuth 配置，无需外部 JSON 或手动填写 Secret；
+188 文件、ZIP CRC、187 项清单、原生 A 保存／评分／重启和 B 独立副本检查通过。
+本机检查的三个原生进程均正常退出。多设备通过结论来自用户实测反馈，未提供逐场景日志、
+请求量或耗时；详见[多设备验收记录](evidence/issue-238/multidevice-2026-12-11.md)。
+
+六份旧交付包及过时资源已清理，两个旧学习数据目录保持；本次约释放 1.2 GB。
+验收归属上述交付二进制，后续代码整理另行验证。完整音频、其他平台、干净机器、
+签名和正式 Google OAuth／发行仍按各自门槛验收。以下历史记录保留各自源码及当时限制。
+
+## 同步代码规范整理（2026-12-11）
+
+五处同步 `invalid` 构造统一到 `sync` 模块，原错误分类和文本保持。
+同步及子模块的 JSON 查询路径集中命名，并通过 SQLite 参数绑定使用，
+覆盖副本／检查点发布、冲突、评分撤销、数据集摘要及首次合并；协议、schema 和快照格式不变。
+
+`pnpm rust:fmt`、`pnpm rust:check`、`pnpm rust:test:build` 通过；
+完整 `pnpm test:rust` **395 项通过**，预编译独立执行且 60 秒硬限保持。
+见[后端结果](../target/sync-maintenance-20261211/rust-tests.log)及
+[编译结果](../target/sync-maintenance-20261211/workspace-check.log)。
+本轮代码整理未重新打包或重做跨设备测试；用户通过的包仍归属 `985a8b6`。
+
+## 同步诊断与备份恢复修复（2026-12-11）
+
+本轮修复本地存储／凭据读取错误分类与上下文、无效 Drive 游标重扫、OAuth 清零所有权、立即事务和复制副本发布者碰撞；新增卡片别名历史的备份恢复及脱敏构建错误分类回归。补充覆盖合并前评分、合并后撤销的恢复：按已验证别名的规范卡片身份匹配评分与撤销，恢复后重试与继续评分通过，不同卡片和缺失评分仍拒绝。保留已有快照 v6 和自定义客户端功能。
+
+预编译通过；Drive 46 项、同步运行时 28 项、构建脚本 4 项通过。完整后端 380 项通过、3 项因既有 core 资源访问被拒绝而失败，工作区 check 和桌面 runner 发现阶段同受资源权限限制；随后直接执行预编译程序验证桌面相关行为。格式与文档检查通过，60 秒执行硬限保持。真实 Google 服务、跨计算机及 macOS 未重验。详见[诊断与验证记录](evidence/issue-239/sync-diagnostics-2026-12-11.md)。
+
+补充撤销边界验证：撤销相关 6 项、完整 sync_engine 54 项通过；storage 编译与格式通过。后端 runner 本次已执行 377 项通过、3 项因既有 core_pilot 资源访问权限失败，未触发超时；未重跑桌面库或跨计算机验收。
+
+后续复验：使用实际 Python 解释器预编译后，完整 `pnpm test:rust` 通过；撤销相关 6 项、格式和文档链接检查通过。
+
+## PR #247 凭据与首次连接修复（2026-12-11）
+
+授权失效但仍绑定账号／目录时，凭据切换与恢复默认先确认，取消保留绑定。
+首次授权零发现允许已有本地数据自动创建并发布初始检查点；无远端预览默认选择新建数据集。
+DPAPI 解密不复制明文，解码错误字节清零；storage 维护冻结批次的 Drive 编号。
+
+731 项浏览器、391 项后端、280 项桌面库测试通过（桌面库另有 4 项忽略）。
+lint、typecheck、build、Rust 格式、严格后端 Clippy、工作区编译和原生构建通过。
+后端单独执行通过，60 秒硬限保持。真实原生凭据确认、外部配置识别、
+空白／部分／错误／完整填写、加密保存及重启保持通过；实际凭据对新包、源码和日志审计零命中。
+新 Windows x64 Lite ZIP 的 188 文件及回读校验通过。
+
+修复代码 `4eed38b` 的新 Google 授权及真实同机双便携目录验收通过：外部注入与自定义配置
+均可使用，已保存自定义配置在不注入并重启后成功刷新令牌；非空学习库创建真实数据集并发布，
+B 空库回拉、离线编辑与评分的正常重启保持、无需手动同步的自动刷新及发布、B 编辑后 A 回拉
+均通过。共享内容、例句和完整识别卡排程收敛，待上传操作与冲突为零。
+真实零发现账号自动创建、跨计算机、macOS、完整音频及干净机器发行验收仍待完成；
+零发现分支由本地运行时与浏览器回归覆盖，`#231`／`#238` 保持开放。
+详细命令与证据见[本次验证记录](evidence/issue-239/pr247-followup-fixes-2026-12-11.md)。
+
+## Google Drive 登录配置、UI 优化与安全加固（2026-12-11）
+
+基于 `feat/google-drive-sync-v1`（`d22ec4f`）创建工作分支 `feat/google-drive-sync-oauth-ui`：重构设置页「云端同步（Google Drive）」布局（顶部主登录卡片、按状态渐进展示详情与偏好、底部默认折叠的「高级设置」卡片），抽取 `CollapsibleSection`、`SecretInput` 与 `StatusBadge` 主题适配 UI 组件及 `sync-credentials.ts` / `use-sync-credentials.ts` 凭据逻辑模块；后端 `SyncView` 新增非敏感 `default_client_available` 字段，扩展 `OAuthConfig::default_available()`、`Zeroizing` 内存清零（含令牌、PKCE `verifier`/`state`、授权码、表单体及 Windows DPAPI `LocalFree` 前明文缓冲）、生产 OAuth 端点 `https://` 校验与 loopback 回调安全响应头，并同步更新术语表、规格、架构、产品、路线与 ADR 0013。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过（0 错误 / 0 警告）；`apps/desktop/dist` 扫描未命中任何凭据或环境变量模式 |
+| `pnpm test:e2e sync- --workers=3 --reporter=list` | 80 项全部通过（覆盖默认一键登录、一步自定义凭据登录、部分填写阻断、折叠态沿用已保存自定义凭据、已连接切换确认、无内置默认凭据引导、Secret 显隐与折叠/切页清空、三语及三主题窄屏适配） |
+| `pnpm --filter @lexique/desktop exec playwright test settings-layout.spec.ts ui-theme-polish.spec.ts --workers=2 --reporter=list` | 13 项全部通过 |
+| `cargo fmt --all --check` 与 `cargo check --locked --workspace` | 通过 |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` + 预编译库测试 | `google_drive::` 44 项通过（1 项需私有编译期配置的测试忽略）；`sync_runtime::` 29 项通过；`translation_credentials::` 4 项通过 |
+| `pnpm rust:test:build && pnpm test:rust` | 377 项通过（42 个测试程序及 4 个 crate doctest，在 60 秒硬限内完成） |
+
+限制：未执行真实 Google 账号 OAuth 授权、真实 Google Drive 读写、跨计算机同步、macOS 实机检查及新版 portable 安装包构建。
+
+---
+
+新增源码 `4e23be8` 的 Windows x64 双设备测试 ZIP：53,359,501 字节，188 文件及 ZIP
+回读/CRC 通过。两份独立解压包的原生 WebView2/SQLite schema 24 启动、查词/保存/例句、
+B 空库隔离、A 正常重启后内容/副本身份/完整 pending outbox 保留通过，测试进程正常退出。
+客户端原值与此前 A/B/C 实际令牌对新包/前端/构建输出审计零命中；OAuth 配置未参与构建。
+新 ZIP 已准备好，跨电脑真实 Drive 与完整音频验收仍待执行，见
+[双设备测试包与步骤](evidence/issue-238/current-package.md#dual-device-package-at-4e23be8)。
+
+2026-12-08，PR #239 新 UI 适配源码 `e80c0a7b2a73fa3c0aee459dc733d0fa06b0df5c`
+整合 `main` 的 `ef54c3e184658ed739df9d16feab0e69a1a0bf62`：云端同步纳入独立设置分组，
+侧栏状态保留同步／设置／冲突入口，首次连接与修复复用主题 Dialog／Button。
+三语、三主题、360×600 窗口、隐藏分组、草稿保留、焦点恢复及电子墨水选中标签对比度均有回归覆盖。
+`pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm desktop:build --no-bundle` 通过；
+`pnpm test:e2e --workers=4` **693 项通过（8.5 分钟）**，见[最终浏览器日志](../target/pr239-ui/e2e-e80c0a7.log)。
+整合源码 `d4a2b3d` 的 `pnpm rust:test:build`、`pnpm test:rust` **361 项通过**及 rustfmt 通过，
+后续提交仅修改 UI／夹具；后端执行硬限仍为 60 秒，见[后端日志](../target/pr239-ui/rust-tests.log)。
+Windows x64 最终可执行文件的真实原生检查通过：同步状态与设置页、三主题、侧栏定位、
+自动同步间隔／主题的正常重启持久化；[原生结果](../target/review-fixes/pr239-ui-native-e80c0a7/sync-ui-results.json)
+与[清理结果](../target/review-fixes/pr239-ui-native-e80c0a7/cleanup.json)确认本次 host／worker／helper 均为零。
+Standards／Spec 均按仓库的审查不可用规则在本地完成，无剩余发现，见[审查记录](../target/pr239-ui/review.json)。
+本轮未重验全新 Google 授权、跨电脑真实 Drive、完整音频、其他平台原生或干净机器发行；PR 保持 draft。
+
+`ae10ad7` 的全部 11 项 CI 检查通过。Windows x64 真实 Drive A/B/C 验收在
+2026-12-02–03 UTC 完成：同账号授权、完整发布与空设备初始化、离线写入／重启／自动
+上传、复制副本换身份、冲突裁决、删除／晚到撤销及配额、元数据损坏／删除隔离与修复均通过。
+最终原生运行时 `9644a70` 的三端内容、保存排程、七条历史身份／活动标志一致，均为
+synced、pending 0、conflicts 0，每日新卡额度 1、复习额度 0。20 项同步引擎回归在
+3.17 秒通过，覆盖两种删除到达顺序、篡改分支拒绝和完整历史一致性。
+
+B 的首次连接文本替换与自动 v6 保留备份通过，旧历史和冲突仍完整；Google 目标请求在
+进程本地 CONNECT 代理阻塞时，原生 WebView 56 毫秒关闭，退出／重启保留 pending 并发布。
+实际 A/B/C 令牌及客户端原值审计 4,205 文件、两个归档、1,787,320,759 字节零命中。
+最终云端 33 对象、51,411 字节，测试元数据原字节已恢复且未在垃圾箱；本次进程均正常退出。
+准确命令、诊断探针计量和限制见[真实 Drive 验收](evidence/issue-238/real-drive.md)。
+
+原 Windows ZIP 未变；验收使用分别重建的原生程序。听力／完整音频、新 ZIP、其他平台原生、
+干净机器、Google 正式审核及发行仍未验收，#238 保持开放，PR #239 保持 draft。
+以下较早记录保留各自源码／包归属。
+
+当前运行时 `a01a545` 已从源码 `20b83f3` 重新构建 Windows x64 包，188 文件回读校验通过；
+实际 WebView2／SQLite 保存、识别评分、正常重启、评分幂等重试及 pending 保留通过，两个
+本次进程正常退出。该包当时的 v6 备份／恢复被原生文件选择器控制失败阻断，真实 Drive
+尚未执行；后续重建程序的验收见上文。旧包记录见[当前包记录](evidence/issue-238/current-package.md)。
+该提交的 CI 后端断言已执行通过，随后 WASM ABI 检查因旧 schema 21 预期失败；
+`scripts/check-wasm.mjs` 已改为当前 schema 24，同一编译产物的本地检查由失败转为通过。
+这项脚本修正不改变运行时或新包，远端新提交结果仍待返回。
+
+`577479b` 的 Intel macOS 重跑通过 V03，但整套后端执行达到 60 秒硬限；native CI
+测试优化级别改为 3，保留单线程、默认数据库路径及全部原有计时断言。Windows x64
+本地预编译 42 程序后，346 项后端在 37.365 秒通过，60 秒硬限不变。原始失败及本轮日志
+保留在 `target/ci-577-*`；macOS 效果待远端验证，此配置不改变运行时或已交付包。
+
+`d8666b8` 的 Intel macOS V03 通过，但单线程 conjugation／core_pilot 套件耗时合计
+34.39 秒，整套后端仍触及 60 秒硬限。native CI 恢复四线程；V03 文件内三个数据库测试
+串行隔离，保留测试内部真实写入竞争与全部预算。最终 Windows x64 全套 346 项在
+52.007 秒通过，默认数据库路径、优化级别 3 及硬限保持。首轮竞争写入 279.14 毫秒超限
+和最终通过日志均保留于 `target/ci-d866-*`，macOS 并发效果仍待 CI 验证。
+
+`f17ff20` 的 Windows ARM 四线程执行完成 346 项业务断言，在最后一个零用例 doctest
+结束前达到 60 秒硬限。历史 `d8666b8` 的同平台单线程后端及原生步骤均通过，后端步骤约
+50 秒；Windows ARM 因此恢复一线程，其余 native 平台保留四线程。本地 Windows x64
+当前源码一线程全套 346 项在 36.367 秒通过，默认数据库路径及硬限保持，日志保留于
+`target/ci-f17-arm-*`。当前 Windows ARM 配置仍待新 CI 验证。
+
+## Google Drive 已共享评分的删除／撤销配额复核（2026-12-02）
+
+复核发现原修复未覆盖已共享评分后一端删除、另一端离线撤销的到达顺序。源码
+`a01a5451e94987f8142f7590a5b8493f4af9c2b3` 在共享保留额度写入前检查有效撤销；四副本、
+两种到达顺序及重复接收回归由失败转为通过，删除记录不会复活或重新占用额度。
+346 项后端在 45.255 秒内通过，42 程序预热、默认数据库位置、四线程及 60 秒硬限保持。
+原生完整备份／预览／启动恢复回归、格式、严格 CI Clippy、locked workspace 及准备程序自检通过。
+CI 两处准备步骤改用既有四包预编译入口，避免漏编 `lexique-sync` 后在执行预算中编译；
+尚待远端新提交检查。此前 241 项原生和 556／97 项浏览器结果仍属于下面记录的旧源码，
+本轮未重跑这些全套检查。准确命令及未验收限制见[配额复核证据](evidence/issue-231-review-fixes/quota-undo.md)。
+
+## Google Drive v1 六项审查修复（2026-12-02）
+
+源码 `e866cded7bbcf06a7229e08c584e28ff65d97465` 修复两项标准审查和四项规格审查发现：
+替换前核对旧评分／撤销／批量请求，先在隔离库验证完整检查点与增量，再备份及安装；新本地
+身份高于原持久水位，失败保留原学习内容与请求。逻辑快照 v6 保存已解决及未解决的内容
+备选、全部评分／撤销历史、删除凭据与保留额度，维持选定排程；原生普通完整备份、预览及
+启动恢复已验证。物理 schema 保持 24，读取 v1–v6；缺失裁决标记拒绝，旧版本不读取 v6。
+
+离线删除／评分两种到达顺序及晚到撤销的额度一致；远端有效分类边变更使旧草稿进入既有
+冲突保护，无效重复不推进版本。独立数据集选择忽略旧文件夹，只复用本次刚创建的根目录；
+空本地库发现单个既有数据集时先验证完整预览，再从检查点及增量自动初始化，多数据集保留
+选择器，不完整或隔离数据阻断初始化。
+
+345 项后端、241 项原生（3 项有意忽略的辅助入口）、lint／typecheck／build、Rust 格式、
+locked workspace 和严格 CI Clippy 通过。后端最终执行 51.914 秒，原有 60 秒硬限、默认
+数据库位置和四线程不变；原生九分区各保持单线程与 60 秒硬限。完整浏览器行为回归 556 项
+通过；最终源码另有 97 项备份及同步检查通过。较早 V03 超限及后端硬 60 秒失败仍保留，
+原因未确认；最终通过不代表修复了这些时序波动。准确命令、源码身份、回滚要求及限制见
+[审查修复证据](evidence/issue-231-review-fixes/README.md)。
+
+`6b8316a89ac628791486d1c83bda6b3dd46ee2c5` 的 Windows ZIP 已不能证明当前源码，须重新
+构建与验收。该轮审查未执行真实 OAuth／Drive 操作；后续用户授权及真实六场景结果见上文。
+听力卡／完整音频、其他平台、干净机器及正式发行仍未验收，PR 保持 draft，#238 保持开放。
+
+## 桌面同步界面 S3c（#237，2026-12-01）
+
+Google Drive 设置、首次连接摘要与三选一、侧栏状态及专用冲突裁决已接入 #236 的严格
+IPC 契约。默认 OAuth 配置仅从原生外部配置读取；BYO 仅接受用户明确输入并保存在原生
+内存。卡片选择提交分支首个稳定操作 ID，保留已保存排程与历史，不重跑 FSRS；笔记、例句
+及语法可合并，分类仅二选一。未保存／过期冲突保护、介质修复、三语／三主题及窄窗口有
+自动化界面检查，复用既有复习刷新并保留无冲突卡片展示。
+
+前端 lint／typecheck／build 已通过，完整浏览器回归和文档检查结果记录在
+[界面证据](evidence/issue-237/README.md)。本次没有原生修改或真实 Google 授权，
+未重复 #236 的 337 项后端检查。真实原生存储／双设备与其他平台验收由
+[#238 交接](evidence/issue-237/handoff.md)承接；已有大 CSV outbox、Clippy 和文档链接
+集成阻塞保留，不以浏览器结果宣称 #231／发行就绪。
+
+## 原生同步装配 S3b（#236，2026-12-01）
+
+已装配真实 SQLite、GoogleDriveStore 与受保护 CredentialStore，包含串行后台批量周期、
+防抖／最小上传间隔、持久退避、非阻塞网络取消、同机便携副本身份轮换和受限 main IPC。
+首次连接提供本地／远端只读摘要，账号邮箱来自 Drive about.get；替换复用既有完整音频备份
+及 maintenance／speech worker 暂停。locked workspace 编译、原生同步／备份／恢复与
+33 项 Drive 模拟测试及完整 337 项后端测试通过。后端精确准备 42 个 EXE，
+四 worker／默认数据库／60 秒硬限保留；已知 CSV、文档与 Clippy 基线情况见
+[证据说明](evidence/issue-236/README.md)与[IPC 交接](evidence/issue-236/ipc.md)。
+真实 Google、多设备、macOS 和前端验收仍由 #237／#238 承接。
+
+## SQLite 双向同步引擎 S2（#234，2026-12-01）
+
+真实 SQLite 引擎复用 schema-22 outbox／批次，新增必要的操作分支与不可变清单收据，
+支持完整批次原子应用、上传后清单提交、检查点、首次合并／备份后替换／新建数据集，
+以及实际记录与卡片锁定、稳定操作 ID 裁决和完整未选历史保留。schema 23 的两条升级路径
+保持既有学习、身份、冻结上传、偏好与音频；旧版本回退需要既有备份及独立数据目录。
+31 项 S2 合成 SQLite 回归和完整 330 项后端检查通过；四个 doctest 目标均为零项。
+最终受控运行使用 `RUST_TEST_THREADS=4`、默认数据库路径、独立预编译与精确 EXE
+`--list` 准备，执行硬限仍为 60 秒；报告的套件时间为 35.53 秒，V03 三个 100 卡事务
+为 62.94／64.82／69.09 毫秒。原生 locked 编译、Rust 格式与准备器失败传播自检通过。
+早先默认 worker 的 V03 失败、60 秒超时和受控运行的 103.338 毫秒失败完整保留，
+不宣称默认 worker／冷启动稳定通过。命令、测量、迁移理由和 #236／#237 API 交接见
+[证据说明](evidence/issue-234/README.md)。真实 Drive、UI／IPC 调度、多设备与其他平台
+仍由 #236–#238 验收；替换前的完整音频备份及 worker 暂停由既有原生宿主负责。
+
+## 原生 Google OAuth／Drive 适配器 S3a（#235，2026-12-01）
+
+原生模块复用 `CredentialStore` 和 `RemoteSyncStore`，覆盖 PKCE S256、本机回调校验、
+刷新／撤销、`drive.file`、数据集发现、预生成 ID 幂等上传、changes 游标及分页重扫。
+按用户要求，桌面客户端配置仅从原生运行期环境变量指定的外部 JSON 读取；不嵌入构建。
+33 项 OAuth／HTTP 模拟测试、四项 Windows 凭据测试、280 项后端测试及 226 项桌面库测试通过；
+三项既有子进程入口忽略。locked release 预编译、Rust 格式检查通过，执行保留每批 60 秒硬限。
+真实配置只做本机读取验证，实际客户端 ID／secret 未出现在 169 项源码、测试 EXE 与日志审计中。
+接口、命令与限制见[证据说明](evidence/issue-235/README.md)。未执行真实授权或 Drive 写入；
+真实云端、多设备、macOS 与 UI 验收仍由 #238 承接。
+
+## 跨云文件协议 S0（#232，2026-12-01）
+
+新增纯 Rust `lexique-sync`，覆盖 v1 类型化操作、完整检查点、确定性 JSON/JSONL、SHA-256、
+流式大小与深度限制、重复键拒绝、路径边界、连续 frontier 和并发检查点选择。
+16 项协议测试与包含本项的 280 项后端测试通过，Rust 格式检查通过。
+测试全部使用内存与合成夹具，无 Google 凭据；协议与验收入口见
+[协议说明](../crates/sync/README.md)。后端预编译及 60 秒测试执行器包含该 crate。
+本项不建立 SQLite outbox、同步合并或真实 Drive/跨平台运行验收；后续范围由 #233–#238 承接。
 ## 三平台预发行与手动发布工作流（2026-12-06）
 
 发布准备与取词修复通过 PR #243 合入 main，合并提交为 `21f40692dcd3f901e4a571179b12cbd3e9f94e1e`，包含已验收发布来源 `9b4dbb1`。原 Windows Full ZIP 与 Windows 语音 ZIP 保持原字节和校验值；本次补充 Windows Lite 及 macOS arm64／x64 的 Lite／Full、独立语音与校验文件。
@@ -1465,6 +1723,91 @@ Whole-machine offline execution, other-platform native flows, learner acceptance
 
 2026-12-01：用户确认 Pico FP32 原始孤立词仍读错，排除仅 INT8 量化或封装后处理因素；暂不考虑 KittenTTS 与 Supertonic 3 混用。补充使用 KittenTTS 2 Mini（ONNX int8 CPU，快照 `8e89ae2a718e`）生成 12 条独立词（Camille／Louis）与 24 条女声声线及句号对照（Camille／Chloe／Manon × 裸词／加句号），数值、回读与压缩包校验通过。人工听审确认 Mini 读音正确、男声基本通过，但女声中 `Chloe` 略有上扬（相对另两个较好），`Camille` 与 `Manon` 始终声调上扬且与句号无关。用户决定暂时不替换语音模型，保留本分支验证结论与文档，见[Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 
+
+## Google Drive v1 集成回归与 Windows x64 验收准备（#238）
+
+运行时代码 `6b8316a89ac628791486d1c83bda6b3dd46ee2c5` 保留完整大 CSV 本地导入与
+事务 outbox，发布仍执行 1 MiB JSON 行上限并保留失败的待发数据。严格 CI Clippy、
+Rust 格式／locked workspace、338 项后端、237 项原生（3 项有意忽略的辅助入口）及
+551 项浏览器检查通过；原生九分区保持每次单线程与 60 秒硬限。
+
+固定 Windows x64 ZIP 53,096,966 字节，188 个文件经打包器回读验证。真实原生 A 的
+查询／保存、强制终止后重启、独立 B 初始化、复制 C 的副本轮换与原 pending 来源保留
+通过；关闭至 WebView 退出 A／B／C 分别为 62／56／51 ms，随后确认本次进程均退出。
+实际客户端 ID／秘密的原值扫描无匹配，未打印或持久化原值。
+
+该源版本的包仅完成本机样例检查，没有取得令牌或写入云文件。后续真实 Google Drive
+结果见 [real-drive.md](evidence/issue-238/real-drive.md)，各次包的源身份见
+[current-package.md](evidence/issue-238/current-package.md)。当前包不含语音模型／运行时。
+
+完整命令、日志、原生截图／SQLite 回读、固定构建身份和恢复步骤见
+[#238 验收准备](evidence/issue-238/README.md)。macOS 实机、Google 生产 OAuth 审核、
+v1.1 GC／退役、OneDrive、M6 浏览器持久化与同步、干净机器及正式发行均仍未验；
+各平台及发行结果按其实际构建身份分别记录。
+
+## Backend execution runner (#239)
+
+2026-12-08: The [backend runner](../scripts/test-rust.mjs) executes locked Cargo
+tests for core, storage, dictionary and sync under one hard 60-second deadline,
+with process-tree termination on timeout. `pnpm rust:test:build` precompiles tests
+separately. Native CI uses test optimization level 1 and one test thread.
+
+Windows x64 validation with those settings passes 362 tests across 42 executables
+and all four doctest packages. Bulk sync-threshold fixtures commit their setup
+in a single transaction. All nine V03 samples observe contention and pass the
+existing timing budgets. Logs and source identity are retained under
+`target/remaining-sync-review/`; other-platform CI remains required.
+
+## Google Drive review corrections (#239)
+
+2026-12-02：检查点冲突校验、首次合并的旧数据／历史发布、断开后跨数据集绑定、
+空目录等待、原生维护与隔离状态、Drive Changes 游标和 BYO 重启行为的修复与回归见
+[#239 验证记录](evidence/issue-239-review-fixes/README.md)。完整后端 353 项、严格 Clippy、
+同步界面 8 项、lint／类型检查／前端构建通过。新构建的真实网盘、跨电脑和完整音频验收
+按其自身构建身份继续记录，不沿用旧版本的通过结论。
+
+源码 `6690bde` 的新双设备 ZIP 有 188 个核验文件，53,407,937 字节。
+独立 A/B 原生保存／识义评分、重启后的完整同步表与历史保留、评分幂等重试和 B 空库隔离
+通过，三个测试进程正常退出。实际旧 A/B/C 访问／刷新令牌审计零命中；外部客户端原值
+因私有配置不可用未比对，构建未提供 OAuth 配置。包及专项复验步骤见
+[6690bde 双设备测试包](evidence/issue-238/current-package.md#dual-device-package-at-6690bde)。
+
+## Google Drive re-verification (#239)
+
+2026-12-02：不可读 BYO 凭据的本地启动与恢复、错误上下文、定期／显式 Drive 重扫、
+首次合并默认选项、已恢复待评分及删除历史／额度、检查点问答／暂停／删除及多操作裁决
+的回归见 [专项记录](evidence/issue-239-review-fixes/README.md)。完整后端 358 项、
+四个后端 crate 的严格 Clippy、格式检查，以及最终 lint／类型检查／构建和同步界面 8 项
+通过。Windows 原生库分区测试 248 项通过，含真实损坏 DPAPI 客户端的学习数据及其他
+凭据保留；三个子进程入口由父测试调用。
+
+复习卡创建和查询复用现有 SQLite 语句缓存。Windows V03 九个样本均满足原定
+100 ms 锁持有／250 ms 竞争写入预算，最大 48.78／62.77 ms。`7d193fb` 的
+macOS Intel 重跑在 126.86 ms 锁预算断言失败；新提交的远端恢复仍待 CI 确认。
+60 秒后端执行限制与各性能预算均保持不变。
+
+最终源码 `e7d01f8` 的原生 release 预编译及同步运行时 14 项通过。
+[新双设备包](evidence/issue-238/current-package.md#dual-device-package-at-e7d01f8)
+含 188 个核验文件、53,408,043 字节；打包程序的 A 保存／评分／重启／幂等重试和
+B 空库隔离通过，三个测试进程退出码均为 0 且已停止。实际旧 A/B/C 令牌审计零命中，
+外部客户端原值因配置不可用未比对。新源码的真实跨电脑 Drive、完整音频及远端 CI
+结果仍需按各自身份确认。
+
+2026-12-03：默认 Desktop OAuth 客户端支持私有构建输入并只嵌入原生二进制；
+运行时外部配置及 BYO 保留。使用提供的真实测试配置预编译后，取消运行时配置的
+默认解析检查 1 项通过，Google Drive 39 项与同步运行时 14 项通过。
+断开授权的不可读／损坏凭据及读取和清理同时失败均返回可见错误并尝试本地清理。
+构建参数及私有临时别名 3 项、lint／类型检查／前端构建通过，详见
+[验证记录](evidence/issue-239-review-fixes/README.md#default-oauth-and-disconnect-verification)。
+`1085d9f` 的 11 项 CI 均通过，含 macOS Intel；后续源码需要独立确认。
+
+源码 `6a39012` 的[默认客户端双设备包](evidence/issue-238/current-package.md#dual-device-package-with-native-default-oauth-at-6a39012)
+含 188 个核验文件、53,402,023 字节。打包程序的本地保存／评分／重启／幂等检查通过；
+独立复制的 A/B 测试库清除 BYO 后，不设置运行时配置，以包内默认客户端实际刷新
+过期凭据并访问 Google Drive。A 的词条／例句／评分在 B 保留，两端待上传和冲突为零，
+A 重启后评分幂等，三个进程退出码均为 0。真实客户端原值仅命中原生程序，旧及刷新后
+令牌对包／前端／SQLite／日志／证据零命中。此项复用了旧授权；全新授权页面、
+跨电脑及完整音频等验收仍待执行。
 ## UI 重构 Batch 1 开发验证（2026-12-02）
 
 [Batch 1](ui-rebuild-plan.md) 在 `feat/ui-rebuild-md3e` 实现 Tailwind 3.4／shadcn 基础组件、三主题及默认 `neo_ink`、本地字体与水墨 WebP、可折叠分组导航、全局词典／变位查询和七组设置壳层。Tailwind 3 保留既有 Safari 15 构建目标；不代表已完成 Safari 实机验收。设置首次打开分组时读取数据，切换分组保留已打开面板的草稿；备份组件持续挂载，检查进度仍可在学习页面显示。全局查询沿用词典顺序、可见错误、离开保护与迟到响应隔离。
@@ -1781,3 +2124,211 @@ Windows x64 测试包包含用户提供的山水渔舟背景与暖黄色纸面�
 | Impeccable 变更检测 | 无机械检测项；`target/speech-file-impeccable.json` |
 
 本次未重新打包、人工试听、验证其他平台或干净机器。英语播放速度沿用现有法语 WPM 基准，尚未进行英语速度标定。
+
+## Google Drive 连接状态、模块边界与备份（2026-12-08）
+
+Windows x64 验证覆盖 PR #239 的本节行为。完整任务差异保留于
+`target/remaining-sync-review/implementation.patch`，被测源码身份、精确差异命令与
+执行证据见 `target/remaining-sync-review/RESULTS.md`。
+本地 outbox 写入后，数据库读取与后台状态刷新均显示待上传数量，包括仅手动模式；
+授权、离线、隔离及连接中的状态保持可见。手动立即同步允许上传，自动上传仍遵守
+防抖及最小间隔。空设备选择已有数据集先在隔离库核验完整检查点与增量，再只拉取，
+不发布设置操作或额外检查点；不完整增量保留原空库。完成拉取后持久保存状态与时间。
+两个阈值夹具在单个事务批量准备合法操作，并在封存／同步前提交。
+
+非空库首次 Merge 发布失败后，账号、已合并学习与待上传操作保留，目录仍未绑定，
+重启显示首次连接入口。已绑定设备的纯拉取记录成功时间及准确的待上传状态；
+空库完整引导记录成功状态。状态和客户端模式使用枚举，已有 IPC 字符串契约保持，
+错误在格式化前按类型分类，附加持久化失败保留原始原因。原生入口、状态、凭据、
+连接、命令、Drive 持久化和调度各自拥有实现；两种下载路径及构建／运行时 OAuth
+配置共用校验。便携 v6 与冲突／历史计数纳入 PR #239，完整保留稳定身份、冲突备选
+及已选／未选复习历史。CI 保持优化级别 1、单线程与串行 Cargo 执行。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm rust:test:build` | 通过；独立预编译 42 个可执行文件；`target/remaining-sync-review/publication-backend-build.log` |
+| `pnpm test:rust` | 362 项通过，42 个可执行文件及四个 doctest 包完成，保留硬 60 秒执行限制；`target/remaining-sync-review/publication-backend-tests.log` |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 通过；`target/remaining-sync-review/publication-native-build.log` |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime::tests:: --test-threads=1` | 17 项通过，包含首次 Merge 失败／旧状态重启恢复、状态刷新与完整／异常空库引导；`target/remaining-sync-review/publication-native-runtime-tests.log` |
+| `node scripts/test-rust.mjs --desktop-lib sync_schedule::tests:: --test-threads=1` | 3 项通过，覆盖手动、自动、防抖与重启计时；`target/remaining-sync-review/publication-native-schedule-tests.log` |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 39 项通过；私有编译期 OAuth 验收测试忽略；`target/remaining-sync-review/publication-native-google-tests.log` |
+| 严格后端 Clippy | 通过；`target/remaining-sync-review/publication-backend-clippy.log` |
+| Playwright 同步相关九份测试文件，`--workers=2` | `fa7f2032` 的 47 项 renderer fixture 证据保留于 `target/review-diagnosis/sync-e2e.log`；本次前端文件未变更 |
+| Rust 格式、文档及差异检查 | 结果与完整命令见 `target/remaining-sync-review/RESULTS.md` |
+
+本次验证限于本机存储、原生单元测试与 renderer fixture。真实 Google Drive 完整矩阵、
+跨计算机、其他平台及正式发行验收保留在 #231／#238；PR #239 保持草稿。
+
+## 首次连接数据集发现与窄屏同步操作（2026-12-08）
+
+首次连接弹窗从已保留的原生账号重新发现缺失的数据集列表，完整预览后允许合并或备份替换。
+单目录自动选中，多目录保留用户选择；发现失败可重试，状态事件和弹窗关闭后的迟到响应
+不覆盖已选择目录或触发连接。冲突比较按钮限制在面板宽度内，法语文字可换行。
+备份 v6 与冲突／历史计数属于 PR #239 已确认的范围。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/restart-sync-review/{lint,typecheck,build}.log` |
+| Playwright 同步相关九份测试文件，`--workers=2` | 51 项通过，包含单／多目录重启恢复、发现失败重试、关闭后的迟到响应，以及三语言／三主题 344 px 窄屏；`target/restart-sync-review/sync-e2e.log` |
+| `pnpm test:rust` | Windows x64 的 362 项通过；复用 `87ed853c` 的独立预编译，原生与后端源码未变更，保留硬 60 秒执行限制；`target/restart-sync-review/publication-backend-tests.log` |
+| 文档与差异检查 | 完整命令、提交身份及结果见 `target/restart-sync-review/RESULTS.md` |
+
+### 验证限制
+
+本节 UI 证据来自 Windows x64 renderer fixture。`87ed853c` 的已完成 CI 中，Windows ARM
+在 storage doctest 前、macOS Intel 在 `sync_remote` 执行中触发累计 60 秒上限；编译已在独立
+预编译阶段完成。这两个平台的后端执行尚未通过，新提交的 CI 结果单独记录。
+真实 Google Drive 完整矩阵、跨计算机及正式发行验收仍在 #231／#238，PR #239 保持草稿。
+
+## 同步复制通知、删除裁决与评分检查点（2026-12-08）
+
+便携目录复制后，主界面自动提示新副本身份，同一运行中按 replica 去重，设置页保留静态说明。
+语法与卡片删除冲突只允许确认删除，两种分支顺序均保留编辑／评分内容供比较，合并入口关闭。
+裁决错误保留实际原因，只有分支变化显示重载提示。检查点接受 `Quota::None`，与增量同步共用
+本地额度投影，原始额度与完整评分历史保留在同步记录中。数据集元数据、身份别名和 tombstone
+读取共用；冲突处理独立成模块，原生状态回复、连接重置及周期完成处理复用既有边界。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/sync-final-review/{lint,typecheck,build}.log` |
+| Playwright 同步相关九份测试文件，`--workers=2` | 56 项通过，包含复制通知去重、语法／卡片删除两种分支顺序、重启连接、替换保留、三语言／三主题；`target/sync-final-review/sync-e2e.log` |
+| `pnpm rust:test:build`、`pnpm test:rust` | 独立预编译后 363 项通过，保留硬 60 秒执行上限；`target/sync-final-review/publication-backend-{build,tests}.log` |
+| 原生 release 预编译、同步运行时和调度测试 | 18 项运行时与 3 项调度测试通过，覆盖连接重置失败回滚及学习／outbox 保留；`target/sync-final-review/publication-native-{build,runtime-tests,schedule-tests}.log` |
+| 严格后端 Clippy、Rust 格式及文档检查 | 命令、提交身份、完整补丁及结果见 `target/sync-final-review/RESULTS.md` |
+
+### 验证限制
+
+本节为 Windows x64 本机存储、原生单元测试与 renderer fixture 证据。真实 Google Drive 完整矩阵、
+跨计算机及其他平台未在本节执行，#231／#238 的正式验收仍开放，PR #239 保持草稿。
+保留既有前端主 JS 块超过 500 KB 的构建提示；便携备份 v6 与冲突／历史计数属于已确认范围。
+
+## 同步启动通知语言就绪（2026-12-08）
+
+复制目录的身份提示在界面偏好就绪后使用保存的语言显示，同一 replica 的状态更新不重复通知。
+原生连接复用统一状态回复；冲突编辑器仅公开实际使用的操作能力。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| Playwright 同步相关九份测试文件，`--workers=2` | 58 项通过，包含同步状态先于英语／法语偏好返回、加载期间无通知、就绪后正确语言及去重；`target/sync-locale-review/frontend-{tests,additional-tests}.log` |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/sync-locale-review/{lint,typecheck,build}.log` |
+| 原生 release 独立预编译、同步运行时测试 | 命令、提交身份及结果见 `target/sync-locale-review/RESULTS.md` |
+| Rust 格式、文档与差异检查 | 命令及完整补丁见 `target/sync-locale-review/RESULTS.md` |
+
+### 验证限制
+
+本节为 Windows x64 renderer fixture 与原生单元测试证据。真实 Google Drive、跨计算机及其他平台
+验收仍在 #231／#238；PR #239 保持草稿，发布提交的 CI 结果单独验收。
+
+## Google OAuth 设置内配置（2026-12-10）
+
+设置页支持同时填写 Client ID 和 Client Secret，通过现有原生加密凭据存储保存。
+旧的仅 ID 配置缺少密钥时在打开浏览器前报配置缺失；授权码交换和令牌刷新都携带密钥。
+完整操作和安全边界见 [配置说明](evidence/issue-239/oauth-settings-2026-12-10.md)。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 修复前回归 | 密钥输入框断言失败；`target/oauth-settings-red.log` |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；保留既有大于 500 KB 的 chunk 提示 |
+| Playwright，`--workers=3` | 705 项通过；`target/oauth-settings-sync-e2e.log` |
+| 原生 release 独立预编译 | 通过；`target/oauth-settings-native-build.log` |
+| 原生 Google Drive／运行时测试 | 分别 39／19 项通过，使用既有硬 60 秒 runner；`target/oauth-settings-{google,runtime}-tests.log` |
+| `pnpm rust:test:build` | 通过；`target/oauth-settings-rust-precompile.log` |
+| `pnpm test:rust` | 未通过：首次 V03 事务 142.168 ms 超过 100 ms；`target/oauth-settings-rust-tests.log`。构建与浏览器测试结束后再次运行，在 sync_engine 阶段触发累计 60 秒上限；`target/oauth-settings-rust-tests-isolated.log`。未放宽阈值或超时，原因尚未确定 |
+| Windows x64 Lite 包及真实原生 UI | 打包成功并校验 188 个文件；实际包保存合成配置、检查加密文件、正常退出／重启及恢复默认通过；`target/review-fixes/oauth-settings-native-20261210/sync-ui-results.json`，夹具清理后无所属进程 |
+
+新包位于主仓库 `target/pr239-oauth-settings-20261210/package/`，私人 OAuth 配置未内置。
+旧 `target/pr239-multidevice-6b9aae5/` 内测试包和本地测试数据已清空，清除 3 个对应的
+本机安装标记；空目录因其他进程占用保留，未终止无关进程。清理记录见新交付目录的 `cleanup.json`。
+本轮没有真实 Client Secret，真实 Google 登录、Drive 读写、跨计算机同步及其他平台仍待验收。
+
+### OAuth 配置审查修复（2026-12-10）
+
+`4955bb7` 上的本地修改补齐持久化 JSON 密钥校验、保存失败回退、配置错误分类、
+保存后状态清理及授权等待中断；凭据形状和学习库 schema 不变。
+前端 lint／typecheck／build、705 项完整浏览器回归、原生 release 预编译、23 项运行时
+及 40 项 Google Drive 测试通过；1 项私有编译期配置测试跳过。
+`pnpm rust:test:build` 通过；`pnpm test:rust` 在复习测试阶段触发累计硬 60 秒上限，
+未完成全套执行，超时前未见失败断言。未放宽阈值，超时原因未确定。
+复现、命令与完整执行边界见 [修复记录](evidence/issue-239/oauth-review-fixes-2026-12-10.md)。
+此前 Lite 包未包含本轮修改；真实 Google／跨电脑和 macOS 验收仍待完成。
+
+### 同步恢复、确认交互与后端预算
+
+Windows x64 的 364 项后端测试在约 43 秒内通过，包含 42 个测试程序和四个包的 doctest。
+V03 独占，其余程序最多三个并发，全部测试共用原有硬 60 秒截止时间。5 项 runner 回归
+覆盖并发、失败传播及超时进程树终止。
+
+重新授权保留匹配的原数据集，账号切换解除旧绑定并保留学习／outbox；仅手动模式不自动
+拉取，空库的多数据集选择须确认，分类重命名与同名创建在两端收敛。未知协议／加密使用
+三语升级提示和持久化阻断状态。
+
+25 项原生运行时、4 项调度、40 项 Google Drive 和 63 项同步浏览器测试通过；1 项私有
+编译期配置验收跳过。lint、typecheck、build、严格后端 Clippy 和 Rust 格式检查通过。
+变位布局另在 PR #246 的独立工作区通过 89 项相关浏览器测试。范围、命令和日志见
+[同步验证记录](evidence/issue-239/sync-review-validation.md)。真实 Google／跨电脑、
+其他平台和发布提交的 CI 继续分别验收。
+
+### 数据集恢复与分类连续修改
+
+重新授权或账号切换时，缺失数据集不自动创建或上传本地整库；仅首次连接的空库可自动
+创建空数据集。显式新建使用本机副本身份，取消或未完成重登保持重新连接状态与同步阻断。
+合并分类后连续重命名在两端及检查点恢复副本上收敛，真正并发重命名仍保留冲突。
+未绑定客户端关闭不兼容预览后可重新打开选择列表。POSIX 超时清理继续处理剩余进程组，
+忽略已退出组的 `ESRCH` 并保留其他清理错误。
+
+Windows x64 独立预编译通过；364 项后端测试命令墙钟 51.19 秒，执行共用硬 60 秒上限。
+29 项原生运行时、41 项 Google Drive、5 项 runner 与 64 项同步浏览器测试通过；
+1 项私有编译期配置验收忽略。lint、typecheck、build、严格后端 Clippy 和 Rust 格式通过。
+源码与日志见[同步验证记录](evidence/issue-239/sync-review-validation.md#数据集恢复与分类连续修改)。
+真实 Google／跨电脑、POSIX 平台执行和发布提交 CI 继续单独验收。
+
+### 同名分类创建的检查点恢复
+
+同名分类创建合并保留分类身份及别名，检查点与学习备份以创建态作为共享基线，
+实际改名保留内容头。归属增删保留分类内容头，已保存的归属头沿操作链投影到名称版本。
+合并前后检查点恢复均支持连续改名，真正并发改名保留双方名称并支持裁决。
+沿用已有可空父操作字段；导出不修改本地身份，协议、库结构及备份格式保持一致。
+首次连接合并保留检查点的实际分类内容头与本地待上传操作，创建态保持可空父操作。
+合并后的检查点与完整 v6 备份恢复副本可继续接收改名，同名合并与真正并发改名
+保留本地内容头、身份别名与冲突分支。
+
+Windows x64 的 371 项后端测试通过，命令墙钟 30.85 秒，共用原有硬 60 秒截止时间。
+独立预编译、33 项同步引擎测试、Rust 格式、文档及差异检查通过，包含首次连接合并后
+的检查点／v6 备份恢复、本地内容头与 outbox 保留、归属增删及并发改名裁决。
+源码与日志见[同步验证记录](evidence/issue-239/sync-review-validation.md#同名分类创建的检查点恢复)。
+本轮未重跑原生 UI、浏览器、真实 Google／跨电脑及 POSIX 平台执行，未重新制包。
+同一源码的 V03 事务检查另有 774.1242 ms 的失败样本，原因未确定，日志保留在上述记录中。
+
+### 检查点对账的内容版本保留（2026-12-11）
+
+创建态检查点保留已有生词、语法与分类的本地版本，新增记录不保存占位内容头。
+共享检查点版本不生成新的本地内容操作；缺少完整 journal 的检查点／v6 备份副本
+仍按已知父操作识别祖先，保留本地后继、内容头和待上传操作，真实并发修改继续保留分支。
+协议、SQLite schema 与备份形状保持一致。
+
+Windows x64 六项针对性回归及全部 39 项同步引擎测试通过。独立预编译与 377 项后端测试、
+42 个测试程序及四个包的 doctest 通过，执行保留共用硬 60 秒截止时间。
+源码及命令日志见[同步验证记录](evidence/issue-239/sync-review-validation.md#检查点对账的内容版本保留2026-12-11)。
+本轮未执行原生 UI、浏览器、真实 Google／跨电脑及 POSIX 平台验收，未重新制包；
+上述历史 V03 失败样本的原因仍未确定。
+
+### PR #247 审查修复（2026-12-11）
+
+检查点按评分与撤销 ancestry 接收顺序后继、保留本地后续进度与真实并发分支，
+更新已保存历史的生效状态及额度；解除已共享暂停时保留未覆盖的本机暂停操作。
+已删除 owner 的首次建卡、迟到评分与撤销沿用删除屏障和保留额度；
+检查点删除经现有冲突引擎保留未见编辑，包括编辑后的暂停。
+原生 OAuth 配置、解码密钥、构建序列化 JSON 与响应缓冲在释放时清零。
+原生验收脚本适配未登录界面的隐藏控件与既有同步 IPC。
+协议、学习 schema 和备份格式保持一致。
+
+Windows x64 独立预编译、389 项后端测试（含 51 项同步引擎测试、12 项新增回归）
+通过；正式后端命令墙钟 46.79 秒，保留硬 60 秒执行上限。
+279 项桌面库测试通过、4 项按既有规则忽略。新构建的原生同步验收通过，
+覆盖凭据加密、同步频率 IPC、三主题导航和正常重启，清理后无测试进程遗留。
+lint、typecheck、build、Rust 格式、CI 范围的严格后端 Clippy、工作区编译和文档检查通过。
+额外的全工作区严格 Clippy 因桌面模块的 39 项既有诊断未通过。
+真实 Google／跨电脑、服务配额和 macOS 实机仍待验收；
+原有 macOS Intel V03 超时样本的原因及恢复未确认，计时阈值保持一致。
+
+命令、源码、执行证据及平台限制见 [PR #247 修复记录](evidence/issue-239/pr247-review-fixes-2026-12-11.md)。

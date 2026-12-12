@@ -64,6 +64,12 @@
 
 接收端应用远端操作时，业务变更、`sync_applied_ops`、`sync_remote_frontiers` 与新增 `sync_conflicts` 也在同一 SQLite 事务内提交，且**绝不**将收到的远端操作重新写入本机 `sync_outbox`。
 
+### 2.3 设备本地运行诊断
+
+schema 24 的 `sync_cycle_history` 保存每次同步的开始／结束时间、状态、已应用／已发布／待发数量
+及错误原因；`sync_upload_ids` 保存本机上传重试的 Drive 对象身份，`sync_media_anomalies` 保存介质异常。
+这些表仅属于本机运行状态，不进入云端 JSON／JSONL 或学习快照 v6，不保存 OAuth 配置或令牌。
+
 ## 3. 跨云文件协议 v1
 
 ### 3.1 目录布局
@@ -124,8 +130,9 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 ### 3.5 v1 基础检查点策略（面向后续删除与 v1.1 GC）
 
 - **生成时机**：
-  1. 首次将本地数据初始化为云端数据集时，必须发布初始检查点；
-  2. 此后当自上一已知检查点起累计新增超过 **2,000 条操作**或 **50 个 oplog 分段**，且本机已追平全部已知远端提交、当前无 `open` 状态冲突时，由完成本次同步的客户端发布一份新的不可变检查点。
+  1. 首次将本地数据初始化为云端数据集时，必须发布初始检查点；空库的初始检查点只包含协议头与 5 项调度设置，不创建空 oplog 批次；
+  2. 复制便携目录并轮换副本身份后，尚未发布的旧来源操作由当前副本的检查点携带，保留原始操作身份与序号，不再以旧副本发布增量提交；已从远端确认的操作在应用事务中确认本地 outbox。
+  3. 此后当自上一已知检查点起累计新增超过 **2,000 条操作**或 **50 个 oplog 分段**，且本机已追平全部已知远端提交、当前无 `open` 状态冲突时，由完成本次同步的客户端发布一份新的不可变检查点。
 - **一致视图**：从单个只读 SQLite 快照事务读取全部业务表、调度设置、`retained_review_usage`、`deleted_grammar_operations`、未决冲突、以及**完整 `sync_tombstones`（含 `generation` 与实体类型）**，并与该视图精确对应的 `covered_frontier` 一起封存为 JSONL 快照及 `checkpoint` 提交清单。
 - **多检查点锚点选择**：若两台设备并发发布了检查点，新设备按 `epoch` 最大 → `covered_frontier` 支配关系（覆盖操作集合最新）→ `checkpoint_id` 字典序确定性选取最新完整检查点作为引导基线，再重放其后的增量 oplog。
 - **v1 只增不删**：v1 永不删除云端旧检查点或旧 oplog。由于每个检查点完整携带 `sync_tombstones`、`generation`、`covered_frontier` 与 `epoch`，后续版本新增生词删除功能以及 v1.1 引入 `acks/` 驱动的滚动 GC 与设备退役时，无需破坏现有数据集格式。
@@ -144,7 +151,7 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 
 | 本地状态 | 云端状态 | v1 行为 |
 | --- | --- | --- |
-| 空库 | 无数据集 | 创建 `Lexique Sync/` 与空 `dataset.json`（不传空操作批次） |
+| 空库 | 无数据集 | 创建 `Lexique Sync/` 与 `dataset.json`，发布仅含协议头及 5 项调度设置的初始检查点（不传空 oplog 批次） |
 | 有数据 | 无数据集 | 引导以本机数据生成初始检查点并创建云端数据集 |
 | 空库 | 有数据集 | 引导从最新完整检查点 + 增量 oplog 拉取初始化本机 |
 | 有数据 | 有数据集 | 弹窗展示双端摘要（生词数、语法数、分类数、最近更新时间），由用户明确三选一：① **合并两端**（默认推荐）；② **用云端替换本机**（先自动保留一份本机完整备份至保留目录再切换）；③ **在云端新建独立数据集** |
@@ -174,10 +181,14 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 
 ## 5. Google Drive 适配、OAuth 与凭据安全
 
-### 5.1 OAuth 2.0 桌面授权与 BYO 支持
+### 5.1 OAuth 2.0 桌面授权与自定义凭据支持
 
-- 采用 Google 官方桌面原生应用授权流：**OAuth 2.0 Authorization Code + PKCE（S256）+ 系统默认浏览器 + 本机随机端口 `127.0.0.1` loopback 回调**。
-- 凭据注入：默认内置开发者官方 Google Desktop OAuth 配置（仅在编译/打包期经环境变量或外部配置注入，**绝不入库源码或 `VITE_*`**）；设置页“云端同步 → 高级”允许用户填写自定义 Client ID（BYO），并明确注明“多台设备同步须使用相同的 Client ID”。
+- 采用 Google 官方桌面原生应用授权流：**OAuth 2.0 Authorization Code + PKCE（S256）+ 系统默认浏览器 + 本机随机端口 `127.0.0.1` loopback 回调**；生产构建要求 OAuth 端点使用 `https://`，本地回调响应显式附加 `Cache-Control: no-store`、`Referrer-Policy: no-referrer` 与 `X-Content-Type-Options: nosniff`。
+- 凭据注入与解析顺序：
+  - 默认内置官方 Google Desktop OAuth 配置（**内置默认凭据**，含 Client ID 与 OAuth Secret，仅在编译/打包期经 `LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG` 或开发期 `LEXIQUE_GOOGLE_OAUTH_CONFIG` 注入，**绝不入库源码或 `VITE_*`**）。
+  - 设置页提供默认折叠的**「高级设置」**，允许填写自定义的 Google Desktop OAuth **Client ID 与 OAuth Secret**（**自定义凭据**），两项必须一并保存到系统保护的凭据存储，并明确注明“多台设备同步须使用相同的 Client ID”。用户可直接在应用内配置、重启和登录，无需设置环境变量；缺少密钥时在打开授权浏览器之前提示补全配置。
+  - 状态视图通过非敏感布尔字段 `default_client_available` 告知界面默认凭据是否可用；在无内置默认凭据且尚未保存自定义凭据时，自动展开高级设置并引导填写。
+  - **一步登录与持续覆盖规则**：用户直接点击“登录 Google Drive”时，若高级设置中未填写草稿，则优先沿用已保存的自定义凭据（直到用户显式“恢复默认凭据”），否则使用内置默认凭据；若高级设置已展开且填写了自定义凭据，主登录按钮或“使用自定义凭据登录”按钮一步完成“格式校验 → 加密写入系统凭据库 → 清空前端草稿 → 发起 OAuth 登录”。仅填写其中一项或格式无效时直接阻断并内联提示，绝不静默回退至默认凭据；已连接状态下切换或恢复默认凭据前弹出确认对话框。
 - 权限范围：仅申请最小权限 `https://www.googleapis.com/auth/drive.file`。账号邮箱展示优先通过 Drive API `about.get?fields=user(emailAddress)` 读取，避免无谓扩大 OAuth scope（S3 实机核验）。
 
 ### 5.2 数据集发现、对象上传与幂等重试
@@ -192,12 +203,13 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 
 ### 5.3 凭据存储与 Windows Portable 目录复制防护
 
-- 扩展现有 `CredentialStore`（`apps/desktop/src-tauri/src/translation_store.rs`），新增 `google_drive_oauth` 槽位保存 OAuth refresh/access token：
-  - Windows：沿用 Win32 DPAPI 加密写入 `<Lexique-data>/config/service-credentials.json`；
+- 扩展现有 `CredentialStore`（`apps/desktop/src-tauri/src/translation_store.rs`），使用 `google_drive_oauth` 槽位保存 OAuth refresh/access token，使用 `google_drive_client` 槽位保存自定义 Client ID 与 OAuth Secret：
+  - Windows：沿用 Win32 DPAPI 加密写入 `<Lexique-data>/config/service-credentials.json`（并在释放 DPAPI 明文缓冲前清零）；
   - macOS：沿用用户 Keychain。
-  - 令牌绝不写入 SQLite、日志或云端同步文件。
+  - 令牌、OAuth Secret、PKCE `code_verifier`、`state` 与授权码在内存中均由 `Zeroizing` 管理并在释放时清零，绝不写入 SQLite、浏览器存储、错误提示、日志或云端同步文件。
+  - 前端在提交成功、折叠「高级设置」、切换设置子页（包括 `forceMount` 隐藏页签）、断开连接或组件卸载时立即清空未提交的敏感草稿并重置 Secret 掩码状态；OAuth Secret 仅支持临时显隐切换，并在失焦、折叠或提交后自动恢复隐藏。
 - 便携目录搬移与复制防护：
-  - 搬移到新电脑导致 Windows DPAPI 无法解密旧令牌时，应用优雅降级为“需要重新登录 Google Drive”，保留全部本地学习数据与待发 outbox，不崩溃。
+  - 凭据存储读取失败（包括 Windows DPAPI 无法解密）时显示不可用并保留底层原因；已有账号或目录绑定时提供“重新登录 Google Drive”恢复入口，沿用已保存客户端配置发起授权。凭据缺失或令牌失效时提示重新登录。两者均保留全部本地学习数据与待发 outbox，不崩溃。
   - 在不随便携目录移动的本机位置（或结合 DPAPI 本机绑定令牌的独立安装标记）记录本机 `install_fingerprint`；启动时若发现 `sync_state` 存在已有 `replica_id` 但本机安装标记不匹配（说明用户直接复制了便携目录到新机器或同机克隆了目录），自动提示并为新副本分配新的 `replica_id` 与初始序号（保留原实体身份与未发操作的原始来源标记），避免两台设备共用同一 `replica_id` 引发序号碰撞。
 
 ### 5.4 同步介质异常处理
@@ -218,11 +230,14 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 
 ### 6.2 桌面界面入口
 
-1. **设置页“云端同步（Google Drive）”面板**：连接/断开账号、已登录邮箱、云端文件夹与数据集短 ID、最近同步时间、自动同步间隔、立即同步、BYO Client ID 高级配置与多设备同 Client ID 提示、介质异常详情与显式修复入口。
+1. **设置页“云端同步（Google Drive）”面板**：顶部主账号卡片呈现清晰可见的“登录 Google Drive”／“重新登录 Google Drive”主按钮、同步状态与凭据来源徽标（内置默认凭据／自定义凭据）；未登录且无待处理数据时隐藏空元数据与自动同步频率选择；已登录时展示账号邮箱、云端文件夹与数据集短 ID、最近同步时间、自动同步间隔、立即同步、冲突入口及介质异常修复；底部默认折叠的“高级设置”承载自定义 Client ID／OAuth Secret 输入、多设备同 Client ID 提示与“恢复默认凭据”操作（适配 `neo_ink`、`e_ink`、`gray_eink` 三套主题）。
 2. **左侧导航栏底部紧凑状态条**：显示当前状态（已同步 / 同步中 / 待上传 N 条 / 离线 / 授权失效 / 有 M 条冲突），点击可触发同步、打开设置或直达冲突列表。
 3. **专用冲突裁决视图**：按条目列出所有未决冲突，提供笔记/例句双栏对比合并、卡片排程分支二选一、分类重命名二选一；解决单条即原子提交并解除该项锁定，不阻塞无冲突内容的学习。
 
 断开 Google Drive 连接时，清除本地 OAuth 令牌并解除当前同步绑定，保留全部本地学习数据与云端已有文件。
+
+本地主窗口的 `history` 诊断动作接受 `limit`（1–100），按最新优先返回本机 `sync_cycle_history`。
+该受限 IPC 仅供运行诊断，当前设置界面没有历史列表入口；它不扩展云端协议或学习数据交换范围。
 
 ## 7. 已知限制与后续演进
 
@@ -230,4 +245,7 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 - **v1 不含 E2EE**：同步文件以明文 JSON/JSONL 存于用户 Google Drive；后续如需端到端加密，可通过 `dataset.json` 的 `encryption` 版本位平滑引入。
 - **BYO OAuth 约束**：使用自定义 Client ID 时，多台设备必须填写同一 Client ID 才能在 `drive.file` 权限下互相发现数据集。
 - **Google 生产发布门槛**：面向公开用户的官方 OAuth 客户端需另行完成 Google Cloud 生产项目配置、品牌域名与隐私政策页及 Google 审核；开发与早期测试阶段可通过测试用户白名单或 BYO 验证。
-- **平台与跨云验证边界**：v1 优先完成 Windows x64 实机与真实 Google Drive 测试账号验收；macOS 实机、OneDrive（M4-S4）与浏览器 WASM / IndexedDB（M6）各自保留独立验收门槛。
+- **v1 实机验收**：优先完成 Windows x64 实机与真实 Google Drive 测试账号验收；通过结论须对应实际测试的源码与交付包。当前验收状态及证据收尾见[实施计划](google-drive-sync-v1-plan.md#当前验收状态)。
+- **macOS 平台验收**：macOS 属于 v1 桌面支持范围，已有 Keychain 凭据实现；实机运行与凭据存取保留独立验收门槛。
+- **桌面正式发行门槛**：干净机器依赖、签名／公证与完整资源验收按[开发路线](roadmap.md)的发行门槛执行，与上述 Google 生产发布门槛分别收口。
+- **后续开发范围**：OneDrive（M4-S4）与浏览器 WASM / IndexedDB（M6）不纳入当前 v1 交付范围，按各自里程碑开发与验收。

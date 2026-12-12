@@ -1,0 +1,230 @@
+use super::{
+    CycleHistory, MediaAnomaly, RepairChoice, SyncAction, SyncResponse,
+    connection::Backend,
+    credentials::save_client,
+    publish,
+    state::{SyncFailure, SyncState},
+};
+use lexique_storage as storage;
+use std::sync::atomic::AtomicBool;
+use tauri::Manager;
+
+pub(super) fn reset_connection(
+    db: &mut rusqlite::Connection,
+    state: SyncState,
+) -> Result<(), SyncFailure> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute(
+        "DELETE FROM app_metadata WHERE key=?1",
+        [super::ACCOUNT_EMAIL],
+    )?;
+    unbind_dataset(&tx, state)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(super) fn unbind_dataset(
+    db: &rusqlite::Connection,
+    state: SyncState,
+) -> Result<(), SyncFailure> {
+    db.execute(
+        "DELETE FROM app_metadata WHERE key LIKE ?1",
+        [super::drive::INVENTORY_PATTERN],
+    )?;
+    db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status=?1 WHERE id=1", [state.as_str()])?;
+    Ok(())
+}
+
+impl Backend {
+    pub(super) fn status_response(&self) -> Result<SyncResponse, SyncFailure> {
+        Ok(SyncResponse::Status(
+            self.view
+                .lock()
+                .map_err(|_| "Sync status unavailable")?
+                .clone(),
+        ))
+    }
+
+    pub(super) async fn perform(
+        &mut self,
+        action: SyncAction,
+        cancelled: &AtomicBool,
+    ) -> Result<SyncResponse, SyncFailure> {
+        match action {
+            SyncAction::Disconnect {} => {
+                let _admission = self.maintenance.admit()?;
+                reset_connection(&mut self.db, SyncState::Disconnected)?;
+                let revoked = match self.google() {
+                    Ok(_) => self
+                        .oauth
+                        .as_ref()
+                        .ok_or("OAuth unavailable")?
+                        .disconnect()
+                        .await
+                        .map_err(SyncFailure::from),
+                    Err(error) => {
+                        self.credentials
+                            .clear(crate::translation_store::GOOGLE_DRIVE_OAUTH_SLOT)
+                            .map_err(|clear| SyncFailure {
+                                state: error.state,
+                                message: format!(
+                                    "{error}; could not clear Google credentials: {clear}"
+                                ),
+                            })?;
+                        Err(error)
+                    }
+                };
+                self.oauth = None;
+                self.refresh()?;
+                publish(&self.app, &self.view, |v| {
+                    v.state = SyncState::Disconnected;
+                    v.account_email = None;
+                    v.datasets.clear();
+                });
+                revoked?;
+                self.status_response()
+            }
+            SyncAction::Datasets {} => Ok(SyncResponse::Datasets(
+                self.google()?
+                    .discover_datasets()
+                    .await
+                    .map_err(SyncFailure::from)?,
+            )),
+            SyncAction::Preview { folder_id } => {
+                let local = {
+                    let _reader = self.maintenance.admit_reader()?;
+                    storage::sync_dataset_summary(&self.db).map_err(SyncFailure::from)?
+                };
+                let remote = if let Some(folder) = folder_id {
+                    let google = self.google()?;
+                    if !google
+                        .discover_datasets()
+                        .await
+                        .map_err(SyncFailure::from)?
+                        .iter()
+                        .any(|root| root.folder_id == folder)
+                    {
+                        return Err("Dataset is no longer available".into());
+                    }
+                    let remote = google.bind(&folder).map_err(SyncFailure::from)?;
+                    Some(
+                        storage::preview_sync_dataset(&remote)
+                            .await
+                            .map_err(SyncFailure::from)?,
+                    )
+                } else {
+                    None
+                };
+                let local_empty =
+                    storage::sync_local_is_empty(&self.db).map_err(SyncFailure::from)?;
+                Ok(SyncResponse::Preview {
+                    local,
+                    local_empty,
+                    remote,
+                })
+            }
+            SyncAction::CreateDataset {} => {
+                self.connect(None, storage::FirstConnectChoice::NewDataset, cancelled)
+                    .await
+            }
+            SyncAction::Connect { folder_id, choice } => {
+                self.connect(folder_id, choice, cancelled).await
+            }
+            SyncAction::Interval { minutes } => {
+                let _admission = self.maintenance.admit()?;
+                self.db
+                    .execute(
+                        "UPDATE sync_state SET auto_sync_interval_min=?1 WHERE id=1",
+                        [minutes],
+                    )
+                    .map_err(SyncFailure::from)?;
+                self.refresh()?;
+                self.status_response()
+            }
+            SyncAction::Client {
+                client_id,
+                client_secret,
+            } => {
+                let _admission = self.maintenance.admit()?;
+                let saved = save_client(
+                    self.credentials.as_ref(),
+                    client_id.as_deref(),
+                    client_secret.as_ref().map(|secret| secret.as_str()),
+                );
+                if saved.is_err() {
+                    self.oauth = None;
+                }
+                if !saved? {
+                    return self.status_response();
+                }
+                self.oauth = None;
+                reset_connection(&mut self.db, SyncState::Disconnected)?;
+                self.refresh()?;
+                publish(&self.app, &self.view, |v| {
+                    v.client_saved(client_id.is_some());
+                });
+                self.status_response()
+            }
+            SyncAction::History { limit } => {
+                let rows = self.db.prepare("SELECT started_at,finished_at,status,applied,published,pending,error FROM sync_cycle_history ORDER BY id DESC LIMIT ?1").map_err(SyncFailure::from)?
+                    .query_map([limit], |r| Ok(CycleHistory { started_at:r.get(0)?,finished_at:r.get(1)?,status:r.get(2)?,applied:r.get(3)?,published:r.get(4)?,pending:r.get(5)?,error:r.get(6)? })).map_err(SyncFailure::from)?
+                    .collect::<Result<Vec<_>,_>>().map_err(SyncFailure::from)?;
+                Ok(SyncResponse::History(rows))
+            }
+            SyncAction::Conflicts {} => Ok(SyncResponse::Conflicts(
+                storage::sync_conflicts(&self.db).map_err(SyncFailure::from)?,
+            )),
+            SyncAction::CardHistory { card_sync_id } => Ok(SyncResponse::CardHistory(
+                storage::sync_card_history(&self.db, &card_sync_id).map_err(SyncFailure::from)?,
+            )),
+            SyncAction::Resolve {
+                conflict_id,
+                selected_op_id,
+                result,
+            } => {
+                let _admission = self.maintenance.admit()?;
+                let op = if let Some(selected) = selected_op_id {
+                    storage::resolve_sync_conflict_branch(&mut self.db, &conflict_id, &selected)
+                } else {
+                    storage::resolve_sync_conflict(
+                        &mut self.db,
+                        &conflict_id,
+                        result.ok_or("Conflict result is required")?,
+                    )
+                }
+                .map_err(SyncFailure::from)?;
+                self.refresh()?;
+                self.app
+                    .state::<crate::speech_tasks::SpeechTasks>()
+                    .wake()?;
+                Ok(SyncResponse::Resolution(op))
+            }
+            SyncAction::MediaAnomalies {} => {
+                let rows = self
+                    .db
+                    .prepare("SELECT path,reason FROM sync_media_anomalies ORDER BY path")
+                    .map_err(SyncFailure::from)?
+                    .query_map([], |r| {
+                        Ok(MediaAnomaly {
+                            path: r.get(0)?,
+                            reason: r.get(1)?,
+                        })
+                    })
+                    .map_err(SyncFailure::from)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(SyncFailure::from)?;
+                Ok(SyncResponse::MediaAnomalies(rows))
+            }
+            SyncAction::Repair {
+                choice: RepairChoice::NewDataset,
+            } => {
+                self.connect(None, storage::FirstConnectChoice::NewDataset, cancelled)
+                    .await
+            }
+            SyncAction::Repair {
+                choice: RepairChoice::Recheck,
+            } => Err("Recheck must run through the cycle coordinator".into()),
+            _ => Err("Invalid queued sync action".into()),
+        }
+    }
+}

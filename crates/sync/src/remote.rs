@@ -1,0 +1,50 @@
+use std::future::Future;
+
+use crate::Counter;
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct RemoteObject {
+    pub path: String,
+    /// Provider identity remains opaque to the protocol and sync engine.
+    pub object_id: String,
+    pub bytes: Counter,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemotePage {
+    pub objects: Vec<RemoteObject>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PutOutcome {
+    Created,
+    AlreadyPresent,
+}
+
+/// The adapter owns provider IDs, pagination, authentication and transport.
+/// Paths are relative to its bound dataset; v1 has no remote delete operation.
+pub trait RemoteSyncStore: Send + Sync {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn list(
+        &self,
+        prefix: &str,
+        cursor: Option<&str>,
+    ) -> impl Future<Output = Result<RemotePage, Self::Error>> + Send;
+
+    /// Stop receiving as soon as max_bytes would be exceeded, before allocation.
+    fn get(
+        &self,
+        path: &str,
+        max_bytes: usize,
+    ) -> impl Future<Output = Result<Vec<u8>, Self::Error>> + Send;
+
+    /// AlreadyPresent requires byte equality; different existing content is an error.
+    /// An uncertain result must be recovered by discovery/readback, without replacement.
+    fn put_immutable(
+        &self,
+        path: &str,
+        bytes: &[u8],
+    ) -> impl Future<Output = Result<PutOutcome, Self::Error>> + Send;
+}

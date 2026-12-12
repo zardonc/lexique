@@ -10,31 +10,41 @@ name = "lexique_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+serde.workspace = true
 tauri-build = { version = "2", features = [] }
 serde_json = "1"
+
+zeroize = { version = "=1.9.1", features = ["serde"] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
 lexique-storage.workspace = true
 lexique-dictionary = { path = "../../../crates/dictionary" }
+lexique-sync = { path = "../../../crates/sync" }
+sha2 = "0.10"
+getrandom = "=0.3.4"
+chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 rusqlite.workspace = true
 serde.workspace = true
 serde_json = "1"
 reqwest = { version = "=0.13.5", default-features = false, features = ["native-tls", "json", "stream"] }
-tokio = { version = "1", features = ["rt", "sync", "time"] }
+tokio = { version = "1", features = ["rt", "sync", "time", "net", "io-util", "macros"] }
 cap-std = "4.0.3"
 cap-primitives = "4.0.3"
 cap-fs-ext = "=4.0.3"
 tauri-plugin-global-shortcut = "=2.4.1"
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
 base64 = "=0.23.1"
+bytes = "=1.12.1"
+form_urlencoded = "=1.2.2"
 zip = { version = "=9.5.1", default-features = false, features = ["deflate-flate2"] }
 tauri-plugin-dialog = "=2.8.4"
 csv = "=1.4.0"
 unicode-normalization = "0.1"
+zeroize = { version = "=1.9.1", features = ["serde"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["test-util"] }
+tokio = { version = "1", features = ["test-util", "macros"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 xcap = { version = "=0.9.9", default-features = false }

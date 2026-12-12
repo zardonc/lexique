@@ -5,7 +5,21 @@ use rusqlite::Connection;
 
 mod vocabulary;
 pub use vocabulary::*;
+mod sync;
+pub use sync::*;
+mod sync_apply;
+mod sync_checkpoint;
+mod sync_connect;
+mod sync_download;
+mod sync_engine;
+mod sync_history;
+mod sync_remote;
+pub use sync_checkpoint::*;
+pub use sync_connect::*;
+pub use sync_engine::*;
+pub use sync_remote::*;
 mod note_interchange;
+mod sync_checkpoint_import;
 pub use note_interchange::*;
 mod note_export;
 pub use note_export::*;
@@ -46,6 +60,7 @@ pub use learning_snapshot::*;
 mod snapshot_export;
 pub use snapshot_export::*;
 mod snapshot_import;
+mod snapshot_sync;
 pub use snapshot_import::import_learning_snapshot;
 mod snapshot_validation;
 pub use snapshot_validation::{read_learning_snapshot, validate_learning_snapshot};
@@ -140,8 +155,16 @@ impl From<rusqlite::Error> for StorageError {
     }
 }
 
-pub fn initialize(connection: &Connection) -> Result<u32, StorageError> {
+/// Applies the same durability baseline to writable and read-only learning connections.
+pub fn configure_learning_connection(connection: &Connection) -> Result<(), StorageError> {
     connection.pragma_update(None, "foreign_keys", true)?;
+    connection.busy_timeout(std::time::Duration::from_secs(5))?;
+    connection.pragma_update(None, "synchronous", "FULL")?;
+    Ok(())
+}
+
+pub fn initialize(connection: &Connection) -> Result<u32, StorageError> {
+    configure_learning_connection(connection)?;
     let version =
         connection.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
     if version > DATABASE_SCHEMA_VERSION {
@@ -227,6 +250,16 @@ fn migrate(connection: &Connection, version: u32) -> Result<u32, StorageError> {
     }
     if version < 21 {
         transaction.execute_batch(include_str!("../migrations/0021_grammar_exchange.sql"))?;
+    }
+    if version < 22 {
+        transaction.execute_batch(include_str!("../migrations/0022_sync.sql"))?;
+        sync::seed_review_history(&transaction)?;
+    }
+    if version < 23 {
+        transaction.execute_batch(include_str!("../migrations/0023_sync_engine.sql"))?;
+    }
+    if version < 24 {
+        transaction.execute_batch(include_str!("../migrations/0024_sync_runtime.sql"))?;
     }
     if transaction
         .prepare("PRAGMA foreign_key_check")?

@@ -59,8 +59,8 @@ jobs:
       - run: python -B -X utf8 scripts/core_pilot.py prepare target/desktop-core-pilot
       - run: python -X utf8 scripts/conjugation_sample.py prepare target/desktop-conjugation-v6-stats
       - run: python -B -X utf8 scripts/frequency_sample.py target/desktop-frequency-v1
-      - run: cargo clippy --locked -p lexique-core -p lexique-storage -p lexique-dictionary --all-targets -- -D warnings
-      - run: cargo test --locked -p lexique-core -p lexique-storage -p lexique-dictionary --no-run
+      - run: cargo clippy --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --all-targets -- -D warnings
+      - run: cargo test --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --no-run
       - name: Run backend tests
         shell: bash
         env:
@@ -146,7 +146,7 @@ jobs:
       - run: pnpm build
       - run: rustup target add ${{ matrix.target }}
       - run: cargo check --locked --workspace --target ${{ matrix.target }}
-      - run: cargo test --locked -p lexique-core -p lexique-storage -p lexique-dictionary --no-run
+      - run: cargo test --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --no-run
       - run: pnpm test:rust
         env:
           RUST_TEST_NOCAPTURE: '1'

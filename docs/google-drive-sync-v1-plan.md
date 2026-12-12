@@ -4,6 +4,36 @@
 
 本计划将 v1 拆分为七张原生子票（[#232](https://github.com/zardonc/lexique/issues/232)–[#238](https://github.com/zardonc/lexique/issues/238)，均挂在 [#231](https://github.com/zardonc/lexique/issues/231) 下并配置原生 blocked-by 依赖），对应[开发路线](roadmap.md)中的 M4-S0 至 M4-S3；每个切片独立编译、测试与验收，不提前引入 OneDrive、浏览器端或自动 GC 代码。
 
+## 已确认的范围修订
+
+在原始分片基础上保留以下两项产品扩展，并单独记录验证工具维护：
+
+- 学习快照导出 v6，保全冲突备选、稳定身份和复习历史；继续支持 v1–v5 历史备份恢复，并在备份界面显示对应计数。
+- 设置页支持自定义 OAuth Client ID 与 Client Secret，在应用内完成配置；客户端配置保存在系统保护的 `google_drive_client` 槽，令牌保存在 `google_drive_oauth` 槽。
+- `scripts/test-rust.mjs` 的并行后端执行属于验证基础设施维护；预编译与执行分开，60 秒硬限保持，不增加同步协议或产品功能。
+
+本机运行诊断使用 schema 24 的 `sync_cycle_history` 与受限 `history` IPC（每次最多 100 项，最新优先）；
+上传重试身份和介质异常分别保存在 `sync_upload_ids`／`sync_media_anomalies`。
+这些运行数据不进入云端协议或学习快照；设置界面仍只展示当前状态、冲突和介质异常。
+
+## 当前验收状态
+
+2026-12-11，用户确认源码 `985a8b6` 的 Windows x64 Lite 包多设备测试通过。
+内置指定 OAuth 配置的交付包已通过本机原生与打包检查；多设备通过结论记录为用户实测，
+见[验收记录](evidence/issue-238/multidevice-2026-12-11.md)。源码 `2b3a848` 的本地回归结果
+见[验证记录](verification.md#同步凭据读取与本机诊断2026-12-11)。剩余工作按以下边界管理：
+
+| 分类 | 当前结论与剩余工作 |
+| --- | --- |
+| 当前 S3 验收收尾：Windows x64 真实账号／多设备 | `985a8b6` 测试包已有用户验收通过记录；`2b3a848` 未重新执行真实账号／多设备验收。既有记录未附逐场景结果、日志及请求次数／字节数／耗时，完整验收证据仍待收口。 |
+| 独立平台验收：macOS／Keychain | macOS 属于 v1 桌面支持范围，已有 Keychain 凭据实现；实机运行与凭据存取仍需在 macOS 环境单独验收。 |
+| 正式发行门槛：干净机器与生产 OAuth | 干净机器依赖、签名／公证及公开用户所需的官方 OAuth 生产配置与 Google 审核仍待完成；开发与早期测试可使用测试用户白名单或 BYO。 |
+| 后续开发：OneDrive、浏览器同步、GC／设备退役 | 分别属于 M4-S4、M6、v1.1／M4-S5，不纳入当前 v1 交付范围。 |
+
+上述待验项与后续里程碑分别记录，不作为同步功能漏实现的结论。
+完整音频继续按独立资源与发行门槛推进；工单状态不由本文自动更改。
+以下工单表保留原发布时的状态快照。
+
 ## 已发布工单与依赖图
 
 ```mermaid
@@ -33,7 +63,7 @@ flowchart LR
 | 位置 | v1 同步职责 | 边界约束 |
 | --- | --- | --- |
 | `crates/sync`（新建纯 Rust crate，或先作为 `crates/storage` 内独立协议子模块按需拆出） | 跨云文件协议模型（`dataset.json`、JSONL 分段/检查点、commit 清单）、严格流式编解码与上限校验、SHA-256 校验、合并/冲突裁决与字段级 LWW 逻辑、抽象 `RemoteSyncStore` trait | 不依赖 Tauri、HTTP 客户端、OAuth 令牌或平台文件系统 |
-| `crates/storage` | schema 22 迁移（同步表、身份映射、tombstones、outbox、冲突与时钟表）；现有业务写入接入同一 `IMMEDIATE` 事务 outbox；一致只读检查点导出与暂存导入；显式 `busy_timeout`/`synchronous=FULL` | 保留既有本地整数主键；不破坏现有学习快照 v5 与历史备份恢复 |
+| `crates/storage` | schema 22 迁移（同步表、身份映射、tombstones、outbox、冲突与时钟表）；现有业务写入接入同一 `IMMEDIATE` 事务 outbox；一致只读检查点导出与暂存导入；显式 `busy_timeout`/`synchronous=FULL` | 保留既有本地整数主键与 v1–v5 恢复兼容；导出 v6，保存冲突备选、稳定身份和保留的复习历史，并显示对应备份计数 |
 | `apps/desktop/src-tauri` | `CredentialStore` 扩展 `google_drive_oauth` 槽位；桌面 OAuth PKCE + loopback 回调；基于 `reqwest` 的 `GoogleDriveStore` 适配；后台同步调度器、便携目录复制检测、非阻塞退出取消、受限 Tauri IPC 命令 | 仅授权本地 main 窗口；官方 Client 配置仅编译/打包期注入，不入库源码或 `VITE_*` |
 | `apps/desktop/src` | Zod 同步 IPC 契约；设置页“云端同步”面板；侧栏底部紧凑状态条；首次连接三选一引导弹窗；专用冲突裁决视图 | 不在前端持有令牌、Drive URL 或原始路径 |
 
@@ -65,7 +95,7 @@ flowchart LR
 - 新增 schema 22 迁移，创建 `sync_state`、`sync_entity_identities`、`sync_tombstones`、`sync_outbox`、`sync_batches`、`sync_remote_frontiers`、`sync_applied_ops`、`sync_conflicts`、`sync_settings_clock`，并为既有生词、语法（复用 `grammar_exchange_identities`）、分类和卡片生成稳定 `sync_id`（不修改现有本地主键）。
 - 接入所有业务写入入口：生词保存/例句/暂停、语法保存/问答/暂停/删除、分类增删改与归属、加卡/评分/撤销、5 项调度设置更新，确保在同一事务写入 `sync_outbox` 与更新 `sync_tombstones`/`sync_settings_clock`。
 - 实现单只读事务一致检查点导出（附精确 `covered_frontier`）与隔离暂存导入（保留同步期间新写入的 outbox，不先清空活动库）。
-- 核对学习快照备份/恢复（v5）与同步表的交互边界：本地完整恢复后自动重置为新 `replica_id` 并保持既有备份兼容性。
+- 学习快照导出 v6 并接受 v1–v6 恢复，保存冲突备选、稳定身份与保留的复习历史，备份界面显示冲突／历史计数；本地完整恢复后自动分配新 `replica_id`，保留 v1–v5 历史备份恢复兼容性。
 
 **验收门槛**：
 - `pnpm rust:test:build && pnpm test:rust` 在 60 秒执行上限内通过。

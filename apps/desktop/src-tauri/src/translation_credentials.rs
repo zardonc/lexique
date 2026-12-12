@@ -11,6 +11,50 @@ mod tests {
         assert!(unprotect(b"damaged", "deepl").is_err());
     }
 
+    #[tokio::test]
+    async fn unreadable_drive_dpapi_tokens_preserve_read_error_and_local_data() {
+        use crate::google_drive::{DriveError, OAuth, OAuthConfig};
+        let root = std::env::temp_dir().join(format!("lexique-drive-dpapi-{}", std::process::id()));
+        assert!(!root.exists());
+        std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
+        let database = root.join("Lexique-data/db/lexique.sqlite3");
+        std::fs::write(&database, b"local-learning-fixture").unwrap();
+        let store = std::sync::Arc::new(WindowsCredentials::new(&database).unwrap());
+        store.write("deepl", "fixture-translation-key").unwrap();
+        store
+            .write("google_drive_oauth", "fixture-token-record")
+            .unwrap();
+        let path = root.join("Lexique-data/config/service-credentials.json");
+        let mut slots: BTreeMap<String, String> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        // A different DPAPI entropy binding exercises the same failed-decryption boundary.
+        slots.insert(
+            "google_drive_oauth".into(),
+            STANDARD.encode(protect(b"fixture-token-record", "deepl").unwrap()),
+        );
+        std::fs::write(&path, serde_json::to_vec(&slots).unwrap()).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        let oauth = OAuth::new(
+            OAuthConfig::byo("fixture.apps.googleusercontent.com".into()).unwrap(),
+            store.clone(),
+        )
+        .unwrap();
+        let read_error = store.read("google_drive_oauth").unwrap_err();
+        assert_eq!(
+            oauth.access_token().await.unwrap_err(),
+            DriveError::CredentialReadFailed(read_error.into())
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(std::fs::read(&database).unwrap(), b"local-learning-fixture");
+        assert_eq!(
+            store.read("deepl").unwrap().as_deref(),
+            Some("fixture-translation-key")
+        );
+        drop(oauth);
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn slots_survive_updates_and_clear_without_exposing_plaintext() {
         let root = std::env::temp_dir().join(format!("lexique-credentials-{}", std::process::id()));
@@ -32,8 +76,14 @@ mod tests {
         let mut slots: std::collections::BTreeMap<String, String> =
             serde_json::from_slice(&contents).unwrap();
         slots.insert("deepl".into(), "not-valid-base64!".into());
-        std::fs::write(path, serde_json::to_vec(&slots).unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_vec(&slots).unwrap()).unwrap();
         assert!(store.read("deepl").is_err());
+        slots.insert(
+            "deepl".into(),
+            STANDARD.encode(protect(&[0xff, 0xfe], "deepl").unwrap()),
+        );
+        std::fs::write(&path, serde_json::to_vec(&slots).unwrap()).unwrap();
+        assert_eq!(store.read("deepl"), Err("Unreadable credential".into()));
         store.clear("deepl").unwrap();
         assert!(store.read("deepl").unwrap().is_none());
         assert_eq!(
@@ -91,6 +141,7 @@ use windows::Win32::{
         CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
     },
 };
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::translation_store::{CredentialStore, valid_slot};
 
@@ -268,8 +319,11 @@ impl CredentialStore for WindowsCredentials {
                 let encrypted = STANDARD
                     .decode(encoded)
                     .map_err(|_| "Unreadable credential")?;
-                let plain = unprotect(&encrypted, slot)?;
-                String::from_utf8(plain).map_err(|_| "Unreadable credential".into())
+                let mut plain = Zeroizing::new(unprotect(&encrypted, slot)?);
+                String::from_utf8(std::mem::take(&mut *plain)).map_err(|error| {
+                    error.into_bytes().zeroize();
+                    "Unreadable credential".into()
+                })
             })
             .transpose()
     }
@@ -335,7 +389,10 @@ fn crypt(input: &[u8], slot: &str, encrypt: bool) -> Result<Vec<u8>, String> {
         let bytes = if output.cbData == 0 {
             Vec::new()
         } else {
-            std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec()
+            let slice = std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize);
+            let copy = slice.to_vec();
+            slice.zeroize();
+            copy
         };
         let _ = LocalFree(Some(HLOCAL(output.pbData.cast())));
         Ok(bytes)

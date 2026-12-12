@@ -43,18 +43,28 @@ pub fn export_learning_snapshot(
     captured_at: i64,
 ) -> Result<LearningSnapshot, StorageError> {
     let tx = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+    let snapshot = capture_learning_snapshot(&tx, captured_at)?;
+    tx.commit()?;
+    Ok(snapshot)
+}
+
+pub(crate) fn capture_learning_snapshot(
+    tx: &Connection,
+    captured_at: i64,
+) -> Result<LearningSnapshot, StorageError> {
     let ids = rows(
-        &tx,
+        tx,
         "SELECT id FROM vocabulary WHERE record_kind = 'vocabulary' ORDER BY id",
         |r| r.get::<_, i64>(0),
     )?;
-    let mut records = get_batch(&tx, &ids)?;
+    let mut records = get_batch(tx, &ids)?;
     let mut snapshot = LearningSnapshot {
-        snapshot_version: 5,
-        grammar_exchange_identities: crate::grammar_export::grammar_exchange_identities(&tx)?,
-        grammar_records: list_grammar(&tx, "", "created-asc")?,
+        snapshot_version: 6,
+        sync_learning: Some(crate::snapshot_sync::capture(tx)?),
+        grammar_exchange_identities: crate::grammar_export::grammar_exchange_identities(tx)?,
+        grammar_records: list_grammar(tx, "", "created-asc")?,
         grammar_save_operations: rows(
-            &tx,
+            tx,
             "SELECT s.operation, s.request, s.outcome, s.record_id FROM save_operations s JOIN vocabulary v ON v.id = s.record_id WHERE v.record_kind = 'grammar' ORDER BY s.rowid",
             |r| {
                 Ok(SnapshotGrammarSaveOperation {
@@ -65,10 +75,10 @@ pub fn export_learning_snapshot(
                 })
             },
         )?,
-        deleted_grammar_operations: deleted_grammar_operations(&tx)?,
-        categories: learning_categories(&tx)?,
+        deleted_grammar_operations: deleted_grammar_operations(tx)?,
+        categories: learning_categories(tx)?,
         retained_review_usage: rows(
-            &tx,
+            tx,
             "SELECT learning_day, reviewed_at, new_cards, review_cards FROM retained_review_usage ORDER BY learning_day, reviewed_at",
             |r| {
                 Ok(SnapshotRetainedUsage {
@@ -79,13 +89,13 @@ pub fn export_learning_snapshot(
                 })
             },
         )?,
-        identities: Some(learning_identities(&tx)?),
+        identities: Some(learning_identities(tx)?),
         records: ids
             .into_iter()
             .map(|id| records.remove(&id).unwrap())
             .collect(),
         save_operations: rows(
-            &tx,
+            tx,
             "SELECT s.operation,s.request,s.outcome,s.record_id FROM save_operations s JOIN vocabulary v ON v.id = s.record_id WHERE v.record_kind = 'vocabulary' ORDER BY s.rowid",
             |r| {
                 Ok(SnapshotSaveOperation {
@@ -97,7 +107,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         cards: rows(
-            &tx,
+            tx,
             "SELECT id,vocabulary_id,kind FROM review_cards ORDER BY id",
             |r| {
                 Ok(QueueCard {
@@ -108,7 +118,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         progress: rows(
-            &tx,
+            tx,
             "SELECT card_id,revision,state FROM review_progress ORDER BY card_id",
             |r| {
                 Ok(SnapshotProgress {
@@ -119,7 +129,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         ratings: rows(
-            &tx,
+            tx,
             "SELECT operation,card_id,request,before_state,result,reviewed_at,learning_day,quota,queue_before,undo_operation,undo_queue_rebuilt FROM review_ratings ORDER BY rowid",
             |r| {
                 Ok(SnapshotRating {
@@ -162,7 +172,7 @@ pub fn export_learning_snapshot(
                 )
                 .optional()?,
             entries: rows(
-                &tx,
+                tx,
                 "SELECT card_id,position FROM review_queue_entries ORDER BY position",
                 |r| {
                     Ok(SnapshotQueueEntry {
@@ -173,13 +183,13 @@ pub fn export_learning_snapshot(
             )?,
         },
         paused_vocabulary_ids: rows(
-            &tx,
+            tx,
             "SELECT vocabulary_id FROM review_paused ORDER BY vocabulary_id",
             |r| r.get(0),
         )?,
-        batches: batches(&tx)?,
+        batches: batches(tx)?,
         speech_sources: rows(
-            &tx,
+            tx,
             "SELECT semantic_key,spec,context,current_version,pending_version,retain FROM speech_assets ORDER BY semantic_key",
             |r| {
                 Ok(SnapshotSpeechSource {
@@ -193,7 +203,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         speech_owners: rows(
-            &tx,
+            tx,
             "SELECT semantic_key,vocabulary_id FROM speech_owners ORDER BY semantic_key,vocabulary_id",
             |r| {
                 Ok(SnapshotSpeechOwner {
@@ -203,7 +213,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         speech_tasks: rows(
-            &tx,
+            tx,
             "SELECT id,semantic_key,priority,state,attempts,wake_at,deadline_at,cancel_requested,refresh_requested,successor_requested,interactive_requested,execution_generation,demand_class,requested_at,error FROM speech_tasks ORDER BY id",
             |r| {
                 Ok(SnapshotSpeechTask {
@@ -226,7 +236,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         audio_versions: rows(
-            &tx,
+            tx,
             "SELECT locator,semantic_key,content_hash,byte_length,generated_at,created_at,vocabulary_id,expected_revision,generation,sealed,execution_generation,context,verification,gc_state,expires_at,orphan_until FROM speech_versions ORDER BY locator",
             |r| {
                 Ok(SnapshotAudioVersion {
@@ -252,7 +262,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         audio_selections: rows(
-            &tx,
+            tx,
             "SELECT vocabulary_id,current_version,previous_version,previous_until,revision,desired_generation,desired_key,current_generation FROM word_audio_selections ORDER BY vocabulary_id",
             |r| {
                 Ok(SnapshotAudioSelection {
@@ -268,7 +278,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         audio_imports: rows(
-            &tx,
+            tx,
             "SELECT vocabulary_id,state,error FROM word_audio_imports ORDER BY vocabulary_id",
             |r| {
                 Ok(SnapshotAudioImport {
@@ -279,7 +289,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         legacy_audio: rows(
-            &tx,
+            tx,
             "SELECT vocabulary_id,content_hash FROM legacy_speech ORDER BY vocabulary_id",
             |r| {
                 Ok(SnapshotLegacyAudio {
@@ -291,7 +301,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         audio_operations: rows(
-            &tx,
+            tx,
             "SELECT operation,vocabulary_id,semantic_key,generation,refresh FROM word_audio_operations ORDER BY rowid",
             |r| {
                 Ok(SnapshotAudioOperation {
@@ -304,7 +314,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         audio_publications: rows(
-            &tx,
+            tx,
             "SELECT locator,vocabulary_id,expected_revision,generation,execution_generation,error FROM word_audio_publications ORDER BY locator",
             |r| {
                 Ok(SnapshotAudioPublication {
@@ -318,7 +328,7 @@ pub fn export_learning_snapshot(
             },
         )?,
         audio_repairs: rows(
-            &tx,
+            tx,
             "SELECT vocabulary_id,failure_identity,semantic_key,generation,error FROM word_audio_repairs ORDER BY vocabulary_id,failure_identity",
             |r| {
                 Ok(SnapshotAudioRepair {
@@ -331,20 +341,20 @@ pub fn export_learning_snapshot(
             },
         )?,
         preferences: SnapshotPreferences {
-            review: review_settings(&tx)?,
-            review_scope: review_scope(&tx)?,
-            auto_enroll: auto_enroll(&tx)?,
-            speech: speech_preferences(&tx)?,
-            interface: interface_preferences(&tx)?,
+            review: review_settings(tx)?,
+            review_scope: review_scope(tx)?,
+            auto_enroll: auto_enroll(tx)?,
+            speech: speech_preferences(tx)?,
+            interface: interface_preferences(tx)?,
             conjugation: SnapshotConjugationPreferences {
-                mode: conjugation_preferences(&tx)?.mode,
-                block_order: conjugation_block_order(&tx)?,
+                mode: conjugation_preferences(tx)?.mode,
+                block_order: conjugation_block_order(tx)?,
             },
-            vocabulary_sort: sort_preference(&tx)?,
-            grammar_sort: grammar_sort_preference(&tx)?,
-            undo_blocked: crate::review::review_undo_blocked(&tx)?,
+            vocabulary_sort: sort_preference(tx)?,
+            grammar_sort: grammar_sort_preference(tx)?,
+            undo_blocked: crate::review::review_undo_blocked(tx)?,
         },
-        dictionary_catalog: read_dictionary_catalog(&tx)?,
+        dictionary_catalog: read_dictionary_catalog(tx)?,
     };
     if let ReviewScope::Vocabulary { category_ids, .. } = &snapshot.preferences.review_scope {
         let categories: HashSet<_> = snapshot
@@ -363,7 +373,6 @@ pub fn export_learning_snapshot(
     }
     retain_confirmed_speech(&mut snapshot);
     classify_snapshot_audio(&mut snapshot, captured_at);
-    tx.commit()?;
     Ok(snapshot)
 }
 

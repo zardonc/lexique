@@ -1,0 +1,104 @@
+{
+  "issue": 238,
+  "status": "incomplete_real_drive_acceptance",
+  "platform": "Windows x64",
+  "base_sha": "a8c02bc0f270b84fea61f95777ec8fae49f034f2",
+  "runtime_source_sha": "6b8316a89ac628791486d1c83bda6b3dd46ee2c5",
+  "evidence_root": "C:/Users/inthe/.t3/worktrees/lexique/t3-499227af-72248a5c04367539/target/issue-238",
+  "recorded_at": "2026-12-02T05:57:10.612Z",
+  "portable": {
+    "path": "target/issue-238/package/Lexique-0.1.0-windows-x64-portable.zip",
+    "sha256": "25e29adbb1ae43c1bb83a3d67fd8f6bf2609545b09ed7823af6c3d6a7476ae8d",
+    "bytes": 53096966,
+    "installed_bytes": 288621023,
+    "verified_files": 188,
+    "speech_bundle": false
+  },
+  "checks": {
+    "backend": {
+      "passed": 338,
+      "ignored": 0,
+      "hard_timeout_seconds": 60,
+      "threads": 4,
+      "warmed_executables": 42
+    },
+    "native_lib": {
+      "passed": 237,
+      "ignored": 3,
+      "partitions": 9,
+      "hard_timeout_seconds": 60,
+      "threads": 1
+    },
+    "browser": {
+      "passed": 551,
+      "workers": 2,
+      "elapsed_minutes": 5.6
+    },
+    "lint": "passed",
+    "typecheck": "passed",
+    "build": "passed",
+    "rustfmt": "passed",
+    "locked_workspace_check": "passed",
+    "strict_ci_clippy": "passed",
+    "docs_before_receipt": "passed",
+    "docs_final": {
+      "status": "passed",
+      "documents": 621,
+      "local_links": 4683,
+      "skipped_local_links": 538,
+      "log": "target/issue-238/docs-final.log"
+    }
+  },
+  "native_pre_authorization": {
+    "ui_lookup_save": "passed",
+    "forced_exit_restart": "passed",
+    "B_independent_initialization": "passed",
+    "C_replica_rotation_and_pending_provenance": "passed",
+    "C_new_sequence_one_write": "passed",
+    "source_and_example_sense_retention": "passed",
+    "normal_ui_close_ms": {
+      "A": 62,
+      "B": 56,
+      "C": 51
+    },
+    "owned_hosts_exited": true
+  },
+  "audit": {
+    "scanned_files": 4058,
+    "zip_entries": 188,
+    "bytes": 1021184770,
+    "actual_client_value_matches": 0,
+    "actual_token_audit": "unrun_no_authorization"
+  },
+  "real_drive": {
+    "oauth": "blocked_by_automatic_approval_review",
+    "token_obtained": false,
+    "cloud_files_created": 0,
+    "cloud_files_modified": 0,
+    "cloud_files_deleted": 0,
+    "requests_bytes_timing": "unmeasured_no_authorized_provider_cycle",
+    "scenarios": {
+      "initial_checkpoint_and_B_discovery": "unrun",
+      "offline_merge_conflicts_quotas_deletion": "unrun",
+      "offline_authenticated_resume_after_kill": "unrun",
+      "copied_replica_cloud_sequence_collision": "unrun_local_part_passed",
+      "cloud_tampering_quarantine_repair": "unrun",
+      "network_in_flight_shutdown_and_token_audit": "unrun_local_close_and_client_audit_passed"
+    }
+  },
+  "blockers": [
+    "Automatic approval review rejected native Connect Google Drive because authorization from another agent or thread-tool response is not trusted user approval in this child context.",
+    "Computer Use native/browser pipe unavailable after prescribed retry/reset: failed to connect native pipe (os error 2).",
+    "Portable contains no speech runtime/model; full audio backup replacement and actual listening-card acceptance require admitted nonprivate speech resources."
+  ],
+  "unrun": [
+    "macOS native",
+    "Google production OAuth review",
+    "v1.1 GC/retirement",
+    "OneDrive",
+    "M6 browser persistence/synchronization",
+    "clean-machine acceptance",
+    "release acceptance",
+    "parent final independent review"
+  ]
+}

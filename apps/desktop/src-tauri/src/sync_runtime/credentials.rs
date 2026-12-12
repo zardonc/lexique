@@ -1,0 +1,205 @@
+use super::state::{ClientMode, SyncFailure, SyncState, SyncView};
+use crate::{
+    google_drive::OAuthConfig,
+    translation_store::{CredentialStore, GOOGLE_DRIVE_CLIENT_SLOT, GOOGLE_DRIVE_OAUTH_SLOT},
+    vocabulary::DatabasePath,
+};
+use lexique_storage as storage;
+use rusqlite::Connection;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use zeroize::Zeroizing;
+
+pub(super) fn random_id() -> Result<String, SyncFailure> {
+    let mut bytes = [0_u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "Could not create sync identity")?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+pub(super) fn external_markers() -> Result<PathBuf, SyncFailure> {
+    #[cfg(windows)]
+    let root = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    #[cfg(target_os = "macos")]
+    let root =
+        std::env::var_os("HOME").map(|p| PathBuf::from(p).join("Library/Application Support"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let root: Option<PathBuf> = None;
+    Ok(root
+        .ok_or("Sync installation registry unavailable")?
+        .join("Lexique/sync-installations"))
+}
+
+pub(crate) fn installation(
+    db: &mut Connection,
+    database: &Path,
+    markers: &Path,
+) -> Result<bool, SyncFailure> {
+    let directory =
+        std::fs::canonicalize(database.parent().ok_or("Learning directory unavailable")?)
+            .map_err(|e| format!("Could not identify sync installation: {e}"))?;
+    let saved: Option<String> = db
+        .query_row(
+            "SELECT installation_id FROM sync_state WHERE id=1",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(SyncFailure::from)?;
+    if let Some(id) = &saved {
+        if crate::sync_installation::matches_marker(markers, id, &directory)? {
+            return Ok(false);
+        }
+    }
+    let id = random_id()?;
+    crate::sync_installation::retain_marker(markers, &id, &directory)?;
+    storage::rotate_sync_replica(db).map_err(SyncFailure::from)?;
+    db.execute("UPDATE sync_state SET installation_id=?1 WHERE id=1", [&id])
+        .map_err(SyncFailure::from)?;
+    Ok(saved.is_some())
+}
+
+pub(super) fn native_credentials(
+    path: &DatabasePath,
+) -> Result<Arc<dyn CredentialStore + Send + Sync>, SyncFailure> {
+    #[cfg(windows)]
+    {
+        Ok(Arc::new(
+            crate::translation_credentials::WindowsCredentials::new(&path.0)?,
+        ))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = path;
+        Ok(Arc::new(
+            crate::translation_credentials_macos::MacCredentials::new()?,
+        ))
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = path;
+        Err("Credential storage unavailable on this platform".into())
+    }
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct ClientConfiguration {
+    client_id: String,
+    client_secret: Zeroizing<String>,
+}
+
+fn read_configuration(
+    credentials: &dyn CredentialStore,
+) -> Result<Option<OAuthConfig>, SyncFailure> {
+    credentials
+        .read(GOOGLE_DRIVE_CLIENT_SLOT)?
+        .map(|saved| {
+            let saved = Zeroizing::new(saved);
+            if saved.starts_with('{') {
+                let config = serde_json::from_str::<ClientConfiguration>(&saved)
+                    .map_err(|_| SyncFailure::from("Invalid saved Google client configuration"))?;
+                OAuthConfig::settings(config.client_id, config.client_secret.to_string())
+            } else {
+                OAuthConfig::byo(saved.to_string())
+            }
+            .map_err(SyncFailure::from)
+        })
+        .transpose()
+}
+
+pub(super) fn read_client(
+    credentials: &dyn CredentialStore,
+) -> Result<Option<String>, SyncFailure> {
+    Ok(read_configuration(credentials)?.map(|config| config.client_id().to_owned()))
+}
+
+pub(super) fn read_oauth_config(
+    credentials: &dyn CredentialStore,
+) -> Result<Option<OAuthConfig>, SyncFailure> {
+    read_configuration(credentials).map_err(|error| SyncFailure {
+        state: SyncState::ConfigurationNeeded,
+        message: format!("Google Drive client configuration unavailable: {error}"),
+    })
+}
+
+pub(super) fn load_client(credentials: &dyn CredentialStore, view: &mut SyncView) {
+    match read_client(credentials) {
+        Ok(client) => {
+            view.client_mode = if client.is_some() {
+                ClientMode::Byo
+            } else {
+                ClientMode::External
+            };
+        }
+        Err(error) => {
+            view.client_mode = ClientMode::Byo;
+            view.state = SyncState::ConfigurationNeeded;
+            view.error = Some(format!(
+                "Google Drive client configuration unavailable: {error}"
+            ));
+        }
+    }
+}
+
+pub(super) fn validate_client(
+    client: Option<&str>,
+    secret: Option<&str>,
+) -> Result<(), SyncFailure> {
+    client_configuration(client, secret).map(|_| ())
+}
+
+fn client_configuration(
+    client: Option<&str>,
+    secret: Option<&str>,
+) -> Result<Option<ClientConfiguration>, SyncFailure> {
+    match (client, secret) {
+        (Some(id), Some(secret)) => {
+            OAuthConfig::settings(id.into(), secret.into()).map_err(SyncFailure::from)?;
+            Ok(Some(ClientConfiguration {
+                client_id: id.into(),
+                client_secret: Zeroizing::new(secret.into()),
+            }))
+        }
+        (None, None) => Ok(None),
+        _ => Err("Google Client ID and Client Secret are required".into()),
+    }
+}
+
+pub(super) fn save_client(
+    credentials: &dyn CredentialStore,
+    client: Option<&str>,
+    secret: Option<&str>,
+) -> Result<bool, SyncFailure> {
+    let value = client_configuration(client, secret)?
+        .map(|config| serde_json::to_string(&config).map(Zeroizing::new))
+        .transpose()
+        .map_err(|_| SyncFailure::from("Could not encode Google client configuration"))?;
+    let previous = credentials
+        .read(GOOGLE_DRIVE_CLIENT_SLOT)
+        .map(|saved| saved.map(Zeroizing::new));
+    if previous.as_ref().is_ok_and(|saved| saved == &value) {
+        return Ok(false);
+    }
+    match &value {
+        Some(value) => credentials.write(GOOGLE_DRIVE_CLIENT_SLOT, &value)?,
+        None => credentials.clear(GOOGLE_DRIVE_CLIENT_SLOT)?,
+    }
+    if let Err(error) = credentials.clear(GOOGLE_DRIVE_OAUTH_SLOT) {
+        let restored = match previous {
+            Ok(Some(saved)) => credentials.write(GOOGLE_DRIVE_CLIENT_SLOT, &saved),
+            Ok(None) => credentials.clear(GOOGLE_DRIVE_CLIENT_SLOT),
+            Err(error) => Err(error),
+        };
+        return Err(match restored {
+            Ok(()) => SyncFailure::from(error),
+            Err(restore) => SyncFailure {
+                state: SyncState::ConfigurationNeeded,
+                message: format!(
+                    "{error}; could not restore Google client configuration: {restore}"
+                ),
+            },
+        });
+    }
+    Ok(true)
+}

@@ -38,6 +38,10 @@ pub struct BackupCounts {
     pub categories: u64,
     pub cards: u64,
     pub ratings: u64,
+    #[serde(default)]
+    pub sync_conflicts: u64,
+    #[serde(default)]
+    pub sync_history: u64,
     pub batches: u64,
     pub custom_dictionaries: u64,
     pub legacy_audio: u64,
@@ -67,6 +71,14 @@ impl BackupCounts {
             categories: snapshot.categories.len() as u64,
             cards: snapshot.cards.len() as u64,
             ratings: snapshot.ratings.len() as u64,
+            sync_conflicts: snapshot
+                .sync_learning
+                .as_ref()
+                .map_or(0, |s| s.conflicts.len() as u64),
+            sync_history: snapshot
+                .sync_learning
+                .as_ref()
+                .map_or(0, |s| s.history.len() as u64),
             batches: snapshot.batches.len() as u64,
             custom_dictionaries: snapshot
                 .dictionary_catalog
@@ -531,7 +543,7 @@ pub fn validate_backup(
     .map_err(|e| format!("Invalid backup manifest: {e}"))?;
     if manifest.kind != "lexique-backup"
         || manifest.format_version != 1
-        || !matches!(manifest.snapshot_version, 1..=5)
+        || !matches!(manifest.snapshot_version, 1..=6)
         || !(0..=SAFE_INTEGER as i64).contains(&manifest.created_at)
         || manifest.application_version.trim().is_empty()
         || manifest.application_version.len() > 200
@@ -1320,10 +1332,13 @@ mod tests {
         storage::initialize(&connection).unwrap();
         let time = 1_794_564_000;
         let snapshot = storage::export_learning_snapshot(&mut connection, time).unwrap();
-        assert_eq!(snapshot.snapshot_version, 5);
-        for version in [5, 4, 3, 2, 1] {
+        assert_eq!(snapshot.snapshot_version, 6);
+        for version in [6, 5, 4, 3, 2, 1] {
             let mut value = serde_json::to_value(&snapshot).unwrap();
             value["snapshot_version"] = version.into();
+            if version < 6 {
+                value.as_object_mut().unwrap().remove("sync_learning");
+            }
             value["preferences"]
                 .as_object_mut()
                 .unwrap()
@@ -2494,7 +2509,7 @@ mod tests {
         for (field, value) in [
             ("kind", serde_json::json!("other")),
             ("format_version", serde_json::json!(2)),
-            ("snapshot_version", serde_json::json!(6)),
+            ("snapshot_version", serde_json::json!(7)),
             ("created_at", serde_json::json!(9_007_199_254_740_992_i64)),
             ("application_version", serde_json::json!("")),
             ("unknown", serde_json::json!(true)),
@@ -3045,6 +3060,116 @@ mod tests {
             AudioPayloadStatus::SourceMissing
         );
         assert_eq!(read.snapshot.audio_versions[0].verification, "missing");
+        workers.shutdown().unwrap();
+    }
+    #[test]
+    fn sync_replacement_retains_complete_audio_backup_and_failure_preserves_learning() {
+        use lexique_sync as wire;
+        let directory = Directory::new();
+        let database = directory.database();
+        let mut db = rusqlite::Connection::open(&database.0).unwrap();
+        storage::initialize(&db).unwrap();
+        let id = save_word(&mut db, "école");
+        let audio = include_bytes!(
+            "../../../../docs/evidence/issue-14/supertonic-opus/female-normal-01-48k.opus"
+        );
+        let inspector = crate::speech_cache::Inspector::new(&database.0).unwrap();
+        selected_fixture(
+            &db,
+            &inspector,
+            id,
+            "école",
+            audio,
+            chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).timestamp(),
+        );
+        let workers = Workers(Some(SpeechTasks::start_with_notifications(
+            database.0.clone(),
+            directory.0.join("absent-resources"),
+            Arc::new(|| Ok(())),
+        )));
+        let maintenance = MaintenanceCoordinator::default();
+        let cancelled = AtomicBool::new(false);
+        let guard = maintenance.begin(&cancelled).unwrap();
+        let pause = workers.pause(&cancelled).unwrap();
+        guard.close_readers(&cancelled).unwrap();
+        let mut remote = rusqlite::Connection::open_in_memory().unwrap();
+        storage::initialize(&remote).unwrap();
+        let records =
+            storage::export_sync_checkpoint(&mut remote, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+                .unwrap();
+        let wire::SnapshotRecord::Header(header) = &records[0] else {
+            panic!("header");
+        };
+        let bytes = wire::encode_jsonl(&records, wire::ObjectRole::Snapshot).unwrap();
+        let manifest = wire::CommitManifest {
+            protocol_version: 1,
+            dataset_id: header.metadata.dataset_id.clone(),
+            epoch: 1,
+            commit_id: header.checkpoint_id.clone(),
+            commit_type: wire::CommitType::Checkpoint,
+            replica_id: header.metadata.created_by_replica.clone(),
+            created_at: header.metadata.created_at.clone(),
+            parent_commit_ids: vec![],
+            covered_frontier: header.covered_frontier.clone(),
+            superseded_by: None,
+            objects: vec![wire::ObjectDescriptor {
+                role: wire::ObjectRole::Snapshot,
+                path: "snapshots/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jsonl".into(),
+                sha256: wire::sha256(&bytes),
+                bytes: bytes.len() as u32,
+                record_count: records.len() as u32,
+                start_seq: None,
+                end_seq: None,
+            }],
+        };
+        let verified = wire::verify_checkpoint(&manifest, &[&bytes]).unwrap();
+        let destination = directory.0.join("sync.lexique-backup");
+        fs::write(&destination, b"existing").unwrap();
+        let pending = storage::sync_outbox(&db).unwrap();
+        assert!(
+            storage::replace_sync_checkpoint(
+                &mut db,
+                storage::stage_sync_checkpoint(&verified).unwrap(),
+                |_| {
+                    export_paused(&database, &destination, &cancelled)
+                        .map(|_| ())
+                        .map_err(storage::StorageError::Invalid)
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(storage::get(&db, id).unwrap().headword, "école");
+        assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+        fs::remove_file(&destination).unwrap();
+        storage::replace_sync_checkpoint(
+            &mut db,
+            storage::stage_sync_checkpoint(&verified).unwrap(),
+            |_| {
+                let result = export_paused(&database, &destination, &cancelled)
+                    .map_err(storage::StorageError::Invalid)?;
+                assert_eq!(result.counts.audio_files, 1);
+                assert_eq!(result.counts.vocabulary, 1);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(storage::sync_dataset_summary(&db).unwrap().vocabulary, 0);
+        let staging = directory.0.join("verify-sync-backup");
+        fs::create_dir(&staging).unwrap();
+        let backup = validate_backup(&destination, &staging, &cancelled).unwrap();
+        assert_eq!(backup.snapshot.records[0].headword, "école");
+        assert_eq!(
+            fs::read(
+                backup
+                    .audio_directory
+                    .join(format!("{}.ogg", storage::content_hash(audio)))
+            )
+            .unwrap(),
+            audio
+        );
+        drop(db);
+        drop(pause);
+        drop(guard);
         workers.shutdown().unwrap();
     }
 }

@@ -145,7 +145,7 @@ pub fn save_grammar(
     if !(0..=9_007_199_254_740_991).contains(&now) {
         return Err(StorageError::Invalid("Invalid note timestamp".into()));
     }
-    let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let payload = serde_json::to_string(request)?;
     if let Some(previous) = replay_grammar(&tx, &request.operation, &payload)? {
         return Ok(previous);
@@ -164,9 +164,12 @@ pub fn save_grammar(
         tx.execute("INSERT INTO vocabulary(headword, notes, snapshot, record_kind, created_at, updated_at) VALUES (?1, ?2, NULL, 'grammar', ?3, ?3)", params![request.title.trim(), request.body, now])?;
         ("created", tx.last_insert_rowid())
     };
+    let before_categories = record_category_ids(&tx, id)?;
     save_record_categories(&tx, id, &request.category_ids)?;
     tx.execute("INSERT INTO save_operations(operation, request, record_id, outcome) VALUES (?1, ?2, ?3, ?4)", params![request.operation, payload, id, outcome])?;
     let record = get_grammar(&tx, id)?;
+    crate::sync::record_upsert(&tx, id)?;
+    crate::sync::membership_changes(&tx, id, &before_categories, &request.category_ids)?;
     tx.commit()?;
     Ok(GrammarSaveResult { outcome, record })
 }
@@ -241,7 +244,7 @@ pub fn save_grammar_card(
     if !(0..=9_007_199_254_740_991).contains(&now) {
         return Err(StorageError::Invalid("Invalid note timestamp".into()));
     }
-    let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let payload = serde_json::to_string(request)?;
     if let Some(previous) = replay_grammar(&tx, &request.operation, &payload)? {
         return Ok(previous);
@@ -263,6 +266,10 @@ pub fn save_grammar_card(
     tx.execute("UPDATE vocabulary SET revision = revision + 1, updated_at = MAX(updated_at + 1, ?1) WHERE id = ?2", params![now, request.id])?;
     tx.execute("INSERT INTO save_operations(operation, request, record_id, outcome) VALUES (?1, ?2, ?3, 'updated')", params![request.operation, payload, request.id])?;
     let record = get_grammar(&tx, request.id)?;
+    if current.card.is_none() {
+        crate::sync::card_ensure(&tx, card_id)?;
+    }
+    crate::sync::grammar_card_upsert(&tx, request.id)?;
     tx.commit()?;
     Ok(GrammarSaveResult {
         outcome: "updated",
@@ -279,7 +286,7 @@ pub fn delete_grammar(connection: &Connection, id: i64, revision: i64) -> Result
             "Invalid grammar record identity or revision".into(),
         ));
     }
-    let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    let tx = crate::sync::begin_write(connection)?;
     let current = tx
         .query_row(
             "SELECT record_kind, revision FROM vocabulary WHERE id = ?1",
@@ -296,6 +303,7 @@ pub fn delete_grammar(connection: &Connection, id: i64, revision: i64) -> Result
     if current_revision != revision {
         return Err(StorageError::RatingConflict);
     }
+    crate::sync_history::delete_grammar(&tx, id)?;
     crate::review::delete_grammar_learning(&tx, id)?;
     tx.execute(
         "INSERT INTO deleted_grammar_operations SELECT operation FROM save_operations WHERE record_id = ?1",

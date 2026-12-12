@@ -326,6 +326,246 @@ fn preparation_preserves_b_and_ordinary_startup_installs_verified_a() {
 }
 
 #[test]
+fn complete_backup_restores_checkpoint_inactive_history_conflict_text_and_selected_schedule() {
+    use lexique_sync as wire;
+    let fixture = Fixture::new();
+    let mut a = Connection::open_in_memory().unwrap();
+    let mut b = Connection::open_in_memory().unwrap();
+    storage::initialize(&a).unwrap();
+    storage::initialize(&b).unwrap();
+    let note = storage::save_grammar(
+        &a,
+        &storage::GrammarSaveRequest {
+            operation: "seed".into(),
+            id: None,
+            revision: None,
+            title: "Exact backup branches".into(),
+            body: "Base".into(),
+            category_ids: vec![],
+        },
+        100,
+    )
+    .unwrap()
+    .record;
+    let note = storage::save_grammar_card(
+        &a,
+        &storage::GrammarCardRequest {
+            operation: "card".into(),
+            id: note.id,
+            revision: note.revision,
+            question: "Question".into(),
+            answer: "Answer".into(),
+        },
+        101,
+    )
+    .unwrap()
+    .record;
+    let card = note.card.unwrap().id;
+    storage::bind_sync_dataset(&mut b, &storage::sync_state(&a).unwrap().dataset_id, 1).unwrap();
+    storage::apply_sync_operations(&mut b, &storage::sync_outbox(&a).unwrap(), "seed").unwrap();
+    for (db, label, rating, text) in [
+        (&mut a, "a", storage::Rating::Good, "Branch A\nÉcole"),
+        (
+            &mut b,
+            "b",
+            storage::Rating::Easy,
+            "Branch B\n  preserved spaces  ",
+        ),
+    ] {
+        storage::rate_card(
+            db,
+            &storage::RatingRequest {
+                operation: format!("rating-{label}"),
+                card_id: card,
+                expected_revision: 0,
+                rating,
+                now: 1_800_000_100,
+                timezone: "UTC".into(),
+            },
+        )
+        .unwrap();
+        let current = storage::get_grammar(db, note.id).unwrap();
+        storage::save_grammar(
+            db,
+            &storage::GrammarSaveRequest {
+                operation: format!("edit-{label}"),
+                id: Some(note.id),
+                revision: Some(current.revision),
+                title: current.title,
+                body: text.into(),
+                category_ids: vec![],
+            },
+            200,
+        )
+        .unwrap();
+    }
+    storage::apply_sync_operations(&mut a, &storage::sync_outbox(&b).unwrap(), "concurrent")
+        .unwrap();
+    let progress = storage::sync_conflicts(&a)
+        .unwrap()
+        .into_iter()
+        .find(|c| c.entity.entity_kind == wire::EntityKind::Card)
+        .unwrap();
+    storage::resolve_sync_conflict_branch(
+        &mut a,
+        &progress.conflict_id,
+        &progress.branch_b.op_ids[0],
+    )
+    .unwrap();
+    let records =
+        storage::export_sync_checkpoint(&mut a, "11111111111111111111111111111111").unwrap();
+    let wire::SnapshotRecord::Header(header) = &records[0] else {
+        panic!("Missing header")
+    };
+    let bytes = wire::encode_jsonl(&records, wire::ObjectRole::Snapshot).unwrap();
+    let manifest = wire::CommitManifest {
+        protocol_version: 1,
+        dataset_id: header.metadata.dataset_id.clone(),
+        epoch: 1,
+        commit_id: header.checkpoint_id.clone(),
+        commit_type: wire::CommitType::Checkpoint,
+        replica_id: header.metadata.created_by_replica.clone(),
+        created_at: header.metadata.created_at.clone(),
+        parent_commit_ids: vec![],
+        covered_frontier: header.covered_frontier.clone(),
+        objects: vec![wire::ObjectDescriptor {
+            role: wire::ObjectRole::Snapshot,
+            path: format!("snapshots/{}.jsonl", header.checkpoint_id),
+            sha256: wire::sha256(&bytes),
+            bytes: bytes.len() as u32,
+            record_count: records.len() as u32,
+            start_seq: None,
+            end_seq: None,
+        }],
+        superseded_by: None,
+    };
+    let checkpoint = wire::verify_checkpoint(&manifest, &[&bytes]).unwrap();
+    let mut local = Connection::open(&fixture.database.0).unwrap();
+    assert!(matches!(
+        storage::activate_sync_checkpoint(
+            &mut local,
+            storage::stage_sync_checkpoint(&checkpoint).unwrap()
+        )
+        .unwrap(),
+        storage::CheckpointActivation::Installed
+    ));
+    let card_sync = storage::sync_identity(&local, wire::EntityKind::Card, card)
+        .unwrap()
+        .sync_id;
+    let history = storage::sync_card_history(&local, &card_sync).unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(
+        local
+            .query_row("SELECT count(*) FROM review_ratings", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        1,
+        "Unselected checkpoint history is absent from legacy ratings"
+    );
+    let conflicts = storage::sync_conflicts(&local).unwrap();
+    let schedule = serde_json::to_value(storage::review_progress(&local, card).unwrap()).unwrap();
+    local
+        .execute(
+            "UPDATE sync_state SET drive_folder_id='fixture-provider-binding' WHERE id=1",
+            [],
+        )
+        .unwrap();
+    local.execute("INSERT INTO app_metadata(key,value) VALUES('sync-account-email','fixture-provider-account')",[]).unwrap();
+    local.close().unwrap();
+    let workers = fixture.workers();
+    let maintenance = MaintenanceCoordinator::default();
+    let cancelled = AtomicBool::new(false);
+    let archive = fixture.root.0.join("complete.lexique-backup");
+    export_backup_to_new_file(
+        &fixture.database,
+        &workers,
+        &maintenance,
+        &archive,
+        "complete-export",
+        &cancelled,
+        |_| {},
+    )
+    .unwrap();
+    let stage = prepare_preview(
+        &archive,
+        fixture.database.0.parent().unwrap(),
+        true,
+        &cancelled,
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(stage.manifest().snapshot_version, 6);
+    assert_eq!(stage.preview().counts.sync_history, 2);
+    let staged = Connection::open(stage.database()).unwrap();
+    let payload = serde_json::to_string(
+        &storage::export_learning_snapshot(
+            &mut Connection::open(stage.database()).unwrap(),
+            1_800_000_200,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(!payload.contains("fixture-provider"));
+    assert_eq!(
+        storage::sync_card_history(&staged, &card_sync).unwrap(),
+        history
+    );
+    assert_eq!(storage::sync_conflicts(&staged).unwrap(), conflicts);
+    staged.close().unwrap();
+    crate::restore::prepare_normal(
+        &fixture.database,
+        &workers,
+        &maintenance,
+        stage,
+        "complete-restore",
+        || workers.shutdown(),
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(
+        crate::restore::recover_startup(&fixture.database, |_| Ok(())).state,
+        crate::restore::StartupPhase::CleanupRequired
+    );
+    let mut restored = Connection::open(&fixture.database.0).unwrap();
+    assert_eq!(
+        storage::sync_card_history(&restored, &card_sync).unwrap(),
+        history
+    );
+    assert_eq!(storage::sync_conflicts(&restored).unwrap(), conflicts);
+    assert_eq!(
+        serde_json::to_value(storage::review_progress(&restored, card).unwrap()).unwrap(),
+        schedule
+    );
+    assert_eq!(
+        storage::review_availability(&restored, card, 1_800_100_000, "UTC")
+            .unwrap()
+            .reason
+            .as_deref(),
+        Some("sync_conflict")
+    );
+    assert!(
+        restored
+            .query_row(
+                "SELECT drive_folder_id FROM sync_state WHERE id=1",
+                [],
+                |r| r.get::<_, Option<String>>(0)
+            )
+            .unwrap()
+            .is_none()
+    );
+    storage::resolve_sync_conflict(
+        &mut restored,
+        &conflicts[0].conflict_id,
+        conflicts[0].branch_b.value.clone(),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(storage::review_progress(&restored, card).unwrap()).unwrap(),
+        schedule
+    );
+}
+
+#[test]
 fn uncommitted_install_failure_restores_complete_b_and_keeps_the_preserved_copies() {
     let fixture = Fixture::new();
     let mut connection = Connection::open(&fixture.database.0).unwrap();

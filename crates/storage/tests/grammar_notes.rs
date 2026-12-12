@@ -577,6 +577,7 @@ fn older_restores_keep_deleted_operations_and_restored_receipts_remain_replayabl
             "categories",
             "retained_review_usage",
             "identities",
+            "sync_learning",
         ] {
             value.as_object_mut().unwrap().remove(field);
         }
@@ -858,7 +859,7 @@ fn complete_backup_restores_notes_classification_quota_undo_and_identity_waterma
     }
     delete_grammar(&connection, notes[2].id, notes[2].revision).unwrap();
     let snapshot = export_learning_snapshot(&mut connection, now + 2).unwrap();
-    assert_eq!(snapshot.snapshot_version, 5);
+    assert_eq!(snapshot.snapshot_version, 6);
     let bytes = serde_json::to_vec(&snapshot).unwrap();
     let content = String::from_utf8(bytes.clone()).unwrap();
     assert!(!content.contains("removed-grammar-body-distinct"));

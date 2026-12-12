@@ -213,7 +213,7 @@ fn empty_snapshot_contains_the_complete_portable_contract() {
         .unwrap();
     let snapshot = export_learning_snapshot(&mut connection, 1_800_000_000).unwrap();
     let value = serde_json::to_value(snapshot).unwrap();
-    assert_eq!(value["snapshot_version"], 5);
+    assert_eq!(value["snapshot_version"], 6);
     for collection in [
         "records",
         "save_operations",
@@ -272,7 +272,11 @@ fn empty_snapshot_contains_the_complete_portable_contract() {
             .len(),
         3
     );
-    assert_eq!(value.as_object().unwrap().len(), 28);
+    assert_eq!(
+        value["sync_learning"],
+        serde_json::json!({"identities":[],"history":[],"conflicts":[],"aliases":[],"tombstones":[],"retained_usage":[]})
+    );
+    assert_eq!(value.as_object().unwrap().len(), 29);
     assert!(!value.to_string().contains("secret-device-path"));
 }
 
@@ -329,6 +333,7 @@ fn old_save_requests_and_unknown_example_sources_keep_their_original_meaning() {
     let snapshot = export_learning_snapshot(&mut connection, 1_800_000_000).unwrap();
     let mut value = serde_json::to_value(snapshot).unwrap();
     value["snapshot_version"] = serde_json::json!(1);
+    value.as_object_mut().unwrap().remove("sync_learning");
     value["dictionary_catalog"]["entries"]
         .as_array_mut()
         .unwrap()

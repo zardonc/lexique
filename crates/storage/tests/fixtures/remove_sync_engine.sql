@@ -1,0 +1,17 @@
+DROP TABLE sync_upload_ids;
+DROP TABLE sync_cycle_history;
+DROP TABLE sync_media_anomalies;
+ALTER TABLE sync_state DROP COLUMN installation_id;
+DROP TRIGGER sync_note_lock;
+DROP TRIGGER sync_note_delete_lock;
+DROP TRIGGER sync_grammar_card_lock;
+DROP TRIGGER sync_progress_lock;
+DROP TRIGGER sync_progress_insert_lock;
+DROP TRIGGER sync_category_lock;
+DROP TRIGGER sync_conflict_queue_insert;
+DROP TRIGGER sync_conflict_queue_update;
+DROP VIEW sync_locked_cards;
+DROP TABLE sync_operation_records;
+DROP TABLE sync_verified_commits;
+ALTER TABLE sync_batches DROP COLUMN manifest_json;
+ALTER TABLE sync_batches DROP COLUMN snapshot_jsonl;

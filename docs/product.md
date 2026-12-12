@@ -86,7 +86,7 @@ Tauri 2 / TypeScript / Rust / SQLite 为已接受的暂定方案 A。这里选�
 
 2026-11-02 同步方向更新：应用统一负责查看、编辑和裁决；后台限频批量同步，已确认操作在下一次上传前也须本地持久保存。此要求替代允许人工编辑 Sheets 及在表格 / SQLite 两端维护数据的旧目标。推荐桌面 SQLite + 事务 outbox，JSON 清单 + 不可变 JSONL 交换；M6 由 IndexedDB 宿主提交业务状态及 outbox，WASM 继续执行共享调度。CSV / XLSX / PDF 可作按需查看导出，不参与自动回写。见[格式评估](sync-format-evaluation.md)、[同步设计](sync-design.md)和[总规格 #1](https://github.com/zardonc/lexique/issues/1)。
 
-2026-12-01 第一版云端同步规格确认：v1 仅接入 Google Drive，面向多台桌面端双向批量同步（S0–S3 + 只增不删的基础检查点）；使用 `drive.file` 与可见专用文件夹、官方内置 OAuth（支持 BYO Client ID）、明文 JSON/JSONL + SHA-256 校验、显式冲突裁决与跨端额度合并；自动滚动 GC 与设备退役排入 v1.1，协议预留后续删除与加密演进位。当前尚未实施，详见 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)、[v1 规格](google-drive-sync-v1-spec.md)与[分片实施计划](google-drive-sync-v1-plan.md)。
+2026-12-01 第一版云端同步规格确认，并已在同步分支实施（尚未合并发布主线）：v1 仅接入 Google Drive，面向多台桌面端双向批量同步（S0–S3 + 只增不删的基础检查点）；使用 `drive.file` 与可见专用文件夹、内置默认凭据（支持在默认折叠的「高级设置」中填写自定义凭据）、明文 JSON/JSONL + SHA-256 校验、显式冲突裁决与跨端额度合并；自动滚动 GC 与设备退役排入 v1.1，协议预留后续删除与加密演进位。2026-12-11，用户确认内置指定 OAuth 配置的 Windows x64 Lite 包（源码 `985a8b6`）多设备测试通过；完整音频、macOS 实机、干净机器与正式发行仍按各自门槛验收，见[多设备验收记录](evidence/issue-238/multidevice-2026-12-11.md)、[ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)、[v1 规格](google-drive-sync-v1-spec.md)与[分片实施计划](google-drive-sync-v1-plan.md)。
 
 ## v0.1.0-beta.1 发布准备
 

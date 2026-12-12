@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-02",
+  "platform": "Windows x64",
+  "base_commit": "22c942469dfa1a96335553e286442412abcf5f51",
+  "source_commit": "e866cded7bbcf06a7229e08c584e28ff65d97465",
+  "branch": "t3/fix-issue-231-review-findings",
+  "worktree": "C:/Users/inthe/.t3/worktrees/lexique/t3-1ad17931-c500e1acf0cfa9f5",
+  "local_integration": "feat/google-drive-sync-v1",
+  "integration_merge": "Already up to date at the base commit",
+  "toolchain": { "cargo": "1.99.1", "pnpm": "11.25.0", "python": "3.14.10", "shell": "PowerShell 7", "compiler": "MSVC amd64" },
+  "backup_contract": { "physical_schema": 24, "snapshot_written": 6, "snapshot_readable": [1, 2, 3, 4, 5, 6], "older_reader_accepts_v6": false },
+  "findings": {
+    "standards": {
+      "S1": { "status": "fixed", "tests": ["sync_remote replacement/restart/backup failure", "sync-replacement renderer uncertain requests/cancellation", "replacement incremental-download failure"] },
+      "S2": { "status": "fixed", "tests": ["sync_engine exact committed learning roundtrip", "snapshot_admission strict v6 references", "required resolution marker rejection", "native complete archive export/preview/startup restore"] }
+    },
+    "specification": {
+      "P1_1": { "status": "fixed", "tests": ["three-replica deletion/rating/replay convergence", "deleted-card offline undo", "explicit deletion resolution and complete restore"] },
+      "P1_2": { "status": "fixed", "tests": ["vocabulary and grammar membership saved-draft guards", "bulk add/remove", "effective changes versus concurrent no-op edges"] },
+      "P2_3": { "status": "fixed", "tests": ["native fresh-root HTTP request contract", "native just-created root reuse", "renderer independent-dataset request"] },
+      "P2_4": { "status": "fixed", "tests": ["native empty SQLite complete-checkpoint plus incremental initialization", "no uploads/nonempty/deletion guards/missing and corrupt checkpoints", "renderer automatic empty-device initialization and multiple-root selector"] }
+    }
+  },
+  "checks": [
+    { "command": "pnpm rust:test:build", "status": "passed", "prepared_executables": 42, "log": "target/review-fixes-backend-preparation-final.log" },
+    { "command": "node scripts/test-rust.mjs --warmup", "status": "passed", "prepared_executables": 42, "log": "target/review-fixes-immediate-warmup-final.log" },
+    { "command": "pnpm test:rust", "status": "passed", "tests": 345, "wall_seconds": 51.9141491, "hard_limit_seconds": 60, "threads": 4, "RUST_TEST_NOCAPTURE": "1", "database_path": "unchanged default", "v03_100_card_transaction_ms": [74.9137, 78.9892, 68.9603], "log": "target/review-fixes-backend-final.log" },
+    { "command": "cargo test --locked --release -p lexique-desktop --lib --no-run", "status": "passed", "log": "target/review-fixes-native-final-build.log" },
+    { "command": "node scripts/test-rust.mjs --desktop-lib <focused filter> --test-threads=1", "status": "passed", "tests": 4, "filters": ["google_drive::tests::independent_connection_", "sync_runtime::tests::empty_bootstrap_", "restore_tests::complete_backup_restores_checkpoint_"], "logs": ["target/review-fixes-native-root.log", "target/review-fixes-native-bootstrap.log", "target/review-fixes-native-complete-backup.log"], "source_note": "Executed before the final strict resolution-marker change; all four tests also passed in final full native partitions." },
+    { "command": "pnpm test:desktop:lib", "status": "passed", "tests": 241, "intentional_helper_ignores": 3, "partition_hard_limit_seconds": 60, "partition_threads": 1, "partition_passed": [171, 7, 22, 19, 1, 1, 1, 1, 18], "partition_test_seconds": [36.51, 12.01, 6.45, 15.98, 10.35, 4.14, 6.48, 13.06, 20.91], "log": "target/review-fixes-native-final.log" },
+    { "command": "pnpm lint", "status": "passed", "log": "target/review-fixes-lint.log" },
+    { "command": "pnpm typecheck", "status": "passed", "log": "target/review-fixes-typecheck.log" },
+    { "command": "pnpm build", "status": "passed", "log": "target/review-fixes-build.log" },
+    { "command": "pnpm test:e2e --workers=4", "status": "passed", "tests": 556, "log": "target/review-fixes-browser-final.log", "source_note": "Full behavioral suite passed before final backup-label wording and Rust-only reader/fixture changes; frontend lint/typecheck/build followed the label update." },
+    { "command": "pnpm --filter @lexique/desktop test:e2e backup.spec.ts backup-preview.spec.ts sync-settings.spec.ts sync-replacement.spec.ts --config ../../target/review-fixes-playwright.config.ts --workers=4", "status": "passed", "tests": 97, "seconds": 38.4, "source_commit": "e866cded7bbcf06a7229e08c584e28ff65d97465", "browser": "installed Microsoft Edge", "port": 1432, "log": "target/review-fixes-browser-source-commit.log", "configuration_note": "Temporary ignored config changes only the server port and resolves the original test directory; all test/server timeouts and assertions remain unchanged. Primary Vite on port1420 was preserved; task server exited." },
+    { "command": "cargo fmt --all --check", "status": "passed", "log": "target/review-fixes-fmt.log" },
+    { "command": "cargo check --locked --workspace", "status": "passed", "log": "target/review-fixes-workspace.log", "warnings": "Existing native warnings retained." },
+    { "command": "cargo clippy --locked -p lexique-core -p lexique-storage -p lexique-dictionary --all-targets -- -D warnings", "status": "passed", "log": "target/review-fixes-clippy.log" },
+    { "command": "pnpm test:docs", "status": "passed", "documents": 622, "local_links": 4695, "problems": 0, "log": "target/review-fixes-docs.log" },
+    { "command": "git diff --check", "status": "passed" }
+  ],
+  "retained_failed_attempts": [
+    { "log": "target/review-fixes-backend-v03-failure.log", "result": "V03 transaction107.5632ms exceeded100ms; cause unconfirmed." },
+    { "log": "target/review-fixes-backend-hard60-failure.log", "result": "Prior full backend run exceeded unchanged hard60; cause unconfirmed." },
+    { "log": "target/review-fixes-backend-v03-final-failure.log", "result": "V03 transaction146.2017ms exceeded100ms; cause unconfirmed." },
+    { "log": "target/review-fixes-v03-final-focused.log", "result": "Isolated V03 transaction139.1977ms exceeded100ms; cause unconfirmed." },
+    { "log": "target/review-fixes-backend-legacy-fixture-failure.log", "result": "Corrected v6 fixture version/field expectations." },
+    { "log": "target/review-fixes-backend-empty-contract-failure.log", "result": "Corrected exact v6 empty payload expectations." },
+    { "log": "target/review-fixes-backend-migration-fixture-failure.log", "result": "Corrected explicit schema21 sync-removal fixture expectations; all legacy learning assertions retained." },
+    { "log": "target/review-fixes-native-root-fixture-failure.log", "result": "Corrected mocked dataset metadata root ownership." },
+    { "log": "target/review-fixes-native-preservation-fixture-failure.log", "result": "Corrected expected CSV new/updated identities; all retained collection comparisons preserved." },
+    { "log": "target/review-fixes-bootstrap-native.log", "result": "Native attempt entered compilation inside hard60 and timed out; final native compilation and execution separated." },
+    { "log": "target/review-fixes-backup-native.log", "result": "Interrupted native compilation attempt; final native execution passed." },
+    { "log": "target/review-fixes-browser-port-failure.log", "result": "Stopped before assertions because unrelated primary Vite occupied1420; temporary port1432 run passed." },
+    { "log": "target/review-fixes-docs-before-stage.log", "result": "Tracked-link checker rejected the unstaged new README target; validation passed after staging the new evidence files." }
+  ],
+  "unavailable_original_output": "First full grammar-import fixture failure log was overwritten; corrected focused output remains in target/review-fixes-grammar-import.log.",
+  "delivery": { "push": false, "pr_changed": false, "issues_closed": false, "worktrees_removed": false, "primary_files_modified_or_staged": false },
+  "acceptance_limits": {
+    "actual_oauth_or_drive_operations": "not performed; previous automatic approval rejection remains and fresh user approval is pending",
+    "real_drive_six_scenarios": "unrun",
+    "hearing_card_full_audio": "unrun",
+    "other_platforms_clean_machine_release": "unrun",
+    "old_zip_source": "6b8316a89ac628791486d1c83bda6b3dd46ee2c5",
+    "old_zip_status": "stale; rebuild and new acceptance evidence required",
+    "review_state": "draft; independent review and external acceptance remain with the parent task"
+  }
+}

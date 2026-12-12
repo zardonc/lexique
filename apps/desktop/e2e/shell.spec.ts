@@ -31,7 +31,7 @@ test('grouped navigation, command bar and settings stay keyboard accessible', as
   await expect(page.locator('input[name="interface-theme"]').first()).toHaveValue('neo_ink');
   await expect(page.locator('input[name="interface-theme"]').first()).toHaveAccessibleName('新中式水墨');
   const tabs = page.locator('.settings-menu');
-  await expect(tabs.getByRole('tab')).toHaveCount(7);
+  await expect(tabs.getByRole('tab')).toHaveCount(8);
   await tabs.getByRole('tab', { name: '界面', exact: true }).focus();
   await page.keyboard.press('ArrowDown');
   await expect(tabs.getByRole('tab', { name: '词典与资源', exact: true })).toHaveAttribute('aria-selected', 'true');

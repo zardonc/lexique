@@ -37,6 +37,12 @@ import { ToastProvider, useToast } from './components/ui/toast';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { conjugationMessages } from './conjugation-content';
 import { WindowTitlebar } from './window-titlebar';
+import { useSync } from './use-sync';
+import { useSyncConflicts } from './use-sync-conflicts';
+import { SyncSettings } from './sync-settings';
+import { SyncSidebar } from './sync-sidebar';
+import { SyncConflicts } from './sync-conflicts';
+import { syncMessages } from './sync-content';
 
 const languageTags = { zh: 'zh-CN', en: 'en', fr: 'fr' } as const;
 
@@ -79,13 +85,16 @@ function useLearningState(runtime: RuntimeAdapter) {
   }, []);
   const [notesBusy, setNotesBusy] = useState(false), [categoryVersion, setCategoryVersion] = useState(0), [mutationError, setMutationError] = useState('');
   const batch = useBatchReview(runtime);
+  const sync = useSync(runtime, batch.reset);
+  const syncConflicts = useSyncConflicts(runtime, sync);
+  const [settingsGroup, setSettingsGroup] = useState('interface');
   const [reviewVersion, setReviewVersion] = useState(0);
   const reviewChanged = () => setReviewVersion((value) => value + 1);
   const text = messages[locale], notebookText = notebookMessages[locale];
   const notebook = useNotebook(runtime);
   const grammar = useGrammarNotebook(runtime), categories = useLearningCategories(runtime, categoryVersion);
-  const clearEditors = () => { notebook.clear(); grammar.clear(); };
-  const editor = { ...(grammar.editor ? grammar : notebook), busy: notebook.busy || grammar.busy, clear: clearEditors };
+  const clearEditors = () => { notebook.clear(); grammar.clear(); syncConflicts.clear(); };
+  const editor = { ...(syncConflicts.selected ? syncConflicts : grammar.editor ? grammar : notebook), busy: notebook.busy || grammar.busy || sync.busy, clear: clearEditors };
   const guard = useLeaveGuard(runtime, editor, batch.working || notesBusy);
   const scopeChange = (action: () => void) => guard.request(() => { clearEditors(); action(); });
   const navigation = useLookupNavigation(scopeChange);
@@ -102,9 +111,16 @@ function useLearningState(runtime: RuntimeAdapter) {
   };
   const page = navigation.page;
   const selection = useSelectionInput(runtime, { page, locale }, navigation.openInput);
+  useEffect(() => {
+    if (sync.version === 0) return;
+    setCategoryVersion((value) => value + 1); reviewChanged();
+    if (!editor.dirty) void Promise.all([notebook.refresh(), grammar.refresh()]);
+  }, [sync.version]);
   useEffect(() => { document.documentElement.lang = languageTags[locale]; }, [locale]);
   return { preferences, locale, theme, collapsed, backupPaused, notesBusy, mutationError, reviewVersion, reviewChanged, text, notebookText,
     notebook, grammar, categories, editor, guard, navigation, page, selection, mutate, scopeChange, batch, setBackupPaused,
+    sync, syncConflicts, settingsGroup, setSettingsGroup,
+    openSyncSettings: () => scopeChange(() => { setSettingsGroup('sync'); navigation.changePage(7); }),
     toggleCollapsed: () => setCollapsed((value) => !value) };
 }
 
@@ -128,6 +144,7 @@ function LearningPage({ runtime, state, onDetail }: { readonly runtime: RuntimeA
   if (page === 3) return <ReviewQueuePanel runtime={runtime} locale={locale} text={notebookText} />;
   if (page === 5) return null;
   if (page === 7) return null;
+  if (page === 8) return <SyncConflicts runtime={runtime} editor={state.syncConflicts} sync={state.sync} locale={locale} beforeChange={guard.request} />;
   return <div className="empty-state"><p>{text.pending[page]}</p></div>;
 }
 
@@ -169,11 +186,13 @@ function LearningContent({ runtime, state, restore }: {
   readonly runtime: RuntimeAdapter; readonly state: ReturnType<typeof useLearningState>; readonly restore: FormalRestore;
 }) {
   const { page, locale, text, preferences, backupPaused, notesBusy, scopeChange, batch, navigation, selection, notebookText } = state;
-  const [inputOpened, setInputOpened] = useState(false), [settingsGroup, setSettingsGroup] = useState('interface');
+  const [inputOpened, setInputOpened] = useState(false);
+  const { settingsGroup, setSettingsGroup } = state;
   useEffect(() => { if (page === 5) setInputOpened(true); }, [page]);
   return <section className="page-content" aria-labelledby="main-page-heading">
     <SettingsShell runtime={runtime} locale={locale} text={text} preferences={preferences} visible={page === 7} disabled={backupPaused || notesBusy}
-      group={settingsGroup} onGroup={setSettingsGroup} backup={<BackupSettings runtime={runtime} locale={locale} beforeStart={scopeChange} onPause={state.setBackupPaused} onResolved={batch.confirmPending} visible={page === 7 && settingsGroup === 'backup'} restore={restore} />} />
+      group={settingsGroup} onGroup={setSettingsGroup} sync={<SyncSettings runtime={runtime} sync={state.sync} locale={locale} visible={page === 7 && settingsGroup === 'sync'} onConflicts={() => navigation.changePage(8)} />}
+      backup={<BackupSettings runtime={runtime} locale={locale} beforeStart={scopeChange} onPause={state.setBackupPaused} onResolved={batch.confirmPending} visible={page === 7 && settingsGroup === 'backup'} restore={restore} />} />
     <fieldset className="backup-controls" disabled={backupPaused || notesBusy}>
       <LearningPanels runtime={runtime} state={state} />
       {inputOpened && <div hidden={page !== 5}><LookupInputPanel runtime={runtime} locale={locale} selection={selection.input} onCancel={selection.cancel} onDictionary={navigation.openDictionaryResult}
@@ -194,10 +213,11 @@ function LearningApp({ runtime, startup, restore }: { readonly runtime: RuntimeA
     <div className="app-header"><WindowTitlebar runtime={runtime} locale={locale}>
       <Button className="nav-toggle" variant="ghost" size="icon" disabled={backupPaused || notesBusy} aria-label={collapsed ? text.expand : text.collapse} aria-expanded={!collapsed} onClick={state.toggleCollapsed}><ToggleIcon size={18} aria-hidden="true" /></Button>
     </WindowTitlebar><fieldset className="backup-controls" disabled={backupPaused || notesBusy}><Header text={text} preferences={preferences} navigation={navigation} onLocal={selection.local} selectionError={selection.error} /></fieldset></div>
-    <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage} />
+    <Navigation text={text} selected={page} collapsed={collapsed} disabled={backupPaused || notesBusy} onSelect={navigation.changePage}
+      footer={<SyncSidebar sync={state.sync} locale={locale} localeReady={!preferences.disabled} disabled={backupPaused || notesBusy} onSettings={state.openSyncSettings} onConflicts={() => navigation.changePage(8)} />} />
     <div className="workspace">
       <main id="main-content" tabIndex={-1}>
-        {page !== 5 && <h1 id="main-page-heading">{text.modules[page]}</h1>}<StartupFeedback runtime={runtime} status={startup} locale={locale} />
+        {page !== 5 && <h1 id="main-page-heading">{page === 8 ? syncMessages[locale].conflicts : text.modules[page]}</h1>}<StartupFeedback runtime={runtime} status={startup} locale={locale} />
         <LearningContent runtime={runtime} state={state} restore={restore} /><RuntimeStatusPanel runtime={runtime} text={text} />
       </main>
     </div>

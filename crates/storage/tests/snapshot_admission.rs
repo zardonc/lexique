@@ -1870,7 +1870,7 @@ fn snapshot_types_domains_collections_and_identities_are_strict() {
     let baseline = strict_fixture();
     for (path, value) in [
         ("/snapshot_version", json!("1")),
-        ("/snapshot_version", json!(6)),
+        ("/snapshot_version", json!(7)),
         ("/records/0/id", json!(1.0)),
         ("/records/0/created_at", json!(9_007_199_254_740_992_i64)),
         ("/records/0/reference/sha256", json!("A".repeat(64))),
@@ -1961,4 +1961,31 @@ fn snapshot_types_domains_collections_and_identities_are_strict() {
             "required array {field} cannot be omitted"
         );
     }
+}
+
+#[test]
+fn committed_review_history_rejects_missing_undo_targets_and_identity_mappings() {
+    let baseline = strict_fixture();
+    let mut missing_target = baseline.clone();
+    let undo = missing_target["sync_learning"]["history"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|h| h["record"]["record_type"] == "undo")
+        .unwrap();
+    undo["record"]["payload"]["undo"]["rating_op_id"] = "missing-rating".into();
+    assert!(
+        read_value(&missing_target).is_err(),
+        "Committed undo must reference its saved rating"
+    );
+    let mut missing_mapping = baseline.clone();
+    missing_mapping["sync_learning"]["identities"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert!(read_value(&missing_mapping).is_err());
+    let mut unsupported_history = baseline.clone();
+    unsupported_history["sync_learning"]["history"][0]["record"] =
+        json!({"record_type":"deleted_grammar_operation","payload":"arbitrary"});
+    assert!(read_value(&unsupported_history).is_err());
 }

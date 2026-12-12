@@ -48,8 +48,8 @@
 .interface-settings label { display: grid; gap: 10px; margin-bottom: 22px; font-size: 14px; }
 .app [hidden] { display: none !important; }
 .app button { min-height: 40px; }
-:where(.app) button:not(.lx-button) { padding: 8px 12px; border: 1px solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); color: var(--lx-text); }
-:where(.app) button:not(.lx-button):hover:not(:disabled) { background: var(--lx-surface-high); }
+:where(.app) button:not(.lx-button, [data-slot='tabs-trigger']) { padding: 8px 12px; border: 1px solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); color: var(--lx-text); }
+:where(.app) button:not(.lx-button, [data-slot='tabs-trigger']):hover:not(:disabled) { background: var(--lx-surface-high); }
 .app button:disabled, .app button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 .success-toast { position: fixed; inset: auto 20px 20px auto; margin: 0; z-index: 80; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 40px); padding: 12px 16px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); color: var(--lx-text); box-shadow: var(--lx-shadow); animation: lx-enter var(--lx-dur-fast) var(--lx-ease); }
 .success-toast p { margin: 0; overflow-wrap: anywhere; font-size: 14px; }
