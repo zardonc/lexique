@@ -1,7 +1,5 @@
-use crate::{
-    google_drive::{DriveError, GoogleDriveStore},
-    vocabulary::DatabasePath,
-};
+use super::connection::{open_database, set_metadata};
+use crate::google_drive::{DriveError, GoogleDriveStore};
 use lexique_storage as storage;
 use lexique_sync as wire;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
@@ -57,7 +55,7 @@ pub(super) fn update_inventory(
 }
 
 pub(super) fn retain_anomaly(database: &Path, path: &str, reason: &str) -> Result<(), String> {
-    let db = crate::vocabulary::open(&DatabasePath(database.to_owned()))?;
+    let db = open_database(database)?;
     db.execute("INSERT INTO sync_media_anomalies(path,reason) VALUES(?1,?2) ON CONFLICT(path) DO UPDATE SET reason=excluded.reason", params![path,reason]).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -71,8 +69,7 @@ impl wire::RemoteSyncStore for DurableDrive {
     ) -> Result<wire::RemotePage, Self::Error> {
         let key = format!("{INVENTORY_PREFIX}{}", self.folder);
         let json: Option<String> = {
-            let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
-                .map_err(DurableError::Storage)?;
+            let db = open_database(&self.database).map_err(DurableError::Storage)?;
             db.query_row("SELECT value FROM app_metadata WHERE key=?1", [&key], |r| {
                 r.get(0)
             })
@@ -109,12 +106,11 @@ impl wire::RemoteSyncStore for DurableDrive {
         };
         let json =
             serde_json::to_string(&inventory).map_err(|e| DurableError::Storage(e.to_string()))?;
-        let mut db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
-            .map_err(DurableError::Storage)?;
+        let mut db = open_database(&self.database).map_err(DurableError::Storage)?;
         let tx = db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| DurableError::Storage(e.to_string()))?;
-        tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,json]).map_err(|e| DurableError::Storage(e.to_string()))?;
+        set_metadata(&tx, &key, &json).map_err(|e| DurableError::Storage(e.to_string()))?;
         tx.execute(
             "UPDATE sync_state SET drive_changes_page_token=?1 WHERE id=1 AND drive_folder_id=?2",
             params![inventory.token, self.folder],
@@ -156,8 +152,7 @@ impl wire::RemoteSyncStore for DurableDrive {
         bytes: &[u8],
     ) -> Result<wire::PutOutcome, Self::Error> {
         let existing = {
-            let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
-                .map_err(DurableError::Storage)?;
+            let db = open_database(&self.database).map_err(DurableError::Storage)?;
             db.query_row(
                 "SELECT file_id FROM sync_upload_ids WHERE folder_id=?1 AND path=?2",
                 params![self.folder, path],
@@ -170,8 +165,7 @@ impl wire::RemoteSyncStore for DurableDrive {
             id
         } else {
             let id = self.store.generate_id().await?;
-            let mut db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
-                .map_err(DurableError::Storage)?;
+            let mut db = open_database(&self.database).map_err(DurableError::Storage)?;
             let tx = db
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|e| DurableError::Storage(e.to_string()))?;

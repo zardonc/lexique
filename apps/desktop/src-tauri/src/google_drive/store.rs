@@ -89,7 +89,7 @@ impl GoogleDriveStore {
     }
 
     pub(crate) fn bind(mut self, folder_id: &str) -> Result<Self, DriveError> {
-        if !valid_id(folder_id) {
+        if !valid_drive_file_id(folder_id) {
             return Err(DriveError::InvalidInput);
         }
         self.root = Some(folder_id.into());
@@ -106,7 +106,7 @@ impl GoogleDriveStore {
                     .app_properties
                     .get("lexique_dataset_id")
                     .ok_or(DriveError::InvalidResponse)?;
-                if !valid_id(&file.id)
+                if !valid_drive_file_id(&file.id)
                     || file.mime_type != FOLDER
                     || file.trashed
                     || file.app_properties.get("lexique_role").map(String::as_str)
@@ -265,7 +265,7 @@ impl GoogleDriveStore {
                 &[("count", "1"), ("space", "drive"), ("type", "files")],
             )
             .await?;
-        if ids.ids.len() != 1 || !valid_id(&ids.ids[0]) {
+        if ids.ids.len() != 1 || !valid_drive_file_id(&ids.ids[0]) {
             return Err(DriveError::InvalidResponse);
         }
         Ok(ids.ids[0].clone())
@@ -340,7 +340,7 @@ impl GoogleDriveStore {
         let mut objects = Vec::new();
         let mut removed_ids = Vec::new();
         for change in page.changes {
-            if !valid_id(&change.file_id) {
+            if !valid_drive_file_id(&change.file_id) {
                 return Err(DriveError::InvalidResponse);
             }
             if change.removed {
@@ -421,7 +421,7 @@ impl GoogleDriveStore {
     ) -> Result<PutOutcome, DriveError> {
         check_path(path)?;
         self.root()?;
-        if !valid_id(file_id) {
+        if !valid_drive_file_id(file_id) {
             return Err(DriveError::InvalidInput);
         }
         if bytes.len() > MAX_CHECKPOINT_CHUNK_BYTES {
@@ -557,7 +557,7 @@ impl GoogleDriveStore {
     }
 
     fn file_path<'a>(&self, file: &'a File) -> Result<&'a str, DriveError> {
-        if !valid_id(&file.id)
+        if !valid_drive_file_id(&file.id)
             || file.trashed
             || file.app_properties.get("lexique_root").map(String::as_str) != Some(self.root()?)
         {
@@ -575,7 +575,7 @@ impl GoogleDriveStore {
     }
 
     async fn metadata(&self, id: &str) -> Result<File, DriveError> {
-        if !valid_id(id) {
+        if !valid_drive_file_id(id) {
             return Err(DriveError::InvalidInput);
         }
         let response = self
@@ -783,7 +783,7 @@ fn file_size(file: &File) -> Result<u64, DriveError> {
     Ok(size)
 }
 
-fn valid_id(id: &str) -> bool {
+fn valid_drive_file_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 512
         && id

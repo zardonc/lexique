@@ -20,6 +20,15 @@ use std::{
 };
 use tauri::Manager;
 
+pub(super) fn open_database(database: &Path) -> Result<Connection, String> {
+    crate::vocabulary::open(&DatabasePath(database.to_owned()))
+}
+
+pub(super) fn set_metadata(db: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
+    db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [key, value])?;
+    Ok(())
+}
+
 pub(crate) async fn connection_root(
     google: &GoogleDriveStore,
     folder: Option<String>,
@@ -73,7 +82,7 @@ pub(super) fn retain_authorized_account(
     if previous.as_deref() != Some(email) {
         super::commands::unbind_dataset(&tx, SyncState::NeedsFirstConnect)?;
     }
-    tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [super::ACCOUNT_EMAIL, email])?;
+    set_metadata(&tx, super::ACCOUNT_EMAIL, email)?;
     tx.commit()?;
     Ok(())
 }

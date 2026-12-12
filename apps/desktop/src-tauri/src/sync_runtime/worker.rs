@@ -1,6 +1,6 @@
 use super::{
     Envelope, RepairChoice, SyncAction, SyncResponse,
-    connection::Backend,
+    connection::{Backend, set_metadata},
     drive::retain_anomaly,
     publish,
     state::{
@@ -38,15 +38,14 @@ impl Backend {
         });
     }
 
-    fn complete_cycle(
+    fn retain_cycle_result(
         &self,
         schedule: &Schedule,
         upload: bool,
         success: bool,
         started: &str,
-        result: Result<storage::SyncReport, SyncFailure>,
-        recheck_reply: Option<CycleReply>,
-    ) {
+        result: &Result<storage::SyncReport, SyncFailure>,
+    ) -> Result<(SyncState, Option<SyncFailure>), SyncFailure> {
         let report = result.as_ref().ok();
         let mut error = result.as_ref().err().cloned();
         let (delay, failures) = schedule.retry(Instant::now());
@@ -59,8 +58,11 @@ impl Backend {
             timers.push((LAST_UPLOAD, at));
         }
         for (key, value) in timers {
-            if let Err(timer_error) = self.db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value.to_string()]) {
-                append_error(&mut error, format!("Could not retain sync retry timer: {timer_error}"));
+            if let Err(timer_error) = set_metadata(&self.db, key, &value.to_string()) {
+                append_error(
+                    &mut error,
+                    format!("Could not retain sync retry timer: {timer_error}"),
+                );
             }
         }
         let state = report.map_or_else(
@@ -86,11 +88,9 @@ impl Backend {
                 &mut error,
                 format!("Could not retain sync status: {status_error}"),
             );
-            self.unavailable(
-                error.unwrap_or_else(|| SyncFailure::unavailable("Sync status unavailable")),
-                recheck_reply,
+            return Err(
+                error.unwrap_or_else(|| SyncFailure::unavailable("Sync status unavailable"))
             );
-            return;
         }
         if let Err(history_error) = self.db.execute("INSERT INTO sync_cycle_history(started_at,finished_at,status,applied,published,pending,error) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![started,timestamp(),state.as_str(),report.map_or(0, |r| r.applied as i64),report.map_or(0, |r| r.published as i64),report.map_or(0, |r| r.pending as i64),error.as_ref().map(ToString::to_string)]) {
@@ -108,6 +108,27 @@ impl Backend {
                 append_error(&mut error, anomaly_error);
             }
         }
+        Ok((state, error))
+    }
+
+    fn complete_cycle(
+        &self,
+        schedule: &Schedule,
+        upload: bool,
+        success: bool,
+        started: &str,
+        result: Result<storage::SyncReport, SyncFailure>,
+        recheck_reply: Option<CycleReply>,
+    ) {
+        let report = result.as_ref().ok();
+        let (state, mut error) =
+            match self.retain_cycle_result(schedule, upload, success, started, &result) {
+                Ok(retained) => retained,
+                Err(error) => {
+                    self.unavailable(error, recheck_reply);
+                    return;
+                }
+            };
         if let Err(refresh_error) = self.refresh() {
             append_error(
                 &mut error,

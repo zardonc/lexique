@@ -12,6 +12,10 @@
 - 设置页支持自定义 OAuth Client ID 与 Client Secret，在应用内完成配置；客户端配置保存在系统保护的 `google_drive_client` 槽，令牌保存在 `google_drive_oauth` 槽。
 - `scripts/test-rust.mjs` 的并行后端执行属于验证基础设施维护；预编译与执行分开，60 秒硬限保持，不增加同步协议或产品功能。
 
+本机运行诊断使用 schema 24 的 `sync_cycle_history` 与受限 `history` IPC（每次最多 100 项，最新优先）；
+上传重试身份和介质异常分别保存在 `sync_upload_ids`／`sync_media_anomalies`。
+这些运行数据不进入云端协议或学习快照；设置界面仍只展示当前状态、冲突和介质异常。
+
 ## 当前验收状态
 
 2026-12-11，用户确认源码 `985a8b6` 的 Windows x64 Lite 包多设备测试通过。

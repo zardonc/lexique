@@ -33,6 +33,12 @@ fn value(op: &Operation) -> Option<wire::ConflictValue> {
     }
 }
 
+fn entity(op: &OplogRecord) -> Result<&EntityIdentity, StorageError> {
+    op.entity
+        .as_ref()
+        .ok_or_else(|| invalid("Sync operation needs an entity"))
+}
+
 pub(super) fn same_content(a: &wire::ConflictValue, b: &wire::ConflictValue) -> bool {
     match (a, b) {
         (wire::ConflictValue::GrammarCard(a), wire::ConflictValue::GrammarCard(b)) => {
@@ -70,7 +76,7 @@ pub(super) fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool,
     let Some(incoming) = value(&op.operation) else {
         return Ok(false);
     };
-    let e = op.entity.as_ref().unwrap();
+    let e = entity(op)?;
     let Some(id) = sync_local_id(db, e.entity_kind, &e.sync_id)? else {
         return Ok(false);
     };
@@ -178,13 +184,15 @@ fn detect_pair(
     local: &EntityIdentity,
     head: &OplogRecord,
 ) -> Result<bool, StorageError> {
-    let incoming = value(&op.operation).unwrap();
-    let e = op.entity.as_ref().unwrap();
+    let incoming =
+        value(&op.operation).ok_or_else(|| invalid("Sync operation has no conflict value"))?;
+    let e = entity(op)?;
     let local_chain = lineage(db, Some(&head.op_id))?;
     let remote_chain = lineage(db, e.parent_op_id.as_deref())?;
-    let Some(current) = local_chain
+    let Some((current_index, current)) = local_chain
         .iter()
-        .find(|o| value(&o.operation).is_some_and(|v| same_content(&v, &incoming)))
+        .enumerate()
+        .find(|(_, o)| value(&o.operation).is_some_and(|v| same_content(&v, &incoming)))
     else {
         return Ok(false);
     };
@@ -197,31 +205,28 @@ fn detect_pair(
     let common = local_chain
         .iter()
         .find(|a| remote_chain.iter().any(|b| a.op_id == b.op_id));
-    let branch = |head: &OplogRecord, chain: &[OplogRecord]| wire::ConflictBranch {
-        op_ids: std::iter::once(head.op_id.clone())
-            .chain(
-                chain
-                    .iter()
-                    .take_while(|o| common.is_none_or(|c| o.op_id != c.op_id))
-                    .map(|o| o.op_id.clone()),
-            )
-            .collect(),
-        value: value(&head.operation).unwrap(),
+    let branch = |head: &OplogRecord,
+                  chain: &[OplogRecord]|
+     -> Result<wire::ConflictBranch, StorageError> {
+        Ok(wire::ConflictBranch {
+            op_ids: std::iter::once(head.op_id.clone())
+                .chain(
+                    chain
+                        .iter()
+                        .take_while(|o| common.is_none_or(|c| o.op_id != c.op_id))
+                        .map(|o| o.op_id.clone()),
+                )
+                .collect(),
+            value: value(&head.operation).ok_or_else(|| invalid("Conflict branch has no value"))?,
+        })
     };
     let kind = match incoming {
         wire::ConflictValue::CardProgress(_) => wire::ConflictKind::CardProgress,
         wire::ConflictValue::Category(_) => wire::ConflictKind::CategoryRename,
         _ => wire::ConflictKind::NoteContent,
     };
-    let a = branch(
-        current,
-        &local_chain[local_chain
-            .iter()
-            .position(|o| o.op_id == current.op_id)
-            .unwrap()
-            + 1..],
-    );
-    let b = branch(op, &remote_chain);
+    let a = branch(current, &local_chain[current_index + 1..])?;
+    let b = branch(op, &remote_chain)?;
     let mut base = common
         .and_then(|c| value(&c.operation))
         .filter(|v| same_content(v, &incoming));
@@ -490,7 +495,11 @@ pub(super) fn apply_resolution(
             for id in &selected.op_ids {
                 crate::sync_apply::set_history_active(db, id, true)?;
             }
-            crate::sync_apply::activate_ancestors(db, selected.op_ids.first().unwrap())?;
+            let selected_head = selected
+                .op_ids
+                .first()
+                .ok_or_else(|| invalid("Selected conflict branch is empty"))?;
+            crate::sync_apply::activate_ancestors(db, selected_head)?;
             let id = sync_local_id(db, EntityKind::Card, &c.entity.sync_id)?
                 .ok_or_else(|| invalid("Missing conflicted card"))?;
             crate::sync_apply::progress(db, id, state)?;
@@ -532,7 +541,7 @@ pub(super) fn apply_resolution(
 }
 
 pub(super) fn deletion_conflict(db: &Connection, op: &OplogRecord) -> Result<(), StorageError> {
-    let e = op.entity.as_ref().unwrap();
+    let e = entity(op)?;
     let Some(id) = sync_local_id(db, e.entity_kind, &e.sync_id)? else {
         return Ok(());
     };
@@ -584,7 +593,7 @@ pub(super) fn deleted_conflict(db: &Connection, op: &OplogRecord) -> Result<(), 
     let Some(content) = value(&op.operation) else {
         return Ok(());
     };
-    let e = op.entity.as_ref().unwrap();
+    let e = entity(op)?;
     deleted_conflict_value(db, e, &op.op_id, content)
 }
 
@@ -646,7 +655,7 @@ fn deleted_conflict_value(
 }
 
 fn apply_operation_value(db: &Connection, op: &OplogRecord) -> Result<(), StorageError> {
-    let e = op.entity.as_ref().unwrap();
+    let e = entity(op)?;
     let id = sync_local_id(db, e.entity_kind, &e.sync_id)?
         .ok_or_else(|| invalid("Missing resolved entity"))?;
     if let Operation::GrammarUpsert(c) = &op.operation {

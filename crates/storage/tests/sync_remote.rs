@@ -98,6 +98,64 @@ fn repeat_last_outbox_operation(db: &mut Connection, count: u64) {
 }
 
 #[test]
+fn empty_new_dataset_publishes_settings_checkpoint_without_empty_oplogs() {
+    for metadata_exists in [false, true] {
+        let remote = MemoryStore::default();
+        let mut db = replica();
+        if metadata_exists {
+            let metadata = sync_dataset_metadata(&db).unwrap();
+            remote
+                .files
+                .lock()
+                .unwrap()
+                .insert("dataset.json".into(), wire::encode_json(&metadata).unwrap());
+        }
+        let report = run(connect_sync_dataset(
+            &mut db,
+            &remote,
+            FirstConnectChoice::NewDataset,
+            |_| panic!("New dataset must preserve local data"),
+        ))
+        .unwrap();
+        assert_eq!(report.status, SyncStatus::UpToDate);
+        assert_eq!(report.published, 1);
+        assert_eq!(report.pending, 0);
+        assert!(sync_outbox(&db).unwrap().is_empty());
+        let files = remote.files.lock().unwrap().clone();
+        assert!(files.contains_key("dataset.json"));
+        assert!(!files.keys().any(|path| path.starts_with("oplogs/")));
+        let snapshot = files
+            .iter()
+            .find(|(path, _)| path.starts_with("snapshots/"))
+            .unwrap()
+            .1;
+        let records = std::str::from_utf8(snapshot)
+            .unwrap()
+            .lines()
+            .map(|line| wire::decode_json::<wire::SnapshotRecord>(line.as_bytes()).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(records.len(), 6);
+        assert!(matches!(records[0], wire::SnapshotRecord::Header(_)));
+        assert!(
+            records[1..]
+                .iter()
+                .all(|record| matches!(record, wire::SnapshotRecord::Settings(_)))
+        );
+        let mut peer = replica();
+        let report = run(connect_sync_dataset(
+            &mut peer,
+            &remote,
+            FirstConnectChoice::Merge,
+            |_| panic!("Empty bootstrap must preserve local data"),
+        ))
+        .unwrap();
+        assert_eq!(report.status, SyncStatus::UpToDate);
+        assert_eq!(report.published, 0);
+        assert_eq!(*remote.files.lock().unwrap(), files);
+    }
+}
+
+#[test]
 fn copied_replica_keeps_pending_provenance_and_can_start_at_sequence_one() {
     let mut db = replica();
     note(&db, "before-copy", "Pending original");

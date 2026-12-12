@@ -34,6 +34,20 @@ test('default login keeps advanced settings collapsed, hides empty details, and 
   ]);
 });
 
+test('bound credential read failure keeps the reason visible and offers reauthentication', async ({ page }) => {
+  const error = 'Could not decrypt credentials (OS code 13)';
+  await nativeFixture(page, {
+    sync_status: [{ value: { ...syncView, state: 'unavailable', error } }],
+    'sync_action:oauth_start': [{ value: { kind: 'accepted', data: { started: true } } }],
+  });
+  const panel = await openSyncSettings(page);
+  await expect(panel).toContainText(error);
+  await panel.getByRole('button', { name: '重新登录 Google Drive', exact: true }).click();
+  expect(await page.evaluate(() => window.testNative.calls.filter((c) => c.command === 'sync_action').map((c) => c.args?.action))).toEqual([
+    { action: 'oauth_start' },
+  ]);
+});
+
 test('one-step custom login from main button saves encrypted config, clears draft, and starts OAuth', async ({ page }) => {
   const syntheticClient = 'fixture-custom.apps.googleusercontent.com';
   await nativeFixture(page, {

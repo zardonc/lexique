@@ -80,7 +80,7 @@ pub(crate) enum RepairChoice {
     NewDataset,
 }
 
-fn identifier(id: &str) -> bool {
+fn valid_sync_request_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
         && id
@@ -93,9 +93,9 @@ impl SyncAction {
         let valid = match self {
             Self::Interval { minutes } => matches!(minutes, 0 | 5 | 15 | 30),
             Self::History { limit } => (1..=100).contains(limit),
-            Self::Preview { folder_id } => folder_id.as_deref().is_none_or(identifier),
+            Self::Preview { folder_id } => folder_id.as_deref().is_none_or(valid_sync_request_id),
             Self::Connect { folder_id, choice } => {
-                folder_id.as_deref().is_none_or(identifier)
+                folder_id.as_deref().is_none_or(valid_sync_request_id)
                     && (folder_id.is_some() || *choice == storage::FirstConnectChoice::NewDataset)
             }
             Self::Client {
@@ -106,14 +106,14 @@ impl SyncAction {
                 client_secret.as_ref().map(|secret| secret.as_str()),
             )
             .is_ok(),
-            Self::CardHistory { card_sync_id } => identifier(card_sync_id),
+            Self::CardHistory { card_sync_id } => valid_sync_request_id(card_sync_id),
             Self::Resolve {
                 conflict_id,
                 selected_op_id,
                 result,
             } => {
-                identifier(conflict_id)
-                    && selected_op_id.as_deref().is_none_or(identifier)
+                valid_sync_request_id(conflict_id)
+                    && selected_op_id.as_deref().is_none_or(valid_sync_request_id)
                     && (selected_op_id.is_some() != result.is_some())
             }
             _ => true,

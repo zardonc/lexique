@@ -652,12 +652,15 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             checkpoints.push(checkpoint);
         } else {
             let mut base = m.covered_frontier.clone();
-            base.insert(
-                m.replica_id.clone(),
-                Counter(m.objects[0].start_seq.unwrap().0 - 1),
-            );
+            let start_seq = m
+                .objects
+                .first()
+                .and_then(|object| object.start_seq)
+                .filter(|seq| seq.0 > 0)
+                .ok_or_else(|| sync::invalid("Oplog commit needs a positive start sequence"))?;
+            base.insert(m.replica_id.clone(), Counter(start_seq.0 - 1));
             let batch = wire::verify_oplog_batch(&m, &refs, &base)?;
-            complete.push((m, batch));
+            complete.push((m, batch, start_seq));
         }
     }
     if known.is_empty()
@@ -718,11 +721,10 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     let mut applied = 0;
     loop {
         let frontier = crate::sync_frontier(db)?;
-        let ready = complete.iter().position(|(m, _)| {
+        let ready = complete.iter().position(|(m, _, start_seq)| {
             m.covered_frontier.iter().all(|(r, s)| {
                 if r == &m.replica_id {
-                    frontier.get(r).copied().unwrap_or_default().0 + 1
-                        >= m.objects[0].start_seq.unwrap().0
+                    frontier.get(r).copied().unwrap_or_default().0 + 1 >= start_seq.0
                 } else {
                     frontier.get(r).copied().unwrap_or_default() >= *s
                 }
@@ -731,7 +733,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         let Some(index) = ready else {
             break;
         };
-        let (m, batch) = complete.remove(index);
+        let (m, batch, _) = complete.remove(index);
         applied += crate::sync_engine::apply_verified_operations(db, batch.records(), &m)?;
     }
     if !complete.is_empty() {

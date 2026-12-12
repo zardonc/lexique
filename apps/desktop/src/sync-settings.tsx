@@ -87,7 +87,7 @@ function HeroActions({ sync, credentials, locale, onDataset, onConflicts }: {
 function PrimaryHeroButton({ view, busy, credentials, text }: {
   readonly view: SyncView; readonly busy: boolean; readonly credentials: CredentialsHandle; readonly text: SyncText;
 }) {
-  const connected = isSyncConnected(view), reauth = view.state === 'reauthorization_needed';
+  const connected = isSyncConnected(view), reauth = view.state === 'reauthorization_needed' || (connected && view.state === 'unavailable');
   if (!connected || reauth) {
     return <Button variant="default" disabled={busy} onClick={() => { void credentials.startLogin(); }}><LogIn size={16} aria-hidden="true" />{reauth ? text.reconnect : text.connect}</Button>;
   }

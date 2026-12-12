@@ -1,5 +1,32 @@
 # 骨架验证记录
 
+## 同步凭据读取与本机诊断（2026-12-11）
+
+Windows x64，基线 `08232a7` 加当前工作区差异；完整命令日志保留于
+`target/review-confirmation/`，差异由 `git diff HEAD` 保留为该目录的 `final.patch`。
+
+- Windows DPAPI 读取回归校验 `CredentialReadFailed` 及原始存储原因，凭据文件、学习数据和其他服务槽保持。
+- 已绑定账号／目录的 `unavailable` 状态提供“重新登录 Google Drive”，错误原因保持可见；界面回归确认仅发起授权，不先断开绑定。
+- 同步 DB 打开及元数据写入集中在连接模块；周期持久化与视图／回复分开。冲突实体、分支内容及 oplog 起始序号缺失时返回错误。
+- 同步请求标识和 Drive 文件标识按各自域命名，保留已有字符集及长度限制。
+- 空库按 v1 规格 §3.5 发布初始检查点：协议头及 5 项调度设置，无空 oplog；回归同时覆盖新建元数据及 Drive 已写入元数据，并验证空设备可拉取且不再次上传。
+- `sync_cycle_history`、上传身份、介质异常及 `history` IPC 为本机运行诊断，规格与实施计划已记录；云端协议和学习快照保持原范围。
+
+| 命令／边界 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过 |
+| `pnpm test:e2e sync-settings.spec.ts sync-connect.spec.ts sync-sidebar.spec.ts sync-contract.spec.ts sync-conflicts.spec.ts --workers=3 --reporter=list` | 50 项通过 |
+| `pnpm rust:test:build`，随后 `pnpm test:rust` | 预编译通过；396 项通过，执行保持 60 秒硬限 |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 原生预编译通过 |
+| `node scripts/test-rust.mjs --desktop-lib translation_credentials:: --test-threads=1` | 4 项通过 |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 47 项通过，1 项跳过 |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 32 项通过 |
+| `cargo check --locked --workspace`、`cargo fmt --all --check` | 通过 |
+
+跳过项为需要私有编译期 Desktop OAuth 配置的 `compiled_default_resolves_without_runtime_configuration`。
+本次未重验真实 Google Drive 账号、多设备、macOS／Keychain、干净机器或生产 OAuth；
+Windows x64 Lite 的既有用户多设备验收保持下述源码 `985a8b6` 的独立身份。
+
 ## Windows x64 多设备测试验收（2026-12-11）
 
 用户确认源码 `985a8b6` 的 Windows x64 Lite 包多设备测试通过，Google Drive 多设备
