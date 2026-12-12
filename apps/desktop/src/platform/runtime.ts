@@ -15,7 +15,7 @@ import type { SpeechAudio, SpeechPreferences } from './speech';
 import { readSelectionEvent, selectionText, shortcutStatusSchema, shortcutText } from './selection';
 import type { SelectionEvent, ShortcutStatus } from './selection';
 import type { Locale } from '../content';
-import { interfacePreferencesSchema } from './interface';
+import { interfaceRuntime } from './interface';
 import type { InterfacePreferences } from './interface';
 import { translationRuntime } from './translation';
 import { backupStatusSchema, backupPreviewOperation, backupPreviewStatusSchema } from './backup';
@@ -27,6 +27,7 @@ import { noteExportRuntime } from './note-export';
 import { reviewScopeSchema, type ReviewScope } from './review-scope';
 import { applyQueueDelta, queueCursor } from './queue-delta';
 import { syncRuntime } from './sync';
+import { recentLookupsRuntime } from './recent-lookups';
 
 async function dictionaryUpload(file: File) {
   if (!/\.mdx$/i.test(file.name) || !file.size || file.size > 128 * 1024 * 1024) throw { code: 'limit', message: 'MDX: non-empty, at most 128 MiB' };
@@ -120,7 +121,7 @@ const batchSchema = z.object({ operation: z.string().min(1).max(128), cancelled:
 export type BatchRequest = z.infer<typeof batchRequestSchema>;
 export type BatchStatus = z.infer<typeof batchSchema>;
 
-export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime> {
+export interface RuntimeAdapter extends Readonly<typeof recentLookupsRuntime>, Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime> {
   readonly startRestore: (operation: string, pendingRequests?: readonly RawPendingRequest[]) => Promise<RestoreStatus>;
   readonly restoreStatus: (operation: string) => Promise<RestoreStatus>;
   readonly onRestoreProgress: (callback: (status: RestoreStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
@@ -197,6 +198,8 @@ async function readShortcut(command: string, shortcut?: string) {
 }
 
 export const runtime: RuntimeAdapter = {
+  ...recentLookupsRuntime,
+  ...interfaceRuntime,
   ...syncRuntime, ...windowRuntime,
   ...translationRuntime,
   ...noteImportRuntime, ...restoreRuntime,
@@ -254,13 +257,6 @@ export const runtime: RuntimeAdapter = {
       const value = backupPreviewStatusSchema.safeParse(event.payload);
       if (value.success) callback(value.data); else failed(value.error);
     });
-  },
-  async interfacePreferences(preferences) {
-    const valid = preferences === undefined ? null : interfacePreferencesSchema.parse(preferences);
-    if (!isTauri()) return null;
-    const result = interfacePreferencesSchema.parse(await invoke('interface_preferences', { preferences: valid }));
-    if (valid && (result.locale !== valid.locale || result.theme !== valid.theme)) throw new Error('Saved interface preferences differ from the request');
-    return result;
   },
   async setCaptureLocale(locale) { if (isTauri()) await invoke('ocr_locale', { locale }); },
   async captureScreen() {

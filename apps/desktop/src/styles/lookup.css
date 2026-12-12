@@ -12,6 +12,12 @@
 .speech-action { display: inline-block; vertical-align: middle; }
 .speech-action [role='alert'], .speech-action [role='status'] { display: block; max-width: 42ch; font-size: 12px; line-height: 1.6; }
 .lookup-aside { padding-left: 24px; border-left: var(--lx-border-width) solid var(--lx-border); font-size: 13px; }
+.recent-lookups { margin-top: 24px; padding-top: 16px; border-top: var(--lx-border-width) solid var(--lx-border); }
+.recent-lookups:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.recent-lookups h3 { margin-bottom: 12px; font-size: 14px; }
+.recent-lookups p { color: var(--lx-muted); line-height: 1.6; overflow-wrap: anywhere; }
+.recent-lookups ol { list-style: none; padding: 0; }
+.recent-lookups li button { width: 100%; min-height: 44px; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .lookup-reading .dictionary-original { margin-top: 0; }
 .dictionary-entry { padding: 24px 0; }
 .dictionary-entry h3 { font: 40px/1.2 var(--lx-font-serif); overflow-wrap: anywhere; }
