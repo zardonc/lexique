@@ -32,6 +32,35 @@ class ReleaseArtifactsTests(unittest.TestCase):
                 self.assertEqual(command.call_count, 2)
                 self.assertTrue(all('--clobber' in call.args[0] for call in command.call_args_list))
 
+    def test_reuse_flattens_downloaded_macos_artifacts_for_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            nested = directory / 'macos-lite'
+            nested.mkdir()
+            name = 'Lexique-0.1.0-beta.2-macos-arm64-lite.dmg'
+            (nested / name).write_bytes(b'dmg fixture')
+            (nested / (name + '.sha256')).write_text('checksum fixture')
+            existing = directory / 'Lexique-0.1.0-beta.2-windows-x64-lite.zip'
+            existing.write_bytes(b'windows fixture')
+            with patch.object(release_artifacts, 'release_assets', return_value=[]):
+                release_artifacts.reuse(directory, 'v0.1.0-beta.2')
+            self.assertEqual((directory / name).read_bytes(), b'dmg fixture')
+            self.assertEqual((directory / (name + '.sha256')).read_text(), 'checksum fixture')
+            self.assertEqual(existing.read_bytes(), b'windows fixture')
+
+    def test_reuse_preserves_duplicate_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            nested = directory / 'macos-lite'
+            nested.mkdir()
+            name = 'Lexique-0.1.0-beta.2-macos-arm64-lite.dmg'
+            (directory / name).write_bytes(b'existing')
+            (nested / name).write_bytes(b'downloaded')
+            with self.assertRaisesRegex(FileExistsError, 'Preserving existing release artifact'):
+                release_artifacts.reuse(directory, 'v0.1.0-beta.2')
+            self.assertEqual((directory / name).read_bytes(), b'existing')
+            self.assertEqual((nested / name).read_bytes(), b'downloaded')
+
     def test_speech_publication_appends_platform_without_overwriting_archives(self):
         old = {'file': 'Lexique-speech-windows-x64-v1.zip', 'sha256': 'a' * 64}
         new = {'file': 'Lexique-speech-macos-arm64-v1.zip', 'sha256': 'b' * 64}

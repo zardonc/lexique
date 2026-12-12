@@ -22,6 +22,12 @@ def release_assets(tag):
 
 def reuse(directory, tag):
     directory.mkdir(parents=True, exist_ok=True)
+    for artifact in sorted(directory.rglob('Lexique-*')):
+        if artifact.is_file() and artifact.parent != directory:
+            destination = directory / artifact.name
+            if destination.exists():
+                raise FileExistsError(f'Preserving existing release artifact: {destination}')
+            artifact.rename(destination)
     for release_tag in [tag, 'speech-assets-v1']:
         for asset in release_assets(release_tag) or []:
             name = asset['name']
