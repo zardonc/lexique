@@ -100,6 +100,8 @@ M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验�
 
 2026-12-01：Pico FP32 原始孤立词仍读错，Mini 读音正确但女声普遍存在语调上扬（Chloe 略轻、Camille／Manon 始终上扬且与句号无关）；用户决定暂不替换语音模型、暂不混用 KittenTTS 与 Supertonic 3，仅保留本分支验证结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 
+2026-12-12：查词与变位近似匹配及查词页最近查询记录的设计规格与五张垂直切片子票已确认并发布（[#248](https://github.com/zardonc/lexique/issues/248)、[#249](https://github.com/zardonc/lexique/issues/249)–[#253](https://github.com/zardonc/lexique/issues/253)），当前尚未实施、不改变既有 M0–M6 范围与预发行内容。详见[近似匹配与最近记录规格](approximate-lookup-recent-history-spec.md)与[分片实施计划](approximate-lookup-recent-history-plan.md)。
+
 ## v0.1.0-beta.1 当前准备状态
 
 Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。
