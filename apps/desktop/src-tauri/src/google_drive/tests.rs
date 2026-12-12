@@ -155,7 +155,7 @@ fn oauth(credentials: Arc<Credentials>) -> OAuth {
     .unwrap()
 }
 
-struct Mock {
+pub(crate) struct Mock {
     url: String,
     requests: Arc<Mutex<Vec<String>>>,
     task: tokio::task::JoinHandle<()>,
@@ -166,7 +166,7 @@ impl Drop for Mock {
     }
 }
 
-async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
+pub(crate) async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -248,7 +248,7 @@ fn saved_tokens(expires_at: u64) -> Arc<Credentials> {
     credentials
 }
 
-fn drive(service: &Mock) -> GoogleDriveStore {
+pub(crate) fn drive(service: &Mock) -> GoogleDriveStore {
     GoogleDriveStore::new(Arc::new(
         oauth(saved_tokens(u64::MAX)).with_endpoints(&service.url),
     ))
@@ -435,6 +435,32 @@ async fn independent_connection_reuses_the_root_just_created_by_discovery() {
 async fn an_expired_changes_cursor_rescans_all_pages_with_a_fresh_cursor() {
     let service = mock(vec![
         (410, "", "{}".into()), (200, "", "{\"startPageToken\":\"fresh-cursor\"}".into()),
+        (200, "", serde_json::json!({"files": [file("one", "dataset.json", 3)], "nextPageToken": "second-page"}).to_string()),
+        (200, "", serde_json::json!({"files": [file("two", "commits/a.json", 4)]}).to_string()),
+    ]).await;
+    let result = drive(&service)
+        .bind("root")
+        .unwrap()
+        .changes(Some("expired"))
+        .await
+        .unwrap();
+    assert!(result.rescanned);
+    assert_eq!(result.new_start_page_token.as_deref(), Some("fresh-cursor"));
+    assert_eq!(
+        result
+            .objects
+            .iter()
+            .map(|object| object.object_id.as_str())
+            .collect::<Vec<_>>(),
+        ["one", "two"]
+    );
+    assert!(service.requests.lock().unwrap()[3].contains("pageToken=second-page"));
+}
+
+#[tokio::test]
+async fn an_invalid_changes_cursor_rescans_all_pages_with_a_fresh_cursor() {
+    let service = mock(vec![
+        (400, "", r#"{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalid","location":"pageToken","locationType":"parameter"}]}}"#.into()), (200, "", "{\"startPageToken\":\"fresh-cursor\"}".into()),
         (200, "", serde_json::json!({"files": [file("one", "dataset.json", 3)], "nextPageToken": "second-page"}).to_string()),
         (200, "", serde_json::json!({"files": [file("two", "commits/a.json", 4)]}).to_string()),
     ]).await;
@@ -725,9 +751,11 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
         assert_eq!(
             client.disconnect().await,
             Err(if clear_fails {
-                DriveError::DisconnectCleanup(Box::new(DriveError::ReauthorizationNeeded))
+                DriveError::DisconnectCleanup(Box::new(DriveError::CredentialReadFailed(
+                    "DPAPI cannot decrypt".to_owned().into(),
+                )))
             } else {
-                DriveError::ReauthorizationNeeded
+                DriveError::CredentialReadFailed("DPAPI cannot decrypt".to_owned().into())
             })
         );
         assert!(credentials.0.load(std::sync::atomic::Ordering::SeqCst));
@@ -1044,7 +1072,7 @@ async fn abandoned_authorization_times_out_and_releases_the_loopback_listener() 
 }
 
 #[tokio::test]
-async fn unreadable_credentials_require_login_without_exposing_the_platform_error() {
+async fn unreadable_credentials_are_unavailable_without_exposing_the_platform_error() {
     struct Unreadable;
     impl CredentialStore for Unreadable {
         fn read(&self, _: &str) -> Result<Option<String>, String> {
@@ -1063,8 +1091,15 @@ async fn unreadable_credentials_require_login_without_exposing_the_platform_erro
     )
     .unwrap();
     let error = oauth.access_token().await.unwrap_err();
-    assert_eq!(error, DriveError::ReauthorizationNeeded);
+    assert_eq!(
+        error,
+        DriveError::CredentialReadFailed("DPAPI fixture-secret OS error".to_owned().into())
+    );
     assert!(!format!("{error:?} {error}").contains("fixture-secret"));
+    if let DriveError::CredentialReadFailed(cause) = &error {
+        assert_eq!(cause.0.as_str(), "DPAPI fixture-secret OS error");
+        assert!(!format!("{cause:?} {cause}").contains("fixture-secret"));
+    }
 }
 
 struct ExternalFixture(std::path::PathBuf);
@@ -1406,4 +1441,39 @@ async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
         assert!(!rendered.contains(code));
     }
     let _ = config;
+}
+
+#[test]
+fn oauth_request_body_and_retry_share_the_zeroizing_owner() {
+    let body = zeroize::Zeroizing::new(String::from("code=fixture-code&state=fixture-state"));
+    let pointer = body.as_ptr();
+    let request = reqwest::Client::new()
+        .post("https://example.test/token")
+        .body(http::secret_body(body))
+        .build()
+        .unwrap();
+    let retry = request.try_clone().unwrap();
+    for request in [&request, &retry] {
+        let bytes = request.body().unwrap().as_bytes().unwrap();
+        assert_eq!(
+            bytes.as_ptr(),
+            pointer,
+            "OAuth transport must retain the zeroizing allocation"
+        );
+        assert_eq!(bytes, b"code=fixture-code&state=fixture-state");
+    }
+}
+
+#[tokio::test]
+async fn unrelated_changes_bad_requests_do_not_rescan() {
+    let service = mock(vec![(400, "", serde_json::json!({"error": {"message": "Invalid Value", "errors": [{"reason": "invalid", "location": "fields"}]}}).to_string())]).await;
+    assert!(matches!(
+        drive(&service)
+            .bind("root")
+            .unwrap()
+            .changes(Some("cursor"))
+            .await,
+        Err(DriveError::Http(400))
+    ));
+    assert_eq!(service.requests.lock().unwrap().len(), 1);
 }

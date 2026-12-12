@@ -269,7 +269,12 @@ fn freeze_through(
     db: &mut Connection,
     ceiling: u64,
 ) -> Result<Option<FrozenSyncBatch>, StorageError> {
-    if let Some(id)=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()? {return frozen(db,&id).map(Some);}
+    if let Some(id)=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND COALESCE(json_extract(manifest_json,'$.replica_id'),(SELECT replica_id FROM sync_outbox WHERE batch_id=sync_batches.batch_id LIMIT 1))=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()? {return frozen(db,&id).map(Some);}
+    let copied_pending = db.prepare("SELECT 1 FROM sync_outbox WHERE published_at IS NULL AND replica_id!=(SELECT replica_id FROM sync_state WHERE id=1) LIMIT 1")?.exists([])?;
+    if copied_pending {
+        // A checkpoint preserves source operations without publishing a former replica's sequence.
+        return freeze_checkpoint(db).map(Some);
+    }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let ceiling = ceiling.min(i64::MAX as u64) as i64;
     let rows=tx.prepare("SELECT payload_json FROM sync_outbox WHERE batch_id IS NULL AND published_at IS NULL AND (replica_id!=(SELECT replica_id FROM sync_state WHERE id=1) OR seq<=?1) ORDER BY rowid")?.query_map([ceiling],|r|r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
@@ -578,7 +583,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             )
             .await
             .map_err(SyncError::Remote)?;
-        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
+        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL AND json_extract(manifest_json,'$.replica_id')=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
         let batch = if let Some(id) = pending {
             frozen(db, &id)?
         } else {
@@ -664,7 +669,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         if !upload {
             return report(db, SyncStatus::NeedsFirstConnect, 0, 0, None).map_err(Into::into);
         }
-        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
+        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL AND json_extract(manifest_json,'$.replica_id')=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
         let batch = if let Some(id) = pending {
             frozen(db, &id)?
         } else {

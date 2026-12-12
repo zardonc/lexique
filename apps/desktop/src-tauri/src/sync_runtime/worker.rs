@@ -65,9 +65,16 @@ impl Backend {
         }
         let state = report.map_or_else(
             || {
-                error.as_ref().map_or(SyncState::Unavailable, |error| {
-                    persisted_failure_state(&self.db, error)
-                })
+                error.as_mut().map_or(
+                    SyncState::Unavailable,
+                    |error| match persisted_failure_state(&self.db, error) {
+                        Ok(state) => state,
+                        Err(read) => {
+                            *error = read;
+                            SyncState::Unavailable
+                        }
+                    },
+                )
             },
             |r| status_name(r.status),
         );
@@ -241,7 +248,13 @@ pub(super) async fn worker(
                         let _ = reply.send(result);
                         failure.map_or(Ok(()), Err)
                     };
-                    if let Err(error) = result { publish(&backend.app, &backend.view, |v| { v.state = persisted_failure_state(&backend.db, &error); v.error = Some(error.to_string()); }); }
+                    if let Err(error) = result {
+                        let (state, error) = match persisted_failure_state(&backend.db, &error) {
+                            Ok(state) => (state, error),
+                            Err(read) => (SyncState::Unavailable, read),
+                        };
+                        publish(&backend.app, &backend.view, |v| { v.state = state; v.error = Some(error.to_string()); });
+                    }
                     let interval = backend.view.lock().unwrap_or_else(|e| e.into_inner()).interval_minutes;
                     if interval_changed { schedule.interval(Instant::now(), interval, jitter()); }
                     continue;

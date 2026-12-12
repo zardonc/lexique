@@ -166,7 +166,7 @@ impl OAuth {
                     .client
                     .post(token_url)
                     .header("Content-Type", "application/x-www-form-urlencoded")
-                    .body(body.as_bytes().to_vec()),
+                    .body(http::secret_body(body)),
                 true,
             )
             .await?;
@@ -260,7 +260,7 @@ impl OAuth {
         let Some(stored) = self
             .credentials
             .read(SLOT)
-            .map_err(|_| DriveError::ReauthorizationNeeded)?
+            .map_err(|error| DriveError::CredentialReadFailed(error.into()))?
             .map(Zeroizing::new)
         else {
             return Ok(None);
@@ -298,7 +298,7 @@ impl OAuth {
                         .client
                         .post(revoke_url)
                         .header("Content-Type", "application/x-www-form-urlencoded")
-                        .body(body.as_bytes().to_vec()),
+                        .body(http::secret_body(body)),
                     true,
                 )
                 .await
@@ -408,19 +408,17 @@ impl PendingAuthorization {
         if hosts != [host.as_str()] {
             return Err(DriveError::CallbackRejected);
         }
-        let url = redirect
-            .join(first[1])
-            .map_err(|_| DriveError::CallbackRejected)?;
-        if url.path() != "/oauth/callback" {
-            return Err(DriveError::CallbackRejected);
-        }
         let mut query = std::collections::BTreeMap::new();
-        for (key, value) in url.query_pairs() {
-            if query.insert(key.into_owned(), value.into_owned()).is_some() {
+        for (key, value) in form_urlencoded::parse(first[1]["/oauth/callback?".len()..].as_bytes())
+        {
+            if query
+                .insert(key.into_owned(), Zeroizing::new(value.into_owned()))
+                .is_some()
+            {
                 return Err(DriveError::CallbackRejected);
             }
         }
-        if query.get("state").map(String::as_str) != Some(self.state.as_str()) {
+        if query.get("state").map(|state| state.as_str()) != Some(self.state.as_str()) {
             return Err(DriveError::CallbackRejected);
         }
         if query.contains_key("error") {
@@ -431,7 +429,6 @@ impl PendingAuthorization {
             .filter(|code| {
                 !code.is_empty() && code.len() <= 4096 && !code.chars().any(char::is_control)
             })
-            .map(Zeroizing::new)
             .ok_or(DriveError::CallbackRejected)
     }
 }

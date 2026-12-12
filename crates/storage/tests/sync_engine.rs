@@ -2358,3 +2358,70 @@ fn concurrent_grammar_answers_lock_actual_card_and_resolution_keeps_saved_answer
         serde_json::to_value(get_grammar(&b, bid).unwrap().card).unwrap()
     );
 }
+
+#[test]
+fn merged_card_alias_history_survives_backup_restore() {
+    let mut a = replica();
+    let n = note(&a, "shared-note", "Independent cards");
+    let mut b = checkpoint_copy(&mut a);
+    for (db, op) in [(&mut a, "a"), (&mut b, "b")] {
+        let old = get_grammar(db, n.id).unwrap();
+        let saved = save_grammar_card(
+            db,
+            &GrammarCardRequest {
+                operation: format!("{op}-card"),
+                id: old.id,
+                revision: old.revision,
+                question: "Question ?".into(),
+                answer: "Réponse".into(),
+            },
+            1_800_000_000,
+        )
+        .unwrap();
+        rate(
+            db,
+            saved.record.card.unwrap().id,
+            &format!("{op}-rating"),
+            Rating::Good,
+            1_800_000_100,
+        );
+    }
+    let aa = sync_outbox(&a).unwrap();
+    let bb = sync_outbox(&b).unwrap();
+    apply_sync_operations(&mut a, &bb, "b-cards").unwrap();
+    apply_sync_operations(&mut b, &aa, "a-cards").unwrap();
+    let mut retained_alias_history = false;
+    for db in [&mut a, &mut b] {
+        let card = get_grammar(db, n.id).unwrap().card.unwrap().id;
+        let sid = sync_identity(db, wire::EntityKind::Card, card)
+            .unwrap()
+            .sync_id;
+        let history = sync_card_history(db, &sid).unwrap();
+        assert_eq!(history.len(), 2);
+        retained_alias_history |= history
+            .iter()
+            .any(|r| matches!(r, wire::SnapshotRecord::Rating(r) if r.card_sync_id != sid));
+        let mut restored = backup_copy(db);
+        assert_eq!(sync_card_history(&restored, &sid).unwrap(), history);
+        let conflicts = sync_conflicts(&restored).unwrap();
+        if let Some(conflict) = conflicts.first() {
+            let selected = history
+                .iter()
+                .find_map(|r| match r {
+                    wire::SnapshotRecord::Rating(r) if r.active => Some(r.op_id.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            resolve_sync_conflict_branch(&mut restored, &conflict.conflict_id, &selected).unwrap();
+        }
+        rate(
+            &mut restored,
+            card,
+            "after-restore",
+            Rating::Good,
+            1_800_086_500,
+        );
+        assert_eq!(sync_card_history(&restored, &sid).unwrap().len(), 3);
+    }
+    assert!(retained_alias_history);
+}

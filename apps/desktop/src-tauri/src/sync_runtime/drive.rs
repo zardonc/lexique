@@ -4,7 +4,7 @@ use crate::{
 };
 use lexique_storage as storage;
 use lexique_sync as wire;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -69,15 +69,16 @@ impl wire::RemoteSyncStore for DurableDrive {
         prefix: &str,
         _cursor: Option<&str>,
     ) -> Result<wire::RemotePage, Self::Error> {
-        let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
-            .map_err(DurableError::Storage)?;
         let key = format!("{INVENTORY_PREFIX}{}", self.folder);
-        let json: Option<String> = db
-            .query_row("SELECT value FROM app_metadata WHERE key=?1", [&key], |r| {
+        let json: Option<String> = {
+            let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
+                .map_err(DurableError::Storage)?;
+            db.query_row("SELECT value FROM app_metadata WHERE key=?1", [&key], |r| {
                 r.get(0)
             })
             .optional()
-            .map_err(|e| DurableError::Storage(e.to_string()))?;
+            .map_err(|e| DurableError::Storage(e.to_string()))?
+        };
         let cache: Option<DriveInventory> = json
             .as_deref()
             .map(serde_json::from_str)
@@ -108,8 +109,10 @@ impl wire::RemoteSyncStore for DurableDrive {
         };
         let json =
             serde_json::to_string(&inventory).map_err(|e| DurableError::Storage(e.to_string()))?;
+        let mut db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
+            .map_err(DurableError::Storage)?;
         let tx = db
-            .unchecked_transaction()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| DurableError::Storage(e.to_string()))?;
         tx.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,json]).map_err(|e| DurableError::Storage(e.to_string()))?;
         tx.execute(
@@ -167,14 +170,19 @@ impl wire::RemoteSyncStore for DurableDrive {
             id
         } else {
             let id = self.store.generate_id().await?;
-            let db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
+            let mut db = crate::vocabulary::open(&DatabasePath(self.database.clone()))
                 .map_err(DurableError::Storage)?;
-            db.execute(
+            let tx = db
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|e| DurableError::Storage(e.to_string()))?;
+            tx.execute(
                 "INSERT INTO sync_upload_ids(folder_id,path,file_id) VALUES(?1,?2,?3)",
                 params![self.folder, path, id],
             )
             .map_err(|e| DurableError::Storage(e.to_string()))?;
-            storage::retain_sync_batch_drive_id(&db, path, &id)
+            storage::retain_sync_batch_drive_id(&tx, path, &id)
+                .map_err(|e| DurableError::Storage(e.to_string()))?;
+            tx.commit()
                 .map_err(|e| DurableError::Storage(e.to_string()))?;
             id
         };

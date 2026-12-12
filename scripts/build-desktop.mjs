@@ -8,12 +8,17 @@ const root = new URL('../', import.meta.url);
 const env = { ...process.env };
 let privateDirectory;
 let result;
+let staging = 'configuration-read';
 try {
   if (env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG) {
-    if (statSync(env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG).size > 16_384) throw new Error();
+    const input = statSync(env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG);
+    if (!input.isFile()) throw new Error('configuration-not-a-file');
+    if (input.size > 16_384) throw new Error('configuration-too-large');
     // Google download filenames contain the Client ID; keep them out of Cargo metadata.
+    staging = 'temporary-directory';
     privateDirectory = mkdtempSync(join(tmpdir(), 'lexique-oauth-build-'));
     const alias = join(privateDirectory, 'google-oauth.json');
+    staging = 'configuration-copy';
     copyFileSync(env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG, alias);
     env.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG = alias;
   }
@@ -22,8 +27,17 @@ try {
     fileURLToPath(new URL('apps/desktop/node_modules/@tauri-apps/cli/tauri.js', root)),
     'build', ...process.argv.slice(2), '--', '--locked',
   ], { cwd: fileURLToPath(root), stdio: 'inherit', env });
-} catch {
-  console.error('Could not stage Desktop OAuth build configuration');
+} catch (error) {
+  const categories = new Map([
+    ['ENOENT', 'configuration-not-found'],
+    ['EACCES', 'permission-denied'],
+    ['EPERM', 'permission-denied'],
+    ['ENOSPC', 'insufficient-space'],
+    ['EIO', 'io-error'],
+  ]);
+  const category = ['configuration-too-large', 'configuration-not-a-file'].includes(error.message)
+    ? error.message : categories.get(error.code) ?? 'filesystem-error';
+  console.error(`Could not stage Desktop OAuth build configuration: ${staging}/${category}`);
   result = { status: 1 };
 } finally {
   if (privateDirectory) {

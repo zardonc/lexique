@@ -130,3 +130,15 @@ pub(super) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, D
     serde_json::from_slice(&secret_bytes(response, 1024 * 1024).await?)
         .map_err(|_| DriveError::InvalidResponse)
 }
+
+struct SecretBody(Zeroizing<String>);
+
+impl AsRef<[u8]> for SecretBody {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+pub(super) fn secret_body(body: Zeroizing<String>) -> reqwest::Body {
+    bytes::Bytes::from_owner(SecretBody(body)).into()
+}

@@ -154,6 +154,12 @@ impl<E: std::fmt::Display + Into<SyncFailure>> From<storage::SyncError<E>> for S
                 lexique_sync::ProtocolError::UnsupportedVersion(_)
                 | lexique_sync::ProtocolError::UnsupportedEncryption(_),
             ) => SyncState::UpgradeRequired,
+            storage::SyncError::Storage(
+                storage::StorageError::Database(_) | storage::StorageError::Json(_),
+            ) => SyncState::Unavailable,
+            storage::SyncError::Storage(storage::StorageError::FutureSchema(_)) => {
+                SyncState::UpgradeRequired
+            }
             storage::SyncError::Storage(_) | storage::SyncError::Protocol(_) => {
                 SyncState::Quarantined
             }
@@ -286,9 +292,12 @@ pub(super) fn append_error(error: &mut Option<SyncFailure>, detail: impl std::fm
     }
 }
 
-pub(super) fn persisted_failure_state(db: &Connection, error: &SyncFailure) -> SyncState {
+pub(super) fn persisted_failure_state(
+    db: &Connection,
+    error: &SyncFailure,
+) -> Result<SyncState, SyncFailure> {
     if error.state == SyncState::UpgradeRequired {
-        return SyncState::UpgradeRequired;
+        return Ok(SyncState::UpgradeRequired);
     }
     let persisted = db.query_row(
         "SELECT status,drive_folder_id,EXISTS(SELECT 1 FROM app_metadata WHERE key=?1) FROM sync_state WHERE id=1",
@@ -296,15 +305,14 @@ pub(super) fn persisted_failure_state(db: &Connection, error: &SyncFailure) -> S
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, bool>(2)?)),
     ).map_err(SyncFailure::from).and_then(|(status, folder, authorized)| {
         Ok((SyncState::read(status)?, folder, authorized))
-    });
-    match persisted {
-        Ok((SyncState::Quarantined, _, _)) => SyncState::Quarantined,
-        Ok((SyncState::UpgradeRequired, _, _)) => SyncState::UpgradeRequired,
-        Ok((SyncState::ReauthorizationNeeded, _, _)) => SyncState::ReauthorizationNeeded,
-        Ok((_, None, true)) if error.state == SyncState::Offline => SyncState::NeedsFirstConnect,
-        Ok(_) => error.state,
-        Err(_) => SyncState::Unavailable,
-    }
+    }).map_err(|read| SyncFailure::unavailable(format!("{error}; could not read persisted sync status: {read}")))?;
+    Ok(match persisted {
+        (SyncState::Quarantined, _, _) => SyncState::Quarantined,
+        (SyncState::UpgradeRequired, _, _) => SyncState::UpgradeRequired,
+        (SyncState::ReauthorizationNeeded, _, _) => SyncState::ReauthorizationNeeded,
+        (_, None, true) if error.state == SyncState::Offline => SyncState::NeedsFirstConnect,
+        _ => error.state,
+    })
 }
 
 pub(super) fn retain_sync_error<E: std::fmt::Display + Into<SyncFailure>>(

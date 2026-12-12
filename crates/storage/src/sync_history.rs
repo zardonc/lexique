@@ -254,11 +254,7 @@ pub(crate) fn retain_rating(
     op_id: &str,
     rating: &wire::RateCard,
 ) -> Result<(), StorageError> {
-    let quota = if rating.quota == wire::Quota::New {
-        "new"
-    } else {
-        "review"
-    };
+    let quota = sync::local_review_quota(rating.quota);
     let request = RatingRequest {
         operation: op_id.into(),
         card_id: 1,

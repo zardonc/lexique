@@ -95,7 +95,7 @@ fn cancelled_reauthorization_keeps_reconnect_required_and_outbox() {
         DriveError::ConfigurationNeeded.into(),
     ] {
         assert_eq!(
-            persisted_failure_state(&db, &error),
+            persisted_failure_state(&db, &error).unwrap(),
             SyncState::ReauthorizationNeeded
         );
     }
@@ -421,11 +421,14 @@ fn unrecognized_storage_errors_preserve_persisted_quarantine() {
             .to_string()
             .contains("Frozen batch bytes are incomplete")
     );
-    assert_eq!(persisted_failure_state(&db, &error), SyncState::Quarantined);
+    assert_eq!(
+        persisted_failure_state(&db, &error).unwrap(),
+        SyncState::Quarantined
+    );
     db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
         .unwrap();
     assert_eq!(
-        persisted_failure_state(&db, &DriveError::Transport.into()),
+        persisted_failure_state(&db, &DriveError::Transport.into()).unwrap(),
         SyncState::Offline
     );
 }
@@ -892,11 +895,11 @@ async fn failed_first_merge_preserves_connect_controls_after_restart() {
         Err(storage::SyncError::Remote(_))
     ));
     assert_eq!(
-        persisted_failure_state(&local, &DriveError::Transport.into()),
+        persisted_failure_state(&local, &DriveError::Transport.into()).unwrap(),
         SyncState::NeedsFirstConnect
     );
     assert_eq!(
-        persisted_failure_state(&local, &DriveError::ReauthorizationNeeded.into()),
+        persisted_failure_state(&local, &DriveError::ReauthorizationNeeded.into()).unwrap(),
         SyncState::ReauthorizationNeeded
     );
     assert_eq!(
@@ -979,7 +982,7 @@ async fn native_cycle_blocks_unsupported_formats_and_quarantines_damaged_media()
             SyncState::UpgradeRequired
         };
         assert_eq!(error.state, expected, "{error}");
-        assert_eq!(persisted_failure_state(&db, &error), expected);
+        assert_eq!(persisted_failure_state(&db, &error).unwrap(), expected);
         assert_eq!(read_view(&db, false).unwrap().state, expected);
         assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
         assert_eq!(
@@ -1212,4 +1215,83 @@ async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_up
         0
     );
     assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+}
+
+#[test]
+fn local_sqlite_sync_failure_is_unavailable_and_preserves_context() {
+    let db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    let sqlite = db
+        .execute("SELECT * FROM missing_fixture_table", [])
+        .unwrap_err();
+    let error = retain_sync_error::<std::io::Error>(
+        &db,
+        storage::SyncError::Storage(storage::StorageError::Database(sqlite)),
+    );
+    assert_eq!(error.state, SyncState::Unavailable);
+    assert!(error.to_string().contains("missing_fixture_table"));
+    assert_ne!(
+        db.query_row("SELECT status FROM sync_state WHERE id=1", [], |row| row
+            .get::<_, String>(
+            0
+        ))
+        .unwrap(),
+        "quarantined"
+    );
+}
+
+#[test]
+fn persisted_failure_read_errors_preserve_the_original_failure() {
+    let db = Connection::open_in_memory().unwrap();
+    let error = SyncFailure::from(DriveError::Transport);
+    let result = persisted_failure_state(&db, &error).unwrap_err();
+    assert_eq!(result.state, SyncState::Unavailable);
+    assert!(result.to_string().contains("sync_state"));
+    assert!(result.to_string().contains("Google transport failed"));
+}
+
+#[tokio::test]
+async fn durable_upload_id_and_batch_id_roll_back_together() {
+    use wire::RemoteSyncStore;
+    let service =
+        crate::google_drive::tests::mock(vec![(200, "", r#"{"ids":["reserved-id"]}"#.into())])
+            .await;
+    let seed = Connection::open_in_memory().unwrap();
+    storage::initialize(&seed).unwrap();
+    let root = std::env::current_dir()
+        .unwrap()
+        .join("target")
+        .join(format!(
+            "drive-id-fixture-{}",
+            storage::sync_state(&seed).unwrap().replica_id
+        ));
+    std::fs::create_dir_all(&root).unwrap();
+    let database = root.join("learning.sqlite3");
+    let mut db = Connection::open(&database).unwrap();
+    storage::initialize(&db).unwrap();
+    storage::create_category(&db, "Pending upload").unwrap();
+    let batch = storage::freeze_sync_batch(&mut db).unwrap().unwrap();
+    db.execute_batch("CREATE TRIGGER fail_batch_id BEFORE UPDATE OF drive_file_id ON sync_batches BEGIN SELECT RAISE(ABORT,'batch-id-fixture'); END;").unwrap();
+    let remote = drive::DurableDrive {
+        store: crate::google_drive::tests::drive(&service)
+            .bind("root")
+            .unwrap(),
+        folder: "root".into(),
+        database,
+    };
+    let error = remote
+        .put_immutable(&batch.manifest.objects[0].path, &batch.objects[0])
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("batch-id-fixture"));
+    let ids: i64 = db
+        .query_row("SELECT count(*) FROM sync_upload_ids", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(
+        ids, 0,
+        "failed batch ID retention must roll back the reserved upload ID"
+    );
+    drop(remote);
+    drop(db);
+    std::fs::remove_dir_all(root).unwrap();
 }

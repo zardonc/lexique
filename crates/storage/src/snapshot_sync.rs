@@ -150,6 +150,19 @@ pub(crate) fn validate(snapshot: &LearningSnapshot) -> Result<(), StorageError> 
                 .iter()
                 .any(|(k, i, _)| *k == sync::kind_key(kind) && *i == id)
     };
+    let mut aliases = HashSet::new();
+    for a in &learning.aliases {
+        SnapshotRecord::IdentityAlias(a.clone())
+            .validate()
+            .map_err(sync::protocol_error)?;
+        sync::sql_counter(a.generation.0)?;
+        if !aliases.insert((sync::kind_key(a.entity_kind), a.alias_sync_id.as_str()))
+            || !known(a.entity_kind, &a.canonical_sync_id)
+        {
+            return Err(invalid("Invalid committed identity alias"));
+        }
+    }
+    let known = |kind, id: &str| known(kind, id) || aliases.contains(&(sync::kind_key(kind), id));
     let mut history = HashSet::new();
     let mut ratings = HashMap::new();
     let mut local_operations = HashSet::new();
@@ -208,18 +221,6 @@ pub(crate) fn validate(snapshot: &LearningSnapshot) -> Result<(), StorageError> 
         validate_conflict(c)?;
         if !conflicts.insert(&c.conflict_id) || !known(c.entity.entity_kind, &c.entity.sync_id) {
             return Err(invalid("Invalid committed conflict identity"));
-        }
-    }
-    let mut aliases = HashSet::new();
-    for a in &learning.aliases {
-        SnapshotRecord::IdentityAlias(a.clone())
-            .validate()
-            .map_err(sync::protocol_error)?;
-        sync::sql_counter(a.generation.0)?;
-        if !aliases.insert((sync::kind_key(a.entity_kind), &a.alias_sync_id))
-            || !known(a.entity_kind, &a.canonical_sync_id)
-        {
-            return Err(invalid("Invalid committed identity alias"));
         }
     }
     let mut usage = HashSet::new();

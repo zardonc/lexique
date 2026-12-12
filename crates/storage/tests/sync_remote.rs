@@ -115,6 +115,17 @@ fn copied_replica_keeps_pending_provenance_and_can_start_at_sequence_one() {
     let remote = MemoryStore::default();
     run(synchronize(&mut db, &remote)).unwrap();
     assert_eq!(sync_state(&db).unwrap().dataset_id, before.dataset_id);
+    let files = remote.files.lock().unwrap();
+    let manifests = files
+        .iter()
+        .filter(|(path, _)| path.starts_with("commits/"))
+        .map(|(_, bytes)| wire::decode_json::<wire::CommitManifest>(bytes.as_slice()).unwrap());
+    for manifest in manifests {
+        assert_eq!(
+            manifest.replica_id, after.replica_id,
+            "a copied directory must not publish a commit as its original replica"
+        );
+    }
 }
 
 #[test]
@@ -204,18 +215,62 @@ fn new_dataset_accepts_the_drive_roots_already_written_metadata() {
 
 #[test]
 fn rotated_replica_publishes_retained_and_new_batches_without_circular_frontiers() {
-    let remote = MemoryStore::default();
-    let mut db = replica();
-    run(synchronize(&mut db, &remote)).unwrap();
-    note(&db, "before-rotation", "Retained pending");
-    rotate_sync_replica(&mut db).unwrap();
-    note(&db, "after-rotation", "New pending");
-    run(synchronize(&mut db, &remote)).unwrap();
-    let mut receiver = replica();
-    let report = run(synchronize(&mut receiver, &remote)).unwrap();
-    assert_eq!(report.status, SyncStatus::UpToDate);
-    assert_eq!(report.applied, 2);
+    for frozen_case in 0..3 {
+        let remote = MemoryStore::default();
+        let mut db = replica();
+        run(synchronize(&mut db, &remote)).unwrap();
+        let initial = remote.files.lock().unwrap().clone();
+        note(&db, "before-rotation", "Retained pending");
+        let retained = sync_outbox(&db).unwrap();
+        let frozen = (frozen_case > 0).then(|| freeze_sync_batch(&mut db).unwrap().unwrap());
+        if frozen_case == 2 {
+            db.execute("UPDATE sync_batches SET manifest_json=NULL", [])
+                .unwrap();
+        }
+        rotate_sync_replica(&mut db).unwrap();
+        note(&db, "after-rotation", "New pending");
+        run(synchronize(&mut db, &remote)).unwrap();
+        let active = sync_state(&db).unwrap().replica_id;
+        for (path, bytes) in remote.files.lock().unwrap().iter() {
+            if path.starts_with("commits/") && !initial.contains_key(path) {
+                let manifest = wire::decode_json::<wire::CommitManifest>(bytes.as_slice()).unwrap();
+                assert_eq!(
+                    manifest.replica_id, active,
+                    "a copied directory must publish pending operations under its new replica"
+                );
+            }
+        }
+        assert_eq!(&sync_outbox(&db).unwrap()[..retained.len()], &retained);
+        if let Some(frozen) = frozen {
+            let manifest: Option<String> = db
+                .query_row(
+                    "SELECT manifest_json FROM sync_batches WHERE batch_id=?1",
+                    [&frozen.batch_id],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            if frozen_case == 2 {
+                assert!(manifest.is_none());
+            } else {
+                assert_eq!(
+                    wire::decode_json::<wire::CommitManifest>(manifest.unwrap().as_bytes())
+                        .unwrap(),
+                    frozen.manifest
+                );
+            }
+        }
+        let mut receiver = replica();
+        let report = run(synchronize(&mut receiver, &remote)).unwrap();
+        assert_eq!(report.status, SyncStatus::UpToDate);
+        let titles = list_grammar(&receiver, "", "created-asc")
+            .unwrap()
+            .into_iter()
+            .map(|record| record.title)
+            .collect::<Vec<_>>();
+        assert_eq!(titles, ["Retained pending", "New pending"]);
+    }
 }
+
 impl Wake for ThreadWake {
     fn wake(self: Arc<Self>) {
         self.0.unpark();
@@ -1432,4 +1487,29 @@ fn checkpoint_only_category_preview_has_a_recent_update() {
     assert!(preview.ready);
     assert_eq!(preview.summary.categories, 1);
     assert!(preview.summary.recent_update.is_some());
+}
+
+#[test]
+fn cloned_pending_operations_already_published_by_original_are_not_republished() {
+    let remote = MemoryStore::default();
+    let mut original = replica();
+    run(synchronize(&mut original, &remote)).unwrap();
+    note(&original, "copied-operation", "Copied pending");
+    let pending = sync_outbox(&original).unwrap();
+    let mut clone = Connection::open_in_memory().unwrap();
+    rusqlite::backup::Backup::new(&original, &mut clone)
+        .unwrap()
+        .run_to_completion(100, std::time::Duration::ZERO, None)
+        .unwrap();
+    rotate_sync_replica(&mut clone).unwrap();
+    run(synchronize(&mut original, &remote)).unwrap();
+    let files = remote.files.lock().unwrap().clone();
+    let report = run(synchronize(&mut clone, &remote)).unwrap();
+    assert_eq!(
+        report.published, 0,
+        "a remotely confirmed copied operation is not pending"
+    );
+    assert_eq!(*remote.files.lock().unwrap(), files);
+    assert_eq!(sync_outbox(&clone).unwrap(), pending);
+    assert_eq!(report.pending, 0);
 }

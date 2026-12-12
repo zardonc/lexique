@@ -167,6 +167,10 @@ fn apply_operations(
         }
         let bytes = wire::encode_json(op).map_err(sync::protocol_error)?;
         let hash = wire::sha256(&bytes);
+        tx.execute(
+            "UPDATE sync_outbox SET published_at=COALESCE(published_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')) WHERE op_id=?1 AND replica_id=?2 AND seq=?3",
+            params![op.op_id, op.replica_id, sync::sql_counter(op.seq.0)?],
+        )?;
         let existing: Option<String> = tx
             .query_row(
                 "SELECT content_sha256 FROM sync_applied_ops WHERE op_id=?1",

@@ -12,6 +12,7 @@ pub(crate) enum DriveError {
     ConfigurationNeeded,
     ReauthorizationNeeded,
     CredentialUnavailable,
+    CredentialReadFailed(CredentialReadError),
     DisconnectCleanup(Box<DriveError>),
     InvalidInput,
     InvalidResponse,
@@ -32,6 +33,7 @@ impl std::fmt::Display for DriveError {
             Self::ConfigurationNeeded => "Google desktop OAuth configuration is needed",
             Self::ReauthorizationNeeded => "Google Drive requires signing in again",
             Self::CredentialUnavailable => "Could not save or clear Google credentials",
+            Self::CredentialReadFailed(_) => "Could not read Google credentials",
             Self::DisconnectCleanup(error) => {
                 return write!(f, "{error}; could not clear Google credentials");
             }
@@ -50,7 +52,38 @@ impl std::fmt::Display for DriveError {
     }
 }
 
-impl std::error::Error for DriveError {}
+impl std::error::Error for DriveError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::CredentialReadFailed(error) => Some(error),
+            Self::DisconnectCleanup(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct CredentialReadError(zeroize::Zeroizing<String>);
+
+impl From<String> for CredentialReadError {
+    fn from(error: String) -> Self {
+        Self(zeroize::Zeroizing::new(error))
+    }
+}
+
+impl std::fmt::Display for CredentialReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Credential store read failed")
+    }
+}
+
+impl std::fmt::Debug for CredentialReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl std::error::Error for CredentialReadError {}
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

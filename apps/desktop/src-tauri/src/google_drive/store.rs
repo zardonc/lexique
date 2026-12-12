@@ -294,6 +294,24 @@ impl GoogleDriveStore {
         if response.status().as_u16() == 410 {
             return self.rescan().await;
         }
+        if response.status().as_u16() == 400 {
+            let body = http::secret_bytes(response, 65536).await?;
+            if let Ok(error) = serde_json::from_slice::<serde_json::Value>(&body) {
+                let error = &error["error"];
+                let invalid_cursor = error["errors"].as_array().is_some_and(|errors| {
+                    errors.iter().any(|detail| {
+                        detail["location"].as_str() == Some("pageToken")
+                            || (detail["location"].is_null()
+                                && detail["reason"].as_str() == Some("invalid")
+                                && error["message"].as_str() == Some("Invalid Value"))
+                    })
+                });
+                if invalid_cursor {
+                    return self.rescan().await;
+                }
+            }
+            return Err(DriveError::Http(400));
+        }
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Changes {
