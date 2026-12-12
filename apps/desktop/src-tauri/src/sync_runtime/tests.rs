@@ -108,7 +108,9 @@ fn missing_binding_never_autoconnects_a_newly_created_dataset() {
     storage::initialize(&db).unwrap();
     assert!(connection::initial_dataset_metadata(&db).unwrap().is_some());
     storage::create_category(&db, "Pending").unwrap();
-    assert!(connection::initial_dataset_metadata(&db).unwrap().is_none());
+    let pending = storage::sync_outbox(&db).unwrap();
+    assert!(connection::initial_dataset_metadata(&db).unwrap().is_some());
+    assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
     db.execute("UPDATE sync_state SET drive_folder_id='deleted',status='reauthorization_needed' WHERE id=1", []).unwrap();
     let root = crate::google_drive::DatasetRoot {
         folder_id: "new-folder".into(),

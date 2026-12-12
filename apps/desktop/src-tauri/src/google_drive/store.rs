@@ -111,10 +111,7 @@ impl GoogleDriveStore {
                     || file.trashed
                     || file.app_properties.get("lexique_role").map(String::as_str)
                         != Some("dataset_root")
-                    || dataset_id.len() != 32
-                    || !dataset_id
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+                    || lexique_sync::validate_identity(dataset_id).is_err()
                 {
                     return Err(DriveError::InvalidResponse);
                 }

@@ -1,5 +1,21 @@
 # 骨架验证记录
 
+## PR #247 凭据与首次连接修复（2026-12-11）
+
+授权失效但仍绑定账号／目录时，凭据切换与恢复默认先确认，取消保留绑定。
+首次授权零发现允许已有本地数据自动创建并发布初始检查点；无远端预览默认选择新建数据集。
+DPAPI 解密不复制明文，解码错误字节清零；storage 维护冻结批次的 Drive 编号。
+
+731 项浏览器、391 项后端、280 项桌面库测试通过（桌面库另有 4 项忽略）。
+lint、typecheck、build、Rust 格式、严格后端 Clippy、工作区编译和原生构建通过。
+后端单独执行通过，60 秒硬限保持。真实原生凭据确认、外部配置识别、
+空白／部分／错误／完整填写、加密保存及重启保持通过；实际凭据对新包、源码和日志审计零命中。
+新 Windows x64 Lite ZIP 的 188 文件及回读校验通过。
+
+真实 Google 请求返回需要重新登录，旧 A/B 令牌未能恢复授权；
+授权后双目录发布／拉取／离线恢复、真实零发现账号、跨计算机及完整发行验收仍待完成。
+详细命令与证据见[本次验证记录](evidence/issue-239/pr247-followup-fixes-2026-12-11.md)。
+
 ## Google Drive 登录配置、UI 优化与安全加固（2026-12-11）
 
 基于 `feat/google-drive-sync-v1`（`d22ec4f`）创建工作分支 `feat/google-drive-sync-oauth-ui`：重构设置页「云端同步（Google Drive）」布局（顶部主登录卡片、按状态渐进展示详情与偏好、底部默认折叠的「高级设置」卡片），抽取 `CollapsibleSection`、`SecretInput` 与 `StatusBadge` 主题适配 UI 组件及 `sync-credentials.ts` / `use-sync-credentials.ts` 凭据逻辑模块；后端 `SyncView` 新增非敏感 `default_client_available` 字段，扩展 `OAuthConfig::default_available()`、`Zeroizing` 内存清零（含令牌、PKCE `verifier`/`state`、授权码、表单体及 Windows DPAPI `LocalFree` 前明文缓冲）、生产 OAuth 端点 `https://` 校验与 loopback 回调安全响应头，并同步更新术语表、规格、架构、产品、路线与 ADR 0013。

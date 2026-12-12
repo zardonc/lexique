@@ -197,7 +197,12 @@ impl Backend {
         };
         let state = {
             let _admission = self.maintenance.admit()?;
-            authorization_state(&mut self.db, &datasets)?
+            let state = authorization_state(&mut self.db, &datasets)?;
+            if created.is_some() {
+                SyncState::Syncing
+            } else {
+                state
+            }
         };
         let fresh = read_view(&self.db, false)?;
         publish(&self.app, &self.view, |v| {
@@ -354,8 +359,7 @@ pub(super) fn initial_dataset_metadata(
     db: &Connection,
 ) -> Result<Option<wire::DatasetMetadata>, SyncFailure> {
     let view = read_view(db, false)?;
-    if view.folder_id.is_none() && view.account_email.is_none() && storage::sync_local_is_empty(db)?
-    {
+    if view.folder_id.is_none() && view.account_email.is_none() {
         new_dataset_metadata(db).map(Some)
     } else {
         Ok(None)

@@ -4,15 +4,8 @@ use std::{
     path::Path,
 };
 
-fn valid_id(id: &str) -> bool {
-    id.len() == 32
-        && id
-            .bytes()
-            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-}
-
 pub(crate) fn matches_marker(root: &Path, id: &str, directory: &Path) -> Result<bool, String> {
-    if !valid_id(id) {
+    if lexique_sync::validate_identity(id).is_err() {
         return Err("Invalid installation identity".into());
     }
     match fs::read_to_string(root.join(id)) {
@@ -23,7 +16,7 @@ pub(crate) fn matches_marker(root: &Path, id: &str, directory: &Path) -> Result<
 }
 
 pub(crate) fn retain_marker(root: &Path, id: &str, directory: &Path) -> Result<(), String> {
-    if !valid_id(id) {
+    if lexique_sync::validate_identity(id).is_err() {
         return Err("Invalid installation identity".into());
     }
     fs::create_dir_all(root)
@@ -41,6 +34,25 @@ pub(crate) fn retain_marker(root: &Path, id: &str, directory: &Path) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn malformed_installation_ids_are_rejected_before_file_access() {
+        let root = std::env::temp_dir().join(format!(
+            "lexique-invalid-installation-{}",
+            std::process::id()
+        ));
+        assert!(!root.exists());
+        for id in [
+            "",
+            "../invalid",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag",
+        ] {
+            assert!(matches_marker(&root, id, &root).is_err());
+            assert!(retain_marker(&root, id, &root).is_err());
+        }
+        assert!(!root.exists());
+    }
 
     #[test]
     fn external_marker_distinguishes_two_portable_directories_on_the_same_machine() {

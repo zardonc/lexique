@@ -28,7 +28,7 @@ use connection::Backend;
 pub(crate) use connection::connection_root;
 use credentials::{external_markers, installation, load_client, native_credentials};
 use state::{SyncFailure, SyncState, SyncView, read_view};
-use worker::worker;
+use worker::{Coordination, worker};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -199,10 +199,13 @@ impl SyncRuntime {
             thread: Mutex::new(None),
         };
         let database = path.0.clone();
-        let manual = runtime.manual.clone();
-        let running = runtime.running.clone();
-        let stopped = runtime.stopped.clone();
-        let notify = runtime.notify.clone();
+        let coordination = Coordination {
+            cancellation,
+            manual: runtime.manual.clone(),
+            running: runtime.running.clone(),
+            stopped: runtime.stopped.clone(),
+            notify: runtime.notify.clone(),
+        };
         let maintenance = app.state::<MaintenanceCoordinator>().inner().clone();
         let credentials = native_credentials(path)?;
         load_client(
@@ -228,11 +231,7 @@ impl SyncRuntime {
                             view: view.clone(),
                         },
                         receiver,
-                        cancellation,
-                        manual,
-                        running,
-                        stopped,
-                        notify,
+                        coordination,
                     ));
                     Ok::<_, String>(())
                 })();

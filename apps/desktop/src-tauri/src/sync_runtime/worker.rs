@@ -141,15 +141,26 @@ impl Backend {
     }
 }
 
+pub(super) struct Coordination {
+    pub(super) cancellation: watch::Receiver<u64>,
+    pub(super) manual: Arc<AtomicBool>,
+    pub(super) running: Arc<AtomicBool>,
+    pub(super) stopped: Arc<AtomicBool>,
+    pub(super) notify: Arc<Notify>,
+}
+
 pub(super) async fn worker(
     mut backend: Backend,
     mut receiver: mpsc::Receiver<Envelope>,
-    mut cancellation: watch::Receiver<u64>,
-    manual: Arc<AtomicBool>,
-    running: Arc<AtomicBool>,
-    stopped: Arc<AtomicBool>,
-    notify: Arc<Notify>,
+    coordination: Coordination,
 ) {
+    let Coordination {
+        mut cancellation,
+        manual,
+        running,
+        stopped,
+        notify,
+    } = coordination;
     let initial = backend
         .view
         .lock()

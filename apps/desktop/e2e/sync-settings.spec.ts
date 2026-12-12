@@ -84,9 +84,10 @@ test('saved custom credentials stay active when collapsed until explicitly resto
   ]);
 });
 
-test('switching or resetting credentials while connected asks for confirmation first', async ({ page }) => {
+for (const state of ['synced', 'reauthorization_needed'] as const) {
+test(`resetting credentials while ${state} asks for confirmation first`, async ({ page }) => {
   await nativeFixture(page, {
-    sync_status: [{ value: { ...syncView, client_mode: 'byo' } }],
+    sync_status: [{ value: { ...syncView, state, client_mode: 'byo' } }],
     'sync_action:client': [{ value: { kind: 'status', data: disconnectedView } }],
   });
   const panel = await openSyncSettings(page);
@@ -102,6 +103,50 @@ test('switching or resetting credentials while connected asks for confirmation f
   expect(await page.evaluate(() => window.testNative.calls.filter((c) => c.command === 'sync_action').map((c) => c.args?.action))).toEqual([
     { action: 'client', client_id: null, client_secret: null },
   ]);
+});
+}
+
+for (const action of ['main', 'advanced'] as const) {
+test(`custom credentials from ${action} while reauthorizing require confirmation before unbinding`, async ({ page }) => {
+  const client = 'fixture-reconnect.apps.googleusercontent.com';
+  await nativeFixture(page, {
+    sync_status: [{ value: { ...syncView, state: 'reauthorization_needed', client_mode: 'byo' } }],
+    'sync_action:client': [{ value: { kind: 'status', data: disconnectedView } }],
+    'sync_action:oauth_start': [{ value: { kind: 'accepted', data: { started: true } } }],
+  });
+  const panel = await openSyncSettings(page);
+  await panel.getByRole('button', { name: /高级设置/ }).click();
+  await panel.getByLabel('Client ID', { exact: true }).fill(client);
+  await panel.getByLabel('OAuth Secret', { exact: true }).fill('fixture-reconnect-secret');
+  const trigger = action === 'main'
+    ? panel.getByRole('button', { name: '重新登录 Google Drive', exact: true })
+    : panel.getByRole('button', { name: /^(使用自定义凭据登录|更换自定义凭据)$/ });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '切换 OAuth 凭据？' });
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => window.testNative.calls.some((c) => c.command === 'sync_action'))).toBe(false);
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  expect(await page.evaluate(() => window.testNative.calls.some((c) => c.command === 'sync_action'))).toBe(false);
+  await trigger.click();
+  await dialog.getByRole('button', { name: '确认切换并退出会话', exact: true }).click();
+  const actions = await page.evaluate(() => window.testNative.calls.filter((c) => c.command === 'sync_action').map((c) => c.args?.action));
+  expect(actions).toEqual([
+    { action: 'client', client_id: client, client_secret: 'fixture-reconnect-secret' },
+    ...(action === 'main' ? [{ action: 'oauth_start' }] : []),
+  ]);
+});
+}
+
+test('reauthorizing with saved credentials preserves the binding without a credential switch', async ({ page }) => {
+  await nativeFixture(page, {
+    sync_status: [{ value: { ...syncView, state: 'reauthorization_needed', client_mode: 'byo' } }],
+    'sync_action:oauth_start': [{ value: { kind: 'accepted', data: { started: true } } }],
+  });
+  const panel = await openSyncSettings(page);
+  await panel.getByRole('button', { name: '重新登录 Google Drive', exact: true }).click();
+  expect(await page.evaluate(() => window.testNative.calls.filter((c) => c.command === 'sync_action').map((c) => c.args?.action))).toEqual([{ action: 'oauth_start' }]);
+  await expect(page.getByRole('dialog', { name: '切换 OAuth 凭据？' })).not.toBeVisible();
 });
 
 test('missing built-in defaults auto-expand advanced settings with clear guidance', async ({ page }) => {

@@ -2,6 +2,7 @@ use crate::{
     google_drive::{DriveError, GoogleDriveStore},
     vocabulary::DatabasePath,
 };
+use lexique_storage as storage;
 use lexique_sync as wire;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -173,11 +174,8 @@ impl wire::RemoteSyncStore for DurableDrive {
                 params![self.folder, path, id],
             )
             .map_err(|e| DurableError::Storage(e.to_string()))?;
-            if path.starts_with("commits/") {
-                db.execute("UPDATE sync_batches SET commit_drive_file_id=?1 WHERE 'commits/'||commit_id||'.json'=?2", params![id,path]).map_err(|e| DurableError::Storage(e.to_string()))?;
-            } else {
-                db.execute("UPDATE sync_batches SET drive_file_id=?1 WHERE batch_id IN (SELECT b.batch_id FROM sync_batches b,json_each(b.manifest_json,'$.objects') o WHERE json_extract(o.value,'$.path')=?2)", params![id,path]).map_err(|e| DurableError::Storage(e.to_string()))?;
-            }
+            storage::retain_sync_batch_drive_id(&db, path, &id)
+                .map_err(|e| DurableError::Storage(e.to_string()))?;
             id
         };
         let result = self.store.put_reserved(path, bytes, &id).await;

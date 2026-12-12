@@ -1,6 +1,20 @@
 use lexique_sync::{DatasetMetadata, decode_json, encode_json, sha256};
 
 #[test]
+fn canonical_identity_validation_is_shared_with_native_consumers() {
+    assert!(lexique_sync::validate_identity("0123456789abcdef0123456789abcdef").is_ok());
+    for invalid in [
+        "",
+        "0123456789abcdef",
+        "0123456789ABCDEF0123456789abcdef",
+        "0123456789abcdef0123456789abcdeg",
+        "../0123456789abcdef0123456789abc",
+    ] {
+        assert!(lexique_sync::validate_identity(invalid).is_err());
+    }
+}
+
+#[test]
 fn checkpoint_conflicts_reject_empty_branches_and_mismatched_values() {
     use lexique_sync::*;
     let value = ConflictValue::Grammar(GrammarContent {

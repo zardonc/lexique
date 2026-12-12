@@ -8,7 +8,7 @@ pub type Frontier = BTreeMap<String, Counter>;
 
 pub(crate) fn validate_frontier(frontier: &Frontier) -> Result<(), ProtocolError> {
     for replica in frontier.keys() {
-        crate::model::identity(replica)?;
+        crate::model::validate_identity(replica)?;
     }
     Ok(())
 }
@@ -183,7 +183,7 @@ impl ProtocolRecord for SnapshotRecord {
         match self {
             Self::Header(header) => {
                 header.metadata.validate()?;
-                crate::model::identity(&header.checkpoint_id)?;
+                crate::model::validate_identity(&header.checkpoint_id)?;
                 validate_frontier(&header.covered_frontier)?;
             }
             Self::Vocabulary(record) => entity_kind(&record.entity, EntityKind::Vocabulary)?,
@@ -195,15 +195,15 @@ impl ProtocolRecord for SnapshotRecord {
             }
             Self::Membership(edge) => {
                 crate::model::record_identity(edge.record_kind, &edge.record_sync_id)?;
-                crate::model::identity(&edge.category_sync_id)?;
+                crate::model::validate_identity(&edge.category_sync_id)?;
             }
             Self::Rating(rating) => {
-                crate::model::identity(&rating.replica_id)?;
-                crate::model::identity(&rating.card_sync_id)?;
+                crate::model::validate_identity(&rating.replica_id)?;
+                crate::model::validate_identity(&rating.card_sync_id)?;
             }
             Self::Undo(undo) => {
-                crate::model::identity(&undo.replica_id)?;
-                crate::model::identity(&undo.card_sync_id)?;
+                crate::model::validate_identity(&undo.replica_id)?;
+                crate::model::validate_identity(&undo.card_sync_id)?;
             }
             Self::SyncTombstone(tombstone) => {
                 EntityIdentity {
@@ -326,12 +326,12 @@ pub struct CommitManifest {
 impl ProtocolRecord for CommitManifest {
     fn validate(&self) -> Result<(), ProtocolError> {
         crate::model::header(self.protocol_version, &self.dataset_id, self.epoch)?;
-        crate::model::identity(&self.commit_id)?;
-        crate::model::identity(&self.replica_id)?;
+        crate::model::validate_identity(&self.commit_id)?;
+        crate::model::validate_identity(&self.replica_id)?;
         validate_frontier(&self.covered_frontier)?;
         let mut parents = BTreeSet::new();
         for parent in &self.parent_commit_ids {
-            crate::model::identity(parent)?;
+            crate::model::validate_identity(parent)?;
             if parent == &self.commit_id || !parents.insert(parent) {
                 return Err(ProtocolError::Invalid(
                     "duplicate or self-referential commit parent".into(),

@@ -14,6 +14,23 @@ async function localPreviewWithoutFolder(page: Page) {
   }, { ...preview, remote: null });
 }
 
+test('no discovered dataset defaults to the enabled independent dataset choice', async ({ page }) => {
+  await nativeFixture(page, {
+    sync_status: [{ value: { ...syncView, state: 'needs_first_connect', folder_id: null, datasets: [] } }],
+    'sync_action:datasets': [{ value: { kind: 'datasets', data: [] } }],
+    'sync_action:connect': [{ value: { kind: 'status', data: syncView } }],
+  });
+  await localPreviewWithoutFolder(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '选择同步数据集' });
+  await expect(dialog.getByRole('radio', { name: '新建独立数据集', exact: true })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: '确认选择' })).toBeEnabled();
+  await dialog.getByRole('button', { name: '确认选择' }).click();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'sync_action').at(-1)?.args?.action)).toEqual({ action: 'connect', folder_id: null, choice: 'new_dataset' });
+});
+
 for (const choice of ['merge', 'replace_local'] as const) {
   test(`restarted first connection discovers datasets and enables ${choice}`, async ({ page }) => {
     const roots = choice === 'merge' ? [datasetRoots[0]] : datasetRoots;

@@ -82,10 +82,17 @@ function useCredentialActions({ sync, clientId, clientSecret, activeSession, app
       setters.setDraftError(resolution.kind === 'invalid_draft' ? resolution.error : 'missing_client_id');
       return;
     }
-    if (resolution.kind === 'custom_draft') { await applyClient(resolution.clientId, resolution.clientSecret, true); return; }
+    if (resolution.kind === 'custom_draft') {
+      if (activeSession) {
+        setters.setSecretVisible(false);
+        setters.setPendingSwitch({ kind: 'save', clientId: resolution.clientId, clientSecret: resolution.clientSecret, loginAfter: true });
+        return;
+      }
+      await applyClient(resolution.clientId, resolution.clientSecret, true); return;
+    }
     setters.setDraftError(null);
     await sync.run({ action: 'oauth_start' });
-  }, [sync, clientId, clientSecret, applyClient, setters]);
+  }, [sync, clientId, clientSecret, activeSession, applyClient, setters]);
 
   const requestSave = useCallback(async (loginAfter: boolean) => {
     if (!sync.view || sync.busy) return;
@@ -118,7 +125,7 @@ export function useSyncCredentials({ sync, visible }: { readonly sync: SyncContr
 
   const clearDraft = useCallback(() => { setClientId(''); setClientSecret(''); setSecretVisible(false); setDraftError(null); }, []);
   const clearPending = useCallback(() => setPendingSwitch(null), []);
-  const activeSession = isSyncConnected(sync.view) && sync.view?.state !== 'reauthorization_needed';
+  const activeSession = isSyncConnected(sync.view);
 
   useDraftLifecycle({ visible, advancedOpen, view: sync.view, setAdvancedOpen, clearDraft, onHide: clearPending });
   const setters = useRef<CredentialSetters>({ setAdvancedOpen, setSecretVisible, setDraftError, setPendingSwitch }).current;
@@ -134,7 +141,7 @@ export function useSyncCredentials({ sync, visible }: { readonly sync: SyncContr
   }, [pendingSwitch, sync.busy, applyClient]);
 
   return {
-    clientId, clientSecret, secretVisible, advancedOpen, draftError, pendingSwitch,
+    clientId, clientSecret, secretVisible, advancedOpen, draftError, pendingSwitch, activeSession,
     setClientId: (value: string) => { setClientId(value); setDraftError(null); },
     setClientSecret: (value: string) => { setClientSecret(value); setDraftError(null); },
     setSecretVisible, setAdvancedOpen,

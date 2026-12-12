@@ -75,8 +75,14 @@ mod tests {
         let mut slots: std::collections::BTreeMap<String, String> =
             serde_json::from_slice(&contents).unwrap();
         slots.insert("deepl".into(), "not-valid-base64!".into());
-        std::fs::write(path, serde_json::to_vec(&slots).unwrap()).unwrap();
+        std::fs::write(&path, serde_json::to_vec(&slots).unwrap()).unwrap();
         assert!(store.read("deepl").is_err());
+        slots.insert(
+            "deepl".into(),
+            STANDARD.encode(protect(&[0xff, 0xfe], "deepl").unwrap()),
+        );
+        std::fs::write(&path, serde_json::to_vec(&slots).unwrap()).unwrap();
+        assert_eq!(store.read("deepl"), Err("Unreadable credential".into()));
         store.clear("deepl").unwrap();
         assert!(store.read("deepl").unwrap().is_none());
         assert_eq!(
@@ -312,8 +318,11 @@ impl CredentialStore for WindowsCredentials {
                 let encrypted = STANDARD
                     .decode(encoded)
                     .map_err(|_| "Unreadable credential")?;
-                let plain = Zeroizing::new(unprotect(&encrypted, slot)?);
-                String::from_utf8(plain.to_vec()).map_err(|_| "Unreadable credential".into())
+                let mut plain = Zeroizing::new(unprotect(&encrypted, slot)?);
+                String::from_utf8(std::mem::take(&mut *plain)).map_err(|error| {
+                    error.into_bytes().zeroize();
+                    "Unreadable credential".into()
+                })
             })
             .transpose()
     }

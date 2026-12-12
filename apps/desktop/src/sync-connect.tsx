@@ -81,6 +81,10 @@ function DatasetSelector({ state, locale, folder, onChange }: { readonly state: 
 
 function connectionAllowed(preview: SyncPreview | undefined, choice: ConnectChoice | undefined) { return !!preview && !!choice && (choice === 'new_dataset' || preview.remote?.ready === true); }
 
+function connectionChoice(preview: SyncPreview | undefined, choice: ConnectChoice | undefined, repair: boolean | undefined) {
+  return !repair && preview?.remote === null ? 'new_dataset' : choice;
+}
+
 function useEmptyConnection(preview: SyncPreview | undefined, folder: string, { repair, sync, onClose, singleDataset }: { readonly repair: boolean | undefined; readonly sync: SyncController; readonly onClose: () => void; readonly singleDataset: boolean }) {
   const automatic = !repair && singleDataset && preview?.local_empty === true && !!preview.remote;
   const previous = useRef<SyncPreview | undefined>(undefined);
@@ -103,7 +107,7 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
   const previewState = useSyncPreview(runtime, folder);
   const preview = discovery.loading ? undefined : previewState.preview;
   const automatic = useEmptyConnection(preview, folder, { repair, sync, onClose, singleDataset: discovery.datasets.length === 1 });
-  const effectiveChoice = automatic ? 'merge' : choice;
+  const effectiveChoice = automatic ? 'merge' : connectionChoice(preview, choice, repair);
   const allowed = connectionAllowed(preview, effectiveChoice);
   const title = repair ? text.newRepair : text.firstTitle;
   async function confirm() {
@@ -118,7 +122,7 @@ export function SyncConnectDialog({ runtime, sync, locale, repair, onClose }: {
     <fieldset disabled={sync.busy}>
       {!repair && <DatasetSelector state={discovery} locale={locale} folder={folder} onChange={(next) => { setFolder(next); setChoice('merge'); }} />}
       <SyncPreviewContent state={previewState} locale={locale} />
-      {!automatic && <SyncConnectChoices locale={locale} repair={repair} choice={choice} ready={preview?.remote?.ready === true} loaded={!!preview} onChange={setChoice} />}
+      {!automatic && <SyncConnectChoices locale={locale} repair={repair} choice={effectiveChoice} ready={preview?.remote?.ready === true} loaded={!!preview} onChange={setChoice} />}
       {sync.error && <p role="alert">{sync.error}</p>}
       <div className="actions"><Button disabled={!allowed} onClick={() => { void confirm(); }}>{text.confirm}</Button><Button variant="outline" onClick={onClose}>{text.close}</Button></div>
     </fieldset>

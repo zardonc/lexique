@@ -803,6 +803,40 @@ impl wire::RemoteSyncStore for UncertainStore {
     }
 }
 #[test]
+fn reserved_drive_ids_follow_the_frozen_object_and_commit_paths() {
+    let mut db = replica();
+    note(&db, "initial", "Reserved upload");
+    let batch = freeze_sync_batch(&mut db).unwrap().unwrap();
+    let read = || {
+        db.query_row(
+            "SELECT drive_file_id,commit_drive_file_id FROM sync_batches WHERE batch_id=?1",
+            [&batch.manifest.commit_id],
+            |r| {
+                Ok((
+                    r.get::<_, Option<String>>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                ))
+            },
+        )
+        .unwrap()
+    };
+    retain_sync_batch_drive_id(&db, &batch.manifest.objects[0].path, "object-file").unwrap();
+    assert_eq!(read(), (Some("object-file".into()), None));
+    retain_sync_batch_drive_id(&db, "oplogs/not-in-this-batch.jsonl", "unrelated-file").unwrap();
+    assert_eq!(read(), (Some("object-file".into()), None));
+    retain_sync_batch_drive_id(
+        &db,
+        &format!("commits/{}.json", batch.manifest.commit_id),
+        "commit-file",
+    )
+    .unwrap();
+    assert_eq!(
+        read(),
+        (Some("object-file".into()), Some("commit-file".into()))
+    );
+}
+
+#[test]
 fn uncertain_commit_retry_recovers_identical_object_and_preserves_durable_batch() {
     let remote = UncertainStore {
         inner: MemoryStore::default(),

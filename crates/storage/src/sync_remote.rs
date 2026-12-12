@@ -54,6 +54,21 @@ pub struct SyncReport {
     pub conflicts: usize,
     pub detail: Option<String>,
 }
+
+/// Retains the reserved remote object ID on its frozen batch.
+pub fn retain_sync_batch_drive_id(
+    db: &Connection,
+    path: &str,
+    file_id: &str,
+) -> Result<(), StorageError> {
+    if path.starts_with("commits/") {
+        db.execute("UPDATE sync_batches SET commit_drive_file_id=?1 WHERE 'commits/'||commit_id||'.json'=?2", params![file_id, path])?;
+    } else {
+        db.execute("UPDATE sync_batches SET drive_file_id=?1 WHERE batch_id IN (SELECT b.batch_id FROM sync_batches b,json_each(b.manifest_json,'$.objects') o WHERE json_extract(o.value,'$.path')=?2)", params![file_id, path])?;
+    }
+    Ok(())
+}
+
 pub(crate) fn report(
     db: &Connection,
     status: SyncStatus,

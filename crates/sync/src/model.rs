@@ -45,10 +45,11 @@ pub(crate) fn header(version: u32, dataset: &str, epoch: u32) -> Result<(), Prot
             "version and epoch must be positive v1 values".into(),
         ));
     }
-    identity(dataset)
+    validate_identity(dataset)
 }
 
-pub(crate) fn identity(value: &str) -> Result<(), ProtocolError> {
+/// Validates a canonical 32-character lowercase hexadecimal sync identity.
+pub fn validate_identity(value: &str) -> Result<(), ProtocolError> {
     if value.len() != 32
         || !value
             .bytes()
@@ -69,7 +70,7 @@ impl ProtocolRecord for DatasetMetadata {
                 self.encryption.clone(),
             ));
         }
-        identity(&self.created_by_replica)
+        validate_identity(&self.created_by_replica)
     }
 }
 
@@ -161,7 +162,7 @@ pub(crate) fn entity_identity(kind: EntityKind, value: &str) -> Result<(), Proto
         }
         Ok(())
     } else {
-        identity(value)
+        validate_identity(value)
     }
 }
 
@@ -551,7 +552,7 @@ pub struct SetScheduling {
 
 impl SetScheduling {
     pub fn validate(&self) -> Result<(), ProtocolError> {
-        identity(&self.clock.replica_id)?;
+        validate_identity(&self.clock.replica_id)?;
         if matches!(self.setting, SchedulingSetting::RetentionPercent(value) if !(70..=99).contains(&value))
         {
             return Err(ProtocolError::Invalid(
@@ -638,7 +639,7 @@ pub struct OplogRecord {
 impl ProtocolRecord for OplogRecord {
     fn validate(&self) -> Result<(), ProtocolError> {
         header(self.protocol_version, &self.dataset_id, self.epoch)?;
-        identity(&self.replica_id)?;
+        validate_identity(&self.replica_id)?;
         if let Some(entity) = &self.entity {
             entity.validate()?;
         }
@@ -652,10 +653,10 @@ impl ProtocolRecord for OplogRecord {
             ));
         }
         match &self.operation {
-            Operation::GrammarUpsertCard(card) => identity(&card.card_sync_id)?,
+            Operation::GrammarUpsertCard(card) => validate_identity(&card.card_sync_id)?,
             Operation::CategorySetMembership(edge) => {
                 record_identity(edge.record_kind, &edge.record_sync_id)?;
-                identity(&edge.category_sync_id)?;
+                validate_identity(&edge.category_sync_id)?;
             }
             Operation::CardEnsure(card) => card.validate()?,
             Operation::SettingsSetScheduling(setting) => setting.validate()?,

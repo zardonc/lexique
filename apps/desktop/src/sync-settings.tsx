@@ -186,7 +186,7 @@ function SyncAdvancedCard({ sync, credentials, locale }: {
   readonly sync: SyncController; readonly credentials: CredentialsHandle; readonly locale: Locale;
 }) {
   const text = syncMessages[locale], view = sync.view;
-  const activeSession = isSyncConnected(view) && view?.state !== 'reauthorization_needed';
+  const activeSession = credentials.activeSession;
   const isCustom = view?.client_mode === 'byo';
   const badge = isCustom ? <StatusBadge tone="primary">{text.modeCustom}</StatusBadge> : undefined;
   return <CollapsibleSection className="sync-card sync-advanced-card" title={text.advanced} badge={badge}
