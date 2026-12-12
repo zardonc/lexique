@@ -1,5 +1,12 @@
 # #238 Windows x64 acceptance preparation
 
+The user confirmed multi-device testing passed on 2026-12-11 with the Windows
+x64 Lite package built from `985a8b6`. The supplied OAuth client is embedded in
+the native executable. See [multi-device acceptance](multidevice-2026-12-11.md)
+for the exact package, local checks, user-report boundary and remaining gates.
+Full audio, other platforms, clean-machine and release gates remain separate;
+the tracker state is unchanged.
+
 The supported large CSV import now commits its complete learning data and typed
 outbox operation. Wire publication still rejects oversized JSON lines and leaves
 local data and pending provenance intact. Strict CI Clippy and the two broken
@@ -9,7 +16,8 @@ Real Google Drive A/B/C authorization, publication, offline recovery, conflicts,
 deletions, quotas, quarantine/repair and text-only replacement passed on rebuilt
 native runtime `9644a70`. Actual-token audit found zero matches; all owned native
 processes exited. See [real-drive.md](real-drive.md) for final evidence and limits.
-#238 remains open for audio, new-package, clean-machine and release gates.
+That run left #238 open for audio, new-package, clean-machine and release gates;
+the later package acceptance is recorded above.
 
 The preparation artifacts and preauthorization results below retain their original
 source attribution; they precede the authenticated run.

@@ -75,7 +75,7 @@ pub(super) fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool,
         return Ok(false);
     };
     let local = sync::sync_identity(db, e.entity_kind, id)?;
-    let rows=db.prepare("SELECT record_json FROM (SELECT record_json FROM sync_operation_records WHERE record_json IS NOT NULL UNION ALL SELECT payload_json AS record_json FROM sync_outbox) WHERE json_extract(record_json,'$.entity.entity_kind')=?1 AND (json_extract(record_json,'$.entity.sync_id')=?2 OR json_extract(record_json,'$.entity.sync_id') IN (SELECT alias_sync_id FROM sync_identity_aliases WHERE entity_kind=?1 AND canonical_sync_id=?2))")?.query_map(params![sync::kind_key(e.entity_kind),local.sync_id],|r|r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
+    let rows=db.prepare("SELECT record_json FROM (SELECT record_json FROM sync_operation_records WHERE record_json IS NOT NULL UNION ALL SELECT payload_json AS record_json FROM sync_outbox) WHERE json_extract(record_json,?3)=?1 AND (json_extract(record_json,?4)=?2 OR json_extract(record_json,?4) IN (SELECT alias_sync_id FROM sync_identity_aliases WHERE entity_kind=?1 AND canonical_sync_id=?2))")?.query_map(params![sync::kind_key(e.entity_kind),local.sync_id,sync::JSON_ENTITY_KIND,sync::JSON_ENTITY_SYNC_ID],|r|r.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
     let mut candidates = Vec::new();
     for json in rows {
         let candidate: OplogRecord = sync::decode_local_operation(&json)?;
@@ -156,7 +156,7 @@ pub(super) fn detect_conflict(db: &Connection, op: &OplogRecord) -> Result<bool,
         conflict = true;
     }
     for ancestor in lineage(db, e.parent_op_id.as_deref())? {
-        db.execute("UPDATE sync_conflicts SET status='resolved',resolved_by_op=?1 WHERE status='open' AND entity_kind=?2 AND entity_sync_id=?3 AND (json_extract(branch_a_json,'$.op_ids[0]')=?4 OR json_extract(branch_b_json,'$.op_ids[0]')=?4)",params![op.op_id,sync::kind_key(e.entity_kind),local.sync_id,ancestor.op_id])?;
+        db.execute("UPDATE sync_conflicts SET status='resolved',resolved_by_op=?1 WHERE status='open' AND entity_kind=?2 AND entity_sync_id=?3 AND (json_extract(branch_a_json,?5)=?4 OR json_extract(branch_b_json,?5)=?4)",params![op.op_id,sync::kind_key(e.entity_kind),local.sync_id,ancestor.op_id,sync::JSON_FIRST_CONFLICT_OP_ID])?;
     }
     for current in candidates
         .iter()

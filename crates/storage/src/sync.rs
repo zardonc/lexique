@@ -7,6 +7,23 @@ use wire::{
 
 use crate::StorageError;
 
+pub(crate) const JSON_OBJECTS: &str = "$.objects";
+pub(crate) const JSON_OBJECT_PATH: &str = "$.path";
+pub(crate) const JSON_REPLICA_ID: &str = "$.replica_id";
+pub(crate) const JSON_COVERED_FRONTIER_PREFIX: &str = "$.covered_frontier.";
+pub(crate) const JSON_HISTORY_ACTIVE: &str = "$.payload.active";
+pub(crate) const JSON_UNDO_RATING_OP_ID: &str = "$.payload.undo.rating_op_id";
+pub(crate) const JSON_SOURCE_OP_ID: &str = "$.source_op_id";
+pub(crate) const JSON_ENTITY_KIND: &str = "$.entity.entity_kind";
+pub(crate) const JSON_ENTITY_SYNC_ID: &str = "$.entity.sync_id";
+pub(crate) const JSON_FIRST_CONFLICT_OP_ID: &str = "$.op_ids[0]";
+pub(crate) const JSON_CREATED_AT: &str = "$.created_at";
+pub(crate) const JSON_DATASET_ID: &str = "$.dataset_id";
+
+pub(crate) fn invalid(message: impl Into<String>) -> StorageError {
+    StorageError::Invalid(message.into())
+}
+
 pub(crate) fn local_review_quota(quota: wire::Quota) -> &'static str {
     match quota {
         wire::Quota::New => "new",

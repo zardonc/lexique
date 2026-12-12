@@ -1,13 +1,10 @@
+use crate::sync::invalid;
 use crate::{StorageError, sync};
 use lexique_core::scheduling::Scheduled;
 use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
 use wire::{EntityIdentity, EntityKind, SnapshotRecord};
-
-fn invalid(message: &str) -> StorageError {
-    StorageError::Invalid(message.into())
-}
 
 fn local_id(connection: &Connection, kind: EntityKind, id: &str) -> Result<i64, StorageError> {
     Ok(connection.query_row(

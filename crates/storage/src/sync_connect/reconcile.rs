@@ -389,7 +389,7 @@ pub fn reconcile_sync_checkpoint(
                     let mut row = r.clone();
                     if deleted_cards.contains(&r.card_sync_id) {
                         if r.active {
-                            tx.execute("DELETE FROM sync_retained_usage WHERE json_extract(record_json,'$.source_op_id')=?1", [&r.undo.rating_op_id])?;
+                            tx.execute("DELETE FROM sync_retained_usage WHERE json_extract(record_json,?2)=?1", params![r.undo.rating_op_id,sync::JSON_SOURCE_OP_ID])?;
                             sync_apply::set_history_active(&tx, &r.undo.rating_op_id, false)?;
                         }
                         row.active = false;
@@ -577,7 +577,7 @@ fn known_local_operation(tx: &Connection, op: Option<&str>) -> Result<bool, Stor
     let Some(op) = op else {
         return Ok(false);
     };
-    Ok(tx.prepare("SELECT 1 FROM sync_operation_records WHERE op_id=?1 AND (baseline_json IS NOT NULL OR (record_json IS NOT NULL AND json_extract(record_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1))) UNION ALL SELECT 1 FROM sync_review_history WHERE op_id=?1 UNION ALL SELECT 1 FROM sync_outbox WHERE op_id=?1 AND json_extract(payload_json,'$.dataset_id')=(SELECT dataset_id FROM sync_state WHERE id=1)")?.exists([op])?)
+    Ok(tx.prepare("SELECT 1 FROM sync_operation_records WHERE op_id=?1 AND (baseline_json IS NOT NULL OR (record_json IS NOT NULL AND json_extract(record_json,?2)=(SELECT dataset_id FROM sync_state WHERE id=1))) UNION ALL SELECT 1 FROM sync_review_history WHERE op_id=?1 UNION ALL SELECT 1 FROM sync_outbox WHERE op_id=?1 AND json_extract(payload_json,?2)=(SELECT dataset_id FROM sync_state WHERE id=1)")?.exists(params![op,sync::JSON_DATASET_ID])?)
 }
 
 fn pause(

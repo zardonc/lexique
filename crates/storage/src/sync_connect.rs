@@ -1,12 +1,10 @@
+use crate::sync::invalid;
 use crate::{StagedSyncCheckpoint, StorageError, sync, sync_apply, sync_engine};
 use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use wire::{EntityIdentity, EntityKind, Operation, OplogRecord, SnapshotRecord};
 
-fn invalid(message: &str) -> StorageError {
-    StorageError::Invalid(message.into())
-}
 mod reconcile;
 mod remote;
 mod replacement;

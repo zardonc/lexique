@@ -64,7 +64,7 @@ pub fn retain_sync_batch_drive_id(
     if path.starts_with("commits/") {
         db.execute("UPDATE sync_batches SET commit_drive_file_id=?1 WHERE 'commits/'||commit_id||'.json'=?2", params![file_id, path])?;
     } else {
-        db.execute("UPDATE sync_batches SET drive_file_id=?1 WHERE batch_id IN (SELECT b.batch_id FROM sync_batches b,json_each(b.manifest_json,'$.objects') o WHERE json_extract(o.value,'$.path')=?2)", params![file_id, path])?;
+        db.execute("UPDATE sync_batches SET drive_file_id=?1 WHERE batch_id IN (SELECT b.batch_id FROM sync_batches b,json_each(b.manifest_json,?3) o WHERE json_extract(o.value,?4)=?2)", params![file_id, path, sync::JSON_OBJECTS, sync::JSON_OBJECT_PATH])?;
     }
     Ok(())
 }
@@ -269,7 +269,7 @@ fn freeze_through(
     db: &mut Connection,
     ceiling: u64,
 ) -> Result<Option<FrozenSyncBatch>, StorageError> {
-    if let Some(id)=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND COALESCE(json_extract(manifest_json,'$.replica_id'),(SELECT replica_id FROM sync_outbox WHERE batch_id=sync_batches.batch_id LIMIT 1))=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()? {return frozen(db,&id).map(Some);}
+    if let Some(id)=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND COALESCE(json_extract(manifest_json,?1),(SELECT replica_id FROM sync_outbox WHERE batch_id=sync_batches.batch_id LIMIT 1))=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[sync::JSON_REPLICA_ID],|r|r.get::<_,String>(0)).optional()? {return frozen(db,&id).map(Some);}
     let copied_pending = db.prepare("SELECT 1 FROM sync_outbox WHERE published_at IS NULL AND replica_id!=(SELECT replica_id FROM sync_state WHERE id=1) LIMIT 1")?.exists([])?;
     if copied_pending {
         // A checkpoint preserves source operations without publishing a former replica's sequence.
@@ -439,8 +439,8 @@ pub(crate) async fn publish<R: RemoteSyncStore>(
     )?;
     if batch.manifest.commit_type == CommitType::Checkpoint {
         tx.execute(
-            "UPDATE sync_outbox SET published_at=?1 WHERE seq<=CAST(COALESCE(json_extract(?2,'$.covered_frontier.' || replica_id),'0') AS INTEGER)",
-            params![now(&tx)?, String::from_utf8(wire::encode_json(&batch.manifest)?).expect("JSON is UTF-8")],
+            "UPDATE sync_outbox SET published_at=?1 WHERE seq<=CAST(COALESCE(json_extract(?2,?3 || replica_id),'0') AS INTEGER)",
+            params![now(&tx)?, String::from_utf8(wire::encode_json(&batch.manifest)?).expect("JSON is UTF-8"), sync::JSON_COVERED_FRONTIER_PREFIX],
         )?;
         tx.execute(
             "UPDATE sync_state SET last_checkpoint_id=?1 WHERE id=1",
@@ -583,7 +583,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             )
             .await
             .map_err(SyncError::Remote)?;
-        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL AND json_extract(manifest_json,'$.replica_id')=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
+        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL AND json_extract(manifest_json,?1)=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[sync::JSON_REPLICA_ID],|r|r.get::<_,String>(0)).optional()?;
         let batch = if let Some(id) = pending {
             frozen(db, &id)?
         } else {
@@ -669,7 +669,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         if !upload {
             return report(db, SyncStatus::NeedsFirstConnect, 0, 0, None).map_err(Into::into);
         }
-        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL AND json_extract(manifest_json,'$.replica_id')=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[],|r|r.get::<_,String>(0)).optional()?;
+        let pending=db.query_row("SELECT batch_id FROM sync_batches WHERE state IN ('frozen','uploading_object','uploading_commit') AND snapshot_jsonl IS NOT NULL AND json_extract(manifest_json,?1)=(SELECT replica_id FROM sync_state WHERE id=1) ORDER BY rowid LIMIT 1",[sync::JSON_REPLICA_ID],|r|r.get::<_,String>(0)).optional()?;
         let batch = if let Some(id) = pending {
             frozen(db, &id)?
         } else {

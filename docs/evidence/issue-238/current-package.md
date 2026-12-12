@@ -1,13 +1,29 @@
 # Windows x64 acceptance packages
 
+## Accepted multi-device package at 985a8b6
+
+The user confirmed multi-device testing passed on 2026-12-11 with the
+[Windows x64 Lite ZIP](../../../target/multidevice-20261211-985a8b6-oauth/package/Lexique-0.1.0-beta.1-windows-x64-lite.zip)
+built from `985a8b6d6ee53e4b3661db9403caf493f3af4528`. It contains 188 files,
+57,083,333 compressed bytes and the supplied Desktop OAuth client configuration
+in the native executable. External JSON and manual Client Secret entry are
+unnecessary. ZIP and native checks passed; see the
+[acceptance record](multidevice-2026-12-11.md) and
+[Chinese instructions](../../../target/multidevice-20261211-985a8b6-oauth/双设备测试说明.md).
+
+Six superseded delivery archives and their obsolete program/resources have been
+cleaned. Old learning-data directories and historical evidence remain. The
+following entries retain their original source attribution and test results;
+their ZIP files are no longer available locally.
+
 ## Dual-device package at 4e23be8
 
-The [new portable ZIP](../../../target/issue-238-two-device-4e23be8/package/Lexique-0.1.0-windows-x64-portable.zip)
+The historical portable ZIP `Lexique-0.1.0-windows-x64-portable.zip`
 is built from `4e23be8a20b32ffd5059c6b357e3c7d8b261d61c`, including the real-provider
 corrections through native runtime `9644a70`. It contains 188 verified files,
 53,359,501 compressed bytes and 289,486,302 installed bytes. SHA256:
 `e4650653567b09b2c04660e3cb6ce41aa4fd629706fbea96fa41d8c1351319ff`.
-The original packages and prior synthetic devices remain preserved.
+The original packages and prior synthetic devices were preserved during that run.
 
 Use the [Chinese dual-device acceptance steps](../../../target/issue-238-two-device-4e23be8/双设备验收步骤.md)
 on A/B with the same external Desktop OAuth configuration and Google account.
@@ -44,7 +60,7 @@ Date: 2026-12-02. Build source: `20b83f3d4936e0c214ae6cf1573ccca4091a14cc`.
 Runtime source: `a01a5451e94987f8142f7590a5b8493f4af9c2b3`.
 Later WASM-check/documentation changes do not alter this runtime.
 
-The [portable ZIP](../../../target/issue-238-current/package/Lexique-0.1.0-windows-x64-portable.zip)
+The historical portable ZIP `Lexique-0.1.0-windows-x64-portable.zip`
 contains the six review fixes and the shared-rating deletion/undo quota follow-up.
 It is **53,338,174 bytes**, SHA256
 `e45469767ba7fc6d198c9fd2267cec25ad14b4416bc01b3a360c5a82896be208`.
@@ -97,7 +113,7 @@ retain separate build and red/green outputs. New remote CI results remain pendin
 
 ## Dual-device package at 6690bde
 
-The [portable ZIP](../../../target/issue-238-two-device-6690bde/package/Lexique-0.1.0-windows-x64-portable.zip)
+The historical portable ZIP `Lexique-0.1.0-windows-x64-portable.zip`
 uses source `6690bde1db020d0cc97f19908e2796b86df077d4`, including the
 [sync review corrections](../issue-239-review-fixes/README.md). It contains 188
 verified files, 53,407,937 compressed bytes and 289,633,758 installed bytes.
@@ -126,7 +142,7 @@ PR #239 remains draft; earlier provider evidence retains its own source identity
 
 ## Dual-device package at e7d01f8
 
-The [portable ZIP](../../../target/issue-238-two-device-e7d01f8/package/Lexique-0.1.0-windows-x64-portable.zip)
+The historical portable ZIP `Lexique-0.1.0-windows-x64-portable.zip`
 uses runtime source `e7d01f88e175613d0e915550c36af0c83490091c`, including the
 [re-verification corrections](../issue-239-review-fixes/README.md). It contains
 188 verified files, 53,408,043 compressed bytes and 289,524,190 installed bytes.
@@ -156,7 +172,7 @@ no speech bundle. #238 remains open and PR #239 remains draft.
 
 ## Dual-device package with native default OAuth at 6a39012
 
-The [portable ZIP](../../../target/issue-238-two-device-6a39012/package/Lexique-0.1.0-windows-x64-portable.zip)
+The historical portable ZIP `Lexique-0.1.0-windows-x64-portable.zip`
 is built from `6a3901200e8f2023b73d601b84fa57a5ece0cfa6` with the supplied private
 Desktop OAuth client embedded only in the native binary. It contains 188 verified
 files, 53,402,023 compressed bytes and 289,580,510 installed bytes. SHA256:
@@ -179,7 +195,7 @@ and runtime OAuth configuration unset. Both expired protected credentials refres
 against real Google using the packaged default. A published a native note, example
 and rating; B retained them and their history. Both converged with zero pending
 operations and conflicts. A's normal restart retained the note and idempotent
-rating. All three hosts exited with code 0. The originals remain preserved.
+rating. All three hosts exited with code 0. The originals were preserved during that run.
 
 The [actual-value audit](../../../target/issue-238-two-device-6a39012/credential-audit.json)
 found zero access/refresh-token matches and no Client ID or secret outside the

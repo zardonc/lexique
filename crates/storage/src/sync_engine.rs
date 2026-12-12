@@ -1,3 +1,4 @@
+use crate::sync::invalid;
 use crate::{StorageError, sync};
 use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -9,10 +10,6 @@ use conflict::{
 };
 pub(crate) use conflict::{conflicts, create_conflict, deleted_rating_conflict, journal};
 pub use conflict::{resolve_sync_conflict, resolve_sync_conflict_branch, sync_conflicts};
-
-fn invalid(message: impl Into<String>) -> StorageError {
-    StorageError::Invalid(message.into())
-}
 
 pub fn sync_local_id(
     db: &Connection,
@@ -273,7 +270,10 @@ pub(crate) fn apply_operation(db: &Connection, op: &OplogRecord) -> Result<(), S
                 crate::sync_apply::project_usage(db)?;
             }
             if let Operation::CardUndo(undo) = &op.operation {
-                db.execute("DELETE FROM sync_retained_usage WHERE json_extract(record_json,'$.source_op_id')=?1",[&undo.rating_op_id])?;
+                db.execute(
+                    "DELETE FROM sync_retained_usage WHERE json_extract(record_json,?2)=?1",
+                    params![undo.rating_op_id, sync::JSON_SOURCE_OP_ID],
+                )?;
                 crate::sync_apply::set_history_active(db, &undo.rating_op_id, false)?;
                 crate::sync_apply::project_usage(db)?;
             }

@@ -1,11 +1,8 @@
+use crate::sync::invalid;
 use crate::{StorageError, sync, sync_engine};
 use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, params};
 use wire::{EntityIdentity, EntityKind, Operation, OplogRecord, SnapshotRecord};
-
-fn invalid(message: &str) -> StorageError {
-    StorageError::Invalid(message.into())
-}
 
 pub(crate) fn is_deleted(db: &Connection, e: &EntityIdentity) -> Result<bool, StorageError> {
     let id = sync_engine::canonical_sync_id(db, e.entity_kind, &e.sync_id)?;

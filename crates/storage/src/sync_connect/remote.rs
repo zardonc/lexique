@@ -116,9 +116,9 @@ pub fn sync_dataset_summary(db: &Connection) -> Result<SyncDatasetSummary, Stora
             SELECT strftime('%Y-%m-%dT%H:%M:%fZ', updated_at/1000.0,'unixepoch') AS at FROM vocabulary
             UNION ALL SELECT strftime('%Y-%m-%dT%H:%M:%fZ', reviewed_at,'unixepoch') FROM review_ratings
             UNION ALL SELECT created_at FROM sync_outbox
-            UNION ALL SELECT json_extract(record_json,'$.created_at') FROM sync_operation_records
-            UNION ALL SELECT json_extract(manifest_json,'$.created_at') FROM sync_verified_commits
-        ))", [], |r| Ok(SyncDatasetSummary { vocabulary:r.get(0)?,grammar:r.get(1)?,categories:r.get(2)?,recent_update:r.get(3)? }))?)
+            UNION ALL SELECT json_extract(record_json,?1) FROM sync_operation_records
+            UNION ALL SELECT json_extract(manifest_json,?1) FROM sync_verified_commits
+        ))", [sync::JSON_CREATED_AT], |r| Ok(SyncDatasetSummary { vocabulary:r.get(0)?,grammar:r.get(1)?,categories:r.get(2)?,recent_update:r.get(3)? }))?)
 }
 
 #[derive(Debug, Clone, Serialize)]

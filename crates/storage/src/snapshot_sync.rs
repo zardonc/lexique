@@ -1,3 +1,4 @@
+use crate::sync::invalid;
 use crate::{
     LearningSnapshot, SnapshotSyncHistory, SnapshotSyncIdentity, SnapshotSyncLearning,
     StorageError, sync,
@@ -5,10 +6,6 @@ use crate::{
 use lexique_sync::{self as wire, EntityKind, ProtocolRecord, SnapshotRecord};
 use rusqlite::{Connection, params};
 use std::collections::{HashMap, HashSet};
-
-fn invalid(message: &str) -> StorageError {
-    StorageError::Invalid(message.into())
-}
 
 fn json_rows<T: serde::de::DeserializeOwned>(
     db: &Connection,
