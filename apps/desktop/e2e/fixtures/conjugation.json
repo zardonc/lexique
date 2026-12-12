@@ -1,6 +1,7 @@
 {
   "sommes": {
     "query": "sommes",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "sommer",
@@ -1580,6 +1581,7 @@
   },
   "suis": {
     "query": "suis",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "suivre",
@@ -3246,6 +3248,7 @@
   },
   "paie": {
     "query": "paie",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "payer",
@@ -4360,6 +4363,7 @@
   },
   "falloir": {
     "query": "falloir",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "falloir",
@@ -4525,6 +4529,7 @@
   },
   "enfuir": {
     "query": "enfuir",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "enfuir",
@@ -5280,6 +5285,7 @@
   },
   "voilà": {
     "query": "voilà",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "voilà",

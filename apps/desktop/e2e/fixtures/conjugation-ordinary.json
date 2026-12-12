@@ -1,6 +1,7 @@
 {
   "aie aimé": {
     "query": "aie aimé",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "aimer",
@@ -1621,6 +1622,7 @@
   },
   "je suis allée": {
     "query": "je suis allée",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "aller",
@@ -4262,6 +4264,7 @@
   },
   "habite": {
     "query": "habite",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "habiter",
@@ -5845,6 +5848,7 @@
   },
   "j’ai abélisé": {
     "query": "j’ai abélisé",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "abéliser",
@@ -7394,6 +7398,7 @@
   },
   "je suis monté": {
     "query": "je suis monté",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "monter",
@@ -10830,6 +10835,7 @@
   },
   "j’ai monté": {
     "query": "j’ai monté",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "monter",
@@ -14266,6 +14272,7 @@
   },
   "gésir": {
     "query": "gésir",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "gésir",
@@ -14733,6 +14740,7 @@
   },
   "j’ai pu": {
     "query": "j’ai pu",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "paître",
@@ -17646,6 +17654,7 @@
   },
   "j’occirai": {
     "query": "j’occirai",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "occire",
@@ -18769,6 +18778,7 @@
   },
   "il est avenu": {
     "query": "il est avenu",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "avenir",
@@ -19889,6 +19899,7 @@
   },
   "ayons chu": {
     "query": "ayons chu",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "choir",
@@ -23071,6 +23082,7 @@
   },
   "aie occis": {
     "query": "aie occis",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "occire",
@@ -24194,6 +24206,7 @@
   },
   "il stupéfait": {
     "query": "il stupéfait",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "stupéfaire",
@@ -25121,6 +25134,7 @@
   },
   "aie stupéfait": {
     "query": "aie stupéfait",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "stupéfaire",
@@ -26048,6 +26062,7 @@
   },
   "aie forclos": {
     "query": "aie forclos",
+    "match_kind": "exact",
     "tables": [
       {
         "lemma": "forclore",

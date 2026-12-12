@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
       if (command === 'conjugation_block_order') return order;
       if (command === 'dictionary_lookup') return emptyDictionary;
       const table = data[args?.key as keyof typeof data];
-      return command === 'conjugation_lookup' ? { query: args?.key, tables: table ? [table] : [] } : null;
+      return command === 'conjugation_lookup' ? { match_kind: 'exact', query: args?.key, tables: table ? [table] : [] } : null;
     };
   }, { data: {
     'nous avions lavé': coloring.laver, lavais: coloring.laver, finir: coloring.finir, 'ai été': etre, avoir,
@@ -268,7 +268,7 @@ test('invalid resource spans and unconfirmed group endings fail visibly at the d
       const internals = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key?: string }) => Promise<unknown> };
       const invoke = internals.invoke;
       internals.invoke = async (command: string, args?: { key?: string }) => command === 'conjugation_lookup'
-        ? { query: args?.key, tables: [table] } : invoke(command, args);
+        ? { match_kind: 'exact', query: args?.key, tables: [table] } : invoke(command, args);
     }, table);
     await page.getByLabel('French verb or simple form').fill('nous avions lavé');
     await page.getByRole('button', { name: 'Look up conjugation', exact: true }).click();

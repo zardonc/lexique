@@ -30,7 +30,7 @@ test.beforeEach(async ({ page }) => {
       if (command === 'conjugation_preferences') return preferences(args?.preferences);
       if (command === 'conjugation_block_order') return blockOrder(args?.order);
       const table = tables[args?.key as keyof typeof tables];
-      return command === 'conjugation_lookup' ? { query: args?.key, tables: table ? [table] : [] } : null;
+      return command === 'conjugation_lookup' ? { match_kind: 'exact', query: args?.key, tables: table ? [table] : [] } : null;
     };
   }, { tables: { 'nous avions lavé': coloring.laver,
     falloir: { ...simple.falloir.tables[0], verb: { ...simple.falloir.tables[0].verb, blocks: { Y: 'not_applicable' } } },

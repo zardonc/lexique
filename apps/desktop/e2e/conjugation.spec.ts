@@ -18,13 +18,13 @@ test('typographic queries retain interpretations, entered text and original expr
       if (command === 'conjugation_block_order') return order;
       if (command !== 'conjugation_lookup') return null;
       if (args?.key === '  SUIS  ') throw { code: 'corrupt', message: 'Conjugation resource is corrupt' };
-      return data[args?.key as keyof typeof data] ?? { query: args?.key, tables: [] };
+      return data[args?.key as keyof typeof data] ?? { match_kind: 'exact', query: args?.key, tables: [] };
     };
   }, { data: {
-    SOMMES: { ...fixtures.sommes, query: 'SOMMES' },
-    [compound]: { ...ordinary['j’ai abélisé'], query: compound },
-    [reflexive]: { ...pronominal['elles se sont abstenues'], query: reflexive },
-    " VA-T'EN ": { ...pronominal['va-t’en'], query: " VA-T'EN " },
+    SOMMES: { ...fixtures.sommes, match_kind: 'approximate', query: 'SOMMES' },
+    [compound]: { ...ordinary['j’ai abélisé'], match_kind: 'approximate', query: compound },
+    [reflexive]: { ...pronominal['elles se sont abstenues'], match_kind: 'approximate', query: reflexive },
+    " VA-T'EN ": { ...pronominal['va-t’en'], match_kind: 'approximate', query: " VA-T'EN " },
   }, order: defaultOrder });
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByRole('button', { name: 'Conjugation', exact: true }).click();
@@ -33,7 +33,7 @@ test('typographic queries retain interpretations, entered text and original expr
   await expect(input).toHaveValue('SOMMES');
   await expect(page.locator('.conjugation-choices strong')).toHaveText(['être', 'sommer']);
   await page.getByRole('button', { name: /^sommer/ }).click();
-  await expect(page.locator('.conjugation-cell[data-matched=true]')).toHaveCount(2);
+  await expect(page.locator('.conjugation-cell[data-matched=true]')).toHaveCount(3);
   await expect(page.locator('[data-tense=P] .conjugation-expression[data-matched=true]')).toHaveText(['tu sommes']);
   await expect(page.locator('[data-tense=S] .conjugation-expression[data-matched=true]')).toHaveText(['tu sommes', 'que tu sommes']);
   for (const [entered, lemma, expression] of [
@@ -45,10 +45,10 @@ test('typographic queries retain interpretations, entered text and original expr
     await expect(page.locator('.conjugation-table h3')).toHaveText(lemma);
     await expect(page.locator('.conjugation-expression[data-matched=true]')).toHaveText([expression]);
   }
-  for (const entered of ['ETE', ' JE  AVONS AIMÉ ']) {
+  for (const entered of [' JE  AVONS AIMÉ ']) {
     await input.fill(entered); await input.press('Enter');
     await expect(input).toHaveValue(entered);
-    await expect(page.locator('.conjugation').getByRole('status')).toHaveText('No exact source form found.');
+    await expect(page.locator('.conjugation').getByRole('status')).toHaveText('No matching source form found.');
     await expect(page.locator('.conjugation-table')).toHaveCount(0);
   }
   await input.fill('  SUIS  '); await input.press('Enter');
@@ -64,7 +64,7 @@ test('pronominal expressions retain their identity, agreement labels and every a
         interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return { mode: 'ending' };
       if (command === 'conjugation_block_order') return order;
-      return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] ?? { query: args?.key, tables: [] } : null;
+      return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] ?? { match_kind: 'exact', query: args?.key, tables: [] } : null;
     };
   }, { data: pronominal, order: defaultOrder });
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
@@ -102,7 +102,7 @@ test('pronominal expressions retain their identity, agreement labels and every a
   await expect(page.locator('.conjugation-table')).toContainText('代词式配合取决于语境');
   await chooseInterface(page, 'locale', 'en');
   await input.fill('je se lave'); await input.press('Enter');
-  await expect(page.locator('.conjugation').getByRole('status')).toHaveText('No exact source form found.');
+  await expect(page.locator('.conjugation').getByRole('status')).toHaveText('No matching source form found.');
 });
 
 test('ordinary compounds expose every interpretation and complete agreement alternative', async ({ page }) => {
@@ -113,7 +113,7 @@ test('ordinary compounds expose every interpretation and complete agreement alte
         interface_preferences: () => Reflect.get(args ?? {}, 'preferences') ?? { locale: 'zh', theme: 'neo_ink' } }; if (Object.hasOwn(systemReplies, command)) return Reflect.get(systemReplies, command)();
       if (command === 'conjugation_preferences') return { mode: 'ending' };
       if (command === 'conjugation_block_order') return order;
-      return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] ?? { query: args?.key, tables: [] } : null;
+      return command === 'conjugation_lookup' ? data[args?.key as keyof typeof data] ?? { match_kind: 'exact', query: args?.key, tables: [] } : null;
     };
   }, { data: ordinary, order: defaultOrder });
   await page.goto('/'); await page.getByRole('button', { name: '动词变位', exact: true }).click();
@@ -222,14 +222,14 @@ test('preview and failures keep the query and never retain an earlier table', as
       if (command !== 'conjugation_lookup') return null;
       const key = args?.key;
       if (['missing', 'corrupt', 'query_failed'].includes(key ?? '')) throw { code: key, message: 'Test resource error' };
-      if (key === 'invalid') return { query: key, tables: 'invalid response' };
+      if (key === 'invalid') return { match_kind: 'exact', query: key, tables: 'invalid response' };
       if (key === 'wrong') return data.paie;
-      return data[key as keyof typeof data] ?? { query: key, tables: [] };
+      return data[key as keyof typeof data] ?? { match_kind: 'exact', query: key, tables: [] };
     };
   }, { data: fixtures, order: defaultOrder });
   await page.reload(); await page.getByRole('button', { name: '动词变位', exact: true }).click();
   const input = page.getByLabel('法语动词或简单变位词形'), submit = page.getByRole('button', { name: '查询变位', exact: true });
-  for (const [query, expected] of [['unknown', '未找到完全匹配'], ['missing', '内置变位资源不存在'], ['corrupt', '内置变位资源已损坏'],
+  for (const [query, expected] of [['unknown', '未找到匹配'], ['missing', '内置变位资源不存在'], ['corrupt', '内置变位资源已损坏'],
     ['query_failed', '变位查询失败'], ['invalid', '变位查询失败'], ['wrong', '变位查询失败'], [' ', '请输入有效']]) {
     await input.fill('paie'); await submit.click(); await expect(page.locator('.conjugation-table')).toHaveCount(1);
     await input.fill(query); await input.press('Enter');

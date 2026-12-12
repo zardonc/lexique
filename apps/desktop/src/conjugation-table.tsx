@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { cellKey, cellMatches, expressionMatches, defaultConjugationOrder } from './platform/conjugation';
-import type { ConjugationCell, ConjugationTable, ConjugationMode, ConjugationOrder, ConjugationTense } from './platform/conjugation';
+import type { ConjugationCell, ConjugationTable, ConjugationMode, ConjugationOrder, ConjugationTense, ConjugationMatchKind } from './platform/conjugation';
 import { conjugationUse, type ConjugationText } from './conjugation-content';
 import { ColoredExpression } from './conjugation-coloring';
 import type { Locale } from './content';
@@ -53,8 +53,9 @@ function expressions(cell: ConjugationCell, impersonal: boolean): readonly strin
   });
 }
 
-function SourceCell({ cells, query, text, raw, mode, runtime, locale, onStart, impersonal = false }: {
+function SourceCell({ cells, query, matchKind, text, raw, mode, runtime, locale, onStart, impersonal = false }: {
   readonly cells: readonly ConjugationCell[]; readonly query: string; readonly text: ConjugationText; readonly raw: boolean; readonly impersonal?: boolean;
+  readonly matchKind: ConjugationMatchKind;
   readonly mode: ConjugationMode;
   readonly runtime: RuntimeAdapter; readonly locale: Locale;
   readonly onStart: (cancel: () => void) => void;
@@ -62,25 +63,26 @@ function SourceCell({ cells, query, text, raw, mode, runtime, locale, onStart, i
   const first = cells[0];
   if (!first) return <span>{text.unconfirmed} · {text.absent}</span>;
   const variants = [...new Map(cells.map((cell) => [cell.form, cell])).values()];
-  const matched = variants.some((cell) => cellMatches(cell, query));
+  const matched = variants.some((cell) => cellMatches(cell, query, matchKind));
   const elision = first.person === '1' && first.number === 's' && variants.some((cell) => !cell.expressions?.length && /^[hy]/iu.test(cell.form));
   const speechText = { ...notebookMessages[locale], playWord: text.playExpression, preview: text.speechPreview };
   return <div className="conjugation-cell" data-matched={matched} data-person={`${first.person}${first.number}`}>
-    {matched && <strong className="conjugation-match">✓ {text.exact}</strong>}
+    {matched && <strong className="conjugation-match">✓ {matchKind === 'approximate' ? text.approximate : text.exact}</strong>}
     {(raw || elision) && <small>{text.unconfirmed} · {raw ? text.expression : text.elision}</small>}
     {variants.map((cell) => <div className="conjugation-variant" key={cell.form}>
       {cell.raw_tag.startsWith('ordinary/v1/') && cell.raw_tag.split('/')[2] !== 'gerund' && <small>{conjugationUse(text, cell.raw_tag.split('/').slice(3).join('/'))}</small>}
       {cell.raw_tag.startsWith('reference/') && <small>{conjugationUse(text, cell.raw_tag.slice(10))}</small>}
       {(raw || elision ? [cell.form] : expressions(cell, impersonal)).map((expression) => <span className="conjugation-expression"
-        key={expression} data-matched={expressionMatches(cell.form, query) || expressionMatches(expression, query)}>
+        key={expression} data-matched={expressionMatches(cell.form, query, matchKind) || expressionMatches(expression, query, matchKind)}>
         <span lang="fr"><ColoredExpression expression={expression} spans={cell.coloring[expression]} mode={mode} /></span>
         <SpeechButton word={expression} runtime={runtime} text={speechText} onStart={onStart} /></span>)}
     </div>)}
   </div>;
 }
 
-function Block({ code, table, query, text, mode, runtime, locale, onStart }: {
+function Block({ code, table, query, matchKind, text, mode, runtime, locale, onStart }: {
   readonly code: string; readonly table: ConjugationTable; readonly query: string; readonly text: ConjugationText;
+  readonly matchKind: ConjugationMatchKind;
   readonly mode: ConjugationMode;
   readonly runtime: RuntimeAdapter; readonly locale: Locale;
   readonly onStart: (cancel: () => void) => void;
@@ -94,18 +96,19 @@ function Block({ code, table, query, text, mode, runtime, locale, onStart }: {
     const unassigned = cells.filter((cell) => !rows.includes(`${cell.person}${cell.number}`));
     return <><dl>{rows.map((person) => <div key={person}><dt lang="fr">{impersonal && person === '3s' ? 'il' : subjects[person]?.join(' / ')}</dt>
       <dd>{table.verb.blocks?.[`${code}/${person}`] === 'not_applicable' ? text.notApplicable
-        : <SourceCell cells={cells.filter((cell) => `${cell.person}${cell.number}` === person)} query={query} text={text} raw={raw} impersonal={impersonal} mode={mode} runtime={runtime} locale={locale} onStart={onStart} />}</dd></div>)}</dl>
-      {groupCells(unassigned).map(([key, values]) => <SourceCell key={key} cells={values} query={query} text={text} raw mode={mode} runtime={runtime} locale={locale} onStart={onStart} />)}</>;
+        : <SourceCell cells={cells.filter((cell) => `${cell.person}${cell.number}` === person)} query={query} matchKind={matchKind} text={text} raw={raw} impersonal={impersonal} mode={mode} runtime={runtime} locale={locale} onStart={onStart} />}</dd></div>)}</dl>
+      {groupCells(unassigned).map(([key, values]) => <SourceCell key={key} cells={values} query={query} matchKind={matchKind} text={text} raw mode={mode} runtime={runtime} locale={locale} onStart={onStart} />)}</>;
   }
   const groups = groupCells(cells);
   return groups.length ? <dl>{groups.map(([key, values]) => <div key={key}><dt>{code === 'K'
     ? [values[0]?.gender, values[0]?.number].filter(Boolean).join(' · ') || text.gender : '—'}</dt>
-    <dd><SourceCell cells={values} query={query} text={text} raw={raw} mode={mode} runtime={runtime} locale={locale} onStart={onStart} /></dd></div>)}</dl>
+    <dd><SourceCell cells={values} query={query} matchKind={matchKind} text={text} raw={raw} mode={mode} runtime={runtime} locale={locale} onStart={onStart} /></dd></div>)}</dl>
     : <p>{table.verb.blocks?.[code] === 'missing' ? text.absent : text.unconfirmed}</p>;
 }
 
-export function ConjugationBlocks({ table, query, text, mode, mood = 'all', order, runtime, locale }: {
+export function ConjugationBlocks({ table, query, matchKind, text, mode, mood = 'all', order, runtime, locale }: {
   readonly table: ConjugationTable; readonly query: string; readonly text: ConjugationText;
+  readonly matchKind: ConjugationMatchKind;
   readonly mode: ConjugationMode; readonly order: ConjugationOrder;
   readonly mood?: ConjugationMood;
   readonly runtime: RuntimeAdapter; readonly locale: Locale;
@@ -118,9 +121,9 @@ export function ConjugationBlocks({ table, query, text, mode, mood = 'all', orde
     <div className="conjugation-blocks">{order.filter((code) => !tenses || tenses.includes(code)).map((code) => <section className="conjugation-block"
     key={code} data-tense={code} data-priority={priority.has(code)} aria-labelledby={`tense-${code}`}>
     <header><h4 lang="fr" id={`tense-${code}`}>{conjugationTitles[code]}</h4>{priority.has(code) && <small>★ {text.priority}</small>}</header>
-    <Block code={code} table={table} query={query} text={text} mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />
+    <Block code={code} table={table} query={query} matchKind={matchKind} text={text} mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />
   </section>)}</div>{mood === 'all' && other.length > 0 && <section><h4>{text.other}</h4>{groupCells(other).map(([key, values]) =>
-    <SourceCell key={key} cells={values} query={query} text={text} raw mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />)}</section>}
+    <SourceCell key={key} cells={values} query={query} matchKind={matchKind} text={text} raw mode={mode} runtime={runtime} locale={locale} onStart={startSpeech} />)}</section>}
   <p className="dictionary-hint">{notebookMessages[locale].machineVoice} · Supertonic 3</p>
   {!table.verb.pronominal && <p className="dictionary-hint">{text.agreement}</p>}<p className="dictionary-hint">{text.historical}</p></>;
 }

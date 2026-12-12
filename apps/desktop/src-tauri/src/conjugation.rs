@@ -1,27 +1,80 @@
 use crate::vocabulary::{DatabasePath, open};
 use tauri::{Manager, State};
 
+pub(crate) fn lookup_resource(
+    directory: &std::path::Path,
+    key: &str,
+) -> Result<lexique_dictionary::conjugation::Lookup, lexique_dictionary::DictionaryError> {
+    lexique_dictionary::conjugation::lookup(
+        &directory.join("conjugation/conjugation.sqlite3"),
+        key,
+        env!("LEXIQUE_CONJUGATION_SHA256"),
+    )
+}
+
 #[tauri::command]
 pub async fn conjugation_lookup(
     app: tauri::AppHandle,
     key: String,
 ) -> Result<lexique_dictionary::conjugation::Lookup, lexique_dictionary::DictionaryError> {
-    let path = app
-        .path()
-        .resource_dir()
+    let directory =
+        app.path()
+            .resource_dir()
+            .map_err(|error| lexique_dictionary::DictionaryError {
+                code: "query_failed",
+                message: format!("Could not resolve conjugation resources: {error}"),
+            })?;
+    tauri::async_runtime::spawn_blocking(move || lookup_resource(&directory, &key))
+        .await
         .map_err(|error| lexique_dictionary::DictionaryError {
             code: "query_failed",
-            message: format!("Could not resolve conjugation resources: {error}"),
+            message: format!("Conjugation query task failed: {error}"),
         })?
-        .join("conjugation/conjugation.sqlite3");
-    tauri::async_runtime::spawn_blocking(move || {
-        lexique_dictionary::conjugation::lookup(&path, &key, env!("LEXIQUE_CONJUGATION_SHA256"))
-    })
-    .await
-    .map_err(|error| lexique_dictionary::DictionaryError {
-        code: "query_failed",
-        message: format!("Conjugation query task failed: {error}"),
-    })?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lookup_resource;
+    use lexique_dictionary::MatchKind;
+    use std::path::PathBuf;
+
+    #[test]
+    fn desktop_resource_lookup_preserves_exact_and_approximate_response_kinds() {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/conjugation-backend-test");
+        std::fs::create_dir_all(directory.join("conjugation")).unwrap();
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/desktop-conjugation-v6-stats/conjugation.sqlite3");
+        std::fs::copy(source, directory.join("conjugation/conjugation.sqlite3")).unwrap();
+        for (key, expected) in [
+            ("j'ai", MatchKind::Exact),
+            ("etait", MatchKind::Approximate),
+            ("Être", MatchKind::Approximate),
+        ] {
+            let result = lookup_resource(&directory, key).unwrap();
+            assert_eq!(result.query, key);
+            assert_eq!(result.match_kind, expected);
+            assert!(!result.tables.is_empty());
+            assert_eq!(
+                serde_json::to_value(result).unwrap()["match_kind"],
+                if expected == MatchKind::Exact {
+                    "exact"
+                } else {
+                    "approximate"
+                }
+            );
+        }
+        assert_eq!(
+            lookup_resource(&directory, "a\n").unwrap_err().code,
+            "invalid_query"
+        );
+        assert_eq!(
+            lookup_resource(&directory.join("missing"), "être")
+                .unwrap_err()
+                .code,
+            "missing"
+        );
+    }
 }
 
 #[tauri::command]

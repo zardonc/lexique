@@ -15,7 +15,7 @@ const defaults = {
   conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
   speech_preview: [{ value: audio }],
 };
-const laverLookup = { query: 'nous avions lavé', tables: [coloring.laver] };
+const laverLookup = { match_kind: 'exact', query: 'nous avions lavé', tables: [coloring.laver] };
 
 declare global { interface Window { testExpressionAudio: HTMLMediaElement[] } }
 

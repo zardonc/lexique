@@ -50,14 +50,14 @@ function Results({ result, selected, onSelect, text, mode, mood, order, runtime,
     {tables.length > 1 && <div className="conjugation-choices" role="group" aria-label={text.choices}>{tables.map((candidate) =>
       <Button variant="outline" key={candidate.lemma} aria-pressed={candidate.lemma === selected} onClick={() => onSelect(candidate.lemma)}>
         <strong lang="fr">{candidate.lemma}</strong> · {candidate.verb.usage_labels.map((use) => conjugationUse(text, use)).join(' · ') || text.unconfirmed}
-        {` · ${text.matches}: ${matchingCells(candidate, result.query)}`}
+        {` · ${result.match_kind === 'approximate' ? text.approximateMatches : text.matches}: ${matchingCells(candidate, result.query, result.match_kind)}`}
         <br /><Meanings table={candidate} text={text} />
       </Button>)}</div>}
     {tables.length > 1 && !table && <p>{text.choose}</p>}
     {table && <article className="conjugation-table"><h3 lang="fr" tabIndex={-1}>{table.lemma}</h3><VerbMetadata table={table} text={text} />
       <ConjugationDictionary runtime={runtime} locale={locale} lemma={table.lemma} dictionaryKey={dictionaryKey} dictionaryId={dictionaryId} onOpen={onDictionary} />
       <ColoringNotice table={table} mode={mode} text={text} />
-      <ConjugationBlocks key={table.lemma} table={table} query={result.query} text={text} mode={mode} mood={mood} order={order} runtime={runtime} locale={locale} />
+      <ConjugationBlocks key={table.lemma} table={table} query={result.query} matchKind={result.match_kind} text={text} mode={mode} mood={mood} order={order} runtime={runtime} locale={locale} />
       <details><summary>{text.source}</summary><pre>{JSON.stringify(table, null, 2)}</pre></details></article>}
     <footer className="dictionary-source"><p>{text.sourceOnly}</p>
       <p>Lefff © Benoît Sagot · LGPL-LR · <a href="https://pauillac.inria.fr/~sagot/index.html#lefff">Lefff 3.4</a></p>

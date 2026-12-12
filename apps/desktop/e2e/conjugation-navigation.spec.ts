@@ -13,14 +13,14 @@ const customOrder = ['GPP', ...defaultOrder.slice(0, -1)];
 const learning = { ...record, headword: 'laver', notes: 'existing notes', reference: { ...record.reference, lookup_key: 'laver' },
   digest: [{ pronunciations: ['la.ve'], grammar: ['v'], translation: '洗' }] };
 
-async function lookupResponses(page: Page, dictionaries: Record<string, typeof dictionary>, conjugations: Record<string, { tables: readonly unknown[] }>) {
+async function lookupResponses(page: Page, dictionaries: Record<string, typeof dictionary>, conjugations: Record<string, { tables: readonly unknown[]; match_kind?: 'exact' | 'approximate' }>) {
   await page.addInitScript(({ dictionaries, conjugations, empty }) => {
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
     const invoke = native.invoke;
     native.invoke = (command, args) => {
       const key = args?.key ?? '';
       if (command === 'dictionary_lookup') return Promise.resolve(dictionaries[key] ?? empty);
-      if (command === 'conjugation_lookup') return Promise.resolve({ ...conjugations[key], query: key, tables: conjugations[key]?.tables ?? [] });
+      if (command === 'conjugation_lookup') return Promise.resolve({ match_kind: 'exact', ...conjugations[key], query: key, tables: conjugations[key]?.tables ?? [] });
       return invoke(command, args);
     };
   }, { dictionaries, conjugations, empty: { ...dictionary, entries: [] } });
@@ -29,7 +29,7 @@ async function lookupResponses(page: Page, dictionaries: Record<string, typeof d
 test('dictionary and conjugation share the selected verb while preserving coloring and block order', async ({ page }) => {
   await nativeFixture(page, {
     dictionary_lookup: [{ value: laver }],
-    conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] } }],
+    conjugation_lookup: [{ value: { match_kind: 'exact', query: 'laver', tables: [coloring.laver] } }],
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: customOrder }],
   });
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
@@ -187,7 +187,7 @@ test('a conjugation lemma can return to its verified straight-apostrophe diction
   await expect(page.getByLabel('Personal notes')).toHaveCount(0);
 });
 
-test('return navigation keeps the originating case and apostrophe-distinct learning record', async ({ page }) => {
+test('capitalized dictionary lemma keeps its distinct learning record without an approximate conjugation link', async ({ page }) => {
   const original = "S'ABSTENIR", canonical = 's’abstenir';
   const lookup = { ...laver, entries: [{ ...laver.entries[0], key: original }] };
   const saved = { ...learning, headword: original, notes: 'exact original record', reference: { ...learning.reference, lookup_key: original } };
@@ -196,12 +196,11 @@ test('return navigation keeps the originating case and apostrophe-distinct learn
     vocabulary_find: [{ value: saved }], vocabulary_list: [{ value: [saved, other] }],
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
   });
-  await lookupResponses(page, { [original]: lookup }, { [original]: pronominal['elles se sont abstenues'] });
+  await lookupResponses(page, { [original]: lookup }, { [original]: { ...pronominal['elles se sont abstenues'], match_kind: 'approximate' } });
   await page.goto('/'); await chooseInterface(page, 'locale', 'en');
   await page.getByLabel('French word or phrase').fill(original); await page.getByRole('button', { name: 'Look up', exact: true }).click();
-  await page.getByRole('button', { name: `Conjugation↗: ${original}`, exact: true }).click();
-  await expect(page.locator('.conjugation-table h3')).toHaveText(canonical);
-  await page.getByRole('button', { name: `Open dictionary: ${original}`, exact: true }).click();
+  await expect(page.locator('.lookup-aside')).toContainText('No verified conjugation link for this dictionary verb.');
+  await expect(page.getByRole('button', { name: `Conjugation↗: ${original}`, exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'View existing record', exact: true }).click();
   await expect(page.getByLabel('Personal notes', { exact: true })).toHaveValue(saved.notes);
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
@@ -231,7 +230,7 @@ for (const direction of ['dictionary', 'conjugation'] as const) {
   test(`${direction} link read failures remain visible and cannot navigate`, async ({ page }) => {
     await nativeFixture(page, {
       dictionary_lookup: [{ ...(direction === 'dictionary' ? { value: laver } : { error: { code: 'corrupt', message: 'dictionary unreadable' } }) }],
-      conjugation_lookup: [{ ...(direction === 'conjugation' ? { value: { query: 'laver', tables: [coloring.laver] } } : { error: { code: 'missing', message: 'conjugation removed' } }) }],
+      conjugation_lookup: [{ ...(direction === 'conjugation' ? { value: { match_kind: 'exact', query: 'laver', tables: [coloring.laver] } } : { error: { code: 'missing', message: 'conjugation removed' } }) }],
       conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
     });
     await page.goto('/'); await chooseInterface(page, 'locale', 'en');
@@ -250,7 +249,7 @@ for (const direction of ['dictionary', 'conjugation'] as const) {
   test(`${direction} link responses arriving after leaving cannot reopen a destination`, async ({ page }) => {
     await nativeFixture(page, {
       dictionary_lookup: [{ value: laver, ...(direction === 'conjugation' ? { gate: 'link' } : {}) }],
-      conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] }, ...(direction === 'dictionary' ? { gate: 'link' } : {}) }],
+      conjugation_lookup: [{ value: { match_kind: 'exact', query: 'laver', tables: [coloring.laver] }, ...(direction === 'dictionary' ? { gate: 'link' } : {}) }],
       conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: defaultOrder }],
     });
     await page.goto('/'); await chooseInterface(page, 'locale', 'en');

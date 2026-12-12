@@ -57,14 +57,14 @@ const meaningsSchema = z.object({
   }).strict().readonly()).readonly(),
 }).strict().readonly().refine((value) => (value.status === 'available') === (value.senses.length > 0));
 export const conjugationSchema = z.object({
-  query: z.string(), tables: z.array(z.object({
+  query: z.string(), match_kind: z.enum(['exact', 'approximate']), tables: z.array(z.object({
     lemma: z.string().min(1), verb: verbSchema, meanings: meaningsSchema,
     cells: z.array(slotSchema).readonly(),
   }).strict().readonly()).readonly(),
 }).strict().readonly().superRefine((result, context) => {
   const lemmas = new Set<string>();
   for (const table of result.tables) {
-    if (lemmas.has(table.lemma) || table.cells.length === 0 || !table.cells.some((cell) => cellMatches(cell, result.query))
+    if (lemmas.has(table.lemma) || table.cells.length === 0 || !table.cells.some((cell) => cellMatches(cell, result.query, result.match_kind))
       || table.cells.some((cell) => cell.lemma !== table.lemma)) context.addIssue({ code: 'custom', message: 'Invalid conjugation table identity' });
     if (table.verb.group_status !== 'supported') {
       if (table.cells.some((cell) => Object.values(cell.coloring).some((spans) => spans.ending !== null))) context.addIssue({ code: 'custom', message: 'Unconfirmed conjugation cannot have an ending' });
@@ -75,24 +75,26 @@ export const conjugationSchema = z.object({
 export const conjugationQuery = z.string().refine((key) => key.trim().length > 0
   && new TextEncoder().encode(key).length <= 512 && !/\p{Cc}/u.test(key), 'Enter 1–512 UTF-8 bytes without control characters');
 export type ConjugationLookup = z.infer<typeof conjugationSchema>;
+export type ConjugationMatchKind = ConjugationLookup['match_kind'];
 export type ConjugationTable = ConjugationLookup['tables'][number];
 export type ConjugationCell = ConjugationTable['cells'][number];
 
-export function matchingCells(table: ConjugationTable, query: string): number {
-  return new Set(table.cells.filter((cell) => cellMatches(cell, query)).map(cellKey)).size;
+export function matchingCells(table: ConjugationTable, query: string, matchKind: ConjugationMatchKind = 'exact'): number {
+  return new Set(table.cells.filter((cell) => cellMatches(cell, query, matchKind)).map(cellKey)).size;
 }
 export function cellKey(cell: ConjugationCell): string {
   return [cell.tense, cell.person, cell.number, cell.tense === 'K' ? cell.gender : null].join(':');
 }
 
-export function cellMatches(cell: ConjugationCell, query: string): boolean {
-  return expressionMatches(cell.form, query) || (cell.expressions?.some((expression) => expressionMatches(expression, query)) ?? false);
+export function cellMatches(cell: ConjugationCell, query: string, matchKind: ConjugationMatchKind = 'exact'): boolean {
+  return expressionMatches(cell.form, query, matchKind) || (cell.expressions?.some((expression) => expressionMatches(expression, query, matchKind)) ?? false);
 }
 
-export function expressionMatches(expression: string, query: string): boolean {
-  return normalizeQuery(expression) === normalizeQuery(query);
+export function expressionMatches(expression: string, query: string, matchKind: ConjugationMatchKind = 'exact'): boolean {
+  return normalizeQuery(expression, matchKind) === normalizeQuery(query, matchKind);
 }
 
-function normalizeQuery(query: string): string {
-  return query.normalize('NFC').toLowerCase().replaceAll("'", '’').split(/\p{White_Space}+/u).filter(Boolean).join(' ');
+function normalizeQuery(query: string, matchKind: ConjugationMatchKind): string {
+  const normalized = query.normalize('NFC').replaceAll("'", '’').split(/\p{White_Space}+/u).filter(Boolean).join(' ');
+  return matchKind === 'approximate' ? normalized.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() : normalized;
 }
