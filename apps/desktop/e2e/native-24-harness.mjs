@@ -12,7 +12,7 @@ import { D2_ISSUE_DIRECTORIES } from './native-backup-state.mjs';
 
 export async function native24Fixture(packagePath, binaryPath, destinationPath, hostArguments = []) {
   const destination = resolve(destinationPath);
-  assert.ok(['issue-9', 'issue-24', 'issue-56', 'issue-57', 'issue-58', 'issue-59', 'issue-65', 'issue-66', 'issue-75', ...D2_ISSUE_DIRECTORIES, 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201', 'ticket-213', 'ticket-214', 'ticket-215', 'ticket-216', 'ticket-217', 'issue-223', 'release-v0.1.0-beta.1'].some((issue) => destination.startsWith(resolve('../../target/' + issue) + '\\')));
+  assert.ok(['issue-9', 'issue-24', 'issue-56', 'issue-57', 'issue-58', 'issue-59', 'issue-65', 'issue-66', 'issue-75', ...D2_ISSUE_DIRECTORIES, 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201', 'ticket-213', 'ticket-214', 'ticket-215', 'ticket-216', 'ticket-217', 'issue-223', 'issue-253', 'release-v0.1.0-beta.1'].some((issue) => destination.startsWith(resolve('../../target/' + issue) + '\\')));
   await mkdir(destination);
   // Reused test packages also contain old results. Only copy distribution resources:
   // a failed run must never inherit a successful report or someone else's data.
@@ -144,7 +144,7 @@ export async function native24Fixture(packagePath, binaryPath, destinationPath, 
     stopping = true; diagnostic('stop-request', { normal });
     if (normal && currentHostPid) {
       const awaitExit = await exitWatcher(currentHostPid);
-      if (page) {
+      if (page || trigger) {
         try {
           if (trigger) await trigger();
           else await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('finish_close'));

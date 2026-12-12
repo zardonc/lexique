@@ -6,7 +6,7 @@ export const D2_ISSUE_DIRECTORIES = Array.from({ length: 86 }, (_, index) => `is
 
 function ownedDestination(destination) {
   const root = resolve(destination);
-  assert.ok(['issue-75', ...D2_ISSUE_DIRECTORIES, 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201', 'ticket-213', 'ticket-214', 'ticket-215', 'ticket-216', 'ticket-217'].some(issue => {
+  assert.ok(['issue-75', ...D2_ISSUE_DIRECTORIES, 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201', 'ticket-213', 'ticket-214', 'ticket-215', 'ticket-216', 'ticket-217', 'issue-253'].some(issue => {
     const owned = relative(resolve('../../target', issue), root);
     return owned && !owned.startsWith('..') && !isAbsolute(owned);
   }));
