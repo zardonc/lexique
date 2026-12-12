@@ -4,11 +4,13 @@ use std::path::Path;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 
 pub mod conjugation;
 pub mod core;
 mod entry;
 pub mod frequency;
+pub mod matching;
 pub mod mdx;
 mod snapshot;
 pub use entry::{Entry, Sense};
@@ -29,6 +31,8 @@ pub struct Source {
 
 #[derive(Debug, Serialize)]
 pub struct Lookup {
+    pub match_kind: MatchKind,
+    pub approximate_candidates: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dictionary_id: Option<String>,
     pub source: Source,
@@ -36,6 +40,13 @@ pub struct Lookup {
     pub entries: Vec<Entry>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<LookupWarning>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchKind {
+    Exact,
+    Approximate,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -78,22 +89,70 @@ fn validate_query(key: &str) -> Result<(), DictionaryError> {
 }
 
 pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, DictionaryError> {
+    lookup_with_options(path, key, expected_sha256, true)
+}
+
+pub fn lookup_with_options(
+    path: &Path,
+    key: &str,
+    expected_sha256: &str,
+    allow_approximate: bool,
+) -> Result<Lookup, DictionaryError> {
     validate_query(key)?;
     let connection = snapshot::open(path, expected_sha256, 16_000_000)?;
-    let entries = read_entries(&connection, key)?;
-    Ok(Lookup {
+    let normalized = key.trim().nfc().collect::<String>();
+    let mut entries = read_entries(&connection, &normalized)?;
+    let mut approximate_candidates = Vec::new();
+    if entries.is_empty() && allow_approximate {
+        approximate_candidates =
+            matching::candidates(&connection, "SELECT DISTINCT key FROM entries", &normalized)?;
+        if let Some(candidate) = approximate_candidates.first() {
+            entries = read_entries(&connection, candidate)?;
+        }
+    }
+    let lookup = Lookup {
+        match_kind: if approximate_candidates.is_empty() {
+            MatchKind::Exact
+        } else {
+            MatchKind::Approximate
+        },
+        approximate_candidates,
         dictionary_id: None,
         source: serde_json::from_str(PROVENANCE)
             .map_err(|error| failure("corrupt", "Invalid source attribution", error))?,
         sha256: expected_sha256.to_owned(),
         entries,
         warnings: Vec::new(),
-    })
+    };
+    validate_response(&lookup)?;
+    Ok(lookup)
+}
+
+fn validate_response(lookup: &Lookup) -> Result<(), DictionaryError> {
+    if lookup.entries.len() > 200
+        || serde_json::to_vec(lookup)
+            .map_err(|error| {
+                failure(
+                    "query_failed",
+                    "Could not serialize dictionary response",
+                    error,
+                )
+            })?
+            .len()
+            > mdx::MAX_RESPONSE_BYTES
+    {
+        return Err(failure(
+            "limit",
+            "Dictionary response exceeds the content limit",
+            "maximum 200 records and 4 MiB response",
+        ));
+    }
+    Ok(())
 }
 
 fn read_entries(connection: &Connection, key: &str) -> Result<Vec<Entry>, DictionaryError> {
     let mut statement = connection.prepare(
-        "SELECT ordinal, key, entry_xml FROM entries WHERE key = ?1 COLLATE BINARY ORDER BY ordinal",
+        "SELECT ordinal, key, entry_xml FROM entries WHERE key = ?1 COLLATE BINARY ORDER BY ordinal LIMIT 201",
     ).map_err(|error| failure("query_failed", "Could not prepare dictionary query", error))?;
     let rows = statement
         .query_map([key], |row| {

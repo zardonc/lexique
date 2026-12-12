@@ -16,6 +16,41 @@ fn hash(path: &Path) -> String {
     format!("{:x}", Sha256::digest(fs::read(path).unwrap()))
 }
 
+#[test]
+fn interactive_core_lookup_restores_the_standard_headword() {
+    let path = resource();
+    let result = core::lookup(&path, "ETRE", &hash(&path)).unwrap();
+    assert_eq!(
+        result.entries.first().map(|entry| entry.key.as_str()),
+        Some("être")
+    );
+    assert_eq!(
+        result.match_kind,
+        lexique_dictionary::MatchKind::Approximate
+    );
+    for query in ["etre", "OK", "cote"] {
+        let result = core::lookup(&path, query, &hash(&path)).unwrap();
+        assert_eq!(
+            result.match_kind,
+            lexique_dictionary::MatchKind::Approximate,
+            "{query}"
+        );
+        assert!(!result.entries.is_empty(), "{query}");
+        assert!(
+            core::lookup_with_options(&path, query, &hash(&path), false)
+                .unwrap()
+                .entries
+                .is_empty(),
+            "{query}"
+        );
+    }
+    for query in ["aujourd’hui", "œil", "cœur"] {
+        let result = core::lookup_with_options(&path, query, &hash(&path), false).unwrap();
+        assert_eq!(result.match_kind, lexique_dictionary::MatchKind::Exact);
+        assert!(!result.entries.is_empty());
+    }
+}
+
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
@@ -215,7 +250,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
     }
     for query in ["cote", "côtés", "coeurs", "aujourdhui", "l", "d"] {
         assert!(
-            core::lookup(&path, query, &expected)
+            core::lookup_with_options(&path, query, &expected, false)
                 .unwrap()
                 .entries
                 .is_empty(),

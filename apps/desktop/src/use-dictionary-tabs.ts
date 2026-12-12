@@ -18,6 +18,13 @@ async function read(runtime: RuntimeAdapter, query: string, id: string): Promise
   catch (cause) { return { error: dictionaryFailure(cause) }; }
 }
 
+async function readCandidate(runtime: RuntimeAdapter, key: string, context: DictionaryLookup): Promise<Visit> {
+  try {
+    const result = await runtime.lookupDictionary(key, context.dictionary_id ?? 'builtin', false);
+    return { result: result && result.entries.length ? { ...result, match_kind: 'approximate', approximate_candidates: context.approximate_candidates } : result };
+  } catch (cause) { return { error: dictionaryFailure(cause) }; }
+}
+
 function startingQuery(initial?: DictionaryView) { return initial?.result.entries.find((entry) => entry.ordinal === initial.ordinal)?.key ?? ''; }
 function startingDictionary(initial?: DictionaryView) { return initial?.result.dictionary_id ?? 'builtin'; }
 
@@ -58,7 +65,16 @@ export function useDictionaryTabs(runtime: RuntimeAdapter, initial?: DictionaryV
     if (request !== identity.current) return;
     setVisits((values) => ({ ...values, [id]: visit })); setLoading(false);
   }
+  async function chooseCandidate(key: string) {
+    const context = visits[selected]?.result;
+    if (!context || !context.approximate_candidates.includes(key) || context.entries[0]?.key === key) return;
+    const request = ++identity.current;
+    setLoading(true);
+    const visit = await readCandidate(runtime, key, context);
+    if (request !== identity.current) return;
+    setVisits((values) => ({ ...values, [selected]: visit })); setLoading(false);
+  }
   return { catalog: catalog ?? builtin, catalogLoading: catalog === undefined && !catalogError, catalogError, query, selected, visits,
-    result: loading ? undefined : visits[selected]?.result, error: loading ? undefined : visits[selected]?.error, loading, search, select,
+    result: loading ? undefined : visits[selected]?.result, error: loading ? undefined : visits[selected]?.error, loading, search, select, chooseCandidate,
     reload: () => setRetry((value) => value + 1), cancel: () => { identity.current++; setLoading(false); } };
 }

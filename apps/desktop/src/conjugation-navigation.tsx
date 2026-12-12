@@ -28,14 +28,15 @@ export function useLookupNavigation(beforeLeave: (action: () => void) => void) {
   const [conjugation, setConjugation] = useState<ConjugationView>({ key: '', selected: '' });
   const [dictionary, setDictionary] = useState<DictionaryView>();
   const [dictionaryKey, setDictionaryKey] = useState('');
+  const [dictionaryApproximate, setDictionaryApproximate] = useState(false);
   const [dictionaryRequest, setDictionaryRequest] = useState<{ readonly key: string }>();
   const [conjugationRequest, setConjugationRequest] = useState<{ readonly key: string }>();
-  function open(next: number, update?: () => void) { beforeLeave(() => { setDictionary(undefined); setDictionaryRequest(undefined); setConjugationRequest(undefined); update?.(); setPage(next); }); }
-  return { page, conjugation, dictionary, dictionaryKey, setDictionaryKey, dictionaryRequest, conjugationRequest, setConjugation,
+  function open(next: number, update?: () => void) { beforeLeave(() => { setDictionaryApproximate(false); setDictionary(undefined); setDictionaryRequest(undefined); setConjugationRequest(undefined); update?.(); setPage(next); }); }
+  return { page, conjugation, dictionary, dictionaryKey, setDictionaryKey, dictionaryApproximate, setDictionaryApproximate, dictionaryRequest, conjugationRequest, setConjugation,
     searchDictionary: (key: string) => open(0, () => setDictionaryRequest({ key })),
     searchConjugation: (key: string) => open(1, () => { setConjugation({ key, selected: '' }); setConjugationRequest({ key }); }),
     changePage: (next: number) => open(next),
-    beforeSearch: (action: () => void) => open(0, action),
+    beforeSearch: (action: () => void) => beforeLeave(() => { setDictionary(undefined); setDictionaryRequest(undefined); action(); }),
     openConjugation: (view: ConjugationView) => open(1, () => setConjugation(view)),
     openDictionary: (view: DictionaryView) => open(0, () => {
       const context = { ...conjugation, dictionaryId: view.result.dictionary_id ?? 'builtin', dictionaryKey: view.result.entries.find((entry) => entry.ordinal === view.ordinal)?.key };
@@ -116,7 +117,7 @@ export function ConjugationDictionary({ runtime, locale, lemma, dictionaryKey, d
     let cancelled = false;
     setResults(undefined); setError(undefined);
     const keys = dictionaryKeys(lemma, dictionaryKey);
-    void Promise.all(keys.map((key) => runtime.lookupDictionary(key, dictionaryId)))
+    void Promise.all(keys.map((key) => runtime.lookupDictionary(key, dictionaryId, false)))
       .then((values) => { if (!cancelled) setResults(values.includes(null) ? null : values.filter((value) => value !== null)); })
       .catch((cause: unknown) => { if (!cancelled) setError(dictionaryFailure(cause)); });
     return () => { cancelled = true; };
@@ -146,7 +147,7 @@ interface LemmaState extends LemmaTargets { readonly conjugation: ConjugationLoo
 async function lemmaTargets(runtime: RuntimeAdapter, lemma: string, id: string): Promise<LemmaTargets> {
   const targets = await Promise.all(dictionaryKeys(lemma).map(async (key): Promise<LemmaTargets> => {
     try {
-      const result = await runtime.lookupDictionary(key, id);
+      const result = await runtime.lookupDictionary(key, id, false);
       return { links: result ? dictionaryEntries(result, lemma).map((entry) => ({ lemma, key: entry.key, unknownPos: !dictionaryVerb(entry) })) : [], errors: [] };
     } catch (cause) { const error = dictionaryFailure(cause); return { links: [], errors: [{ ...error, message: `${key}: ${error.message}` }] }; }
   }));

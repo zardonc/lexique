@@ -2,6 +2,8 @@
 .dictionary-tabs button { flex-shrink: 0; min-height: 40px; padding: 10px 16px; border: 0; border-radius: var(--lx-radius-sm); background: transparent; color: var(--lx-muted); }
 .dictionary-tabs button[aria-selected='true'] { color: var(--lx-on-primary-container); background: var(--lx-primary-container); }
 .dictionary-tabs button[data-error='true'] { text-decoration: underline dotted; text-underline-offset: 4px; }
+.dictionary-candidates { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.app .dictionary-candidates button[aria-pressed='true'] { color: var(--lx-on-primary); background: var(--lx-primary); border-color: var(--lx-primary); }
 .tab-indicator { position: absolute; bottom: 0; left: 0; width: 1px; height: 3px; background: var(--lx-primary); transform-origin: left; transition: transform var(--lx-dur-med) var(--lx-ease); }
 .lookup-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 28px; align-items: start; }
 .lookup-reading, .lookup-aside { min-width: 0; }

@@ -5,9 +5,10 @@ import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import type { ConjugationText } from './conjugation-content';
 
-export function CommandBar({ text, conjugationText, conjugationPage, currentKey, selectionLabel, onLocal, onDictionary, onConjugation }: {
+export function CommandBar({ text, conjugationText, conjugationPage, currentKey, approximate, selectionLabel, onLocal, onDictionary, onConjugation }: {
   readonly text: Messages; readonly selectionLabel: string; readonly onLocal: () => void;
   readonly conjugationText: ConjugationText; readonly conjugationPage: boolean; readonly currentKey?: string;
+  readonly approximate: boolean;
   readonly onDictionary: (key: string) => void; readonly onConjugation: (key: string) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -21,5 +22,6 @@ export function CommandBar({ text, conjugationText, conjugationPage, currentKey,
     </div>
     <Button className="selection-command" variant="ghost" size="icon" aria-label={selectionLabel} title={selectionLabel}
       onMouseDown={(event) => event.preventDefault()} onClick={onLocal}><TextSelect size={18} aria-hidden="true" /></Button>
+    {approximate && <p className="approximate-result" role="status">{text.dictionary.approximate}</p>}
   </form>;
 }

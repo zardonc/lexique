@@ -145,6 +145,8 @@ impl Dictionary {
             }
         }
         Ok(Lookup {
+            match_kind: crate::MatchKind::Exact,
+            approximate_candidates: Vec::new(),
             dictionary_id: Some(self.id.clone()),
             sha256: self.sha256.clone(),
             source: Source {

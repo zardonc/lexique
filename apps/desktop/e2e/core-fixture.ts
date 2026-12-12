@@ -22,6 +22,7 @@ export const coreSenses: readonly CoreSense[] = [
 ];
 
 export const coreLookup: DictionaryLookup = { dictionary_id: 'builtin-core',
+  match_kind: 'exact', approximate_candidates: [],
   source: { title: 'Lexique core pilot', version: 'pilot-ui-1', attribution: 'Lexique test authors', license: 'MIT',
     source_url: 'https://example.com/lexique/core', license_url: 'https://example.com/lexique/license' },
   sha256: 'c'.repeat(64), entries: coreSenses.map((sense) => ({ ordinal: sense.frozen_row,

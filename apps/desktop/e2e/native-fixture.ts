@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 export const dictionary = {
+  match_kind: 'exact' as const, approximate_candidates: [],
   source: { title: 'FreeDict+WikDict français-中文', version: '2025.11.23',
     attribution: 'Karl Bartel; Wiktionary contributors', license: 'CC-BY-SA-3.0',
     source_url: 'https://download.freedict.org/dictionaries/fra-zho/2025.11.23/',

@@ -652,16 +652,32 @@ impl Registry {
         config: &DictionaryCatalogEntry,
         key: &str,
     ) -> Result<Lookup, DictionaryError> {
+        self.lookup_source_with_options(path, builtin, config, key, false)
+    }
+
+    fn lookup_source_with_options(
+        &self,
+        path: &DatabasePath,
+        builtin: &Path,
+        config: &DictionaryCatalogEntry,
+        key: &str,
+        allow_approximate: bool,
+    ) -> Result<Lookup, DictionaryError> {
         if config.id == lexique_dictionary::CORE_DICTIONARY_ID {
-            return lexique_dictionary::core::lookup(
+            return lexique_dictionary::core::lookup_with_options(
                 &builtin.with_file_name("core-pilot-79").join("core.sqlite3"),
                 key,
                 env!("LEXIQUE_CORE_SHA256"),
+                allow_approximate,
             );
         }
         if config.id == "builtin" {
-            let mut result =
-                lexique_dictionary::lookup(builtin, key, env!("LEXIQUE_DICTIONARY_SHA256"))?;
+            let mut result = lexique_dictionary::lookup_with_options(
+                builtin,
+                key,
+                env!("LEXIQUE_DICTIONARY_SHA256"),
+                allow_approximate,
+            )?;
             result.dictionary_id = Some("builtin".into());
             return Ok(result);
         }
@@ -754,6 +770,17 @@ impl Registry {
         key: &str,
         id: Option<&str>,
     ) -> Result<Lookup, DictionaryError> {
+        self.lookup_with_options(path, builtin, key, id, true)
+    }
+
+    fn lookup_with_options(
+        &self,
+        path: &DatabasePath,
+        builtin: &Path,
+        key: &str,
+        id: Option<&str>,
+        allow_approximate: bool,
+    ) -> Result<Lookup, DictionaryError> {
         if key.trim().is_empty() || key.len() > 512 || key.chars().any(char::is_control) {
             return Err(failure(
                 "invalid_query",
@@ -766,11 +793,11 @@ impl Registry {
                 .iter()
                 .find(|item| item.id == id)
                 .ok_or_else(|| failure("missing", "Dictionary is not registered"))?;
-            return self.lookup_source(path, builtin, config, key);
+            return self.lookup_source_with_options(path, builtin, config, key, allow_approximate);
         }
         let mut warnings = Vec::new();
         for config in &catalog {
-            match self.lookup_source(path, builtin, config, key) {
+            match self.lookup_source_with_options(path, builtin, config, key, allow_approximate) {
                 Ok(mut lookup) => {
                     lookup.warnings = warnings;
                     return Ok(lookup);
@@ -798,13 +825,27 @@ pub(crate) fn lookup_from_app(
     key: &str,
     id: Option<&str>,
 ) -> Result<Lookup, DictionaryError> {
+    lookup_from_app_with_options(app, key, id, false)
+}
+
+fn lookup_from_app_with_options(
+    app: &tauri::AppHandle,
+    key: &str,
+    id: Option<&str>,
+    allow_approximate: bool,
+) -> Result<Lookup, DictionaryError> {
     let builtin = app
         .path()
         .resource_dir()
         .map_err(|error| failure("query_failed", error))?
         .join("dictionary/dictionary.sqlite3");
-    app.state::<Registry>()
-        .lookup(&app.state::<DatabasePath>(), &builtin, key, id)
+    app.state::<Registry>().lookup_with_options(
+        &app.state::<DatabasePath>(),
+        &builtin,
+        key,
+        id,
+        allow_approximate,
+    )
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -812,12 +853,18 @@ pub async fn dictionary_lookup(
     app: tauri::AppHandle,
     key: String,
     dictionary_id: Option<String>,
+    allow_approximate: Option<bool>,
 ) -> Result<Lookup, DictionaryError> {
     let admission =
         crate::maintenance::admit_app(&app).map_err(|error| failure("maintenance_busy", error))?;
     tauri::async_runtime::spawn_blocking(move || {
         let _admission = admission;
-        lookup_from_app(&app, &key, dictionary_id.as_deref())
+        lookup_from_app_with_options(
+            &app,
+            &key,
+            dictionary_id.as_deref(),
+            allow_approximate.unwrap_or(true),
+        )
     })
     .await
     .map_err(|error| failure("query_failed", format!("Dictionary task failed: {error}")))?
@@ -992,6 +1039,39 @@ mod tests {
         let path = DatabasePath(root.join("lexique.sqlite3"));
         lexique_storage::initialize(&Connection::open(&path.0).unwrap()).unwrap();
         path
+    }
+
+    #[test]
+    fn noninteractive_source_lookup_does_not_enrich_an_unaccented_headword() {
+        let path = database();
+        let builtin = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/desktop-dictionary-sample/dictionary.sqlite3");
+        let config = portable_catalog(&path)
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|config| config.id == "builtin")
+            .unwrap();
+        let registry = Registry::default();
+        let result = registry
+            .lookup_source(&path, &builtin, &config, "ecole")
+            .unwrap();
+        assert!(result.entries.is_empty());
+        for _ in 0..2 {
+            let interactive = registry
+                .lookup(&path, &builtin, "ecole", Some("builtin"))
+                .unwrap();
+            assert_eq!(
+                interactive.match_kind,
+                lexique_dictionary::MatchKind::Approximate
+            );
+            assert_eq!(interactive.approximate_candidates, ["école"]);
+            assert_eq!(interactive.entries[0].key, "école");
+        }
+        let exact = registry
+            .lookup(&path, &builtin, "école", Some("builtin"))
+            .unwrap();
+        assert_eq!(exact.match_kind, lexique_dictionary::MatchKind::Exact);
     }
 
     #[test]

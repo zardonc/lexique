@@ -141,7 +141,7 @@ export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<t
   readonly onBackupPreviewProgress: (callback: (status: BackupPreviewStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
   readonly getStatus: () => Promise<RuntimeStatus | null>;
   readonly interfacePreferences: (preferences?: InterfacePreferences) => Promise<InterfacePreferences | null>;
-  readonly lookupDictionary: (key: string, dictionaryId?: string) => Promise<DictionaryLookup | null>;
+  readonly lookupDictionary: (key: string, dictionaryId?: string, allowApproximate?: boolean) => Promise<DictionaryLookup | null>;
   readonly dictionarySettings: (order?: readonly string[]) => Promise<DictionaryCatalog | null>;
   readonly importDictionary: (file: File) => Promise<DictionaryCatalog | null>;
   readonly relinkDictionary: (id: string, file: File, confirmedHash?: string) => Promise<DictionaryRelink | null>;
@@ -350,10 +350,10 @@ export const runtime: RuntimeAdapter = {
     if (!isTauri()) return null;
     return dictionaryCatalog.parse(await invoke('dictionary_remove', { id: dictionaryId.parse(id) }));
   },
-  async lookupDictionary(key, id) {
+  async lookupDictionary(key, id, allowApproximate) {
     if (!isTauri()) return null;
     if (!dictionaryQuery.safeParse(key).success) throw { code: 'invalid_query', message: 'Enter 1–512 UTF-8 bytes without control characters' };
-    const result = dictionarySchema.parse(await invoke('dictionary_lookup', { key, dictionary_id: id === undefined ? null : dictionaryId.parse(id) }));
+    const result = dictionarySchema.parse(await invoke('dictionary_lookup', { key, dictionary_id: id === undefined ? null : dictionaryId.parse(id), ...(allowApproximate === undefined ? {} : { allow_approximate: allowApproximate }) }));
     if (id !== undefined && (result.dictionary_id ?? 'builtin') !== id) throw new Error('Dictionary response source differs from the request');
     return result;
   },

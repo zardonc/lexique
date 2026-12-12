@@ -61,7 +61,7 @@ function Header({ text, preferences, onLocal, selectionError, navigation }: Head
     ? navigation.dictionaryRequest?.key ?? navigation.dictionaryKey : undefined;
   useEffect(() => { if (preferences.state === 'saved') notify(preferences.text.saved); }, [preferences.state, preferences.text.saved, notify]);
   return <header className="topbar"><CommandBar text={text} conjugationText={conjugationText} conjugationPage={navigation.page === 1} currentKey={currentKey} selectionLabel={lookupInputMessages[preferences.value.locale].local}
-    onLocal={onLocal} onDictionary={navigation.searchDictionary} onConjugation={navigation.searchConjugation} />
+    approximate={navigation.page === 0 && navigation.dictionaryApproximate} onLocal={onLocal} onDictionary={navigation.searchDictionary} onConjugation={navigation.searchConjugation} />
     <div className="interface-preferences-state" id="interface-preferences-state">
     <p aria-live="polite">{preferences.message}</p>
     {preferences.error && <div role="alert">{preferences.text.failed}: {preferences.error}
@@ -138,7 +138,7 @@ function LearningPage({ runtime, state, onDetail }: { readonly runtime: RuntimeA
   if (page === 0) return <DictionaryPanel runtime={runtime} text={text.dictionary} notebookText={notebookText} version={notebook.version}
     preserveExcerpt={notebook.preservesExcerpt} locale={locale} initial={navigation.dictionary} request={navigation.dictionaryRequest} onConjugation={navigation.openConjugation}
     onExcerpt={(result, record) => { const start = () => { grammar.clear(); notebook.beginExcerpt(result, record); }; if (notebook.editor?.snapshot.headword === result.entries[0]?.key && !notebook.excerpt && !notebook.busy) start(); else guard.request(start); }} onCollect={(result) => scopeChange(() => { notebook.collect(result); notify(notebookText.draftReady); })}
-    onOpen={(record) => scopeChange(() => notebook.open(record))} beforeSearch={navigation.beforeSearch} onQuery={navigation.setDictionaryKey} />;
+    onOpen={(record) => scopeChange(() => notebook.open(record))} beforeSearch={navigation.beforeSearch} onQuery={navigation.setDictionaryKey} onApproximate={navigation.setDictionaryApproximate} />;
   if (page === 1) return <ConjugationPanel runtime={runtime} locale={locale} initial={navigation.conjugation} request={navigation.conjugationRequest} onChange={navigation.setConjugation} onDictionary={navigation.openDictionary} />;
   if (page === 2) return <NotebookPage runtime={runtime} state={state} onDetail={onDetail} />;
   if (page === 3) return <ReviewQueuePanel runtime={runtime} locale={locale} text={notebookText} />;

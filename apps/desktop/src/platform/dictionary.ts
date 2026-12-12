@@ -53,6 +53,8 @@ const senseSchema: z.ZodType<DictionarySense> = z.lazy(() => z.object({
 }).strict().readonly());
 
 export const dictionarySchema = z.object({
+  match_kind: z.enum(['exact', 'approximate']),
+  approximate_candidates: z.array(dictionaryQuery).max(200).readonly(),
   dictionary_id: dictionaryId.optional(),
   source: z.object({
     title: z.string().min(1), version: z.string().min(1), attribution: z.string().min(1).nullable(),

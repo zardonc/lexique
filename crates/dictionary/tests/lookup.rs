@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lexique_dictionary::lookup;
+use lexique_dictionary::{MatchKind, lookup, lookup_with_options};
 use sha2::{Digest, Sha256};
 
 fn sample() -> (PathBuf, String) {
@@ -12,6 +12,86 @@ fn sample() -> (PathBuf, String) {
         directory.join("dictionary.sqlite3"),
         report["sqlite_sha256"].as_str().unwrap().to_owned(),
     )
+}
+
+#[test]
+fn interactive_lookup_falls_back_to_the_original_accented_headword() {
+    let (path, hash) = sample();
+    let result = lookup(&path, "ecole", &hash).unwrap();
+    assert_eq!(
+        result.entries.first().map(|entry| entry.key.as_str()),
+        Some("école")
+    );
+    assert_eq!(result.match_kind, MatchKind::Approximate);
+    assert_eq!(result.approximate_candidates, ["école"]);
+    assert!(
+        lookup_with_options(&path, "ecole", &hash, false)
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+}
+
+#[test]
+fn exact_first_lookup_preserves_minimal_pairs_and_sorted_candidates() {
+    let (source, _) = sample();
+    let path = source.with_file_name(format!("approximate-{}.sqlite3", std::process::id()));
+    std::fs::copy(source, &path).unwrap();
+    let mut connection = rusqlite::Connection::open(&path).unwrap();
+    let transaction = connection.transaction().unwrap();
+    transaction.execute("DELETE FROM entries", []).unwrap();
+    let keys = [
+        "a",
+        "à",
+        "ou",
+        "où",
+        "sur",
+        "sûr",
+        "du",
+        "dû",
+        "pêche",
+        "péché",
+        "Paris",
+        "œil",
+        "æther",
+        "aujourd’hui",
+    ];
+    for (index, key) in keys.iter().enumerate() {
+        transaction.execute("INSERT INTO entries(ordinal,key,entry_xml) VALUES(?1,?2,?3)", rusqlite::params![(index + 1) as u32, key, format!("<entry><form><orth>{key}</orth></form><sense><cit type=\"trans\"><quote>{key}</quote></cit></sense></entry>")]).unwrap();
+    }
+    transaction.commit().unwrap();
+    drop(connection);
+    let hash = format!("{:x}", Sha256::digest(std::fs::read(&path).unwrap()));
+    for key in &keys {
+        let result = lookup(&path, key, &hash).unwrap();
+        assert_eq!(result.match_kind, MatchKind::Exact, "{key}");
+        assert_eq!(result.entries.len(), 1);
+        assert_eq!(result.entries[0].key, *key);
+        assert!(result.approximate_candidates.is_empty());
+    }
+    let result = lookup(&path, " peche ", &hash).unwrap();
+    assert_eq!(result.approximate_candidates, ["péché", "pêche"]);
+    assert_eq!(result.entries[0].key, "péché");
+    for (query, headword) in [
+        ("paris", "Paris"),
+        ("aujourd'hui", "aujourd’hui"),
+        ("A\u{0300}", "à"),
+    ] {
+        let result = lookup(&path, query, &hash).unwrap();
+        assert_eq!(result.match_kind, MatchKind::Approximate);
+        assert_eq!(result.entries[0].key, headword);
+    }
+    for query in ["oeil", "aether", "peches", "' OR 1=1 --"] {
+        assert!(
+            lookup(&path, query, &hash).unwrap().entries.is_empty(),
+            "{query}"
+        );
+    }
+    assert_eq!(
+        lookup(&path, "a\u{0300}", &hash).unwrap().match_kind,
+        MatchKind::Exact
+    );
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -35,7 +115,10 @@ fn real_sample_preserves_spelling_translations_and_separate_entries() {
     }
     for key in ["ecole", "École", "aujourd'hui", "sommes", "' OR 1=1 --"] {
         assert!(
-            lookup(&path, key, &hash).unwrap().entries.is_empty(),
+            lookup_with_options(&path, key, &hash, false)
+                .unwrap()
+                .entries
+                .is_empty(),
             "{key}"
         );
     }
