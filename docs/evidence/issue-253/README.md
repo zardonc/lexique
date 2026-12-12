@@ -13,6 +13,15 @@
 tree `3d5624fa12be1d6d0f09396aa36960dc0b82c669`。
 原生程序在提交前由同一基线加本提交的 `restore.rs` 修复构建；随后只改测试驱动和文档，
 原生运行时代码及资源与该提交一致。编译、执行与文档收尾分别记录。
+原生提示驱动源码为
+`002aba5731ecbf56aef109718251fc9ec58c7d2e`，tree
+`f69be70594b7f50ea33a539d9388a2022aa7a3c3`；与运行时提交的差别为验收驱动和文档。
+最终浏览器检查源码为 `e2dd5c01d4a074e43af41ddbc063bc5abed1462a`，tree
+`e813a7157e99f7b306ed9a5ae3495ca8a18d3173`；现有端到端夹具明确返回精确匹配类型，
+shell／learning-layout 外部请求检查使用测试配置的 `baseURL`。
+导航断言验证严格原形自动选择、独立身份与显式切换，时限保持。
+完整 Rust 检查源码为 `47ea27e218b0e4ee7099f1ddd805a67c3490c421`；
+至最终浏览器源码仅改端到端测试，运行时代码、Rust 与资源保持。
 
 拥有证据的工作树为
 `C:\Users\inthe\.t3\worktrees\lexique\t3-bcf6f167-4064bd5e113df6b2`，
@@ -25,7 +34,7 @@ tree `3d5624fa12be1d6d0f09396aa36960dc0b82c669`。
   57,105,325 字节，SHA-256
   `f0e0999897e6183e916c48029b8121cd61e90ecb40d5723499ad96eddf921a58`。
   解压 293,446,983 字节，188 个文件通过打包器校验。
-- 原生行为：`target/issue-253/native-behavior-06/`；
+- 原生行为：`target/issue-253/native-behavior-08/`；
   原生整包恢复：`target/issue-253/native-backup-green/`；
   性能：`target/issue-253/native-latency-05/`；
   实际学习快照与检查点：`target/issue-253/snapshot-checkpoint/`。
@@ -39,6 +48,8 @@ tree `3d5624fa12be1d6d0f09396aa36960dc0b82c669`。
 真实 IPC 验证核心、法中、随包法英与实际导入自定义 MDX 的精确优先、近似回退和
 严格关闭开关；真实 UI 验证全局提示、标签恢复、多候选切换保留输入、历史更新、
 未保存笔记离开保护、变位近似格与 D3 原形／变位关联。`j'ai` 保持撇号等价的精确结果。
+未提交的输入编辑保持当前提示；离开查词页、返回空态与无匹配查询隐藏提示，
+重新提交近似查询后显示提示。
 
 收藏拒绝未经严格词典核实的 `ETRE`；`a`、`à`、`été`、`être`、`école`
 保持五个标准词头，NFD 输入仍读取 NFC `été`。真实加入复习后保留两卡与一条评分。
@@ -95,7 +106,32 @@ Robert 实读 78,026 字节正文。未匹配正文不解码与响应边界由�
 ## 检查命令
 
 使用 PowerShell 7、仓库固定 pnpm／Rust、MSVC 初始化与 `--locked`。
-完整命令、退出状态、执行时间和数量随最终检查记录保留。
+完整命令、退出状态、执行时间和数量见 [检查记录](checks.json)。
+
+| 检查 | 结果 | 所属日志／结果 |
+| --- | --- | --- |
+| `pnpm lint`／`pnpm typecheck`／`pnpm build` | 通过 | `evidence/lint-closeout.log`／`typecheck-closeout.log`／`build-closeout.log` |
+| `pnpm rust:fmt`／`pnpm rust:check` | 通过 | `evidence/rust-fmt.log`／`rust-check.log` |
+| `pnpm rust:test:build` | 独立预编译通过，61.60 秒 | `evidence/rust-test-build.log` |
+| `RUST_TEST_NOCAPTURE=1 pnpm test:rust` | 412 通过，零忽略，四包 doctest 通过（0 项） | `evidence/rust-full-isolated.log` |
+| `pnpm --filter @lexique/desktop exec playwright test --config ../../target/issue-253/playwright.config.mjs` | 完整 780 通过，零失败／跳过／重试，10.6 分钟 | `evidence/e2e-report.json`／`e2e-full.log` |
+| `pnpm test:desktop:lib` | 九分区，291 通过，4 按用途忽略；含预编译 263.05 秒 | `evidence/test-desktop-lib.log` |
+| `pnpm test:native:fixtures` | 2 通过，零跳过 | `evidence/fixture-green.log` |
+| `pnpm desktop:build --no-bundle` | Windows x64 release 构建通过，Rust 编译 1 分 47 秒 | `evidence/native-build-fixed.log` |
+| `python -B -X utf8 scripts/package_portable.py --output-dir target/issue-253/package-fixed` | 实际便携 ZIP 及 188 文件校验通过 | `evidence/portable-fixed.log` |
+| 原生行为／整包备份／MDX 延迟入口 | 全部通过 | `native-behavior-08/`／`native-backup-green/`／`native-latency-05/` |
+| `cargo run --locked --release -p lexique-storage --example recent_lookup_acceptance -- target/issue-253/native-behavior-06/Lexique-data/data/lexique.sqlite3 target/issue-253/snapshot-checkpoint` | 实际学习快照与检查点替换通过 | `evidence/snapshot-checkpoint.log` |
+
+完整 Rust 执行前已停止所属原生应用、Playwright 浏览器及其 1445 服务。
+pnpm 命令墙钟 60.11 秒包含启动与测试程序清单读取；runner 在清单读取后开始原硬
+60 秒执行期限，全部测试与 doctest 通过，未增加时间或排除 V03。
+九个 V03 样本均实际争用，最大事务 60.47 ms、最大竞争写入 94.91 ms。
+桌面四个忽略项分别为私有编译 OAuth 配置、独立原生翻译 host 与两个中断子进程入口。
+浏览器配置使用已核实的 Edge、3 workers、独占 1445 和 `reuseExistingServer: false`；
+最终运行前 learning-layout 与严格原形选择的 smoke 两项通过，超时保持。
+完整浏览器结束后 1445 无所属监听者；三个最终原生场景的 cleanup 均无所属残留进程。
+文档检查与 diff 检查记录在 `evidence/docs-final.log` 和交付 receipt；
+文档收尾不改变最终验收源码的运行时代码或测试。
 
 ## 验收限制
 

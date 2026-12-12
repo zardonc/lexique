@@ -8,7 +8,7 @@ and documentation jobs remain in place.
 ## Desktop test compilation
 
 The [desktop library test command](../../package.json) compiles the release
-test binary before starting its eight timed partitions. A compilation failure
+test binary before starting its nine timed partitions. A compilation failure
 stops the command before execution. Initial compilation stays outside the
 runner's hard 60-second limit; each test partition retains that limit.
 CI keeps its explicit precompilation steps for separate build logs.

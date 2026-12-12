@@ -61,5 +61,107 @@
     ],
     "saved_operation_replay_and_post_import_edit": true,
     "snapshot_bytes": 61118
+  },
+  "native_behavior_evidence": "target/issue-253/native-behavior-08",
+  "snapshot_source_fixture": "target/issue-253/native-behavior-06/Lexique-data/data/lexique.sqlite3",
+  "native_prompt_driver_sha": "002aba5731ecbf56aef109718251fc9ec58c7d2e",
+  "final_integrated_source_sha": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a",
+  "final_integrated_source_tree": "e813a7157e99f7b306ed9a5ae3495ca8a18d3173",
+  "production_unchanged_since_native_runtime_sha": true,
+  "rust": {
+    "passed": 412,
+    "failed": 0,
+    "ignored": 0,
+    "hard_execution_limit_seconds": 60,
+    "command_wall_seconds": 60.1122517,
+    "v03_samples": 9,
+    "v03_all_contended": true,
+    "v03_max_transaction_ms": 60.4661,
+    "v03_max_writer_ms": 94.9121,
+    "doctest_packages": 4,
+    "doctest_tests": 0,
+    "log": "target/issue-253/evidence/rust-full-isolated.log",
+    "source_sha": "47ea27e218b0e4ee7099f1ddd805a67c3490c421"
+  },
+  "desktop": {
+    "partitions": 9,
+    "passed": 291.0,
+    "failed": 0.0,
+    "ignored": 4.0,
+    "tests": [
+      {
+        "passed": 221,
+        "failed": 0,
+        "ignored": 2,
+        "seconds": 44.29
+      },
+      {
+        "passed": 7,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 12.01
+      },
+      {
+        "passed": 22,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 6.81
+      },
+      {
+        "passed": 19,
+        "failed": 0,
+        "ignored": 1,
+        "seconds": 16.16
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 9.94
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 4.19
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 6.94
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 12.65
+      },
+      {
+        "passed": 18,
+        "failed": 0,
+        "ignored": 1,
+        "seconds": 19.07
+      }
+    ],
+    "ignored_entries": [
+      "google_drive::oauth::compiled_default_resolves_without_runtime_configuration",
+      "translation_deepl::tests::native_translation_host",
+      "restore_tests::restore_interruption_child",
+      "recovery_tests::recovery_interruption_child"
+    ]
+  },
+  "playwright": {
+    "source_sha": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a",
+    "passed": 780,
+    "failed": 0,
+    "skipped": 0,
+    "flaky": 0,
+    "duration_ms": 638535.3979999999,
+    "report": "target/issue-253/evidence/e2e-report.json",
+    "log": "target/issue-253/evidence/e2e-full.log",
+    "artifacts": "target/issue-253/evidence/e2e-results",
+    "port": 1445,
+    "workers": 3
   }
 }
