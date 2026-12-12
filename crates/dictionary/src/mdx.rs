@@ -155,17 +155,12 @@ impl Dictionary {
                 .ok_or_else(|| failure("corrupt", "MDX key", "indexed ordinal is absent"))?;
             validate_query(candidate.key())?;
             candidates.insert(candidate.key().to_owned());
-            if candidates.len() > 200 {
+            if candidates.len() > crate::matching::MAX_APPROXIMATE_CANDIDATES {
                 return Err(failure("limit", "MDX candidates", "maximum 200 headwords"));
             }
         }
         let mut candidates: Vec<_> = candidates.into_iter().collect();
-        let lowercase = key.to_lowercase();
-        candidates.sort_by(|left, right| {
-            (left.to_lowercase() != lowercase)
-                .cmp(&(right.to_lowercase() != lowercase))
-                .then_with(|| left.cmp(right))
-        });
+        crate::matching::sort_candidates(&mut candidates, key);
         Ok(candidates)
     }
 

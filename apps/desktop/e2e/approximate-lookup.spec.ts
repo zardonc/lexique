@@ -12,6 +12,20 @@ test('global prompt describes the displayed approximate result', async ({ page }
   await expect(page.locator('.command-bar')).toContainText('近似结果');
 });
 
+test('clicking the active dictionary navigation item keeps the approximate prompt', async ({ page }) => {
+  await nativeFixture(page, { dictionary_lookup: [{ value: approximate }] });
+  await page.goto('/');
+  await page.locator('#dictionary-key').fill('ecole');
+  await page.getByRole('button', { name: '查词', exact: true }).click();
+  await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');
+  await expect(page.locator('.dictionary-entry h3').first()).toHaveText('école');
+  await page.locator('.sidebar [data-page="0"]').click();
+  await expect(page.locator('.dictionary-entry h3').first()).toHaveText('école');
+  await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');
+  await page.locator('.sidebar [data-page="3"]').click();
+  await expect(page.locator('.command-bar .approximate-result')).toHaveCount(0);
+});
+
 const peaches = { ...dictionary, match_kind: 'approximate', approximate_candidates: ['péché', 'pêche'],
   entries: [{ ...dictionary.entries[0], key: 'péché', senses: [{ translations: ['罪过'], definitions: [], senses: [] }] }] };
 const peach = { ...dictionary, entries: [{ ...dictionary.entries[0], key: 'pêche', senses: [{ translations: ['桃子'], definitions: [], senses: [] }] }] };

@@ -32,7 +32,7 @@ export function useLookupNavigation(beforeLeave: (action: () => void) => void) {
   const [dictionaryApproximate, setDictionaryApproximate] = useState(false);
   const [dictionaryRequest, setDictionaryRequest] = useState<{ readonly key: string }>();
   const [conjugationRequest, setConjugationRequest] = useState<{ readonly key: string }>();
-  function open(next: number, update?: () => void) { beforeLeave(() => { setDictionaryApproximate(false); setDictionary(undefined); setDictionaryRequest(undefined); setConjugationRequest(undefined); update?.(); setPage(next); }); }
+  function open(next: number, update?: () => void) { beforeLeave(() => { if (next !== page) setDictionaryApproximate(false); setDictionary(undefined); setDictionaryRequest(undefined); setConjugationRequest(undefined); update?.(); setPage(next); }); }
   return { page, conjugation, dictionary, dictionaryKey, setDictionaryKey, dictionaryApproximate, setDictionaryApproximate, dictionaryRequest, conjugationRequest, setConjugation,
     searchDictionary: (key: string) => open(0, () => setDictionaryRequest({ key })),
     searchConjugation: (key: string) => open(1, () => { setConjugation({ key, selected: '' }); setConjugationRequest({ key }); }),

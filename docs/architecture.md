@@ -150,6 +150,16 @@ MDX 原拼写、重复物理记录及从一开始的 ordinal 保留，未经独�
 
 D3 复用完整变位反查及当前目标词典查询。普通／代词式匹配提供显式原形按钮，多匹配由用户选择；内置目标要求明确 `v` 词性，MDX 未提取词性时提示核对正文。缺失或无法确认的目标保持原查询；直／弯撇号查询后使用目标词条原拼写。选择原形在同一词典进行正常查询，并经过现有未保存笔记保护。覆盖、命令、预算与数据保持见 [D1／D3 证据](evidence/issue-9/README.md)。
 
+### 查词近似匹配与本机最近查询记录（#248）
+
+交互式 `dictionary_lookup` 默认 `allow_approximate = true`（支持按需在候选切换时传入 `false`）；生词收藏校验（`vocabulary_save`）、生词原文回读（`RecordOriginal`）、外部笔记补全（`note_enrichment`）、变位到词典严格链接（`ConjugationDictionary`）及 D3 原形目标校验（`lemmaTargets`）均使用严格精确路径（`allow_approximate = false`）。MDX 在精确未命中时于既有两解析器缓存内按需构建只扫键折叠索引，受 64 MiB 折叠索引上限、200 条候选与 4 MiB 响应上限约束，不解码无关词条正文。
+
+本机最近查词记录以 JSON 字符串数组保存于 `app_metadata['dictionary-recent-lookups']`，最多保留 10 个去重后的 NFC **标准词头**（每个 1–200 个 Unicode 标量且无控制字符）。`record_dictionary_lookup` 在单个立即事务内完成合法性校验、NFC 归一、去重置顶与 10 条截断；受限 `dictionary_recent_lookups` 命令仅授予本地 `main` 窗口。读取或写入遇到任一非法或损坏项时整项返回可见错误，不静默丢弃单条记录或退回空列表，且不阻塞生词本、复习或词典查询流程。
+
+该记录不纳入学习快照导出／恢复与云端同步协议；原生整份备份恢复（`preserve_dictionary_recent_lookups`）与同步检查点替换保留目标库的本机历史。`LEARNING_ROWS` 排除 `dictionary-recent-lookups`，使仅含本机历史的已初始化目标库仍允许执行 `import_learning_snapshot`。
+
+**旧版兼容与回退**：本功能不修改 SQLite schema 版本或只读词典／变位资源格式与固定摘要。旧版应用可直接打开包含 `dictionary-recent-lookups` 的用户库并正常使用生词列表、复习卡片、语法笔记、分类、语音、偏好、云端同步及快照导出，忽略该元数据键；但旧版 `import_learning_snapshot` 检查 `SELECT 1 FROM app_metadata LIMIT 1` 时未排除 `dictionary-recent-lookups`，若直接向已记录该键的数据库调用旧版 `import_learning_snapshot` 会因目标库非空而被拒绝（旧版原生正式备份恢复在新建空库中暂存导入，仍可成功，但不会保留该本机历史）。应用二进制直接回退无需数据库降级或备份迁移即可保留学习数据与资源兼容性；若需在旧版直接调用 `import_learning_snapshot`，应使用新建空库或先移除 `app_metadata['dictionary-recent-lookups']`。
+
 ### 取词、OCR、词频与 WPM
 
 - 选词与截屏位于桌面平台适配，复用 `RuntimeAdapter` 的输入校验和查询／导航生命周期。先取得来源应用选择，再切换焦点；快捷键冲突、权限拒绝及不可选来源明确返回状态。图片解码与屏幕坐标验证在平台入口完成，前端不获得任意文件系统或其他应用的持续读取权限。

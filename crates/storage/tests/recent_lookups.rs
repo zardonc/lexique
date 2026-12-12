@@ -155,3 +155,36 @@ fn checkpoint_replacement_keeps_local_history_outside_cloud_records() {
     .unwrap();
     assert_eq!(dictionary_recent_lookups(&destination).unwrap(), ["être"]);
 }
+
+#[test]
+fn preserve_recent_lookups_copies_valid_clears_empty_and_rejects_corrupt() {
+    let mut source = Connection::open_in_memory().unwrap();
+    initialize(&source).unwrap();
+    let mut destination = Connection::open_in_memory().unwrap();
+    initialize(&destination).unwrap();
+
+    record_dictionary_lookup(&mut source, "être").unwrap();
+    record_dictionary_lookup(&mut source, "école").unwrap();
+    record_dictionary_lookup(&mut destination, "ancien").unwrap();
+    preserve_dictionary_recent_lookups(&source, &destination).unwrap();
+    assert_eq!(
+        dictionary_recent_lookups(&destination).unwrap(),
+        ["école", "être"]
+    );
+
+    let empty_source = Connection::open_in_memory().unwrap();
+    initialize(&empty_source).unwrap();
+    preserve_dictionary_recent_lookups(&empty_source, &destination).unwrap();
+    assert!(dictionary_recent_lookups(&destination).unwrap().is_empty());
+
+    record_dictionary_lookup(&mut destination, "gardé").unwrap();
+    source
+        .execute(
+            "INSERT INTO app_metadata VALUES('dictionary-recent-lookups','broken')
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [],
+        )
+        .unwrap();
+    assert!(preserve_dictionary_recent_lookups(&source, &destination).is_err());
+    assert_eq!(dictionary_recent_lookups(&destination).unwrap(), ["gardé"]);
+}

@@ -60,3 +60,24 @@ pub fn record_dictionary_lookup(
     tx.commit()?;
     Ok(headwords)
 }
+
+/// Preserves validated local history from `source` into `destination` without replaying writes.
+pub fn preserve_dictionary_recent_lookups(
+    source: &Connection,
+    destination: &Connection,
+) -> Result<(), StorageError> {
+    let headwords = dictionary_recent_lookups(source)?;
+    if headwords.is_empty() {
+        destination.execute(
+            "DELETE FROM app_metadata WHERE key = 'dictionary-recent-lookups'",
+            [],
+        )?;
+    } else {
+        destination.execute(
+            "INSERT INTO app_metadata(key,value) VALUES('dictionary-recent-lookups',?1)
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [serde_json::to_string(&headwords)?],
+        )?;
+    }
+    Ok(())
+}

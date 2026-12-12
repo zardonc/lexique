@@ -2387,7 +2387,7 @@ fn ordinary_restore_binds_exact_device_mdx_keeps_shortcuts_and_frozen_sources() 
     let builtin = target.root.0.join("absent-builtin.sqlite3");
     let read = |id: &str, html: &str, hash: &str| {
         let lookup = registry
-            .lookup(&target.database, &builtin, "être", Some(id))
+            .lookup_interactive(&target.database, &builtin, "être", Some(id))
             .unwrap();
         assert_eq!(lookup.dictionary_id.as_deref(), Some(id));
         assert_eq!(lookup.sha256, hash);
@@ -2398,7 +2398,7 @@ fn ordinary_restore_binds_exact_device_mdx_keeps_shortcuts_and_frozen_sources() 
     for id in ["mdx-3", "mdx-4"] {
         assert_eq!(
             registry
-                .lookup(&target.database, &builtin, "être", Some(id))
+                .lookup_interactive(&target.database, &builtin, "être", Some(id))
                 .unwrap_err()
                 .code,
             "missing"
@@ -2479,7 +2479,7 @@ fn ordinary_restore_binds_exact_device_mdx_keeps_shortcuts_and_frozen_sources() 
     }
     assert_eq!(
         registry
-            .lookup(&target.database, &builtin, "être", Some("mdx-4"))
+            .lookup_interactive(&target.database, &builtin, "être", Some("mdx-4"))
             .unwrap_err()
             .code,
         "missing"

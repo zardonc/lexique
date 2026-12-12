@@ -5,6 +5,8 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::{DictionaryError, failure};
 
+pub(crate) const MAX_APPROXIMATE_CANDIDATES: usize = 200;
+
 pub fn fold_query(value: &str) -> String {
     value
         .trim()
@@ -13,6 +15,15 @@ pub fn fold_query(value: &str) -> String {
         .flat_map(char::to_lowercase)
         .map(|character| if character == '\'' { '’' } else { character })
         .collect()
+}
+
+pub(crate) fn sort_candidates(candidates: &mut [String], query: &str) {
+    let lowercase = query.to_lowercase();
+    candidates.sort_by(|left, right| {
+        (left.to_lowercase() != lowercase)
+            .cmp(&(right.to_lowercase() != lowercase))
+            .then_with(|| left.cmp(right))
+    });
 }
 
 pub(crate) fn candidates(
@@ -43,7 +54,7 @@ pub(crate) fn candidates(
         if fold_query(&key) == folded {
             candidates.push(key);
         }
-        if candidates.len() > 200 {
+        if candidates.len() > MAX_APPROXIMATE_CANDIDATES {
             return Err(failure(
                 "limit",
                 "Dictionary candidates exceed the limit",
@@ -51,11 +62,6 @@ pub(crate) fn candidates(
             ));
         }
     }
-    let lowercase = query.to_lowercase();
-    candidates.sort_by(|left, right| {
-        (left.to_lowercase() != lowercase)
-            .cmp(&(right.to_lowercase() != lowercase))
-            .then_with(|| left.cmp(right))
-    });
+    sort_candidates(&mut candidates, query);
     Ok(candidates)
 }

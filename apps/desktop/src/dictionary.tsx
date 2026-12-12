@@ -203,6 +203,7 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
   useEffect(() => { onQuery(tabs.query); }, [tabs.query, onQuery]);
   const { result } = tabs;
   useEffect(() => { onApproximate(!!result?.entries.length && result.match_kind === 'approximate'); }, [result, onApproximate]);
+  useEffect(() => () => onApproximate(false), [onApproximate]);
   const history = useRecentLookups(runtime, result);
   const [previous, setPrevious] = useState(() => initial?.conjugation);
   const panel = useRef<HTMLDivElement>(null);

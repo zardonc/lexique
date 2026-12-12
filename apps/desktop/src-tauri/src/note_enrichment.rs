@@ -55,7 +55,7 @@ pub(crate) fn enrich_new_note(
     let mut warnings = vec![];
     for config in catalog.entries {
         for query in &queries {
-            match registry.lookup_source(path, builtin, &config, query) {
+            match registry.lookup_source_exact(path, builtin, &config, query) {
                 Ok(mut lookup) => {
                     lookup
                         .entries
