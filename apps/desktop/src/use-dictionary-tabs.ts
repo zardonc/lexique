@@ -25,7 +25,7 @@ async function readCandidate(runtime: RuntimeAdapter, key: string, context: Dict
   } catch (cause) { return { error: dictionaryFailure(cause) }; }
 }
 
-function startingQuery(initial?: DictionaryView) { return initial?.result.entries.find((entry) => entry.ordinal === initial.ordinal)?.key ?? ''; }
+function startingQuery(initial?: DictionaryView) { return initial?.query ?? initial?.result.entries.find((entry) => entry.ordinal === initial.ordinal)?.key ?? ''; }
 function startingDictionary(initial?: DictionaryView) { return initial?.result.dictionary_id ?? 'builtin'; }
 
 export function useDictionaryTabs(runtime: RuntimeAdapter, initial?: DictionaryView) {

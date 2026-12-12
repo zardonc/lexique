@@ -7,6 +7,167 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
+fn written_dictionary(name: &str, entries: &[(&str, &str)]) -> Dictionary {
+    let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/issue-251/fixtures")
+        .join(std::process::id().to_string());
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join(name);
+    let mut builder = mdictlib::MdxBuilder::new();
+    for (key, body) in entries {
+        builder.add_entry(key, body).unwrap();
+    }
+    builder
+        .finish(std::fs::File::create(&path).unwrap())
+        .unwrap();
+    Dictionary::open(&path, "mdx-1", name).unwrap()
+}
+
+#[test]
+fn mdx_approximation_returns_all_sorted_candidates_and_the_first_headwords_full_entries() {
+    let dictionary = written_dictionary(
+        "candidates.mdx",
+        &[
+            ("pêche", "<p>peach</p>"),
+            ("péché", "<p>sin</p>"),
+            ("péché", "<p>fault</p>"),
+            ("Paris", "<p>city</p>"),
+            ("aujourd’hui", "<p>today</p>"),
+            ("œil", "<p>eye</p>"),
+        ],
+    );
+    for _ in 0..2 {
+        let result = dictionary.lookup("peche").unwrap();
+        assert_eq!(result.approximate_candidates, ["péché", "pêche"]);
+        assert_eq!(result.entries.len(), 2);
+        assert!(result.entries.iter().all(|entry| entry.key == "péché"));
+        assert_eq!(result.entries[0].html.as_deref(), Some("<p>sin</p>"));
+        assert_eq!(result.entries[1].html.as_deref(), Some("<p>fault</p>"));
+        assert_ne!(result.entries[0].ordinal, result.entries[1].ordinal);
+    }
+    assert_eq!(
+        dictionary.lookup("paris").unwrap().approximate_candidates,
+        ["Paris"]
+    );
+    let apostrophe = dictionary.lookup("aujourd'hui").unwrap();
+    assert_eq!(
+        apostrophe.match_kind,
+        lexique_dictionary::MatchKind::Approximate
+    );
+    assert_eq!(apostrophe.entries[0].key, "aujourd’hui");
+    assert!(
+        dictionary
+            .lookup_with_options("aujourd'hui", false)
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+    assert!(dictionary.lookup("oeil").unwrap().entries.is_empty());
+}
+
+#[test]
+fn mdx_candidate_limit_accepts_200_and_rejects_201_distinct_headwords() {
+    let keys: Vec<String> = (1..=201)
+        .map(|mask| {
+            "abcdefghi"
+                .chars()
+                .enumerate()
+                .map(|(index, value)| {
+                    if mask & (1 << index) != 0 {
+                        value.to_ascii_uppercase()
+                    } else {
+                        value
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let entries: Vec<_> = keys
+        .iter()
+        .map(|key| (key.as_str(), "<p>case variant</p>"))
+        .collect();
+    let dictionary = written_dictionary("200-candidates.mdx", &entries[..200]);
+    let result = dictionary.lookup("abcdefghi").unwrap();
+    assert_eq!(
+        result.match_kind,
+        lexique_dictionary::MatchKind::Approximate
+    );
+    assert_eq!(result.approximate_candidates.len(), 200);
+    assert_eq!(result.entries.len(), 1);
+    let dictionary = written_dictionary("201-candidates.mdx", &entries);
+    assert_eq!(dictionary.lookup("abcdefghi").unwrap_err().code, "limit");
+}
+
+#[test]
+fn mdx_interactive_lookup_falls_back_to_the_original_accented_headword() {
+    let dictionary = Dictionary::open(&fixture("v2-utf8-none.mdx"), "mdx-1", "first.mdx").unwrap();
+    let result = dictionary.lookup(" ETRE ").unwrap();
+    assert_eq!(
+        result.match_kind,
+        lexique_dictionary::MatchKind::Approximate
+    );
+    assert_eq!(result.approximate_candidates, ["être"]);
+    assert_eq!(result.entries[0].key, "être");
+    assert!(
+        result.entries[0]
+            .html
+            .as_deref()
+            .unwrap()
+            .starts_with("<p>state</p>")
+    );
+}
+
+#[test]
+fn mdx_strict_lookup_rejects_header_case_normalization() {
+    let dictionary = Dictionary::open(&fixture("v2-utf8-none.mdx"), "mdx-1", "first.mdx").unwrap();
+    let result = dictionary.lookup_with_options("DOUBLE", false).unwrap();
+    assert!(result.entries.is_empty());
+    assert!(result.approximate_candidates.is_empty());
+    let result = dictionary.lookup("DOUBLE").unwrap();
+    assert_eq!(
+        result.match_kind,
+        lexique_dictionary::MatchKind::Approximate
+    );
+    assert_eq!(result.entries.len(), 2);
+    assert_eq!(result.approximate_candidates, ["double"]);
+    for key in ["cote", "côte", "côté", "aujourd'hui", "aujourd’hui"] {
+        let exact = dictionary.lookup(key).unwrap();
+        assert_eq!(exact.match_kind, lexique_dictionary::MatchKind::Exact);
+        assert!(exact.entries.iter().all(|entry| entry.key == key));
+        assert!(exact.approximate_candidates.is_empty());
+    }
+    let candidates = dictionary.lookup("COTE").unwrap();
+    assert_eq!(candidates.approximate_candidates, ["cote", "côte", "côté"]);
+    assert_eq!(candidates.entries[0].key, "cote");
+}
+
+#[test]
+fn mdx_approximation_reads_keys_without_decoding_an_unmatched_corrupt_body() {
+    let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/issue-251/key-only")
+        .join(std::process::id().to_string());
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("corrupt-body.mdx");
+    let mut bytes = std::fs::read(fixture("v2-utf8-none.mdx")).unwrap();
+    let position = bytes
+        .windows(b"@@@LINK=".len())
+        .position(|value| value == b"@@@LINK=")
+        .unwrap();
+    bytes[position] = b'!';
+    std::fs::write(&path, bytes).unwrap();
+    let dictionary = Dictionary::open(&path, "mdx-1", "corrupt-body.mdx").unwrap();
+    for query in ["ETRE", "etre", "ÊTRE"] {
+        let result = dictionary.lookup(query).unwrap();
+        assert_eq!(
+            result.match_kind,
+            lexique_dictionary::MatchKind::Approximate
+        );
+        assert_eq!(result.entries[0].key, "être");
+    }
+    assert!(dictionary.lookup("absent").unwrap().entries.is_empty());
+    assert_eq!(dictionary.lookup("redirect").unwrap_err().code, "corrupt");
+}
+
 #[test]
 fn mdx_lookup_keeps_duplicate_bodies_and_their_source() {
     let dictionary = Dictionary::open(&fixture("v2-utf8-none.mdx"), "mdx-1", "first.mdx").unwrap();
@@ -73,7 +234,9 @@ fn mdx_response_limits_reject_excess_records_and_body_bytes() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/e2e/fixtures/mdx");
     for (file, key) in [
         ("response-count.mdx", "many"),
+        ("response-count.mdx", "MANY"),
         ("response-bytes.mdx", "huge"),
+        ("response-bytes.mdx", "HUGE"),
     ] {
         let dictionary = Dictionary::open(&root.join(file), "mdx-1", file).unwrap();
         assert_eq!(dictionary.lookup(key).unwrap_err().code, "limit");
