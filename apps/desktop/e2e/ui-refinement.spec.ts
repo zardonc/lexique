@@ -45,7 +45,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
 test('translation lookup offers one conjugation action and preserves the selected query', async ({ page }) => {
   await nativeFixture(page, {
     dictionary_lookup: [{ value: { ...dictionary, entries: [{ ...dictionary.entries[0], key: 'laver', grammar: ['v'] }] } }],
-    conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] } }],
+    conjugation_lookup: [{ value: { query: 'laver', match_kind: 'exact', tables: [coloring.laver] } }],
     conjugation_preferences: [{ value: { mode: 'ending' } }], conjugation_block_order: [{ value: order }],
   });
   await page.goto('/'); await page.locator('.sidebar [data-page="5"]').click();

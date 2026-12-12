@@ -17,7 +17,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
         const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string }) => Promise<unknown> };
         const invoke = native.invoke;
         native.invoke = (command, args) => command === 'conjugation_lookup'
-          ? Promise.resolve(args?.key === 'sommes' ? lookup : { query: args?.key, tables: [] }) : invoke(command, args);
+          ? Promise.resolve(args?.key === 'sommes' ? lookup : { query: args?.key, match_kind: 'exact', tables: [] }) : invoke(command, args);
       }, conjugation.sommes);
       await page.goto('/');
       await page.getByLabel('法语词或词组').fill('école');

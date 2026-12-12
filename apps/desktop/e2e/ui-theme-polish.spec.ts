@@ -44,7 +44,7 @@ for (const [theme, locale, action] of [
     await nativeFixture(page, {
       interface_preferences: [{ value: { locale, theme } }],
       dictionary_lookup: [{ value: { ...dictionary, entries: [entry, { ...entry, ordinal: 2 }] } }],
-      conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] } }],
+      conjugation_lookup: [{ value: { query: 'laver', match_kind: 'exact', tables: [coloring.laver] } }],
       conjugation_preferences: [{ value: { mode: 'verbal' } }], conjugation_block_order: [{ value: order }],
     });
     await page.goto('/');
@@ -90,7 +90,7 @@ test('one dictionary action retains explicit choice between matching conjugation
   const alternate = { ...coloring.laver, lemma: 'LAVER', cells: coloring.laver.cells.map((cell) => ({ ...cell, lemma: 'LAVER' })) };
   await nativeFixture(page, {
     dictionary_lookup: [{ value: { ...dictionary, entries: [entry] } }],
-    conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver, alternate] } }],
+    conjugation_lookup: [{ value: { query: 'laver', match_kind: 'exact', tables: [coloring.laver, alternate] } }],
     conjugation_preferences: [{ value: { mode: 'main' } }], conjugation_block_order: [{ value: order }],
   });
   await page.goto('/');

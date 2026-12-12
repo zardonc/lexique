@@ -12,7 +12,7 @@ async function lookups(page: Page, replies: Readonly<Record<string, DictionaryLo
     native.invoke = async (command, args) => {
       const value = await invoke(command, args), key = args?.key ?? '', dictionaryId = args?.dictionary_id;
       if (command === 'dictionary_lookup') return replies[`${dictionaryId}/${key}`] ?? replies[key] ?? { ...empty, dictionary_id: dictionaryId };
-      if (command === 'conjugation_lookup') return { query: key, tables: conjugations[key]?.tables ?? [] };
+      if (command === 'conjugation_lookup') return { query: key, match_kind: 'exact', tables: conjugations[key]?.tables ?? [] };
       return value;
     };
   }, { replies, conjugations, empty: { ...dictionary, entries: [] } });
