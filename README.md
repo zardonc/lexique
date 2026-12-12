@@ -61,7 +61,7 @@ Dictionary lookup and **Settings → Interface** (language and theme switcher) i
 
 ## Download and install
 
-Download Lite or Full for Windows 11 x64 and macOS from [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Separate speech resources for each platform are available in [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
+Download Lite or Full for Windows 11 x64 and macOS from [Lexique v0.1.0-beta.2](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.2). Separate speech resources for each platform are available in [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
 
 | Platform | Lite | Full | Separate speech resources |
 | --- | --- | --- | --- |
@@ -74,10 +74,11 @@ Lite and Full include the same dictionaries, conjugations, frequency and French 
 - **Windows:** extract the whole ZIP into a writable folder and open `Lexique.exe`. WebView2 is required. Keep `Lexique-data/` beside the executable when updating or moving the app, and close the app first.
 - **macOS:** mount the DMG and drag Lexique to Applications. If macOS blocks the unsigned app, try opening it, then use System Settings → Privacy & Security → Open Anyway. Native CI builds and CPU speech synthesis are checked; GUI and device acceptance remain pending.
 - **Adding offline speech to Lite:** open **Settings → Speech** to download the matching platform ZIP or import it locally. Both application paths are verified on Windows; macOS GUI installation still needs device testing. Lexique checks the complete archive before extracting into your user resource directory. The immutable `speech-assets-v1` resources can be reused across app updates; Full already includes offline speech.
+- **Google Drive sync:** configure a Google Desktop OAuth Client ID and Client Secret in **Settings → Sync → Advanced settings**, then sign in. These builds require a custom client; use the same client on all devices.
 
 ## Current limits
 
-Topics and Practice are planned; their sidebar entries are disabled. Cloud sync is outside this version. Custom MDD media, default CEFR data and missing English conjugation meanings have separate coverage limits. macOS device testing, clean-machine acceptance, signing and notarization remain open. See [verification](docs/verification.md).
+Topics and Practice are planned; their sidebar entries are disabled. OneDrive and browser review remain planned. Custom MDD media, default CEFR data and missing English conjugation meanings have separate coverage limits. macOS device testing, clean-machine acceptance, signing and notarization remain open. See [verification](docs/verification.md).
 
 ## Technology and open source
 

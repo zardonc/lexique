@@ -2,6 +2,19 @@
 
 All notable changes to Lexique are documented in this file.
 
+## [v0.1.0-beta.2] - 2026-12-12 (Pre-release)
+
+- Add Google Drive synchronization for vocabulary, grammar notes, categories, flashcards and review progress across desktop devices, with manual and scheduled synchronization.
+- Add conflict resolution, new-device recovery from checkpoints, and synchronization status in Settings and the sidebar.
+- Preserve review quotas, undo history and record identities during synchronization; improve credential recovery and visible failure diagnostics.
+- Refine conjugation controls and the Google Drive sign-in interface across the three themes.
+
+Windows 11 x64 portable ZIPs and unsigned macOS arm64 / x64 DMGs are available in Lite and Full variants. Existing `speech-assets-v1` packs remain compatible.
+
+Google Drive requires a Google Desktop OAuth Client ID and Client Secret in Settings → Sync → Advanced settings; these builds do not include a default OAuth client. Use the same client on all devices.
+
+Windows multi-device acceptance is recorded for the December 11 test package. macOS device testing, clean-machine acceptance, signing and notarization remain pending. OneDrive, browser review, Topics and Practice remain planned.
+
 ## [v0.1.0-beta.1] - 2026-12-06 (Pre-release)
 
 First public pre-release of Lexique for Windows 11 x64 and macOS arm64 / x64, an offline-first French dictionary, verb conjugation, note-taking, and FSRS spaced-repetition desktop application built with Tauri 2, React, TypeScript, Rust, and SQLite.
