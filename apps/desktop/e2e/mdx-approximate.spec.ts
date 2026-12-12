@@ -48,7 +48,7 @@ for (const [locale, theme, width] of [['zh', 'neo_ink', 1366], ['en', 'e_ink', 3
     await page.locator('#dictionary-key').press('Enter');
     const prompt = page.locator('.command-bar .approximate-result');
     await expect(prompt).toHaveText(text.approximate);
-    await page.getByRole('button', { name: 'pêche', exact: true }).click();
+    await page.locator('.dictionary-candidates').getByRole('button', { name: 'pêche', exact: true }).click();
     await expect(page.locator('.dictionary-entry h3')).toHaveText('pêche');
     for (const title of ['exact.mdx', 'empty dictionary', 'damaged dictionary']) {
       await page.getByRole('tab', { name: title, exact: true }).click();
@@ -58,7 +58,7 @@ for (const [locale, theme, width] of [['zh', 'neo_ink', 1366], ['en', 'e_ink', 3
       if (title === 'damaged dictionary') await expect(page.locator('.dictionary [role="alert"]')).toContainText('damaged MDX');
       await page.getByRole('tab', { name: 'accented.mdx', exact: true }).click();
       await expect(prompt).toHaveText(text.approximate);
-      await expect(page.getByRole('button', { name: 'pêche', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.dictionary-candidates').getByRole('button', { name: 'pêche', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('#dictionary-key')).toHaveValue('peche');
     }
     await page.getByRole('tab', { name: 'damaged dictionary', exact: true }).click();
