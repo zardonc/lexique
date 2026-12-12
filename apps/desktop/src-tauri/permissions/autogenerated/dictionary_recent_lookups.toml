@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dictionary-recent-lookups"
+description = "Enables the dictionary_recent_lookups command without any pre-configured scope."
+commands.allow = ["dictionary_recent_lookups"]
+
+[[permission]]
+identifier = "deny-dictionary-recent-lookups"
+description = "Denies the dictionary_recent_lookups command without any pre-configured scope."
+commands.deny = ["dictionary_recent_lookups"]
