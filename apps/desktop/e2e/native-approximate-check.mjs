@@ -73,6 +73,13 @@ async function behavior() {
   await invoke('dictionary_settings', { order: ['builtin-core', ...original.filter(item => item.id !== 'builtin-core').map(item => item.id)] });
   await search('ETRE'); await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');
   await expect(page.locator('.recent-lookups li button').first()).toHaveText('être');
+  await page.locator('#dictionary-key').fill('unsubmitted native253 input');
+  await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');
+  await page.locator('#dictionary-key').fill('ETRE');
+  await page.locator('.sidebar [data-page="7"]').click();
+  await expect(page.locator('.command-bar .approximate-result')).toHaveCount(0);
+  await page.locator('.sidebar [data-page="0"]').click();
+  await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');
   await page.getByRole('tab', { name: 'FreeDict fra-eng 0.4.1', exact: true }).click();
   await expect(page.locator('.command-bar .approximate-result')).toHaveText('近似结果');
   await page.getByRole('tab', { name: original.find(item => item.id === 'builtin-core').title, exact: true }).click();
@@ -109,6 +116,7 @@ async function behavior() {
   }
   const history = await invoke('dictionary_recent_lookups'); assert.equal(history.length, 10); assert.equal(new Set(history).size, 10);
   await search('native253-no-match'); await expect(page.locator('.dictionary-entry')).toHaveCount(0);
+  await expect(page.locator('.command-bar .approximate-result')).toHaveCount(0);
   assert.deepEqual(await invoke('dictionary_recent_lookups'), history);
   await page.screenshot({ path: join(destination, 'native-history.png') });
   await fixture.stop(true); await start();
