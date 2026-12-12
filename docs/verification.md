@@ -2,8 +2,8 @@
 
 ## 同步凭据读取与本机诊断（2026-12-11）
 
-Windows x64，基线 `08232a7` 加当前工作区差异；完整命令日志保留于
-`target/review-confirmation/`，差异由 `git diff HEAD` 保留为该目录的 `final.patch`。
+Windows x64，源码 `2b3a848`；完整命令日志保留于 `target/review-confirmation/`，
+该目录的 `final.patch` 记录相对基线 `08232a7` 的差异。
 
 - Windows DPAPI 读取回归校验 `CredentialReadFailed` 及原始存储原因，凭据文件、学习数据和其他服务槽保持。
 - 已绑定账号／目录的 `unavailable` 状态提供“重新登录 Google Drive”，错误原因保持可见；界面回归确认仅发起授权，不先断开绑定。
@@ -24,8 +24,11 @@ Windows x64，基线 `08232a7` 加当前工作区差异；完整命令日志保�
 | `cargo check --locked --workspace`、`cargo fmt --all --check` | 通过 |
 
 跳过项为需要私有编译期 Desktop OAuth 配置的 `compiled_default_resolves_without_runtime_configuration`。
-本次未重验真实 Google Drive 账号、多设备、macOS／Keychain、干净机器或生产 OAuth；
-Windows x64 Lite 的既有用户多设备验收保持下述源码 `985a8b6` 的独立身份。
+Windows x64 Lite 的用户多设备验收已在源码 `985a8b6` 的交付包上通过；本节的 `2b3a848`
+未重新执行真实 Google Drive 账号／多设备验收，既有记录未附完整逐场景及请求量／耗时证据。
+macOS／Keychain 属于独立平台验收；干净机器与生产 OAuth 属于正式发行门槛；
+OneDrive、浏览器同步及 GC／设备退役属于后续开发。
+具体划分见[实施计划的当前验收状态](google-drive-sync-v1-plan.md#当前验收状态)。
 
 ## Windows x64 多设备测试验收（2026-12-11）
 

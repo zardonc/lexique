@@ -245,4 +245,7 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 - **v1 不含 E2EE**：同步文件以明文 JSON/JSONL 存于用户 Google Drive；后续如需端到端加密，可通过 `dataset.json` 的 `encryption` 版本位平滑引入。
 - **BYO OAuth 约束**：使用自定义 Client ID 时，多台设备必须填写同一 Client ID 才能在 `drive.file` 权限下互相发现数据集。
 - **Google 生产发布门槛**：面向公开用户的官方 OAuth 客户端需另行完成 Google Cloud 生产项目配置、品牌域名与隐私政策页及 Google 审核；开发与早期测试阶段可通过测试用户白名单或 BYO 验证。
-- **平台与跨云验证边界**：v1 优先完成 Windows x64 实机与真实 Google Drive 测试账号验收；macOS 实机、OneDrive（M4-S4）与浏览器 WASM / IndexedDB（M6）各自保留独立验收门槛。
+- **v1 实机验收**：优先完成 Windows x64 实机与真实 Google Drive 测试账号验收；通过结论须对应实际测试的源码与交付包。当前验收状态及证据收尾见[实施计划](google-drive-sync-v1-plan.md#当前验收状态)。
+- **macOS 平台验收**：macOS 属于 v1 桌面支持范围，已有 Keychain 凭据实现；实机运行与凭据存取保留独立验收门槛。
+- **桌面正式发行门槛**：干净机器依赖、签名／公证与完整资源验收按[开发路线](roadmap.md)的发行门槛执行，与上述 Google 生产发布门槛分别收口。
+- **后续开发范围**：OneDrive（M4-S4）与浏览器 WASM / IndexedDB（M6）不纳入当前 v1 交付范围，按各自里程碑开发与验收。
