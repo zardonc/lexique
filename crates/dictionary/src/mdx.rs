@@ -153,7 +153,8 @@ impl Dictionary {
                 .key_at(*ordinal)
                 .map_err(parser_error)?
                 .ok_or_else(|| failure("corrupt", "MDX key", "indexed ordinal is absent"))?;
-            validate_query(candidate.key())?;
+            validate_query(candidate.key())
+                .map_err(|error| failure("corrupt", "MDX key", error.message))?;
             candidates.insert(candidate.key().to_owned());
             if candidates.len() > crate::matching::MAX_APPROXIMATE_CANDIDATES {
                 return Err(failure("limit", "MDX candidates", "maximum 200 headwords"));

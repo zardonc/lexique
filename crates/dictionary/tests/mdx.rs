@@ -24,6 +24,67 @@ fn written_dictionary(name: &str, entries: &[(&str, &str)]) -> Dictionary {
 }
 
 #[test]
+fn mdx_approximation_reports_a_control_character_in_a_source_key_as_corrupt() {
+    for (name, key, query) in [
+        ("minimal-control-key.mdx", "\ta", "a"),
+        ("control-key.mdx", "\técole", "ecole"),
+    ] {
+        let dictionary = written_dictionary(name, &[(key, "")]);
+        assert!(dictionary.lookup("missing").unwrap().entries.is_empty());
+        assert!(
+            dictionary
+                .lookup_with_options(query, false)
+                .unwrap()
+                .entries
+                .is_empty()
+        );
+        let error = dictionary.lookup(query).unwrap_err();
+        assert_eq!(error.code, "corrupt");
+        assert!(error.message.starts_with("MDX key: "));
+        assert!(
+            error
+                .message
+                .contains("1–512 UTF-8 bytes without control characters")
+        );
+    }
+}
+
+#[test]
+fn mdx_approximation_enforces_the_source_key_byte_limit_without_blame_on_the_query() {
+    let key = "é".repeat(256);
+    let dictionary = written_dictionary("512-byte-key.mdx", &[(key.as_str(), "")]);
+    let result = dictionary.lookup(&"e".repeat(256)).unwrap();
+    assert_eq!(result.approximate_candidates, [key.clone()]);
+    assert_eq!(result.entries[0].key, key);
+
+    let key = key + "e";
+    let dictionary = written_dictionary("513-byte-key.mdx", &[(key.as_str(), "")]);
+    let error = dictionary.lookup(&"e".repeat(257)).unwrap_err();
+    assert_eq!(error.code, "corrupt");
+    assert!(error.message.starts_with("MDX key: "));
+    assert!(
+        error
+            .message
+            .contains("1–512 UTF-8 bytes without control characters")
+    );
+}
+
+#[test]
+fn mdx_lookup_keeps_invalid_user_queries_distinct_from_corrupt_source_keys() {
+    let dictionary = written_dictionary("valid-key.mdx", &[("a", "")]);
+    assert_eq!(dictionary.lookup("a").unwrap().entries[0].key, "a");
+    for query in [" ".to_owned(), "a\t".to_owned(), "a".repeat(513)] {
+        for allow_approximate in [false, true] {
+            let error = dictionary
+                .lookup_with_options(&query, allow_approximate)
+                .unwrap_err();
+            assert_eq!(error.code, "invalid_query");
+            assert!(error.message.starts_with("Invalid query: "));
+        }
+    }
+}
+
+#[test]
 fn mdx_approximation_returns_all_sorted_candidates_and_the_first_headwords_full_entries() {
     let dictionary = written_dictionary(
         "candidates.mdx",
