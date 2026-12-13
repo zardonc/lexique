@@ -1,12 +1,84 @@
 # Windows 近似查词与最近记录验收（#253）
 
+## 当前版本验收（2026-12-13）
+
+运行时代码与原生验收驱动为 `d31b9a71234fb3eff52fa0a83634af314f0ce5e0`，
+tree `13f4137e5607e1d2174e0a300ecfe68f28f6c061`。本节的 Windows release 程序、便携包、
+浏览器回归与原生行为均基于该源码。后续交付提交仅更新验收文档和标量结果，
+运行时代码、测试驱动及资源与最终交付树一致。
+
+证据拥有者为 `C:\Users\inthe\IdeaProjects\lexique`，根目录 `target/issue-253/`。
+平台为 Windows 11 Home x64 `10.0.26300`，现有 WebView2。
+完整命令、源码、退出状态和数据保持结果见 [当前检查记录](final-checks.json)；
+完整性能标量见 [当前 MDX 样本](final-native-latency.json)。
+
+- 原生程序 `target/release/lexique-desktop.exe`，SHA-256
+  `5ab9ee5d156cd7da19899f4663ee052ed4ae474546957a7968dafb54981ac617`。
+- 便携包 `target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite.zip`，
+  57,107,816 字节，188 文件校验通过，SHA-256
+  `896c0b4eb31c3812f813525ded5f3d0792e43af9ac58f6fae272ab368e5aa1c5`。
+- 原生行为、整包恢复与性能分别位于 `review-native-behavior/`、
+  `review-native-backup/`、`review-native-latency/`；每个目录含
+  `run-metadata.json`、`lifecycle.jsonl` 和 `cleanup.json`。
+  三个场景均正常退出，所属 host、worker 和 helper 均无残留。
+- 学习快照与同步检查点位于 `review-snapshot-checkpoint/`；
+  日志为同一证据根内的 `review-*.log`。
+
+近期历史回归覆盖：首次读取未结束时快速提交新词、切换近似候选和离开查词页，
+已显示的词头仍按顺序提交写入。三个场景及相关界面共 **41 项 E2E 通过**。
+MDX 公共接口的 **12 项测试通过**：NFC 和 NFD 查询均精确读取以 NFD 存储的
+两个重复物理记录，保留源键拼写及 ordinal；大小写或去重音差异仍不能越过严格边界。
+原生 IPC 另外覆盖该 NFD 自定义 MDX 的交互与严格读取。
+
+真实原生 UI 保持候选、提示、标签缓存、独立笔记离开保护、变位标记与 D3 跳转。
+12 次成功查询后历史为 `école, onze, dix, neuf, huit, sept, six, cinq, quatre, trois`，
+原生重启后仍保持 10 条。五个标准词头、两卡与一评分保持，未经严格核实的
+`ETRE` 收藏被拒绝。真实文件选择器完成备份导出、预览、整包恢复与重启，
+目标历史 `être, école`、原笔记、标准词头、记录 ID 和保存操作重放保持。
+
+实际原生数据库另导出／导入 **61,294 字节**学习快照，
+编码／验证／替换 **39,028 字节、14 条记录**检查点。
+五条学习记录、两卡、一评分及原笔记保持；恢复与检查点替换分别保留目标本机历史
+`local-restored-history` 和 `local-checkpoint-history`，历史不进入学习快照或云端记录。
+保存操作重放及导入后的公开编辑保留身份。
+
+实际 Larousse 与 Robert 的输入、导入和计时方法沿用下述来源记录及
+[原生延迟入口](../../../apps/desktop/e2e/native-dictionary-latency.mjs)。
+冷样本为新进程／解析器／索引，未清空 OS 文件缓存；时钟覆盖 IPC 发出至响应完成，
+导入、页面就绪及内存读取位于计时外。三来源轮换覆盖两解析器缓存的淘汰与重载。
+
+| 来源与阶段 | 首次 IPC（ms） | 20 次缓存最大值（ms） | 严格正文（ms） |
+| --- | ---: | ---: | ---: |
+| FreeDict，新进程 | 18.1 | 4.9 | 3.9 |
+| Larousse，新进程 | 227.7 | 7.1 | 5.2 |
+| Robert，新进程 | 112.2 | 7.3 | 6.0 |
+| Larousse，轮换 | 234.9 | 6.4 | 5.1 |
+| FreeDict，轮换 | 16.5 | 6.7 | 4.2 |
+| Robert，淘汰重载 | 139.7 | 8.8 | 7.1 |
+
+**126 次近似 IPC、6 次严格正文读取全部通过**，保持首次 1,500 ms、缓存 250 ms、
+200 条记录和 4 MiB 正文边界。原生 host 工作集峰值 **66.18 MiB**，
+私有提交峰值 **40.79 MiB**；实测增长符合两份 reader／索引的 512 MiB 合计预算，
+不包含 WebView2 子进程。第三方文件与正文未加入仓库或随包资源。
+
+前端 lint／typecheck／build、Rust 格式／锁定 workspace 编译、
+CI 范围的严格 Clippy 均通过。独立预编译后 **417 项后端测试通过**，
+四包 doctest 完成，执行仍受共用硬 60 秒上限约束。
+9 个实际争用 V03 样本中最大事务 **40.89 ms**、竞争写入 **66.10 ms**，
+原 100／250 ms 断言保持。原生 release 构建与便携资源校验通过。
+
+验收范围为现有 Windows x64 与 WebView2；macOS／ARM64 实机 GUI、干净机器、
+整机离线、云端双设备、语音模型及正式发行仍未验证，便携验收包未发布。
+
+## 早期版本验收（2026-12-12）
+
 2026-12-12；对应[规格](../../approximate-lookup-recent-history-spec.md)、
 [分片计划](../../approximate-lookup-recent-history-plan.md)与
 [#253](https://github.com/zardonc/lexique/issues/253)。Windows 11 Home x64
 `10.0.26300`，现有 WebView2；使用实际 Windows release 程序与便携资源，
 用户应用、RTSS、个人数据库和其他开发服务保持。
 
-## 源码与证据位置
+### 源码与证据位置
 
 集成基线 `68822a1ab0ea90f80b314dac18a0228374bfdb76`，包含 #249–#252。
 运行时代码与验收驱动提交 `4c9a7886b9254391448d28b66829341b08c1904e`，
@@ -41,7 +113,7 @@ shell／learning-layout 外部请求检查使用测试配置的 `baseURL`。
 - 执行日志：`target/issue-253/evidence/`，每个原生目录另含
   `run-metadata.json`、`lifecycle.jsonl`、结果和 `cleanup.json`。
 
-## 原生行为与学习数据
+### 原生行为与学习数据
 
 [原生验收驱动](../../../apps/desktop/e2e/native-approximate-check.mjs)
 复用既有 native24、设置和 Windows 文件选择器入口。`behavior` 模式通过
@@ -68,7 +140,7 @@ shell／learning-layout 外部请求检查使用测试配置的 `baseURL`。
 源数据库不变，目标本机历史分别保持 `local-restored-history` 和
 `local-checkpoint-history`，均不进入快照或云端记录。
 
-## 实际 MDX IPC 延迟与内存
+### 实际 MDX IPC 延迟与内存
 
 使用仓库外的实际文件：
 `C:\Users\inthe\.t3\scratch\lexique-spec-248\corpora\larousse.mdx`
@@ -103,7 +175,7 @@ Robert 实读 78,026 字节正文。未匹配正文不解码与响应边界由�
 每次原生运行保持既有 60 秒硬限，正常退出并清理所属进程。
 全部标量样本见 [native-latency.json](native-latency.json)。
 
-## 检查命令
+### 检查命令
 
 使用 PowerShell 7、仓库固定 pnpm／Rust、MSVC 初始化与 `--locked`。
 完整命令、退出状态、执行时间和数量见 [检查记录](checks.json)。
@@ -133,7 +205,7 @@ pnpm 命令墙钟 60.11 秒包含启动与测试程序清单读取；runner 在�
 文档检查与 diff 检查记录在 `evidence/docs-final.log` 和交付 receipt；
 文档收尾不改变最终验收源码的运行时代码或测试。
 
-## 验收限制
+### 验收限制
 
 使用现有 Windows x64／WebView2 环境，未验证 macOS、ARM64、干净机器、
 整机离线、云端双设备同步、语音模型或正式发行；此包未发布。
