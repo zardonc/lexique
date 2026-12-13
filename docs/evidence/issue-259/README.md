@@ -6,6 +6,9 @@
 本记录对应 [#255 规格](../../keyless-translation-providers-spec.md)与
 [ADR 0014](../../adr/0014-keyless-public-web-translation-providers.md)，尚未发布发行版本。
 
+后续中文句界、共享 helper 与新 Windows Lite 包的当前源码验证见
+[修复记录](review-fixes-2026-12-13.md)；以下原验收保留其源码与实网观察归属。
+
 ## 源码、构建与证据归属
 
 运行时代码与最终原生驱动为 `12eda63a21d2c929782f50e99d33481e2c85d664`，tree
