@@ -69,7 +69,11 @@ impl Adapter for Google<'_> {
             .send()
             .await
             .map_err(|_| "network_or_timeout")?;
-        let bytes = crate::translation_keyless::response(response).await?;
+        let bytes = crate::translation_keyless::response(
+            response,
+            crate::translation_keyless::RESPONSE_LIMIT,
+        )
+        .await?;
         let payload: serde_json::Value =
             serde_json::from_slice(&bytes).map_err(|_| "invalid_response")?;
         if payload

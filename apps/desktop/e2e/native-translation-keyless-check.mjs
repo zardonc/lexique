@@ -11,7 +11,8 @@ import { openSettings } from './interface-controls.mjs';
 assert.equal(process.argv.length, 5, 'Expected resources, native test host and new destination');
 const [resources, binary, destination] = process.argv.slice(2).map((path) => resolve(path));
 const requests = [];
-let slowGoogle = false;
+let slowProvider;
+let htmlPadding = 600 * 1024;
 const server = createServer((request, response) => {
   let body = '';
   request.on('data', (chunk) => { body += chunk; });
@@ -24,7 +25,7 @@ const server = createServer((request, response) => {
       assert.equal(request.method, 'GET');
       assert.equal(request.headers.host, 'www.bing.com');
       response.writeHead(200, { 'Set-Cookie': 'session=synthetic-cookie; Secure; HttpOnly; Path=/' });
-      response.end(`<html><script>IG:"synthetic-ig"; params_AbusePreventionHelper = [${Date.now()},"synthetic-token",3600000];</script><div data-iid="translator.1"></div></html>`);
+      response.end(`<html><script>IG:"synthetic-ig"; params_AbusePreventionHelper = [${Date.now()},"synthetic-token",3600000];</script><div data-iid="translator.1"></div><!--${'x'.repeat(htmlPadding)}--></html>`);
       return;
     }
     assert.equal(request.method, 'POST');
@@ -32,12 +33,12 @@ const server = createServer((request, response) => {
     assert.equal(request.headers['content-type'], 'application/x-www-form-urlencoded');
     if (google) {
       assert.equal(form.client, 'gtx'); assert.equal(form.dt, 't');
-      if (slowGoogle) { response.writeHead(200); response.flushHeaders(); return; }
     } else {
       assert.equal(url.pathname, '/ttranslatev3');
       assert.equal(request.headers.host, 'www.bing.com');
       assert.match(request.headers.cookie, /session=synthetic-cookie/);
     }
+    if (slowProvider === (google ? 'google' : 'microsoft')) { response.writeHead(200); response.flushHeaders(); return; }
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(google ? [[['谷歌你好', form.q, null]], ['ignored'], 'fr'] : [{ detectedLanguage: { language: 'fr' }, translations: [{ text: '微软你好', to: 'zh-Hans' }] }]));
   });
@@ -78,15 +79,17 @@ try {
     await expect(page.locator('.translation-output pre')).toHaveText(output);
     assert.deepEqual((await invoke('translation_settings', { locale: 'zh' })).preferences, { ...initial.preferences, active_provider: value });
   }
-  await provider.selectOption('google'); slowGoogle = true;
-  const before = requests.length;
-  await translate.click();
-  await expect.poll(() => requests.length).toBe(before + 1);
-  await expect(page.getByRole('button', { name: '取消', exact: true })).toBeVisible();
-  await provider.selectOption('microsoft');
-  await expect(translate).toBeEnabled(); await translate.click();
-  await expect(page.locator('.translation-output pre')).toHaveText('微软你好');
-  slowGoogle = false;
+  for (const [active, next, output] of [['google', 'microsoft', '微软你好'], ['microsoft', 'google', '谷歌你好']]) {
+    await provider.selectOption(active); slowProvider = active;
+    const before = requests.length;
+    await translate.click();
+    await expect.poll(() => requests.length).toBe(before + 1);
+    await expect(page.getByRole('button', { name: '取消', exact: true })).toBeVisible();
+    await provider.selectOption(next);
+    await expect(translate).toBeEnabled(); await translate.click();
+    await expect(page.locator('.translation-output pre')).toHaveText(output);
+    slowProvider = undefined;
+  }
   const beforeMissing = requests.length;
   for (const [value, guidance] of [['deepl', '密钥未配置'], ['openai_compatible', '服务未配置']]) {
     await provider.selectOption(value);
@@ -105,8 +108,14 @@ try {
   await page.screenshot({ path: join(destination, 'keyless-switcher.png'), fullPage: true });
   await fixture.stop(true); page = await fixture.start();
   assert.deepEqual((await invoke('translation_settings', { locale: 'en' })).preferences, preferences);
+  htmlPadding = 1024 * 1024;
+  await openSettings(page, 'services');
+  const microsoft = page.getByRole('group', { name: '微软翻译', exact: true });
+  await microsoft.getByRole('button', { name: '测试连接', exact: true }).click();
+  await expect(microsoft.getByRole('status')).toContainText('连接失败: 服务返回了无效响应。');
+  assert.deepEqual((await invoke('translation_settings', { locale: 'en' })).preferences, preferences);
   await assert.rejects(stat(join(destination, 'Lexique-data/config/service-credentials.json')), { code: 'ENOENT' });
-  await writeFile(join(destination, 'keyless-native-result.json'), JSON.stringify({ nativeIpc: true, connections, fiveOptions: true, bothUiTranslations: true, switchCancellation: true, missingCredentialGuidance: true, zeroFallback: true, restartProvider: 'microsoft', zeroCredentialSlots: true, requests }, null, 2));
+  await writeFile(join(destination, 'keyless-native-result.json'), JSON.stringify({ nativeIpc: true, connections, bingHtml: { acceptedPaddingBytes: 600 * 1024, rejectedPaddingBytes: 1024 * 1024 }, fiveOptions: true, bothUiTranslations: true, switchCancellation: ['google', 'microsoft'], missingCredentialGuidance: true, zeroFallback: true, restartProvider: 'microsoft', zeroCredentialSlots: true, requests }, null, 2));
   await fixture.stop(true);
 } finally {
   if (fixture) await fixture.finish();

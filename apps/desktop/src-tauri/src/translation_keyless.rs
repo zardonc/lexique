@@ -2,7 +2,7 @@ use std::time::Duration;
 
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const TOTAL_TIMEOUT: Duration = Duration::from_secs(90);
-const RESPONSE_LIMIT: usize = 256 * 1024;
+pub(crate) const RESPONSE_LIMIT: usize = 256 * 1024;
 
 pub(crate) struct ChunkTranslation {
     pub text: String,
@@ -127,14 +127,17 @@ pub(crate) fn client() -> Result<reqwest::Client, &'static str> {
         .map_err(|_| "network_or_timeout")
 }
 
-pub(crate) async fn response(response: reqwest::Response) -> Result<Vec<u8>, &'static str> {
+pub(crate) async fn response(
+    response: reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, &'static str> {
     let status = response.status().as_u16();
     match status {
         401 | 403 => return Err("service_blocked_or_unavailable"),
         429 => return Err("quota_or_rate_limited"),
         _ => {}
     }
-    let bytes = body(response).await?;
+    let bytes = body(response, limit).await?;
     let body = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
     if body.trim_start().starts_with('<') && blocked_message(&body) {
         return Err("service_blocked_or_unavailable");
@@ -145,10 +148,13 @@ pub(crate) async fn response(response: reqwest::Response) -> Result<Vec<u8>, &'s
     Ok(bytes)
 }
 
-pub(crate) async fn body(mut response: reqwest::Response) -> Result<Vec<u8>, &'static str> {
+pub(crate) async fn body(
+    mut response: reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, &'static str> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "network_or_timeout")? {
-        if bytes.len() + chunk.len() > RESPONSE_LIMIT {
+        if bytes.len() + chunk.len() > limit {
             return Err("invalid_response");
         }
         bytes.extend_from_slice(&chunk);

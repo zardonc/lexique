@@ -124,7 +124,7 @@ impl Microsoft {
             url = next;
             hops += 1;
         };
-        let bytes = translation_keyless::response(response).await?;
+        let bytes = translation_keyless::response(response, 1024 * 1024).await?;
         let html = std::str::from_utf8(&bytes).map_err(|_| "invalid_response")?;
         if let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&bytes) {
             if show_captcha(&payload) {
@@ -223,7 +223,8 @@ impl Microsoft {
             .map_err(|_| "network_or_timeout")?;
         receive_cookies(&mut session.cookies, &response, &url);
         let status = response.status().as_u16();
-        let bytes = translation_keyless::body(response).await?;
+        let bytes =
+            translation_keyless::body(response, translation_keyless::RESPONSE_LIMIT).await?;
         let body = String::from_utf8_lossy(&bytes);
         if body.trim_start().starts_with('<') && translation_keyless::blocked_message(&body) {
             return Err(PostError::Failed("service_blocked_or_unavailable"));
