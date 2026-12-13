@@ -7,6 +7,7 @@ use crate::StorageError;
 #[serde(rename_all = "snake_case")]
 pub enum TranslationProvider {
     Disabled,
+    Google,
     Deepl,
     OpenaiCompatible,
 }

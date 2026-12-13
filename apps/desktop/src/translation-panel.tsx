@@ -9,6 +9,7 @@ import { notebookMessages } from './notebook-content';
 import { ArrowLeftRight, Copy, Volume2 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useToast } from './components/ui/toast';
+import { googleTranslation } from './translation-providers';
 
 const labels = {
   zh: { source: '原文语言', target: '目标语言', auto: '自动检测', swap: '互换语言', translate: '翻译', retry: '重试', cancel: '取消', copy: '复制译文', settings: '前往设置', disabled: '在线翻译未启用', missing: '密钥未配置', unreadable: '密钥无法读取', preview: '在线翻译仅在桌面应用中可用', error: '翻译失败', incomplete: '译文不完整，请重试。', copied: '已复制译文', result: '译文' },
@@ -106,6 +107,12 @@ function openaiReadiness(preferences: TranslationPreferences, keyState: Translat
 }
 
 function serviceState(settings: TranslationSettings, locale: Locale) {
+  const preferences = settings.preferences;
+  if (preferences.active_provider === 'google') return { available: true, reason: '', destination: `${googleTranslation.names[locale]} · ${googleTranslation.host}` };
+  return credentialedServiceState(settings, locale);
+}
+
+function credentialedServiceState(settings: TranslationSettings, locale: Locale) {
   const text = labels[locale], preferences = settings.preferences;
   const openai = preferences.active_provider === 'openai_compatible';
   const keyState = settings.keys[openai ? 'openai_compatible' : 'deepl'];

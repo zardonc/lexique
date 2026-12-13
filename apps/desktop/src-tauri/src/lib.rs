@@ -17,6 +17,8 @@ mod translation_credentials;
 #[cfg(target_os = "macos")]
 mod translation_credentials_macos;
 mod translation_deepl;
+mod translation_google;
+mod translation_keyless;
 mod translation_openai;
 mod translation_store;
 use interface::interface_preferences;

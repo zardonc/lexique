@@ -53,7 +53,7 @@ test('new D2 batch fixtures accept descendants and reject roots, siblings and es
 test('startup fixtures retain their additional roots without admitting backup destinations', {
   skip: process.platform !== 'win32',
 }, async () => {
-  for (const issue of ['issue-9', 'issue-24', 'issue-56', 'issue-57', 'issue-58', 'issue-59', 'issue-65', 'issue-66']) {
+  for (const issue of ['issue-9', 'issue-24', 'issue-56', 'issue-57', 'issue-58', 'issue-59', 'issue-65', 'issue-66', 'issue-256']) {
     const root = join(target, issue);
     await mkdir(root, { recursive: true });
     const owned = await mkdtemp(join(root, 'guard-preflight-'));

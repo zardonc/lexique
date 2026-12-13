@@ -56,3 +56,28 @@ fn settings_are_private_to_the_device_across_snapshot_and_restore() {
     preserve_translation_preferences(&source, &destination).unwrap();
     assert!(translation_preferences(&destination, "zh").is_err());
 }
+
+#[test]
+fn google_preferences_round_trip_and_remain_local_during_restore() {
+    let mut source = Connection::open_in_memory().unwrap();
+    let destination = Connection::open_in_memory().unwrap();
+    initialize(&source).unwrap();
+    initialize(&destination).unwrap();
+    let json = serde_json::json!({
+        "active_provider": "google", "source_language": "auto", "target_language": "zh-CN",
+        "deepl": {"tier": "free"}, "openai_compatible": {"base_url": "", "model": ""}
+    });
+    let preferences: TranslationPreferences = serde_json::from_value(json.clone()).unwrap();
+    set_translation_preferences(&source, &preferences).unwrap();
+    assert_eq!(
+        serde_json::to_value(translation_preferences(&source, "en").unwrap()).unwrap(),
+        json
+    );
+    let snapshot = export_learning_snapshot(&mut source, 1).unwrap();
+    assert!(!serde_json::to_string(&snapshot).unwrap().contains("google"));
+    preserve_translation_preferences(&source, &destination).unwrap();
+    assert_eq!(
+        serde_json::to_value(translation_preferences(&destination, "fr").unwrap()).unwrap(),
+        json
+    );
+}

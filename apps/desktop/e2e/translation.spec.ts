@@ -127,12 +127,12 @@ test('both services can be configured and tested while translation is disabled',
   const services = page.locator('section').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
   await expect(services.getByLabel('服务地址')).toBeVisible();
   await expect(services.getByLabel('DeepL 套餐')).toBeVisible();
-  await expect(services.getByRole('button', { name: '测试连接' })).toHaveCount(2);
-  await services.getByRole('button', { name: '测试连接' }).first().click();
+  await expect(services.getByRole('button', { name: '测试连接' })).toHaveCount(3);
+  await services.getByRole('group', { name: 'DeepL', exact: true }).getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/api-free\.deepl\.com.*42/)).toBeVisible();
   await services.getByLabel('服务地址').fill('http://localhost:1234/v1');
   await services.getByLabel('模型').fill('test-model');
-  await services.getByRole('button', { name: '测试连接' }).last().click();
+  await services.getByRole('group', { name: 'OpenAI 兼容服务', exact: true }).getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/localhost.*24/)).toBeVisible();
   const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_test_connection').map((call) => call.args));
   expect(calls.map((call) => (call?.preferences as { active_provider: string }).active_provider)).toEqual(['deepl', 'openai_compatible']);
