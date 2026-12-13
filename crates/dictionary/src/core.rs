@@ -86,10 +86,24 @@ fn source(connection: &Connection) -> Result<Source, DictionaryError> {
 }
 
 pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, DictionaryError> {
+    lookup_with_options(
+        path,
+        key,
+        expected_sha256,
+        crate::LookupMode::ExactThenApproximate,
+    )
+}
+
+pub fn lookup_with_options(
+    path: &Path,
+    key: &str,
+    expected_sha256: &str,
+    mode: crate::LookupMode,
+) -> Result<Lookup, DictionaryError> {
     crate::validate_query(key)?;
     let connection = snapshot::open(path, expected_sha256, MAX_RESOURCE_BYTES)?;
     let source = source(&connection)?;
-    let normalized = key.nfc().collect::<String>();
+    let normalized = key.trim().nfc().collect::<String>();
     let canonical = connection
         .query_row(
             "SELECT headword FROM aliases WHERE query=?1 COLLATE BINARY",
@@ -98,7 +112,28 @@ pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, D
         )
         .optional()
         .map_err(|error| failure("corrupt", "Invalid core query binding", error))?
-        .unwrap_or(normalized);
+        .unwrap_or_else(|| normalized.clone());
+    let case_alias =
+        canonical != normalized && canonical.to_lowercase() == normalized.to_lowercase();
+    let exact_key = if case_alias { &normalized } else { &canonical };
+    let exact_exists: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM senses WHERE headword=?1 COLLATE BINARY)",
+            [exact_key],
+            |row| row.get(0),
+        )
+        .map_err(|error| failure("query_failed", "Could not locate core headword", error))?;
+    let approximate_candidates = if !exact_exists && mode == crate::LookupMode::ExactThenApproximate
+    {
+        crate::matching::candidates(
+            &connection,
+            "SELECT DISTINCT headword FROM senses",
+            &normalized,
+        )?
+    } else {
+        Vec::new()
+    };
+    let canonical = approximate_candidates.first().unwrap_or(exact_key).clone();
     let mut statement = connection.prepare(
         "SELECT frozen_row,sense_index,headword,payload FROM senses WHERE headword=?1 COLLATE BINARY ORDER BY frozen_row,sense_index LIMIT 201",
     ).map_err(|error| failure("corrupt", "Could not prepare core query", error))?;
@@ -170,20 +205,15 @@ pub fn lookup(path: &Path, key: &str, expected_sha256: &str) -> Result<Lookup, D
         }
     }
     let lookup = Lookup {
+        match_kind: crate::MatchKind::for_candidates(&approximate_candidates),
+        approximate_candidates,
         dictionary_id: Some(CORE_DICTIONARY_ID.into()),
         source,
         sha256: expected_sha256.into(),
         entries,
         warnings: Vec::new(),
     };
-    let bytes = serde_json::to_vec(&lookup)
-        .map_err(|error| failure("query_failed", "Could not serialize core response", error))?;
-    if bytes.len() > mdx::MAX_RESPONSE_BYTES {
-        return Err(failure(
-            "limit",
-            "Core lookup exceeds the content limit",
-            "maximum 4 MiB response",
-        ));
-    }
+    crate::validate_response(&lookup)
+        .map_err(|error| failure(error.code, "Core lookup", error.message))?;
     Ok(lookup)
 }

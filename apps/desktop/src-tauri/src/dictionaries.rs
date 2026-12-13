@@ -8,7 +8,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lexique_dictionary::{DictionaryError, Lookup, LookupWarning, Source, mdx};
+use lexique_dictionary::{DictionaryError, Lookup, LookupMode, LookupWarning, Source, mdx};
 use lexique_storage::{DictionaryCatalog, DictionaryCatalogEntry, custom_dictionary_number};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -645,23 +645,39 @@ struct Cached {
 pub struct Registry(Mutex<Vec<Cached>>);
 
 impl Registry {
-    pub(crate) fn lookup_source(
+    pub(crate) fn lookup_source_exact(
         &self,
         path: &DatabasePath,
         builtin: &Path,
         config: &DictionaryCatalogEntry,
         key: &str,
     ) -> Result<Lookup, DictionaryError> {
+        self.lookup_source_with_options(path, builtin, config, key, LookupMode::ExactOnly)
+    }
+
+    fn lookup_source_with_options(
+        &self,
+        path: &DatabasePath,
+        builtin: &Path,
+        config: &DictionaryCatalogEntry,
+        key: &str,
+        mode: LookupMode,
+    ) -> Result<Lookup, DictionaryError> {
         if config.id == lexique_dictionary::CORE_DICTIONARY_ID {
-            return lexique_dictionary::core::lookup(
+            return lexique_dictionary::core::lookup_with_options(
                 &builtin.with_file_name("core-pilot-79").join("core.sqlite3"),
                 key,
                 env!("LEXIQUE_CORE_SHA256"),
+                mode,
             );
         }
         if config.id == "builtin" {
-            let mut result =
-                lexique_dictionary::lookup(builtin, key, env!("LEXIQUE_DICTIONARY_SHA256"))?;
+            let mut result = lexique_dictionary::lookup_with_options(
+                builtin,
+                key,
+                env!("LEXIQUE_DICTIONARY_SHA256"),
+                mode,
+            )?;
             result.dictionary_id = Some("builtin".into());
             return Ok(result);
         }
@@ -718,7 +734,7 @@ impl Registry {
                 dictionary: mdx::Dictionary::open(&file_path, &config.id, &config.title)?,
             },
         };
-        let result = cached.dictionary.lookup(key);
+        let result = cached.dictionary.lookup_with_options(key, mode);
         cache.push(cached);
         let mut result = result?;
         if config
@@ -747,12 +763,23 @@ impl Registry {
         Ok(result)
     }
 
-    fn lookup(
+    fn lookup_interactive(
         &self,
         path: &DatabasePath,
         builtin: &Path,
         key: &str,
         id: Option<&str>,
+    ) -> Result<Lookup, DictionaryError> {
+        self.lookup_with_options(path, builtin, key, id, LookupMode::ExactThenApproximate)
+    }
+
+    fn lookup_with_options(
+        &self,
+        path: &DatabasePath,
+        builtin: &Path,
+        key: &str,
+        id: Option<&str>,
+        mode: LookupMode,
     ) -> Result<Lookup, DictionaryError> {
         if key.trim().is_empty() || key.len() > 512 || key.chars().any(char::is_control) {
             return Err(failure(
@@ -766,11 +793,11 @@ impl Registry {
                 .iter()
                 .find(|item| item.id == id)
                 .ok_or_else(|| failure("missing", "Dictionary is not registered"))?;
-            return self.lookup_source(path, builtin, config, key);
+            return self.lookup_source_with_options(path, builtin, config, key, mode);
         }
         let mut warnings = Vec::new();
         for config in &catalog {
-            match self.lookup_source(path, builtin, config, key) {
+            match self.lookup_source_with_options(path, builtin, config, key, mode) {
                 Ok(mut lookup) => {
                     lookup.warnings = warnings;
                     return Ok(lookup);
@@ -793,18 +820,32 @@ impl Registry {
     }
 }
 
-pub(crate) fn lookup_from_app(
+pub(crate) fn lookup_from_app_exact(
     app: &tauri::AppHandle,
     key: &str,
     id: Option<&str>,
+) -> Result<Lookup, DictionaryError> {
+    lookup_from_app_with_options(app, key, id, LookupMode::ExactOnly)
+}
+
+fn lookup_from_app_with_options(
+    app: &tauri::AppHandle,
+    key: &str,
+    id: Option<&str>,
+    mode: LookupMode,
 ) -> Result<Lookup, DictionaryError> {
     let builtin = app
         .path()
         .resource_dir()
         .map_err(|error| failure("query_failed", error))?
         .join("dictionary/dictionary.sqlite3");
-    app.state::<Registry>()
-        .lookup(&app.state::<DatabasePath>(), &builtin, key, id)
+    app.state::<Registry>().lookup_with_options(
+        &app.state::<DatabasePath>(),
+        &builtin,
+        key,
+        id,
+        mode,
+    )
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -812,12 +853,22 @@ pub async fn dictionary_lookup(
     app: tauri::AppHandle,
     key: String,
     dictionary_id: Option<String>,
+    allow_approximate: Option<bool>,
 ) -> Result<Lookup, DictionaryError> {
     let admission =
         crate::maintenance::admit_app(&app).map_err(|error| failure("maintenance_busy", error))?;
     tauri::async_runtime::spawn_blocking(move || {
         let _admission = admission;
-        lookup_from_app(&app, &key, dictionary_id.as_deref())
+        lookup_from_app_with_options(
+            &app,
+            &key,
+            dictionary_id.as_deref(),
+            if allow_approximate.unwrap_or(true) {
+                LookupMode::ExactThenApproximate
+            } else {
+                LookupMode::ExactOnly
+            },
+        )
     })
     .await
     .map_err(|error| failure("query_failed", format!("Dictionary task failed: {error}")))?
@@ -995,6 +1046,73 @@ mod tests {
     }
 
     #[test]
+    fn noninteractive_source_lookup_does_not_enrich_an_unaccented_headword() {
+        let path = database();
+        let builtin = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/desktop-dictionary-sample/dictionary.sqlite3");
+        let config = portable_catalog(&path)
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|config| config.id == "builtin")
+            .unwrap();
+        let registry = Registry::default();
+        let result = registry
+            .lookup_source_exact(&path, &builtin, &config, "ecole")
+            .unwrap();
+        assert!(result.entries.is_empty());
+        for _ in 0..2 {
+            let interactive = registry
+                .lookup_interactive(&path, &builtin, "ecole", Some("builtin"))
+                .unwrap();
+            assert_eq!(
+                interactive.match_kind,
+                lexique_dictionary::MatchKind::Approximate
+            );
+            assert_eq!(interactive.approximate_candidates, ["école"]);
+            assert_eq!(interactive.entries[0].key, "école");
+        }
+        let exact = registry
+            .lookup_interactive(&path, &builtin, "école", Some("builtin"))
+            .unwrap();
+        assert_eq!(exact.match_kind, lexique_dictionary::MatchKind::Exact);
+    }
+
+    #[test]
+    fn mdx_cached_source_keeps_strict_reads_separate_from_interactive_fallback() {
+        let path = database();
+        let builtin = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../target/desktop-dictionary-sample/dictionary.sqlite3");
+        import(&path, "accented.mdx", &fixture("v2-utf8-none.mdx")).unwrap();
+        let config = portable_catalog(&path)
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|config| config.id == "mdx-1")
+            .unwrap();
+        let registry = Registry::default();
+        for _ in 0..2 {
+            let strict = registry
+                .lookup_source_exact(&path, &builtin, &config, "ETRE")
+                .unwrap();
+            assert!(strict.entries.is_empty());
+            let interactive = registry
+                .lookup_interactive(&path, &builtin, "ETRE", Some("mdx-1"))
+                .unwrap();
+            assert_eq!(
+                interactive.match_kind,
+                lexique_dictionary::MatchKind::Approximate
+            );
+            assert_eq!(interactive.approximate_candidates, ["être"]);
+            assert_eq!(interactive.entries[0].key, "être");
+        }
+        let exact = registry
+            .lookup_interactive(&path, &builtin, "être", Some("mdx-1"))
+            .unwrap();
+        assert_eq!(exact.match_kind, lexique_dictionary::MatchKind::Exact);
+    }
+
+    #[test]
     fn imports_restore_order_isolate_errors_and_preserve_files_and_learning_records() {
         let path = database();
         let mut connection = open(&path).unwrap();
@@ -1029,11 +1147,13 @@ mod tests {
         assert_eq!(settings(&path, None).unwrap(), catalog);
         let registry = Registry::default();
         let builtin = path.0.with_file_name("missing-resource.sqlite3");
-        let initial = registry.lookup(&path, &builtin, "double", None).unwrap();
+        let initial = registry
+            .lookup_interactive(&path, &builtin, "double", None)
+            .unwrap();
         assert_eq!(initial.dictionary_id.as_deref(), Some("mdx-1"));
         assert!(
             registry
-                .lookup(&path, &builtin, "not-in-either", None)
+                .lookup_interactive(&path, &builtin, "not-in-either", None)
                 .unwrap()
                 .entries
                 .is_empty()
@@ -1042,18 +1162,20 @@ mod tests {
         fs::write(&first_path, b"damaged MDX").unwrap();
         assert_eq!(
             registry
-                .lookup(&path, &builtin, "double", Some("mdx-1"))
+                .lookup_interactive(&path, &builtin, "double", Some("mdx-1"))
                 .unwrap_err()
                 .code,
             "corrupt"
         );
-        let fallback = registry.lookup(&path, &builtin, "double", None).unwrap();
+        let fallback = registry
+            .lookup_interactive(&path, &builtin, "double", None)
+            .unwrap();
         assert_eq!(fallback.dictionary_id.as_deref(), Some("mdx-2"));
         assert_eq!(fallback.warnings[0].dictionary_id, "mdx-1");
         fs::write(&first_path, &second).unwrap();
         assert_ne!(
             registry
-                .lookup(&path, &builtin, "double", None)
+                .lookup_interactive(&path, &builtin, "double", None)
                 .unwrap()
                 .sha256,
             initial.sha256
@@ -1062,7 +1184,7 @@ mod tests {
         assert_eq!(fs::read(&first_path).unwrap(), second);
         assert_eq!(
             Registry::default()
-                .lookup(&path, &builtin, "double", Some("mdx-1"))
+                .lookup_interactive(&path, &builtin, "double", Some("mdx-1"))
                 .unwrap_err()
                 .code,
             "missing"
@@ -1175,7 +1297,7 @@ mod tests {
         fs::write(&mdx_path, &original).unwrap();
         let registry = Registry::default();
         let lookup = registry
-            .lookup(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
+            .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
             .unwrap();
         assert_eq!(lookup.dictionary_id.as_deref(), Some(BUNDLED_MDX_ID));
         assert_eq!(lookup.source.version, "0.4.1");
@@ -1186,10 +1308,35 @@ mod tests {
                 .as_deref()
                 .is_some_and(|html| html.contains("school"))
         }));
+        let config = portable_catalog(&path)
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|config| config.id == BUNDLED_MDX_ID)
+            .unwrap();
+        for key in ["ecole", "ÊTRE"] {
+            let approximate = registry
+                .lookup_interactive(&path, &builtin, key, Some(BUNDLED_MDX_ID))
+                .unwrap();
+            assert_eq!(
+                approximate.match_kind,
+                lexique_dictionary::MatchKind::Approximate
+            );
+            assert_eq!(approximate.source.version, "0.4.1");
+            assert_eq!(
+                approximate.source.license.as_deref(),
+                Some("GPL-2.0-or-later")
+            );
+            assert!(!approximate.entries.is_empty());
+            let strict = registry
+                .lookup_source_exact(&path, &builtin, &config, key)
+                .unwrap();
+            assert!(strict.entries.is_empty());
+        }
         fs::write(&mdx_path, b"damaged MDX").unwrap();
         assert_eq!(
             registry
-                .lookup(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
+                .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
                 .unwrap_err()
                 .code,
             "corrupt"
@@ -1197,20 +1344,20 @@ mod tests {
         fs::remove_file(&mdx_path).unwrap();
         assert_eq!(
             registry
-                .lookup(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
+                .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
                 .unwrap_err()
                 .code,
             "missing"
         );
         fs::write(&mdx_path, fixture("v2-utf8-none.mdx")).unwrap();
         let replaced = registry
-            .lookup(&path, &builtin, "double", Some(BUNDLED_MDX_ID))
+            .lookup_interactive(&path, &builtin, "double", Some(BUNDLED_MDX_ID))
             .unwrap_err();
         assert_eq!(replaced.code, "corrupt");
         assert!(replaced.message.contains("admitted source"));
         fs::write(&mdx_path, &original).unwrap();
         let restored = Registry::default()
-            .lookup(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
+            .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
             .unwrap();
         assert_eq!(
             serde_json::to_value(restored.source).unwrap(),
@@ -1246,7 +1393,7 @@ mod tests {
         assert_eq!(restored.last().unwrap().availability, "missing");
         assert_eq!(
             Registry::default()
-                .lookup(
+                .lookup_interactive(
                     &path,
                     &path.0.with_file_name("unused"),
                     "double",
@@ -1321,7 +1468,7 @@ mod tests {
         let registry = Registry::default();
         let builtin = path.0.with_file_name("unused");
         registry
-            .lookup(&path, &builtin, "double", Some("mdx-1"))
+            .lookup_interactive(&path, &builtin, "double", Some("mdx-1"))
             .unwrap();
         fs::remove_file(custom_path(&path, "mdx-1").unwrap()).unwrap();
         assert_eq!(settings(&path, None).unwrap()[0].availability, "missing");
@@ -1346,7 +1493,7 @@ mod tests {
         );
         assert_eq!(
             registry
-                .lookup(&path, &builtin, "double", Some("mdx-1"))
+                .lookup_interactive(&path, &builtin, "double", Some("mdx-1"))
                 .unwrap()
                 .entries
                 .len(),
@@ -1354,7 +1501,7 @@ mod tests {
         );
         assert_eq!(
             Registry::default()
-                .lookup(&path, &builtin, "double", Some("mdx-1"))
+                .lookup_interactive(&path, &builtin, "double", Some("mdx-1"))
                 .unwrap()
                 .dictionary_id
                 .as_deref(),
@@ -1431,7 +1578,7 @@ mod tests {
                 current
             );
             let lookup = Registry::default()
-                .lookup(
+                .lookup_interactive(
                     &path,
                     &path.0.with_file_name("unused"),
                     "double",
@@ -1477,7 +1624,7 @@ mod tests {
             );
             assert_eq!(
                 Registry::default()
-                    .lookup(
+                    .lookup_interactive(
                         &path,
                         &path.0.with_file_name("unused"),
                         "double",
@@ -1553,7 +1700,7 @@ mod tests {
         fs::rename(&retained, &directory).unwrap();
         assert_eq!(
             Registry::default()
-                .lookup(
+                .lookup_interactive(
                     &path,
                     &path.0.with_file_name("unused"),
                     "double",

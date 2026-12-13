@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { listen } from '@tauri-apps/api/event';
 import { recordSchema, saveRequestSchema, saveResultSchema, sortSchema, type SaveRequest, type SaveResult, type VocabularyRecord, type VocabularySort } from './vocabulary';
 import { dictionarySchema, dictionaryQuery, dictionaryId, dictionaryCatalog, dictionaryOrder, dictionaryContentHash, dictionaryRelink } from './dictionary';
-import type { DictionaryLookup, DictionaryCatalog, DictionaryRelink } from './dictionary';
+import type { DictionaryLookup, DictionaryLookupMode, DictionaryCatalog, DictionaryRelink } from './dictionary';
 import { frequencyQuery, frequencySchema, type FrequencyLookup } from './frequency';
 import { cefrRuntime } from './cefr';
 import { speechAudioSchema, speechPreferencesSchema, speechPackRuntime, speechVoiceSchema } from './speech';
@@ -15,7 +15,7 @@ import type { SpeechAudio, SpeechPreferences } from './speech';
 import { readSelectionEvent, selectionText, shortcutStatusSchema, shortcutText } from './selection';
 import type { SelectionEvent, ShortcutStatus } from './selection';
 import type { Locale } from '../content';
-import { interfacePreferencesSchema } from './interface';
+import { interfaceRuntime } from './interface';
 import type { InterfacePreferences } from './interface';
 import { translationRuntime } from './translation';
 import { backupStatusSchema, backupPreviewOperation, backupPreviewStatusSchema } from './backup';
@@ -27,6 +27,7 @@ import { noteExportRuntime } from './note-export';
 import { reviewScopeSchema, type ReviewScope } from './review-scope';
 import { applyQueueDelta, queueCursor } from './queue-delta';
 import { syncRuntime } from './sync';
+import { recentLookupsRuntime } from './recent-lookups';
 
 async function dictionaryUpload(file: File) {
   if (!/\.mdx$/i.test(file.name) || !file.size || file.size > 128 * 1024 * 1024) throw { code: 'limit', message: 'MDX: non-empty, at most 128 MiB' };
@@ -120,7 +121,7 @@ const batchSchema = z.object({ operation: z.string().min(1).max(128), cancelled:
 export type BatchRequest = z.infer<typeof batchRequestSchema>;
 export type BatchStatus = z.infer<typeof batchSchema>;
 
-export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime> {
+export interface RuntimeAdapter extends Readonly<typeof recentLookupsRuntime>, Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime> {
   readonly startRestore: (operation: string, pendingRequests?: readonly RawPendingRequest[]) => Promise<RestoreStatus>;
   readonly restoreStatus: (operation: string) => Promise<RestoreStatus>;
   readonly onRestoreProgress: (callback: (status: RestoreStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
@@ -141,7 +142,7 @@ export interface RuntimeAdapter extends Readonly<typeof syncRuntime>, Readonly<t
   readonly onBackupPreviewProgress: (callback: (status: BackupPreviewStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
   readonly getStatus: () => Promise<RuntimeStatus | null>;
   readonly interfacePreferences: (preferences?: InterfacePreferences) => Promise<InterfacePreferences | null>;
-  readonly lookupDictionary: (key: string, dictionaryId?: string) => Promise<DictionaryLookup | null>;
+  readonly lookupDictionary: (key: string, dictionaryId?: string, mode?: DictionaryLookupMode) => Promise<DictionaryLookup | null>;
   readonly dictionarySettings: (order?: readonly string[]) => Promise<DictionaryCatalog | null>;
   readonly importDictionary: (file: File) => Promise<DictionaryCatalog | null>;
   readonly relinkDictionary: (id: string, file: File, confirmedHash?: string) => Promise<DictionaryRelink | null>;
@@ -197,6 +198,8 @@ async function readShortcut(command: string, shortcut?: string) {
 }
 
 export const runtime: RuntimeAdapter = {
+  ...recentLookupsRuntime,
+  ...interfaceRuntime,
   ...syncRuntime, ...windowRuntime,
   ...translationRuntime,
   ...noteImportRuntime, ...restoreRuntime,
@@ -254,13 +257,6 @@ export const runtime: RuntimeAdapter = {
       const value = backupPreviewStatusSchema.safeParse(event.payload);
       if (value.success) callback(value.data); else failed(value.error);
     });
-  },
-  async interfacePreferences(preferences) {
-    const valid = preferences === undefined ? null : interfacePreferencesSchema.parse(preferences);
-    if (!isTauri()) return null;
-    const result = interfacePreferencesSchema.parse(await invoke('interface_preferences', { preferences: valid }));
-    if (valid && (result.locale !== valid.locale || result.theme !== valid.theme)) throw new Error('Saved interface preferences differ from the request');
-    return result;
   },
   async setCaptureLocale(locale) { if (isTauri()) await invoke('ocr_locale', { locale }); },
   async captureScreen() {
@@ -350,10 +346,10 @@ export const runtime: RuntimeAdapter = {
     if (!isTauri()) return null;
     return dictionaryCatalog.parse(await invoke('dictionary_remove', { id: dictionaryId.parse(id) }));
   },
-  async lookupDictionary(key, id) {
+  async lookupDictionary(key, id, mode) {
     if (!isTauri()) return null;
     if (!dictionaryQuery.safeParse(key).success) throw { code: 'invalid_query', message: 'Enter 1–512 UTF-8 bytes without control characters' };
-    const result = dictionarySchema.parse(await invoke('dictionary_lookup', { key, dictionary_id: id === undefined ? null : dictionaryId.parse(id) }));
+    const result = dictionarySchema.parse(await invoke('dictionary_lookup', { key, dictionary_id: id === undefined ? null : dictionaryId.parse(id), ...(mode === undefined ? {} : { allow_approximate: mode === 'exact-then-approximate' }) }));
     if (id !== undefined && (result.dictionary_id ?? 'builtin') !== id) throw new Error('Dictionary response source differs from the request');
     return result;
   },

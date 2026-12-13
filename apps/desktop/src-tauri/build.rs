@@ -176,6 +176,7 @@ fn main() {
             "translation_test_connection",
             "runtime_status",
             "dictionary_lookup",
+            "dictionary_recent_lookups",
             "dictionary_settings",
             "dictionary_import",
             "dictionary_relink",

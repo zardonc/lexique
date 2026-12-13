@@ -31,7 +31,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) test(`${theme} related en
   await nativeFixture(page, {
     interface_preferences: [{ value: { locale: 'zh', theme } }],
     dictionary_lookup: [{ value: lookup }],
-    conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] } }],
+    conjugation_lookup: [{ value: { match_kind: 'exact', query: 'laver', tables: [coloring.laver] } }],
     conjugation_preferences: [{ value: { mode: 'ending' } }],
     conjugation_block_order: [{ value: order }],
   });
@@ -81,7 +81,7 @@ test('MDX related entry previews render one line of safe text and retain full di
     html: `<div style="color:white;background:black" onclick="window.previewExecuted=true">wash<br>clean</div><p>${'A long dictionary explanation. '.repeat(25)}</p><script>window.previewExecuted=true</script><img src="https://example.invalid/preview.png">` }] };
   await nativeFixture(page, {
     dictionary_lookup: [{ value: lookup }],
-    conjugation_lookup: [{ value: { query: 'laver', tables: [coloring.laver] } }],
+    conjugation_lookup: [{ value: { match_kind: 'exact', query: 'laver', tables: [coloring.laver] } }],
     conjugation_preferences: [{ value: { mode: 'ending' } }], conjugation_block_order: [{ value: order }],
   });
   await page.goto('/');

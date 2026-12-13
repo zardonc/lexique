@@ -1,0 +1,225 @@
+{
+  "date": "2026-12-13",
+  "source_commit": "d31b9a71234fb3eff52fa0a83634af314f0ce5e0",
+  "source_tree": "13f4137e5607e1d2174e0a300ecfe68f28f6c061",
+  "platform": "Windows 11 Home x64 10.0.26300",
+  "evidence_root": "C:/Users/inthe/IdeaProjects/lexique/target/issue-253",
+  "binary_sha256": "5ab9ee5d156cd7da19899f4663ee052ed4ae474546957a7968dafb54981ac617",
+  "package": {
+    "archive": "target\\issue-253\\review-final-package\\Lexique-0.1.0-beta.2-windows-x64-lite.zip",
+    "bytes": 57107816,
+    "installed_bytes": 293451080,
+    "core_installed_bytes": 211887450,
+    "sha256": "896c0b4eb31c3812f813525ded5f3d0792e43af9ac58f6fae272ab368e5aa1c5",
+    "verified_files": 188
+  },
+  "commands": [
+    {
+      "command": "pnpm lint",
+      "log": "review-lint.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm typecheck",
+      "log": "review-typecheck.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm build",
+      "log": "review-build.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec eslint e2e/native-approximate-check.mjs",
+      "log": "review-native-driver-lint.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm rust:fmt",
+      "log": "review-rust-fmt.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm rust:check",
+      "log": "review-rust-check.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo clippy --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --all-targets -- -D warnings",
+      "log": "review-clippy.log",
+      "exit": 0
+    },
+    {
+      "command": "CARGO_PROFILE_TEST_OPT_LEVEL=1 pnpm rust:test:build",
+      "log": "review-rust-precompile.log",
+      "exit": 0
+    },
+    {
+      "command": "CARGO_PROFILE_TEST_OPT_LEVEL=1 RUST_TEST_THREADS=1 RUST_TEST_NOCAPTURE=1 pnpm test:rust",
+      "passed": 417,
+      "log": "review-backend-tests.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo test --locked -p lexique-dictionary --test mdx",
+      "passed": 12,
+      "log": "review-mdx-green.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec playwright test e2e/recent-lookups.spec.ts e2e/approximate-lookup.spec.ts e2e/mdx-approximate.spec.ts --workers=2 --reporter=list",
+      "passed": 41,
+      "log": "review-e2e.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm desktop:build --no-bundle",
+      "log": "review-native-build.log",
+      "exit": 0
+    },
+    {
+      "command": "python -B -X utf8 scripts/package_portable.py --variant lite --output-dir target/issue-253/review-final-package",
+      "log": "review-package.json",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec node e2e/native-approximate-check.mjs behavior ../../target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/lexique-desktop.exe ../../target/issue-253/review-native-behavior e2e/fixtures/mdx/verbs.mdx ../../target/issue-253/canonical-source-key.mdx",
+      "log": "review-native-behavior.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec node e2e/native-approximate-check.mjs backup ../../target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/lexique-desktop.exe ../../target/issue-253/review-native-backup",
+      "log": "review-native-backup.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec node e2e/native-dictionary-latency.mjs ../../target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/lexique-desktop.exe ../../target/release/conjugation ../../target/release/frequency ../../target/issue-253/review-native-latency C:/Users/inthe/.t3/scratch/lexique-spec-248/corpora/larousse.mdx C:/Users/inthe/.t3/scratch/lexique-spec-248/corpora/robert.mdx",
+      "log": "review-native-latency.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo run --locked --release -p lexique-storage --example recent_lookup_acceptance -- target/issue-253/review-native-behavior/Lexique-data/data/lexique.sqlite3 target/issue-253/review-snapshot-checkpoint",
+      "log": "review-snapshot-checkpoint.log",
+      "exit": 0
+    },
+    {
+      "command": "pnpm test:docs",
+      "exit": 0,
+      "log": "review-docs.log"
+    }
+  ],
+  "backend": {
+    "passed": 417,
+    "hard_execution_timeout_seconds": 60,
+    "v03_contended_samples": 9,
+    "max_transaction_ms": 40.8877,
+    "max_writer_ms": 66.0969
+  },
+  "behavior": {
+    "mode": "behavior",
+    "platform": "win32",
+    "passed": true,
+    "checks": [
+      "NFC queries match decomposed MDX keys exactly without widening strict identity",
+      "Exact-first and strict boundary: builtin-core",
+      "Exact-first and strict boundary: builtin",
+      "Exact-first and strict boundary: builtin-fra-eng",
+      "Exact-first and strict boundary: mdx-1",
+      "Candidate/input/history, draft protection, global prompt transitions, conjugation cells and D3 exact lemma link",
+      "Main-window permission, at most ten deduplicated canonical headwords, native restart and strict learning identities"
+    ],
+    "history": [
+      "école",
+      "onze",
+      "dix",
+      "neuf",
+      "huit",
+      "sept",
+      "six",
+      "cinq",
+      "quatre",
+      "trois"
+    ]
+  },
+  "backup": {
+    "mode": "backup",
+    "platform": "win32",
+    "passed": true,
+    "checks": [
+      "Actual native backup picker/export/preview/restore/restart, NFC identity and saved-operation replay"
+    ],
+    "history": [
+      "être",
+      "école"
+    ],
+    "backup": "C:\\Users\\inthe\\IdeaProjects\\lexique\\target\\issue-253\\review-native-backup\\native253.lexique-backup"
+  },
+  "snapshot_checkpoint": {
+    "canonical_headwords": [
+      "a",
+      "à",
+      "été",
+      "être",
+      "école"
+    ],
+    "cards": 2,
+    "checkpoint_bytes": 39028,
+    "checkpoint_records": 14,
+    "history": [
+      "école",
+      "onze",
+      "dix",
+      "neuf",
+      "huit",
+      "sept",
+      "six",
+      "cinq",
+      "quatre",
+      "trois"
+    ],
+    "passed": true,
+    "ratings": 1,
+    "records": 5,
+    "replacement_local_history": [
+      "local-checkpoint-history"
+    ],
+    "restored_local_history": [
+      "local-restored-history"
+    ],
+    "saved_operation_replay_and_post_import_edit": true,
+    "snapshot_bytes": 61294
+  },
+  "cleanup": [
+    {
+      "scenario": "review-native-behavior",
+      "result": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    },
+    {
+      "scenario": "review-native-backup",
+      "result": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    },
+    {
+      "scenario": "review-native-latency",
+      "result": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    }
+  ],
+  "limits": "Windows x64 and existing WebView2; no macOS GUI, ARM64 GUI, clean-machine, full-offline, cloud multi-device, speech-model or release certification.",
+  "documentation": {
+    "status": "passed",
+    "documents": 651,
+    "local_links": 4934,
+    "skipped_local_links": 618
+  }
+}

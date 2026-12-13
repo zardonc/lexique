@@ -17,7 +17,10 @@ pub fn import_learning_snapshot(
         ));
     }
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if tx.prepare(LEARNING_ROWS)?.exists([])? {
+    if tx
+        .prepare(LEARNING_ROWS)?
+        .exists([crate::recent_lookups::METADATA_KEY])?
+    {
         return Err(StorageError::Invalid(
             "Snapshot import requires an empty destination database".into(),
         ));

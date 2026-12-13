@@ -13,7 +13,7 @@ const sense = { sense_id: 'etre-ver-identity', frozen_row: 3, headword: 'être',
   field_sources: { definition_fr: source, ipa: source, meaning_en: source, meaning_zh: source } };
 const lookup = { dictionary_id: 'builtin-core', source: { title: source.title, version: source.version,
   attribution: source.attribution, license: source.license, source_url: source.source_url,
-  license_url: source.license_url }, sha256: 'a'.repeat(64), entries: [
+  license_url: source.license_url }, match_kind: 'exact', approximate_candidates: [], sha256: 'a'.repeat(64), entries: [
   { ordinal: 1, key: 'être', pronunciations: ['ɛtʁ'], grammar: ['AUX'], senses: [],
     core_senses: [{ ...sense, sense_id: 'etre-aux-compound', frozen_row: 1, pos: 'AUX',
       usage: 'Compound-tense auxiliary.', definition_fr: 'Former les temps composés de certains verbes.',

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use lexique_dictionary::MatchKind;
 use lexique_dictionary::conjugation::{Cell, Lookup, Table, lookup};
 use sha2::{Digest, Sha256};
 
@@ -17,6 +18,76 @@ fn resource() -> (PathBuf, String) {
 fn query(key: &str) -> Lookup {
     let (path, hash) = resource();
     lookup(&path, key, &hash).unwrap()
+}
+
+#[test]
+fn unaccented_inflection_falls_back_to_the_original_conjugation_table() {
+    let result = query("etait");
+    assert_eq!(result.query, "etait");
+    assert_eq!(
+        result
+            .tables
+            .iter()
+            .map(|table| table.lemma.as_str())
+            .collect::<Vec<_>>(),
+        ["être"]
+    );
+    assert!(!matched(&result.tables[0], "était").is_empty());
+    assert_eq!(
+        serde_json::to_value(&result).unwrap()["match_kind"],
+        "approximate"
+    );
+}
+
+#[test]
+fn exact_conjugation_keeps_accents_and_typographic_equivalence_before_fallback() {
+    for (entered, lemma) in [
+        ("croit", "croire"),
+        ("croît", "croître"),
+        ("  j'ai\u{a0}  aime\u{301}  ", "aimer"),
+        ("j'ai", "avoir"),
+    ] {
+        let result = query(entered);
+        assert_eq!(result.match_kind, MatchKind::Exact, "{entered}");
+        assert_eq!(
+            result
+                .tables
+                .iter()
+                .map(|table| table.lemma.as_str())
+                .collect::<Vec<_>>(),
+            [lemma],
+            "{entered}"
+        );
+    }
+    for entered in ["etre", "ETRE", "Être", "j'ai aime"] {
+        let result = query(entered);
+        assert_eq!(result.query, entered);
+        assert_eq!(result.match_kind, MatchKind::Approximate, "{entered}");
+        assert_eq!(
+            result
+                .tables
+                .iter()
+                .map(|table| table.lemma.as_str())
+                .collect::<Vec<_>>(),
+            [if entered == "j'ai aime" {
+                "aimer"
+            } else {
+                "être"
+            }],
+            "{entered}"
+        );
+    }
+    let ambiguous = query("CROIT");
+    assert_eq!(ambiguous.match_kind, MatchKind::Approximate);
+    assert_eq!(
+        ambiguous
+            .tables
+            .iter()
+            .map(|table| table.lemma.as_str())
+            .collect::<Vec<_>>(),
+        ["croire", "croître"]
+    );
+    assert!(query("croeître").tables.is_empty());
 }
 
 fn table<'a>(result: &'a Lookup, lemma: &str) -> &'a Table {
@@ -372,7 +443,7 @@ fn normalized_queries_preserve_identities_forms_and_whole_expression_matches() {
             .iter()
             .map(|table| table.lemma.as_str())
             .collect::<Vec<_>>(),
-        ["sommer", "être"]
+        ["se sommer", "sommer", "être"]
     );
     assert_eq!(matched(table(&result, "sommer"), "sommes").len(), 2);
     assert_eq!(matched(table(&result, "être"), "sommes").len(), 1);
@@ -427,8 +498,6 @@ fn normalized_queries_preserve_identities_forms_and_whole_expression_matches() {
         ["paître", "pouvoir"]
     );
     for entered in [
-        "ETE",
-        " J'AI AIME ",
         " JE AVONS AIMÉ ",
         " JE SE LAVE ",
         "ELLES SE SONT ABSTENUS",

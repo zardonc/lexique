@@ -150,6 +150,16 @@ MDX 原拼写、重复物理记录及从一开始的 ordinal 保留，未经独�
 
 D3 复用完整变位反查及当前目标词典查询。普通／代词式匹配提供显式原形按钮，多匹配由用户选择；内置目标要求明确 `v` 词性，MDX 未提取词性时提示核对正文。缺失或无法确认的目标保持原查询；直／弯撇号查询后使用目标词条原拼写。选择原形在同一词典进行正常查询，并经过现有未保存笔记保护。覆盖、命令、预算与数据保持见 [D1／D3 证据](evidence/issue-9/README.md)。
 
+### 查词近似匹配与本机最近查询记录（#248）
+
+交互式 `dictionary_lookup` 默认 `allow_approximate = true`（支持按需在候选切换时传入 `false`）；生词收藏校验（`vocabulary_save`）、生词原文回读（`RecordOriginal`）、外部笔记补全（`note_enrichment`）、变位到词典严格链接（`ConjugationDictionary`）及 D3 原形目标校验（`lemmaTargets`）均使用严格精确路径（`allow_approximate = false`）。MDX 在精确未命中时于既有两解析器缓存内按需构建只扫键折叠索引，受 64 MiB 折叠索引上限、200 条候选与 4 MiB 响应上限约束，不解码无关词条正文。
+
+本机最近查词记录以 JSON 字符串数组保存于 `app_metadata['dictionary-recent-lookups']`，最多保留 10 个去重后的 NFC **标准词头**（每个 1–200 个 Unicode 标量且无控制字符）。`record_dictionary_lookup` 在单个立即事务内完成合法性校验、NFC 归一、去重置顶与 10 条截断；受限 `dictionary_recent_lookups` 命令仅授予本地 `main` 窗口。读取或写入遇到任一非法或损坏项时整项返回可见错误，不静默丢弃单条记录或退回空列表，且不阻塞生词本、复习或词典查询流程。
+
+该记录不纳入学习快照导出／恢复与云端同步协议；原生整份备份恢复（`preserve_dictionary_recent_lookups`）与同步检查点替换保留目标库的本机历史。`LEARNING_ROWS` 排除 `dictionary-recent-lookups`，使仅含本机历史的已初始化目标库仍允许执行 `import_learning_snapshot`。
+
+**旧版兼容与回退**：本功能不修改 SQLite schema 版本或只读词典／变位资源格式与固定摘要。旧版应用可直接打开包含 `dictionary-recent-lookups` 的用户库并正常使用生词列表、复习卡片、语法笔记、分类、语音、偏好、云端同步及快照导出，忽略该元数据键；但旧版 `import_learning_snapshot` 检查 `SELECT 1 FROM app_metadata LIMIT 1` 时未排除 `dictionary-recent-lookups`，若直接向已记录该键的数据库调用旧版 `import_learning_snapshot` 会因目标库非空而被拒绝（旧版原生正式备份恢复在新建空库中暂存导入，仍可成功，但不会保留该本机历史）。应用二进制直接回退无需数据库降级或备份迁移即可保留学习数据与资源兼容性；若需在旧版直接调用 `import_learning_snapshot`，应使用新建空库或先移除 `app_metadata['dictionary-recent-lookups']`。
+
 ### 取词、OCR、词频与 WPM
 
 - 选词与截屏位于桌面平台适配，复用 `RuntimeAdapter` 的输入校验和查询／导航生命周期。先取得来源应用选择，再切换焦点；快捷键冲突、权限拒绝及不可选来源明确返回状态。图片解码与屏幕坐标验证在平台入口完成，前端不获得任意文件系统或其他应用的持续读取权限。
@@ -161,7 +171,7 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 
 ## 后续模块放置
 
-变位查询复用 `RuntimeAdapter` 和 `lexique-dictionary` 资源 crate，通过仅授予本地 main 窗口的 `conjugation_lookup` 读取固定 `conjugation/conjugation.sqlite3`；请求只接受 1–512 UTF-8 字节的非空、无控制字符原始词形，不接受路径。构建时验证格式 6 的资源并固定摘要；运行时与词典共用校验字节、只读 SQLite 快照和参数化查询，在资源模块内展开共享简单变位模型，再按已准入规则构造复合／代词式、主语、省音和配合表达。CLI、原生和前端统一按 NFC、小写、直撇号转弯撇号及 Unicode 空白折叠比较查询，保留重音和原始查询；反查先以归一后的模型后缀寻找兼容词干，最终比较完整生成形式／表达。前端的响应校验、匹配数和逐表达高亮使用同一比较规则；没有物化表达索引。返回全部候选的源格与元数据，前端用 Zod 校验身份和结构。此命令不打开用户库。前端按法语词元排序并独立计算候选数和逻辑匹配格数，保留源拼写、标签及不确定状态。10.50 MiB 数据库使用 16 MiB 原生快照上限；170 个模型、源行锚点及 zlib 元数据保留全部 10,781 个普通／代词式身份。两种资源通过构建入口与 portable 打包一起放到可执行文件旁，保留各自许可、八份 MIT 转换源码及 LGPL-LR 词尾规则。格式 5 原物及用户学习数据均保留；全量等价和存储契约见[变位存储](conjugation-storage.md)，查询验证见 [#44 证据](evidence/issue-44/README.md)。
+变位查询复用 `RuntimeAdapter` 和 `lexique-dictionary` 资源 crate，通过仅授予本地 main 窗口的 `conjugation_lookup` 读取固定 `conjugation/conjugation.sqlite3`；请求只接受 1–512 UTF-8 字节的非空、无控制字符原始词形，不接受路径。构建时验证格式 6 的资源并固定摘要；运行时与词典共用校验字节、只读 SQLite 快照和参数化查询，在资源模块内展开共享简单变位模型，再按已准入规则构造复合／代词式、主语、省音和配合表达。原生交互查询先按 NFC、直撇号转弯撇号及 Unicode 空白折叠比较，保留大小写、重音和原始查询；精确阶段返回零张表时，才用共享折叠规则匹配模型后缀、词干及完整生成形式／表达。响应的 `match_kind` 区分 `exact` 与 `approximate`，前端的响应校验、逻辑匹配格数和逐表达高亮使用该类型选择比较规则，近似单元格与顶部提示使用三语文案。词典页的变位关联继续严格比较原形，D3 反查建议复用交互回退。没有物化表达索引，资源结构和固定摘要保持不变。返回全部候选的源格与元数据，前端用 Zod 校验身份和结构。此命令不打开用户库。前端按法语词元排序并独立计算候选数和逻辑匹配格数，保留源拼写、标签及不确定状态。10.50 MiB 数据库使用 16 MiB 原生快照上限；170 个模型、源行锚点及 zlib 元数据保留全部 10,781 个普通／代词式身份。两种资源通过构建入口与 portable 打包一起放到可执行文件旁，保留各自许可、八份 MIT 转换源码及 LGPL-LR 词尾规则。格式 5 原物及用户学习数据均保留；全量等价和存储契约见[变位存储](conjugation-storage.md)，查询验证见 [#44 证据](evidence/issue-44/README.md)及[近似反查规格](approximate-lookup-recent-history-spec.md)。
 
 #45 在完整生成形式和表达上返回 `coloring`：`verbal`、`main` 与可空的 `ending` 范围按原始文字的 Unicode 字符计数，终点不包含在范围内。Python 与 Rust 使用独立的 `scripts/conjugation_endings.json`，不从压缩模型的 cut／suffix 推断词尾；支持的第三组采用共用时态及已准入的简单式词尾规则，词汇例外优先。过去分词根据已有完整阳性形式准入 392 个原形的 `é/i/u/s/t/ï/û` 词尾类别，并保留配合及原始变体。未匹配的第三组词形和未确认组别不推断词尾。Zod 校验范围、表达键及未确认组别排除。资源准备使用 `target/desktop-conjugation-v6-stats/`，对应资源和 reader 一起重建，旧交付包保留。
 

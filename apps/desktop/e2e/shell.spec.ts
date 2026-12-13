@@ -49,10 +49,10 @@ test('grouped navigation, command bar and settings stay keyboard accessible', as
 });
 
 for (const viewport of [{ width: 1180, height: 800 }, { width: 360, height: 600 }]) {
-  test(`three themes preserve geometry and local assets at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+  test(`three themes preserve geometry and local assets at ${viewport.width}×${viewport.height}`, async ({ page, baseURL }) => {
     await page.setViewportSize(viewport);
     const external: string[] = [], errors: string[] = [];
-    page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:1420/') && /^https?:/.test(request.url())) external.push(request.url()); });
+    page.on('request', (request) => { if (!request.url().startsWith(`${baseURL}/`) && /^https?:/.test(request.url())) external.push(request.url()); });
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/');
     const lookup = page.locator('.command-lookup'), conjugation = page.locator('.command-conjugation');

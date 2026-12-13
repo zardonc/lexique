@@ -83,7 +83,7 @@ test('core lookup keeps the frozen coeur headword and identifies its source spel
 });
 
 test('core conjugation uses one headword action and keeps dictionary senses distinct', async ({ page }) => {
-  const conjugation = { query: 'être', tables: simple.sommes.tables.filter((table) => table.lemma === 'être') };
+  const conjugation = { query: 'être', match_kind: 'exact', tables: simple.sommes.tables.filter((table) => table.lemma === 'être') };
   await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
     dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: coreLookup }],
     conjugation_lookup: [{ value: conjugation }], conjugation_preferences: [{ value: { mode: 'ending' } }],

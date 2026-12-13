@@ -475,6 +475,9 @@ fn normalize_old_fixture_receipt(state: &mut Value) {
 #[test]
 fn restoring_an_earlier_backup_preserves_all_allocated_learning_identities() {
     let fixture = Fixture::new();
+    let mut connection = Connection::open(&fixture.database.0).unwrap();
+    storage::record_dictionary_lookup(&mut connection, "source-local-history").unwrap();
+    connection.close().unwrap();
     let archive = fixture.root.0.join("before-notes.lexique-backup");
     let workers = fixture.workers();
     export_backup_to_new_file(
@@ -488,7 +491,16 @@ fn restoring_an_earlier_backup_preserves_all_allocated_learning_identities() {
     )
     .unwrap();
     workers.shutdown().unwrap();
-    let connection = Connection::open(&fixture.database.0).unwrap();
+    let mut connection = Connection::open(&fixture.database.0).unwrap();
+    storage::record_dictionary_lookup(&mut connection, "e\u{301}cole").unwrap();
+    storage::record_dictionary_lookup(&mut connection, "être").unwrap();
+    let local_history = storage::dictionary_recent_lookups(&connection).unwrap();
+    assert_eq!(local_history, ["être", "école", "source-local-history"]);
+    assert!(
+        !archive_snapshot(&archive)
+            .to_string()
+            .contains("source-local-history")
+    );
     let category = storage::create_category(&connection, "Temps").unwrap();
     let request = storage::GrammarSaveRequest {
         operation: "later-note".into(),
@@ -520,6 +532,10 @@ fn restoring_an_earlier_backup_preserves_all_allocated_learning_identities() {
     connection.close().unwrap();
     fixture.restore(fixture.preview(&archive), "restore-before-notes");
     let connection = Connection::open(&fixture.database.0).unwrap();
+    assert_eq!(
+        storage::dictionary_recent_lookups(&connection).unwrap(),
+        local_history
+    );
     let category = storage::create_category(&connection, "Pronoms").unwrap();
     let note = storage::save_grammar(
         &connection,
@@ -2371,7 +2387,7 @@ fn ordinary_restore_binds_exact_device_mdx_keeps_shortcuts_and_frozen_sources() 
     let builtin = target.root.0.join("absent-builtin.sqlite3");
     let read = |id: &str, html: &str, hash: &str| {
         let lookup = registry
-            .lookup(&target.database, &builtin, "être", Some(id))
+            .lookup_interactive(&target.database, &builtin, "être", Some(id))
             .unwrap();
         assert_eq!(lookup.dictionary_id.as_deref(), Some(id));
         assert_eq!(lookup.sha256, hash);
@@ -2382,7 +2398,7 @@ fn ordinary_restore_binds_exact_device_mdx_keeps_shortcuts_and_frozen_sources() 
     for id in ["mdx-3", "mdx-4"] {
         assert_eq!(
             registry
-                .lookup(&target.database, &builtin, "être", Some(id))
+                .lookup_interactive(&target.database, &builtin, "être", Some(id))
                 .unwrap_err()
                 .code,
             "missing"
@@ -2463,7 +2479,7 @@ fn ordinary_restore_binds_exact_device_mdx_keeps_shortcuts_and_frozen_sources() 
     }
     assert_eq!(
         registry
-            .lookup(&target.database, &builtin, "être", Some("mdx-4"))
+            .lookup_interactive(&target.database, &builtin, "être", Some("mdx-4"))
             .unwrap_err()
             .code,
         "missing"

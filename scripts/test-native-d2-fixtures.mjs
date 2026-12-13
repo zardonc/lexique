@@ -21,7 +21,7 @@ async function removeOwned(path) {
 test('new D2 batch fixtures accept descendants and reject roots, siblings and escapes', {
   skip: process.platform !== 'win32',
 }, async () => {
-  for (const issue of ['issue-79', 'issue-149', ...issues, 'issue-75', 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201']) {
+  for (const issue of ['issue-79', 'issue-149', ...issues, 'issue-75', 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201', 'issue-253']) {
     const root = join(target, issue);
     await mkdir(root, { recursive: true });
     const owned = await mkdtemp(join(root, 'guard-preflight-'));

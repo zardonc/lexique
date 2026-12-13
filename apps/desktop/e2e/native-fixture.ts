@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 export const dictionary = {
+  match_kind: 'exact' as const, approximate_candidates: [],
   source: { title: 'FreeDict+WikDict français-中文', version: '2025.11.23',
     attribution: 'Karl Bartel; Wiktionary contributors', license: 'CC-BY-SA-3.0',
     source_url: 'https://download.freedict.org/dictionaries/fra-zho/2025.11.23/',
@@ -44,7 +45,7 @@ class NativeFixture {
       startup_retry: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       sync_status: { state: 'disconnected', pending: 0, conflicts: 0, interval_minutes: 5, dataset_id: '1'.repeat(32), replica_id: '2'.repeat(32),
         folder_id: null, folder_name: null, account_email: null, last_sync_at: null, replica_rotated: false, client_mode: 'external', default_client_available: true, datasets: [], created_folder_id: null, report: null, error: null },
-      dictionary_lookup: lookup, dictionary_settings: [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
+      dictionary_lookup: lookup, dictionary_recent_lookups: [], dictionary_settings: [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
         { id: 'builtin-fra-eng', title: 'FreeDict fra-eng 0.4.1', content_hash: null, availability: 'available' },
         { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' }],
       vocabulary_find: null, vocabulary_list: [], vocabulary_sort: 'updated-desc', finish_close: null,
@@ -95,12 +96,13 @@ class NativeFixture {
     if (command === 'cefr_settings') return { row_count: null };
     if (command === 'cefr_lookup') return { imported: false, entries: (args?.queries as { key: string; sense: { sense_id: string } | null }[])
       .map((query) => ({ key: query.key, sense_id: query.sense?.sense_id ?? null, level: null })) };
-    if (command === 'conjugation_lookup') return { query: args?.key, tables: [] };
+    if (command === 'conjugation_lookup') return { query: args?.key, match_kind: 'exact', tables: [] };
     if (command === 'frequency_lookup') return { source: { title: 'Lexique 3.83', version: '3.83', attribution: 'Boris New; Christophe Pallier',
       license: 'CC BY-SA 4.0', source_url: 'https://www.lexique.org/databases/Lexique383/Lexique383.tsv', license_url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       metric: 'freqlemfilms2', entries: (args?.keys as string[]).map((key) => ({ key, lemma: null, per_million: null, reason: 'not_found', parts: [], candidates: [] })) };
   }
   private defaultReply(command: string, args?: Record<string, unknown>) {
+    if (command === 'dictionary_recent_lookups') return this.recentLookups(args);
     const lookup = this.lookupReply(command, args);
     if (lookup) return lookup;
     if (command === 'selection_capture') return this.capture(args);
@@ -109,6 +111,13 @@ class NativeFixture {
     if (command === 'review_availability') return this.availability();
     const value=['vocabulary_sort', 'grammar_sort'].includes(command) ? args?.sort ?? this.defaults[command] : this.defaults[command];
     return command === 'review_queue' ? this.queueResponse(value) : value;
+  }
+  private recentLookups(args?: Record<string, unknown>) {
+    if (typeof args?.headword === 'string') {
+      const headword = args.headword.normalize('NFC'), recent = this.defaults.dictionary_recent_lookups as string[];
+      this.defaults.dictionary_recent_lookups = [headword, ...recent.filter((value) => value !== headword)].slice(0, 10);
+    }
+    return this.defaults.dictionary_recent_lookups;
   }
   private eventFailure(command: string, args?: Record<string, unknown>) {
     const key = `${command}:${String(args?.event)}`, replies = this.responses[key];

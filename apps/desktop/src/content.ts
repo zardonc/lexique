@@ -19,7 +19,7 @@ export const messages = {
       unavailable: '未能测量', over: '未归属音频超过 200 MiB 软目标，选定音频及保留期继续受保护。', failures: '未完成的清理或检查', },
     statusPreview: '浏览器预览：本地数据功能仅在桌面应用可用。', retry: '重试',
     dictionary: {
-      core: coreMessages.zh,
+      core: coreMessages.zh, approximate: '近似结果', candidates: '近似词头',
       label: '法语词或词组', search: '查词', loading: '正在查询…',
       preview: '浏览器预览无法读取内置词典，请在桌面应用中查词。',
       noMatch: '未找到完全匹配的词条。', records: '词条记录', source: '来源', close: '关闭', details: '错误详情',
@@ -49,7 +49,7 @@ export const messages = {
       unavailable: 'Could not measure', over: 'Unowned audio exceeds the 200 MiB soft target. Selected audio and retention periods remain protected.', failures: 'Incomplete cleanup or inspection', },
     statusPreview: 'Browser preview: local data is available in the desktop app only.', retry: 'Retry',
     dictionary: {
-      core: coreMessages.en,
+      core: coreMessages.en, approximate: 'Approximate result', candidates: 'Approximate headwords',
       label: 'French word or phrase', search: 'Look up', loading: 'Looking up…',
       preview: 'Browser preview cannot read the bundled dictionary. Use the desktop app.',
       noMatch: 'No exact entry found.', records: 'Entry records', source: 'Source', close: 'Close', details: 'Error details',
@@ -80,7 +80,7 @@ export const messages = {
       unavailable: 'Mesure indisponible', over: 'L’audio sans propriétaire dépasse la cible indicative de 200 MiB. Les audios sélectionnés et leurs périodes de conservation restent protégés.', failures: 'Nettoyage ou vérification incomplets', },
     statusPreview: 'Aperçu web : les données locales sont disponibles uniquement dans l’application de bureau.', retry: 'Réessayer',
     dictionary: {
-      core: coreMessages.fr,
+      core: coreMessages.fr, approximate: 'Résultat approximatif', candidates: 'Entrées approximatives',
       label: 'Mot ou expression en français', search: 'Chercher', loading: 'Recherche…',
       preview: 'L’aperçu web ne peut pas lire le dictionnaire intégré. Utilisez l’application de bureau.',
       noMatch: 'Aucune entrée exacte trouvée.', records: 'Entrées', source: 'Source', close: 'Fermer', details: 'Détails de l’erreur',

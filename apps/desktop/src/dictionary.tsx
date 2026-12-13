@@ -19,6 +19,7 @@ import { Button } from './components/ui/button';
 import { InformationDialog } from './components/ui/information-dialog';
 import { FrequencyBadge, FrequencyDetails, FrequencyState, useFrequency } from './frequency';
 import { CefrRecordBadge } from './cefr';
+import { RecentLookups, useRecentLookups } from './recent-lookups';
 
 interface DictionaryNavigation {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly previous?: ConjugationView;
@@ -36,7 +37,7 @@ function Senses({ senses }: { readonly senses: readonly DictionarySense[] }) {
 function linkedVerb(entry: DictionaryLookup['entries'][number], result: DictionaryLookup, previous?: ConjugationView) {
   if (dictionaryVerb(entry)) return true;
   return entry.html !== undefined && (previous?.dictionaryId ?? 'builtin') === (result.dictionary_id ?? 'builtin')
-    && (previous?.result?.tables.some((table) => table.lemma === previous.selected && expressionMatches(table.lemma, entry.key)) ?? false);
+    && (previous?.result?.tables.some((table) => table.lemma === previous.selected && expressionMatches(table.lemma, { query: entry.key, match_kind: 'exact' })) ?? false);
 }
 
 function DictionaryGrammar({ entry, compact }: { readonly entry: DictionaryLookup['entries'][number]; readonly compact: boolean }) {
@@ -52,6 +53,7 @@ export function DictionaryResults({ result, text, runtime, navigation, metadata 
   readonly compact?: boolean;
 }) {
   return <>
+    {compact && result.match_kind === 'approximate' && <p role="status">{text.approximate}</p>}
     {result.entries.map((entry) => <article className="dictionary-entry" key={entry.ordinal} data-ordinal={entry.ordinal}>
       <h3 lang="fr" tabIndex={-1}>{entry.key}</h3>
       <DictionaryGrammar entry={entry} compact={compact} />
@@ -83,11 +85,11 @@ function DictionaryMetadata({ result, text, navigation }: {
   </>;
 }
 
-function Collection({ result, runtime, text, version, onCollect, onOpen, onExcerpt, children, aside }: {
+function Collection({ result, runtime, text, version, onCollect, onOpen, onExcerpt, children, aside, recent }: {
   readonly result: DictionaryLookup; readonly runtime: RuntimeAdapter; readonly text: NotebookText;
   readonly version: number; readonly onCollect: (result: DictionaryLookup) => void;
   readonly onOpen: (record: VocabularyRecord) => void; readonly onExcerpt: (result: DictionaryLookup, record: VocabularyRecord | null) => void;
-  readonly children: ReactNode; readonly aside: ReactNode;
+  readonly children: ReactNode; readonly aside: ReactNode; readonly recent: ReactNode;
 }) {
   const [record, setRecord] = useState<VocabularyRecord | null>();
   const [error, setError] = useState('');
@@ -105,7 +107,7 @@ function Collection({ result, runtime, text, version, onCollect, onOpen, onExcer
     }).catch((cause: unknown) => { if (!cancelled) setError(errorMessage(cause)); });
     return () => { cancelled = true; };
   }, [runtime, headword, version, retry]);
-  if (!headword) return <div className="lookup-layout"><div className="lookup-reading">{children}</div><aside className="lookup-aside">{aside}</aside></div>;
+  if (!headword) return <div className="lookup-layout"><div className="lookup-reading">{children}</div><aside className="lookup-aside">{aside}{recent}</aside></div>;
   return <div className="lookup-layout"><div className="lookup-reading">
     <div className="lookup-actions"><SpeechButton key={headword} word={headword} runtime={runtime} text={text} />
       {!record && <Button variant="ghost" size="icon" aria-label={text.collect} title={text.collect} disabled={record === undefined} onClick={() => onCollect(result)}><Bookmark size={18} aria-hidden="true" /></Button>}
@@ -118,7 +120,7 @@ function Collection({ result, runtime, text, version, onCollect, onOpen, onExcer
     <aside className="lookup-aside">{aside}
     {error ? <p role="alert">{text.readError}: {error} <Button variant="outline" onClick={() => setRetry((value) => value + 1)}>{text.retry}</Button></p>
       : record ? <p role="status">{text.existing} <Button variant="outline" onClick={() => onOpen(record)}>{text.view}</Button></p>
-        : null}</aside></div>;
+        : null}{recent}</aside></div>;
 }
 
 export function RecordOriginal({ reference, runtime, text, title }: {
@@ -129,7 +131,7 @@ export function RecordOriginal({ reference, runtime, text, title }: {
   useEffect(() => {
     let cancelled = false;
     setResult(undefined); setError(undefined);
-    void runtime.lookupDictionary(reference.lookup_key, reference.dictionary_id ?? 'builtin').then((value) => { if (!cancelled) setResult(value); })
+    void runtime.lookupDictionary(reference.lookup_key, reference.dictionary_id ?? 'builtin', 'exact-only').then((value) => { if (!cancelled) setResult(value); })
       .catch((cause: unknown) => { if (!cancelled) setError(dictionaryFailure(cause)); });
     return () => { cancelled = true; };
   }, [runtime, reference.lookup_key, reference.dictionary_id]);
@@ -187,7 +189,7 @@ function DictionaryTabStatus({ tabs, text, onSelect, children }: {
   </>;
 }
 
-export function DictionaryPanel({ runtime, text, notebookText, version, onCollect, onOpen, onExcerpt, beforeSearch, preserveExcerpt, locale, initial, request, onConjugation, onQuery }: {
+export function DictionaryPanel({ runtime, text, notebookText, version, onCollect, onOpen, onExcerpt, beforeSearch, preserveExcerpt, locale, initial, request, onConjugation, onQuery, onApproximate }: {
   readonly runtime: RuntimeAdapter; readonly text: Messages['dictionary'];
   readonly notebookText: NotebookText; readonly version: number;
   readonly onCollect: (result: DictionaryLookup) => void; readonly onOpen: (record: VocabularyRecord) => void; readonly onExcerpt: (result: DictionaryLookup, record: VocabularyRecord | null) => void;
@@ -195,10 +197,14 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
   readonly locale: Locale; readonly initial?: DictionaryView; readonly onConjugation: (view: ConjugationView) => void;
   readonly request?: { readonly key: string };
   readonly onQuery: (key: string) => void;
+  readonly onApproximate: (value: boolean) => void;
 }) {
   const tabs = useDictionaryTabs(runtime, initial);
   useEffect(() => { onQuery(tabs.query); }, [tabs.query, onQuery]);
   const { result } = tabs;
+  useEffect(() => { onApproximate(!!result?.entries.length && result.match_kind === 'approximate'); }, [result, onApproximate]);
+  useEffect(() => () => onApproximate(false), [onApproximate]);
+  const history = useRecentLookups(runtime, result);
   const [previous, setPrevious] = useState(() => initial?.conjugation);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => { if (initial) panel.current?.querySelector<HTMLHeadingElement>(`[data-ordinal="${initial.ordinal}"] h3`)?.focus(); }, [initial]);
@@ -206,17 +212,27 @@ export function DictionaryPanel({ runtime, text, notebookText, version, onCollec
     if (!request || tabs.catalogLoading || tabs.catalogError) return;
     setPrevious(undefined); void tabs.search(request.key);
   }, [request, tabs.catalogLoading, tabs.catalogError]);
+  const recent = <RecentLookups history={history} locale={locale} onSelect={(headword) => beforeSearch(() => {
+    setPrevious(undefined); void tabs.search(headword);
+  })} />;
+  const empty = <div className="lookup-layout"><div className="lookup-reading" /><aside className="lookup-aside">{recent}</aside></div>;
   return <div className="dictionary" ref={panel}>
+    {!tabs.query && empty}
     <DictionaryTabStatus tabs={tabs} text={text} onSelect={(id) => { const select = () => { void tabs.select(id); }; if (preserveExcerpt) select(); else beforeSearch(select); }}>
     {result && <>
+      {result.match_kind === 'approximate' && result.approximate_candidates.length > 1 && <div className="dictionary-candidates" role="group" aria-label={text.candidates}>
+        {result.approximate_candidates.map((key) => <Button variant="outline" key={key} lang="fr" aria-pressed={result.entries[0]?.key === key}
+          onClick={() => beforeSearch(() => { void tabs.chooseCandidate(key); })}>{key}</Button>)}
+      </div>}
       <DictionaryLemmas runtime={runtime} locale={locale} query={tabs.query} dictionaryId={tabs.selected} sourceVersion={result.sha256}
         onChoose={(headword, view) => beforeSearch(() => { setPrevious(view); void tabs.search(headword, tabs.selected); })} />
-      <Collection key={`${tabs.query}:${tabs.selected}`} result={result} runtime={runtime} text={notebookText} version={version}
-      onCollect={onCollect} onOpen={onOpen} onExcerpt={onExcerpt}
+      <Collection key={`${tabs.query}:${tabs.selected}:${result.entries[0]?.key ?? ''}`} result={result} runtime={runtime} text={notebookText} version={version}
+      onCollect={onCollect} onOpen={onOpen} onExcerpt={onExcerpt} recent={recent}
       aside={<DictionaryMetadata result={result} text={text} navigation={{ runtime, locale, previous, onOpen: onConjugation }} />}>
       <section className="dictionary-original" aria-label={notebookText.original}>
         <DictionaryResults result={result} text={text} title={notebookText.original} metadata={false} runtime={runtime} />
       </section></Collection></>}
+    {!result && empty}
     </DictionaryTabStatus>
   </div>;
 }

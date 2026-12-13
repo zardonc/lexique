@@ -1,0 +1,307 @@
+{
+  "platform": "Windows 11 Home 10.0.26300 x64",
+  "final_integrated_source_sha": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a",
+  "commands": [
+    {
+      "command": "pnpm rust:fmt",
+      "exit": 0,
+      "seconds": 2.8435522,
+      "source": "4c9a7886b9254391448d28b66829341b08c1904e"
+    },
+    {
+      "command": "pnpm rust:check",
+      "exit": 0,
+      "seconds": 91.008372,
+      "source": "4c9a7886b9254391448d28b66829341b08c1904e"
+    },
+    {
+      "command": "pnpm rust:test:build",
+      "exit": 0,
+      "seconds": 61.6010186,
+      "source": "4c9a7886b9254391448d28b66829341b08c1904e"
+    },
+    {
+      "command": "pnpm test:desktop:lib",
+      "exit": 0,
+      "seconds": 263.04964,
+      "source": "4c9a7886b9254391448d28b66829341b08c1904e"
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec node e2e/native-approximate-check.mjs behavior ../../target/issue-253/package-fixed/Lexique-0.1.0-beta.2-windows-x64-portable ../../target/release/lexique-desktop.exe ../../target/issue-253/native-behavior-08 e2e/fixtures/mdx/verbs.mdx",
+      "exit": 0,
+      "seconds": 22.1994215,
+      "source": "002aba5731ecbf56aef109718251fc9ec58c7d2e"
+    },
+    {
+      "command": "RUST_TEST_NOCAPTURE=1 pnpm test:rust",
+      "exit": 0,
+      "seconds": 60.1122517,
+      "source": "47ea27e218b0e4ee7099f1ddd805a67c3490c421"
+    },
+    {
+      "command": "pnpm lint",
+      "exit": 0,
+      "seconds": 8.1161692,
+      "source": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a"
+    },
+    {
+      "command": "pnpm typecheck",
+      "exit": 0,
+      "seconds": 17.7398241,
+      "source": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a"
+    },
+    {
+      "command": "pnpm build",
+      "exit": 0,
+      "seconds": 25.3294263,
+      "source": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a"
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec playwright test --config ../../target/issue-253/playwright.config.mjs learning-layout.spec.ts ui-theme-polish.spec.ts -g \"neo_ink learning views fit 1180px|one dictionary action selects\" --workers=1 --reporter=list",
+      "exit": 0,
+      "seconds": 13.0468918,
+      "source": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a"
+    },
+    {
+      "command": "pnpm --filter @lexique/desktop exec playwright test --config ../../target/issue-253/playwright.config.mjs",
+      "exit": 0,
+      "seconds": 640.1438556,
+      "source": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a"
+    }
+  ],
+  "native_commands": [
+    {
+      "name": "native-behavior-08",
+      "command": [
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2\\apps\\desktop\\e2e\\native-approximate-check.mjs",
+        "behavior",
+        "../../target/issue-253/package-fixed/Lexique-0.1.0-beta.2-windows-x64-portable",
+        "../../target/release/lexique-desktop.exe",
+        "../../target/issue-253/native-behavior-08",
+        "e2e/fixtures/mdx/verbs.mdx"
+      ],
+      "exit": 0,
+      "binary_sha256": "95d5168c09673e4bcfe1b4c3d4f4169c0994014188704fc9b6e67fe365cf6a7c",
+      "hard_timeout_seconds": 60,
+      "result": "target/issue-253/native-behavior-08/approximate-results.json",
+      "cleanup": "target/issue-253/native-behavior-08/cleanup.json"
+    },
+    {
+      "name": "native-backup-green",
+      "command": [
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2\\apps\\desktop\\e2e\\native-approximate-check.mjs",
+        "backup",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/issue-253/package-fixed/Lexique-0.1.0-beta.2-windows-x64-portable",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/release/lexique-desktop.exe",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/issue-253/native-backup-green"
+      ],
+      "exit": 0,
+      "binary_sha256": "95d5168c09673e4bcfe1b4c3d4f4169c0994014188704fc9b6e67fe365cf6a7c",
+      "hard_timeout_seconds": 60,
+      "result": "target/issue-253/native-backup-green/approximate-results.json",
+      "cleanup": "target/issue-253/native-backup-green/cleanup.json"
+    },
+    {
+      "name": "native-latency-05",
+      "command": [
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2\\apps\\desktop\\e2e\\native-dictionary-latency.mjs",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/issue-253/package-fixed/Lexique-0.1.0-beta.2-windows-x64-portable",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/release/lexique-desktop.exe",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/release/conjugation",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/release/frequency",
+        "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-bcf6f167-4064bd5e113df6b2/target/issue-253/native-latency-05",
+        "C:/Users/inthe/.t3/scratch/lexique-spec-248/corpora/larousse.mdx",
+        "C:/Users/inthe/.t3/scratch/lexique-spec-248/corpora/robert.mdx"
+      ],
+      "exit": 0,
+      "binary_sha256": "95d5168c09673e4bcfe1b4c3d4f4169c0994014188704fc9b6e67fe365cf6a7c",
+      "hard_timeout_seconds": 60,
+      "result": "target/issue-253/native-latency-05/result.json",
+      "cleanup": "target/issue-253/native-latency-05/cleanup.json"
+    }
+  ],
+  "fixture_guards": {
+    "command": "pnpm test:native:fixtures",
+    "exit": 0,
+    "passed": 2,
+    "skipped": 0,
+    "milliseconds": 3506.6865,
+    "log": "target/issue-253/evidence/fixture-green.log"
+  },
+  "rust": {
+    "passed": 412.0,
+    "failed": 0.0,
+    "ignored": 0.0,
+    "result_groups": 47,
+    "completed_phases": [
+      "Rust test finished: preflight_24-bc622a493b723a34.exe in 1.94s",
+      "Rust test finished: lexique_sync-47b86f5f36359e73.exe in 0.38s",
+      "Rust test finished: lexique_core-88f95fed894a7849.exe in 0.58s",
+      "Rust test finished: remote-891542f1fed7f2a6.exe in 0.75s",
+      "Rust test finished: commits-13cde487f5d64995.exe in 0.90s",
+      "Rust test finished: protocol-822f65e274b98cf8.exe in 0.47s",
+      "Rust test finished: scheduling-6d46723e94f7440e.exe in 0.30s",
+      "Rust test finished: lexique_storage-9a5581b762e2c36b.exe in 1.04s",
+      "Rust test finished: boundaries-0a395a047de542ca.exe in 2.63s",
+      "Rust test finished: note_interchange-d26d8186af815913.exe in 1.71s",
+      "Rust test finished: vocabulary-faa532755788004a.exe in 3.20s",
+      "Rust test finished: review_audio_demand-c47194b9425c6ce5.exe in 1.18s",
+      "Rust test finished: speech_demand-5cfa7ff30728b0bd.exe in 2.01s",
+      "Rust test finished: snapshot_import-a5cfad2bb224b83f.exe in 3.89s",
+      "Rust test finished: queue_cache-688ab46429b92347.exe in 8.44s",
+      "Rust test finished: sync_engine-a80e705e3b214b0f.exe in 17.71s",
+      "Rust test finished: note_export-6398594e8b320de4.exe in 1.40s",
+      "Rust test finished: learning_snapshot-d59b46a1b406fc83.exe in 2.89s",
+      "Rust test finished: review-7b7de8357bc08b2f.exe in 4.26s",
+      "Rust test finished: grammar_import_batch-017da0ac7caae843.exe in 1.36s",
+      "Rust test finished: translation_preferences-352dab62186dbde7.exe in 1.51s",
+      "Rust test finished: sync_recovery-6bc379c61f43a084.exe in 2.51s",
+      "Rust test finished: storage-a58f8bca0c15ccf7.exe in 1.54s",
+      "Rust test finished: grammar_exchange-7f6c3c9ae3b17665.exe in 2.96s",
+      "Rust test finished: recent_lookups-916baf9c3c3c0cc1.exe in 1.36s",
+      "Rust test finished: sync_remote-d07c83629bacbb0a.exe in 10.94s",
+      "Rust test finished: selected_audio-d7e83d745af19b41.exe in 2.50s",
+      "Rust test finished: speech-bd597a9e07899b5d.exe in 1.60s",
+      "Rust test finished: review_scope_undo-460a86ac0547a266.exe in 1.29s",
+      "Rust test finished: snapshot_admission-9e2058eb347484a4.exe in 3.51s",
+      "Rust test finished: review_scope-fb9f67c55543f876.exe in 2.32s",
+      "Rust test finished: speech_work-31f2cc66c403d0ee.exe in 38.42s",
+      "Rust test finished: interface-c36e92e2f4719401.exe in 1.22s",
+      "Rust test finished: grammar_notes-863e38179f7a50f5.exe in 2.56s",
+      "Rust test finished: grammar_import-b46524d20e2cb61b.exe in 1.53s",
+      "Rust test finished: dictionary_catalog-3833a2e020cac18e.exe in 1.67s",
+      "Rust test finished: lexique_dictionary-55c67fa0a41d36de.exe in 1.74s",
+      "Rust test finished: mdx-6ded2a7a31aa18c7.exe in 1.26s",
+      "Rust test finished: sync_storage-88bd6cab60fab234.exe in 2.61s",
+      "Rust test finished: lookup-a092f8f5368124e6.exe in 1.07s",
+      "Rust test finished: frequency-391bb54207eb3c68.exe in 1.09s",
+      "Rust test finished: core_pilot-f0c5c07ae2a47282.exe in 5.64s",
+      "Rust test finished: conjugation-d0008835d4a0d082.exe in 7.50s",
+      "Rust test finished: cargo in 2.46s"
+    ],
+    "source": "47ea27e218b0e4ee7099f1ddd805a67c3490c421",
+    "command_wall_seconds": 60.1122517,
+    "hard_execution_limit_seconds": 60,
+    "v03_samples": 9,
+    "v03_all_contended": true,
+    "v03_max_transaction_ms": 60.466100000000004,
+    "v03_max_writer_ms": 94.9121
+  },
+  "desktop": {
+    "partitions": 9,
+    "passed": 291.0,
+    "failed": 0.0,
+    "ignored": 4.0,
+    "tests": [
+      {
+        "passed": 221,
+        "failed": 0,
+        "ignored": 2,
+        "seconds": 44.29
+      },
+      {
+        "passed": 7,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 12.01
+      },
+      {
+        "passed": 22,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 6.81
+      },
+      {
+        "passed": 19,
+        "failed": 0,
+        "ignored": 1,
+        "seconds": 16.16
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 9.94
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 4.19
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 6.94
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "seconds": 12.65
+      },
+      {
+        "passed": 18,
+        "failed": 0,
+        "ignored": 1,
+        "seconds": 19.07
+      }
+    ],
+    "ignored_entries": [
+      "google_drive::oauth::compiled_default_resolves_without_runtime_configuration",
+      "translation_deepl::tests::native_translation_host",
+      "restore_tests::restore_interruption_child",
+      "recovery_tests::recovery_interruption_child"
+    ]
+  },
+  "limitations": [
+    "Windows x64 existing WebView2 environment only",
+    "No macOS, ARM64, clean-machine, whole-machine offline, cloud two-device, speech-model or release acceptance",
+    "Instrumented large MDX native renderer fault at RTSSHooks64.dll + 0x1490AF; actual raw-CDP import and queries passed; user RTSS unchanged"
+  ],
+  "retained_integrated_regression": {
+    "source": "002aba5731ecbf56aef109718251fc9ec58c7d2e",
+    "exit": 1,
+    "passed": 751,
+    "failed": 29,
+    "skipped": 0,
+    "duration_ms": 675255.636,
+    "report": "target/issue-253/evidence/e2e-report-integration-red.json",
+    "artifacts": "target/issue-253/evidence/e2e-results-integration-red",
+    "log": "target/issue-253/evidence/e2e-integration-red.log"
+  },
+  "retained_fixture_regression": {
+    "source": "47ea27e218b0e4ee7099f1ddd805a67c3490c421",
+    "exit": 1,
+    "passed": 773,
+    "failed": 7,
+    "skipped": 0,
+    "duration_ms": 638345.931,
+    "report": "target/issue-253/evidence/e2e-report-fixture-red.json",
+    "artifacts": "target/issue-253/evidence/e2e-results-fixture-red",
+    "log": "target/issue-253/evidence/e2e-fixture-red.log"
+  },
+  "playwright": {
+    "source_sha": "e2dd5c01d4a074e43af41ddbc063bc5abed1462a",
+    "passed": 780,
+    "failed": 0,
+    "skipped": 0,
+    "flaky": 0,
+    "duration_ms": 638535.3979999999,
+    "report": "target/issue-253/evidence/e2e-report.json",
+    "log": "target/issue-253/evidence/e2e-full.log",
+    "artifacts": "target/issue-253/evidence/e2e-results",
+    "port": 1445,
+    "workers": 3
+  },
+  "documentation": {
+    "command": "pnpm test:docs",
+    "exit": 0,
+    "documents": 651,
+    "local_links": 4928,
+    "skipped_local_links": 618,
+    "log": "target/issue-253/evidence/docs-final.log",
+    "scope": "documentation closeout over the final integrated source; runtime and tests unchanged"
+  }
+}

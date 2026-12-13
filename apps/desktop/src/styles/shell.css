@@ -30,7 +30,9 @@
 .topbar { min-height: 64px; padding: 10px 20px; gap: 8px 28px; background: transparent; border: 0; }
 .interface-preferences-state p { margin: 0; line-height: 18px; }
 .interface-preferences-state:has(p:empty):not(:has([role='alert'])) { display: none; }
-.command-bar { display: flex; flex: 1; min-width: 0; max-width: 780px; margin-inline: auto; align-items: center; justify-content: center; gap: 8px; }
+.command-bar { display: flex; flex-wrap: wrap; flex: 1; min-width: 0; max-width: 780px; margin-inline: auto; align-items: center; justify-content: center; gap: 8px; }
+.command-bar .command-capsule { flex: 1; }
+.command-bar .approximate-result { flex-basis: 100%; margin: 0; padding-inline: 14px; font-size: 12px; color: var(--lx-primary); }
 .command-capsule { display: grid; grid-template-columns: minmax(0, 1fr) 44px 66px; align-items: center; gap: 6px; width: min(620px, 100%); min-width: 0; padding: 0; background: transparent; border: 0; box-shadow: none; }
 .command-capsule input { min-height: 44px; padding-inline: 14px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-pill); background: var(--lx-surface-low); }
 .command-capsule input:focus, .translation-source textarea:focus { border-color: var(--lx-primary); outline: none; }

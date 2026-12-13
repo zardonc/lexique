@@ -12,12 +12,12 @@ const queue = { queue: { cards: [{ id: 1, vocabulary_id: record.id, kind: 'recog
 
 for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
   for (const width of [1180, 360]) {
-    test(`${theme} learning views fit ${width}px and preserve drafts on list return`, async ({ page }, testInfo) => {
+    test(`${theme} learning views fit ${width}px and preserve drafts on list return`, async ({ page, baseURL }, testInfo) => {
       await page.setViewportSize({ width, height: width === 360 ? 600 : 800 });
       await nativeFixture(page, { interface_preferences: [{ value: { locale: 'zh', theme } }], vocabulary_list: [{ value: [record] }],
         grammar_list: [{ value: [grammar] }], review_queue: [{ value: queue }] });
       const external: string[] = [];
-      page.on('request', (request) => { if (/^https?:/.test(request.url()) && !request.url().startsWith('http://127.0.0.1:1420')) external.push(request.url()); });
+      page.on('request', (request) => { if (/^https?:/.test(request.url()) && !request.url().startsWith(`${baseURL}/`)) external.push(request.url()); });
       await page.goto('/'); await page.locator('.sidebar [data-page="2"]').click();
       await page.locator('.vocabulary-list button').click();
       const detail = page.locator('.notebook-detail');

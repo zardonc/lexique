@@ -57,7 +57,7 @@ pnpm test:tooling        # 原生目录准入、构建参数传递与隔离打�
 pnpm test:speech:cleanup # Windows 缓存清理；需设置 LEXIQUE_TEST_EXECUTABLE
 cargo test --locked --release -p lexique-desktop --test speech_cache --lib --no-run
 pnpm test:speech:cache   # Windows 缓存发布 / 并发 / 重解析点；执行硬限 60 秒
-pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序八次执行测试，每次硬限 60 秒
+pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序九次执行测试，每次硬限 60 秒
 ```
 
 GitHub Actions 的 `scaffold checks` 在 PR（含草稿）创建、重新打开或收到新提交时自动运行。合并或直接推送到 `main` 后，CI 检查 `main` 上的新提交。尚未开 PR 的分支可手动运行 `scaffold checks`。详见 [CI 工作流](../.github/workflows/ci.yml)。
@@ -80,7 +80,7 @@ gh workflow run release.yml --repo zardonc/lexique --ref main -f release_tag=v0.
 
 已有 portable 交付会被保留；再次交付可运行 `pnpm desktop:portable --output-dir <新目录>`。构建入口会在最终进程边界追加 Cargo 的 `--locked`，无需经 pnpm 手动传递分隔符。
 
-文档检查与 #24 设计验证共用格式及链接规则，检查 Git 跟踪的 Markdown。`vendor/` 与 `.gitattributes` 标注 `-text` 的原样许可保持上游格式；`target/`、`.tooling/` 的本机证据链接及 `AGENTS.md` 的可选环境指针单独计数。CI 独立运行文档检查及其回归；Windows portable job 预编译缓存和桌面库测试后分别执行；缓存测试有 60 秒硬限，桌面库全套按其余测试、备份测试、普通恢复测试、三项强制退出循环测试各自独立执行、回滚强制退出循环测试及独立启动／原始文件恢复测试分为八次顺序执行，每次显式单线程并保持 60 秒硬限。
+文档检查与 #24 设计验证共用格式及链接规则，检查 Git 跟踪的 Markdown。`vendor/` 与 `.gitattributes` 标注 `-text` 的原样许可保持上游格式；`target/`、`.tooling/` 的本机证据链接及 `AGENTS.md` 的可选环境指针单独计数。CI 独立运行文档检查及其回归；Windows portable job 预编译缓存和桌面库测试后分别执行；缓存测试有 60 秒硬限，桌面库全套按其余测试、词典恢复域测试、备份测试、普通恢复测试、三项强制退出循环测试各自独立执行、回滚强制退出循环测试及独立启动／原始文件恢复测试分为九次顺序执行，每次显式单线程并保持 60 秒硬限。
 
 2026-11-15 UTC，Windows x64 桌面库八分区共 95 个条目各选一次，93 通过，两个中断子进程入口按用途忽略；原有 94 个条目全部保留，新增原始恢复回退门禁回归。完整名单、时限与实际结果见 [#68 验证记录](evidence/issue-68/README.md)。
 
