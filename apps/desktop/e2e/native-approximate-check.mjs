@@ -45,6 +45,20 @@ async function behavior() {
   await expect(page.locator('.lookup-aside .recent-lookups')).toContainText('还没有最近查询记录。');
   const sources = await importFiles(inputs);
   assert.ok(sources.length > 0, 'Use an actual custom MDX');
+  const canonical = sources.find(source => basename(source.input) === 'canonical-source-key.mdx');
+  if (canonical) {
+    for (const key of ['école', 'e\u0301cole']) {
+      for (const allow_approximate of [true, false]) {
+        const result = await invoke('dictionary_lookup', { key, dictionary_id: canonical.id, allow_approximate });
+        assert.equal(result.match_kind, 'exact'); assert.deepEqual(result.approximate_candidates, []);
+        assert.equal(result.entries.length, 2);
+        assert.ok(result.entries.every(entry => entry.key === 'e\u0301cole'));
+      }
+    }
+    const strict = await invoke('dictionary_lookup', { key: 'ecole', dictionary_id: canonical.id, allow_approximate: false });
+    assert.equal(strict.entries.length, 0);
+    evidence.checks.push('NFC queries match decomposed MDX keys exactly without widening strict identity');
+  }
   for (const id of ['builtin-core', 'builtin', 'builtin-fra-eng', sources[0].id]) {
     const exact = await invoke('dictionary_lookup', { key: 'être', dictionary_id: id });
     const approximate = await invoke('dictionary_lookup', { key: 'ETRE', dictionary_id: id });

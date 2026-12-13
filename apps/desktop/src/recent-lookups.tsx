@@ -20,7 +20,7 @@ export function useRecentLookups(runtime: RuntimeAdapter, result?: DictionaryLoo
     let cancelled = false;
     const headword = result?.entries[0]?.key;
     queue.current = queue.current.then(async () => {
-      if (cancelled) return;
+      // Persist displayed headwords even when this view has changed or unmounted.
       try {
         const values = await runtime.recentLookups(headword);
         if (!cancelled) { setHeadwords(values); setError(''); }

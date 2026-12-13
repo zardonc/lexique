@@ -24,6 +24,37 @@ fn written_dictionary(name: &str, entries: &[(&str, &str)]) -> Dictionary {
 }
 
 #[test]
+fn mdx_canonically_equivalent_source_keys_are_exact_in_interactive_and_strict_lookup() {
+    let decomposed = "e\u{301}cole";
+    let dictionary = written_dictionary(
+        "canonical-source-key.mdx",
+        &[(decomposed, "<p>first</p>"), (decomposed, "<p>second</p>")],
+    );
+    for query in ["école", decomposed, " école "] {
+        for mode in [LookupMode::ExactThenApproximate, LookupMode::ExactOnly] {
+            let result = dictionary.lookup_with_options(query, mode).unwrap();
+            assert_eq!(result.match_kind, lexique_dictionary::MatchKind::Exact);
+            assert!(result.approximate_candidates.is_empty());
+            assert_eq!(result.entries.len(), 2);
+            assert!(result.entries.iter().all(|entry| entry.key == decomposed));
+            assert_eq!(result.entries[0].html.as_deref(), Some("<p>first</p>"));
+            assert_eq!(result.entries[1].html.as_deref(), Some("<p>second</p>"));
+            assert_ne!(result.entries[0].ordinal, result.entries[1].ordinal);
+        }
+    }
+    for query in ["ecole", "ÉCOLE"] {
+        let strict = dictionary
+            .lookup_with_options(query, LookupMode::ExactOnly)
+            .unwrap();
+        assert!(strict.entries.is_empty());
+        assert_eq!(
+            dictionary.lookup(query).unwrap().match_kind,
+            lexique_dictionary::MatchKind::Approximate
+        );
+    }
+}
+
+#[test]
 fn mdx_approximation_reports_a_control_character_in_a_source_key_as_corrupt() {
     for (name, key, query) in [
         ("minimal-control-key.mdx", "\ta", "a"),

@@ -141,13 +141,17 @@ impl Dictionary {
             .map_err(|error| failure(error.code, "MDX folded keys", &error.message))
     }
 
-    fn approximate_candidates(&self, key: &str) -> Result<Vec<String>, DictionaryError> {
+    fn folded_matches(&self, key: &str) -> Result<&[(String, KeyOrdinal)], DictionaryError> {
         let folded = crate::matching::fold_query(key);
         let index = self.folded_keys()?;
         let start = index.partition_point(|(value, _)| value < &folded);
         let end = index.partition_point(|(value, _)| value <= &folded);
+        Ok(&index[start..end])
+    }
+
+    fn approximate_candidates(&self, key: &str) -> Result<Vec<String>, DictionaryError> {
         let mut candidates = BTreeSet::new();
-        for (_, ordinal) in &index[start..end] {
+        for (_, ordinal) in self.folded_matches(key)? {
             let candidate = self
                 .file
                 .key_at(*ordinal)
@@ -172,36 +176,57 @@ impl Dictionary {
     ) -> Result<Lookup, DictionaryError> {
         validate_query(key)?;
         let normalized: String = key.trim().nfc().collect();
-        let mut matches = self
+        let mut ordinals: Vec<_> = self
             .file
             .locate(&normalized)
             .map_err(parser_error)?
-            .filter(|matches| matches.basis() == MatchBasis::RawExact);
-        if matches.is_none() && normalized != key.trim() {
-            matches = self
-                .file
-                .locate(key.trim())
-                .map_err(parser_error)?
-                .filter(|matches| matches.basis() == MatchBasis::RawExact);
+            .filter(|matches| matches.basis() == MatchBasis::RawExact)
+            .map(|matches| matches.iter().collect())
+            .unwrap_or_default();
+        if ordinals.is_empty() {
+            for (_, ordinal) in self.folded_matches(&normalized)? {
+                let candidate = self
+                    .file
+                    .key_at(*ordinal)
+                    .map_err(parser_error)?
+                    .ok_or_else(|| failure("corrupt", "MDX key", "indexed ordinal is absent"))?;
+                if candidate.key().nfc().eq(normalized.chars()) {
+                    validate_query(candidate.key())
+                        .map_err(|error| failure("corrupt", "MDX key", error.message))?;
+                    ordinals.push(*ordinal);
+                    if ordinals.len() > 200 {
+                        return Err(failure(
+                            "limit",
+                            "MDX response",
+                            "maximum 200 matching records",
+                        ));
+                    }
+                }
+            }
         }
         let mut approximate_candidates = Vec::new();
-        if matches.is_none() && mode == LookupMode::ExactThenApproximate {
+        if ordinals.is_empty() && mode == LookupMode::ExactThenApproximate {
             approximate_candidates = self.approximate_candidates(&normalized)?;
             if let Some(candidate) = approximate_candidates.first() {
-                matches = self.file.locate(candidate).map_err(parser_error)?;
+                ordinals = self
+                    .file
+                    .locate(candidate)
+                    .map_err(parser_error)?
+                    .map(|matches| matches.iter().collect())
+                    .unwrap_or_default();
             }
         }
         let mut entries = Vec::new();
         let mut bytes: usize = approximate_candidates.iter().map(String::len).sum();
-        if let Some(matches) = matches {
-            if matches.len() > 200 {
+        if !ordinals.is_empty() {
+            if ordinals.len() > 200 {
                 return Err(failure(
                     "limit",
                     "MDX response",
                     "maximum 200 matching records",
                 ));
             }
-            for ordinal in matches.iter() {
+            for ordinal in ordinals {
                 let entry = self
                     .file
                     .entry_at(ordinal)

@@ -1,6 +1,38 @@
 import { expect, test } from '@playwright/test';
 import { collect, dictionary, nativeFixture } from './native-fixture';
 
+for (const change of ['query', 'candidate', 'navigation'] as const) {
+  test(`displayed headwords survive ${change} while an earlier history operation is pending`, async ({ page }) => {
+    const first = { ...dictionary, match_kind: 'approximate', approximate_candidates: ['péché', 'pêche'],
+      entries: [{ ...dictionary.entries[0], key: 'péché' }] };
+    const second = { ...dictionary, entries: [{ ...dictionary.entries[0], key: 'pêche' }] };
+    await nativeFixture(page, { dictionary_recent_lookups: [{ value: [], gate: 'history-read' }, { value: ['pêche', 'péché'] }],
+      dictionary_lookup: [{ value: first }, { value: second }] });
+    await page.goto('/');
+    await expect.poll(() => page.evaluate(() => window.testNative.calls.filter(
+      (call) => call.command === 'dictionary_recent_lookups').length)).toBe(1);
+    await page.locator('#dictionary-key').fill('peche');
+    await page.locator('#dictionary-key').press('Enter');
+    await expect(page.locator('.dictionary-entry h3')).toHaveText('péché');
+    if (change === 'candidate') {
+      await page.getByRole('group', { name: '近似词头', exact: true }).getByRole('button', { name: 'pêche', exact: true }).click();
+    } else if (change === 'query') {
+      await page.locator('#dictionary-key').fill('pêche');
+      await page.locator('#dictionary-key').press('Enter');
+    } else {
+      await page.locator('.sidebar [data-page="1"]').click();
+      await expect(page.locator('.recent-lookups')).toHaveCount(0);
+    }
+    if (change !== 'navigation') await expect(page.locator('.dictionary-entry h3')).toHaveText('pêche');
+    await page.evaluate(() => window.testNative.release('history-read'));
+    await expect.poll(() => page.evaluate(() => window.testNative.calls.filter(
+      (call) => call.command === 'dictionary_recent_lookups' && call.args?.headword).map((call) => call.args?.headword)))
+      .toEqual(change === 'navigation' ? ['péché'] : ['péché', 'pêche']);
+    if (change !== 'navigation') await expect(page.getByRole('region', { name: '最近查询', exact: true }).getByRole('button'))
+      .toHaveText(['pêche', 'péché']);
+  });
+}
+
 test('lookup sidebar shows an empty history before the first search', async ({ page }) => {
   await nativeFixture(page, { dictionary_recent_lookups: [{ value: [] }] });
   await page.goto('/');
