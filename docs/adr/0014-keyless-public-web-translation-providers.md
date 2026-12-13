@@ -1,6 +1,6 @@
 # 翻译模块通过固定公开网页接口接入免凭据的微软与 Google 翻译
 
-2026-12-12。Lexique 桌面端翻译模块在保留既有[凭据翻译服务](../../GLOSSARY.md)（DeepL、OpenAI 兼容服务）的基础上，新增微软翻译（`microsoft`：微软翻译 / `Microsoft Translate` / `Microsoft Traducteur`）与 Google 翻译（`google`：Google 翻译 / `Google Translate` / `Google Traduction`）两项[免凭据翻译服务](../../GLOSSARY.md)，直接调用第三方固定官方 HTTPS 公开网页翻译接口，无需登录、不要求用户申请 API 密钥，也不开放自定义镜像 URL。本记录仅固定已确认的设计决策，对应代码与运行验收尚待后续实施。
+2026-12-12。Lexique 桌面端翻译模块在保留既有[凭据翻译服务](../../GLOSSARY.md)（DeepL、OpenAI 兼容服务）的基础上，新增微软翻译（`microsoft`：微软翻译 / `Microsoft Translate` / `Microsoft Traducteur`）与 Google 翻译（`google`：Google 翻译 / `Google Translate` / `Google Traduction`）两项[免凭据翻译服务](../../GLOSSARY.md)，直接调用第三方固定官方 HTTPS 公开网页翻译接口，无需登录、不要求用户申请 API 密钥，也不开放自定义镜像 URL。2026-12-13 集成分支已实现本记录的行为；实际构建、原生、真实网络及平台门槛见 [#259 证据](../evidence/issue-259/README.md)。
 
 微软路径采用 Bing 网页翻译流程：先向 `https://www.bing.com/translator` 发起 GET 请求提取匿名防滥用参数与会话 Cookie，再向同一主机提交 `/ttranslatev3`；过程中仅允许 `www.bing.com` 与 `cn.bing.com` 之间的 HTTPS 白名单有限跳转（最多 3 跳），并将匿名会话参数与 Cookie 仅缓存在进程内存中（不落盘、不写日志，过期或被拒时自动刷新一次）。Google 路径通过 POST 表单编码调用 `https://translate.googleapis.com/translate_a/single`（`client=gtx`、`dt=t`，拒绝重定向）。为使系统代理配置生效，桌面端 `reqwest` 启用 `system-proxy` 特性。
 
@@ -18,4 +18,4 @@
 - **统一语言与分片契约**：两项服务沿用 `auto / fr / zh-CN / en`、自动检测与非法语目标同语时回退译向 `fr`、仅输出保留段落换行的纯译文，以及 5,000 字符上限。超长文本在后端按段落／句子边界顺序分片（Bing 约 1,000 字／片，Google 约 4,000 字／片），首片锁定检测语言与最终目标语言后通过既有 `translation-progress` 的 `delta` 事件逐片推送；中途失败保留已译片段并触发既有「译文不完整，请重试」与重试机制，遵循统一取消与超时控制（单请求 30 s、多片总超时 90 s、测试连接 15 s）。
 - **独立错误归类**：新增 `service_blocked_or_unavailable` 错误码（中／英／法三语），用于免凭据服务的 401/403/CAPTCHA 拦截，避免误报需要检查 API 密钥的 `auth_failed`；`429` 仍归入 `quota_or_rate_limited`，结构变化归入 `invalid_response`，网络／超时归入 `network_or_timeout`。
 - **存储与降级边界**：`crates/storage` 的 `TranslationPreferences` 仅扩展 `TranslationProvider` 枚举（新增 `microsoft`、`google`），不新增顶层 JSON 字段、不提升 SQLite schema 版本，继续排除出学习快照与云端同步并在整库恢复时由 `preserve_translation_preferences` 保留；两项服务不占用系统凭据槽。若用户从新版降级回旧版二进制，须先将当前翻译服务切回 `disabled`、`deepl` 或 `openai_compatible`，否则旧版会因不识别新枚举值而提示已保存的翻译设置损坏。
-- **实施状态**：本 ADR 仅记录已确认的设计决策与边界，对应代码、依赖变更（`reqwest` `system-proxy`）、测试与运行验收留待后续实施阶段完成。
+- **实施状态**：两项适配器、`reqwest` `system-proxy`、五项快捷切换与独立连接测试已在集成分支接入。确定性 loopback、真实服务和 OS 代理证据分别记录；公开网页接口的实测失败及 macOS／干净机器／正式发行门槛见 [#259 验收](../evidence/issue-259/README.md)。
