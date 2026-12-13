@@ -127,26 +127,31 @@ pub(crate) fn client() -> Result<reqwest::Client, &'static str> {
         .map_err(|_| "network_or_timeout")
 }
 
-pub(crate) async fn response(mut response: reqwest::Response) -> Result<Vec<u8>, &'static str> {
+pub(crate) async fn response(response: reqwest::Response) -> Result<Vec<u8>, &'static str> {
     let status = response.status().as_u16();
     match status {
         401 | 403 => return Err("service_blocked_or_unavailable"),
         429 => return Err("quota_or_rate_limited"),
         _ => {}
     }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| "network_or_timeout")? {
-        if bytes.len() + chunk.len() > RESPONSE_LIMIT {
-            return Err("invalid_response");
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = body(response).await?;
     let body = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
     if body.trim_start().starts_with('<') && blocked_message(&body) {
         return Err("service_blocked_or_unavailable");
     }
     if status != 200 {
         return Err("invalid_response");
+    }
+    Ok(bytes)
+}
+
+pub(crate) async fn body(mut response: reqwest::Response) -> Result<Vec<u8>, &'static str> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "network_or_timeout")? {
+        if bytes.len() + chunk.len() > RESPONSE_LIMIT {
+            return Err("invalid_response");
+        }
+        bytes.extend_from_slice(&chunk);
     }
     Ok(bytes)
 }

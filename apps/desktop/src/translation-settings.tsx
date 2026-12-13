@@ -7,7 +7,7 @@ import type { RuntimeAdapter } from './platform/runtime';
 import type { TranslationSettings } from './platform/translation';
 import { translationError } from './translation-errors';
 import { KeylessTranslationSettings } from './translation-keyless-settings';
-import { googleTranslation } from './translation-providers';
+import { googleTranslation, microsoftTranslation } from './translation-providers';
 
 const labels = {
   zh: { title: '服务与密钥', provider: '当前翻译服务', disabled: '未启用', tier: 'DeepL 套餐', url: '服务地址', model: '模型', key: '替换 API 密钥', state: '已保存的密钥状态', missing: '未配置', configured: '已配置', unreadable: '无法读取', clear: '清除密钥', save: '保存服务设置', test: '测试连接', success: '连接成功', saved: '服务设置已保存', preview: '在线翻译设置仅在桌面应用中可用。', failure: '服务设置操作失败' },
@@ -49,9 +49,9 @@ export function TranslationSettingsPanel({ runtime, locale }: { readonly runtime
   }
   return <section className="speech-settings"><h3>{text.title}</h3>
     <label>{text.provider}<select value={preferences.active_provider} disabled={busy} onChange={(event) => {
-      const value = event.target.value; if (value === 'disabled' || value === 'google' || value === 'deepl' || value === 'openai_compatible') setSettings({ ...settings, preferences: { ...preferences, active_provider: value } });
-    }}><option value="disabled">{text.disabled}</option><option value="google">{googleTranslation.names[locale]}</option><option value="deepl">DeepL</option><option value="openai_compatible">{openaiNames[locale]}</option></select></label><Button disabled={busy} onClick={() => void save()}>{locale === 'zh' ? '保存当前翻译服务' : locale === 'fr' ? 'Enregistrer le service actif' : 'Save active service'}</Button>
-    <KeylessTranslationSettings runtime={runtime} locale={locale} preferences={preferences} />{(['deepl', 'openai_compatible'] as const).map((slot) => <fieldset key={slot}><legend>{slot === 'deepl' ? 'DeepL' : openaiNames[locale]}</legend>
+      const value = event.target.value; if (value === 'disabled' || value === 'google' || value === 'microsoft' || value === 'deepl' || value === 'openai_compatible') setSettings({ ...settings, preferences: { ...preferences, active_provider: value } });
+    }}><option value="disabled">{text.disabled}</option><option value="microsoft">{microsoftTranslation.names[locale]}</option><option value="google">{googleTranslation.names[locale]}</option><option value="deepl">DeepL</option><option value="openai_compatible">{openaiNames[locale]}</option></select></label><Button disabled={busy} onClick={() => void save()}>{locale === 'zh' ? '保存当前翻译服务' : locale === 'fr' ? 'Enregistrer le service actif' : 'Save active service'}</Button>
+    {(['microsoft', 'google'] as const).map((provider) => <KeylessTranslationSettings key={provider} provider={provider} runtime={runtime} locale={locale} preferences={preferences} />)}{(['deepl', 'openai_compatible'] as const).map((slot) => <fieldset key={slot}><legend>{slot === 'deepl' ? 'DeepL' : openaiNames[locale]}</legend>
     {slot === 'deepl' ? <label>{text.tier}<select value={preferences.deepl.tier} disabled={busy} onChange={(event) => {
       const value = event.target.value; if (value === 'free' || value === 'pro') setSettings({ ...settings, preferences: { ...preferences, deepl: { tier: value } } });
     }}><option value="free">Free</option><option value="pro">Pro</option></select></label> : <>

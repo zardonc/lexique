@@ -8,6 +8,7 @@ use crate::StorageError;
 pub enum TranslationProvider {
     Disabled,
     Google,
+    Microsoft,
     Deepl,
     OpenaiCompatible,
 }

@@ -127,7 +127,7 @@ test('both services can be configured and tested while translation is disabled',
   const services = page.locator('section').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
   await expect(services.getByLabel('服务地址')).toBeVisible();
   await expect(services.getByLabel('DeepL 套餐')).toBeVisible();
-  await expect(services.getByRole('button', { name: '测试连接' })).toHaveCount(3);
+  await expect(services.getByRole('button', { name: '测试连接' })).toHaveCount(4);
   await services.getByRole('group', { name: 'DeepL', exact: true }).getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/api-free\.deepl\.com.*42/)).toBeVisible();
   await services.getByLabel('服务地址').fill('http://localhost:1234/v1');

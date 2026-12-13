@@ -749,6 +749,24 @@ SQLite 损坏及恢复均显示真实状态并保留学习数据。44 个选定�
 用户反馈语音已在前期验收通过。旧版升级按用户要求跳过，其他平台和正式发布未验收。
 工单 #163／#164 及父项 #78 已关闭；[收尾记录](evidence/d2-closeout/closeout.md)保留工单结果与验证环境归档。
 
+## 微软免凭据翻译（#257）
+
+2026-12-13，微软翻译沿用 Google 的分片、语言锁定、法语回退、增量进度、取消和错误分类边界。
+设置提供独立连接测试、固定主机与公开网页接口说明；翻译页显示 Microsoft 目的主机。
+Bing 匿名参数和 Cookie 仅留在进程内存；GET 最多允许三次官方 HTTPS 域名跳转，
+POST 固定到签发会话的同一主机，整次翻译共用一次过期／拒绝刷新额度，CAPTCHA 直接失败。
+实现见 [Microsoft 适配器](../apps/desktop/src-tauri/src/translation_microsoft.rs)与[翻译输入](translation-inputs.md#微软翻译)。
+
+Windows x64 环回 HTTP 的 19 项检查通过，覆盖参数、Cookie 作用域、跳转上限、会话复用、
+刷新预算、5,000 字语言锁定与法语回退、部分失败、取消及 30 秒请求超时。
+翻译 E2E 88 项通过，包含 Microsoft 三语、三种主题、360／1366px、独立连接测试、重试与迟到结果；
+lint、typecheck、build 和 Rust 格式检查通过。
+[存储偏好矩阵](../crates/storage/tests/translation_preferences.rs)保持默认未启用、学习快照排除和整库恢复保留，
+不新增 schema、顶层偏好字段或凭据槽。
+
+本片未执行 Microsoft 的 Windows WebView2 实际 IPC／重启／备份验收、配置后的 OS 代理实测、
+旧版二进制降级或 macOS 实机检查；快捷切换与最终原生／集成验收分别由 #258、#259 继续完成。
+
 ## 在线翻译、查词与本地语音（#223–#226）
 
 验证源码为 `3fc12e6aa0688b68b05f5823d7f1af03cb32655c`，平台为 Windows x64、真实 WebView2 与隔离合成学习数据。证据根目录为 `C:/Users/inthe/.t3/worktrees/lexique/codex-online-translatio-65ba996360d3899f/target/`；原生批次的 `run-metadata.json` 记录源码快照、平台、二进制与命令。
