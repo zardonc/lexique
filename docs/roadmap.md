@@ -102,6 +102,8 @@ M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验�
 
 2026-12-12：查词与变位近似匹配及查词页最近查询记录的五张垂直切片已在集成分支实现（[#248](https://github.com/zardonc/lexique/issues/248)、[#249](https://github.com/zardonc/lexique/issues/249)–[#253](https://github.com/zardonc/lexique/issues/253)）。Windows x64 当前源码便携包验证四类词典、格式 6 变位、最多 10 条历史及原生重启；真实 Larousse／Robert MDX 的冷／热 IPC 延迟满足 1,500／250 ms 预算，学习快照、整包恢复和同步检查点替换保持本机历史与标准词头身份。既有 M0–M6 范围与公开预发行内容保持；其他平台和正式发行门槛继续单独验收。详见[近似匹配与最近记录规格](approximate-lookup-recent-history-spec.md)、[分片实施计划](approximate-lookup-recent-history-plan.md)与[Windows 验收证据](evidence/issue-253/README.md)。
 
+2026-12-13：翻译模块接入免凭据微软与 Google 翻译服务的设计规格与四张垂直切片子票已确认并发布（[#255](https://github.com/zardonc/lexique/issues/255)、[#256](https://github.com/zardonc/lexique/issues/256)–[#259](https://github.com/zardonc/lexique/issues/259)），当前尚未实施、不改变既有 M0–M6 范围与预发行内容。详见[免凭据翻译服务规格](keyless-translation-providers-spec.md)与[分片实施计划](keyless-translation-providers-plan.md)。
+
 ## v0.1.0-beta.1 当前准备状态
 
 Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。

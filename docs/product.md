@@ -90,6 +90,8 @@ Tauri 2 / TypeScript / Rust / SQLite 为已接受的暂定方案 A。这里选�
 
 2026-12-12 查词与变位近似匹配及查词页最近查询记录已在集成分支实现，并通过 Windows x64 当前源码便携包的原生验收：交互式查词（四类词典来源）与动词变位采用精确优先、忽略大小写与变音符号（并归一法语直／弯撇号）回退的近似匹配，并在共享查询框下方显示近似提示及提供多词头候选切换；查词页右侧辅助侧栏常驻显示最多 10 条本机持久化最近查词记录。历史不进入学习备份或云同步，学习快照导入、整包恢复及同步检查点替换保留目标库本机历史；生词收藏与标准词头身份维持严格精确。此结果不改变当前公开预发行版本范围。详见[近似匹配与最近记录规格](approximate-lookup-recent-history-spec.md)、[分片实施计划](approximate-lookup-recent-history-plan.md)、[Windows 验收证据](evidence/issue-253/README.md)及[#248](https://github.com/zardonc/lexique/issues/248)。
 
+2026-12-13 翻译模块新增免凭据微软与 Google 翻译服务的设计决策、规格与四张垂直切片工单已确认并发布，尚未实施、不改变当前公开预发行版本范围：新增 `microsoft` 与 `google` 两项免凭据翻译服务（固定官方 HTTPS 公开网页接口、启用系统代理、保持新安装默认未启用与零静默回退、支持翻译页五项快捷切换与设置页只读测试连接），详见 [ADR 0014](adr/0014-keyless-public-web-translation-providers.md)、[免凭据翻译服务规格](keyless-translation-providers-spec.md)、[分片实施计划](keyless-translation-providers-plan.md)及[#255](https://github.com/zardonc/lexique/issues/255)。
+
 ## v0.1.0-beta.1 发布准备
 
 发布准备与取词修复已合入 main，不包含 Google Drive 同步分支。Windows x64 便携 Lite／Full、macOS arm64／x64 未签名 Lite／Full DMG 和各平台独立语音 ZIP 已公开预发行。Windows 程序已人工验收，macOS 原生构建与法语 CPU 合成通过 CI，仍需 Mac GUI 和设备验收。Lite 只省略离线语音资源，词典、变位、词频和 OCR 与 Full 相同。固定 `speech-assets-v1` 的 ZIP 保持不可变；应用安装前验证构建固定的 SHA-256，不改写只读应用包。发布工作流仅手动触发，新增 Release 保持 Draft + Pre-release，已有 Release 只补充缺少的资产。详见[发布计划](release-prep-v0.1.0-beta.1.md)。
