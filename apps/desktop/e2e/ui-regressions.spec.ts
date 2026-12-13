@@ -31,9 +31,9 @@ test('editor select and frequency retry provide forty pixel interaction targets'
   await page.goto('/'); await page.locator('.sidebar [data-page="2"]').click();
   const retry = page.getByRole('button', { name: '重试词频', exact: true });
   await expect(retry).toBeVisible();
-  expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  await expect.poll(async () => (await retry.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
   await page.locator('.vocabulary-list button').click();
-  expect((await page.locator('#example-sense').boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  await expect.poll(async () => (await page.locator('#example-sense').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
 });
 
 test('inactive backup panel is absent from the accessibility tree', async ({ page }) => {
