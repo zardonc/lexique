@@ -6,6 +6,18 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[tokio::test]
+#[ignore = "Live Microsoft system-proxy connectivity smoke"]
+async fn live_microsoft_system_proxy_smoke() {
+    let started = Instant::now();
+    let result = translate("Bonjour", "fr", "zh-CN", |_, _, _| {}).await;
+    println!(
+        "{}",
+        serde_json::json!({ "host": HOST, "elapsed_ms": started.elapsed().as_millis(), "result": result.as_ref().ok(), "error": result.as_ref().err() })
+    );
+    assert!(result.is_ok(), "Live Microsoft smoke: {:?}", result.err());
+}
+
 struct Request {
     headers: String,
     form: BTreeMap<String, String>,

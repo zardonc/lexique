@@ -1,4 +1,7 @@
 use super::*;
+#[cfg(windows)]
+#[path = "tests/system_proxy.rs"]
+mod system_proxy;
 use std::{
     collections::BTreeMap,
     io::{Read, Write},
@@ -473,6 +476,15 @@ fn native_translation_host() {
     assert_eq!(url.host_str(), Some("127.0.0.1"));
     assert!(url.username().is_empty() && url.password().is_none());
     TEST_ENDPOINT.set(endpoint).unwrap();
+    if let Ok(endpoint) = std::env::var("LEXIQUE_TEST_MICROSOFT_ENDPOINT") {
+        let url = reqwest::Url::parse(&endpoint).unwrap();
+        assert_eq!(url.scheme(), "http");
+        assert_eq!(url.host_str(), Some("127.0.0.1"));
+        assert!(url.username().is_empty() && url.password().is_none());
+        crate::translation_microsoft::TEST_ENDPOINT
+            .set(endpoint)
+            .unwrap();
+    }
     crate::run();
 }
 

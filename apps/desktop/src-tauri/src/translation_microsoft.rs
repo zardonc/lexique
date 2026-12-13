@@ -12,6 +12,8 @@ use tokio::sync::Mutex;
 pub(crate) const HOST: &str = "www.bing.com";
 const ENDPOINT: &str = "https://www.bing.com/translator";
 static MICROSOFT: OnceLock<Result<Microsoft, &'static str>> = OnceLock::new();
+#[cfg(test)]
+pub(crate) static TEST_ENDPOINT: OnceLock<String> = OnceLock::new();
 
 pub(crate) async fn translate(
     text: &str,
@@ -40,7 +42,7 @@ impl Microsoft {
             client: translation_keyless::client()?,
             cached: Mutex::new(None),
             #[cfg(test)]
-            endpoint: None,
+            endpoint: TEST_ENDPOINT.get().cloned(),
         })
     }
 
