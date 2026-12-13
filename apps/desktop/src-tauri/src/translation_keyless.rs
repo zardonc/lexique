@@ -4,6 +4,9 @@ pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const TOTAL_TIMEOUT: Duration = Duration::from_secs(90);
 pub(crate) const RESPONSE_LIMIT: usize = 256 * 1024;
 
+#[cfg(test)]
+pub(crate) mod test_http;
+
 pub(crate) struct ChunkTranslation {
     pub text: String,
     pub detected_source: String,
@@ -99,8 +102,9 @@ fn chunks(mut text: &str, limit: usize) -> Vec<Chunk<'_>> {
                 .or_else(|| {
                     prefix.char_indices().rev().find_map(|(index, ch)| {
                         let next = index + ch.len_utf8();
-                        (matches!(ch, '.' | '!' | '?' | '。' | '！' | '？')
-                            && text[next..].chars().next().is_none_or(char::is_whitespace))
+                        (matches!(ch, '。' | '！' | '？')
+                            || (matches!(ch, '.' | '!' | '?')
+                                && text[next..].chars().next().is_none_or(char::is_whitespace)))
                         .then_some(next)
                     })
                 })
@@ -165,6 +169,17 @@ pub(crate) async fn body(
 pub(crate) fn blocked_message(message: &str) -> bool {
     let message = message.to_ascii_lowercase();
     message.contains("captcha") || message.contains("unusual traffic")
+}
+
+pub(crate) fn valid_detected_language(detected: &str) -> bool {
+    let mut subtags = detected.split('-');
+    let primary = subtags.next().unwrap_or_default();
+    (2..=3).contains(&primary.len())
+        && detected.len() <= 15
+        && primary.bytes().all(|ch| ch.is_ascii_alphabetic())
+        && subtags.all(|tag| {
+            !tag.is_empty() && tag.len() <= 8 && tag.bytes().all(|ch| ch.is_ascii_alphanumeric())
+        })
 }
 
 pub(crate) fn language(detected: &str) -> &'static str {

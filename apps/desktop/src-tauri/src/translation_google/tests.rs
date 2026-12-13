@@ -2,27 +2,12 @@ use super::*;
 #[cfg(windows)]
 #[path = "tests/system_proxy.rs"]
 mod system_proxy;
-use std::{
-    collections::BTreeMap,
-    io::{Read, Write},
-    net::TcpListener,
-    time::{Duration, Instant},
-};
-
-struct Request {
-    headers: String,
-    form: BTreeMap<String, String>,
-}
-
-struct Reply {
-    status: &'static str,
-    body: String,
-    headers: &'static str,
-    release: Option<std::sync::mpsc::Receiver<()>>,
-}
+use crate::translation_keyless::test_http::{Reply, Server};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 impl Reply {
-    fn translation(text: &str, detected: &str) -> Self {
+    fn google_translation(text: &str, detected: &str) -> Self {
         Self {
             status: "200 OK",
             body: serde_json::json!([
@@ -32,103 +17,18 @@ impl Reply {
                 ["transliteration"]
             ])
             .to_string(),
-            headers: "Content-Type: application/json\r\n",
+            headers: "Content-Type: application/json\r\n".into(),
             release: None,
-        }
-    }
-}
-
-struct Server {
-    endpoint: String,
-    worker: tokio::task::JoinHandle<Vec<Request>>,
-    observed: tokio::sync::mpsc::UnboundedReceiver<()>,
-}
-
-impl Server {
-    fn new(replies: Vec<Reply>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let endpoint = format!(
-            "http://{}/translate_a/single",
-            listener.local_addr().unwrap()
-        );
-        let (observed, observations) = tokio::sync::mpsc::unbounded_channel();
-        let worker = tokio::task::spawn_blocking(move || {
-            let mut requests = Vec::new();
-            for reply in replies {
-                let deadline = Instant::now() + Duration::from_secs(3);
-                let mut socket = loop {
-                    match listener.accept() {
-                        Ok((socket, _)) => break socket,
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            if Instant::now() >= deadline {
-                                return requests;
-                            }
-                            std::thread::sleep(Duration::from_millis(5));
-                        }
-                        Err(error) => panic!("Loopback accept: {error}"),
-                    }
-                };
-                socket.set_nonblocking(false).unwrap();
-                socket
-                    .set_read_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                socket
-                    .set_write_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                let mut bytes = Vec::new();
-                let mut buffer = [0; 4096];
-                loop {
-                    let count = socket.read(&mut buffer).unwrap();
-                    assert!(count > 0, "Incomplete loopback request");
-                    bytes.extend_from_slice(&buffer[..count]);
-                    let Some(end) = bytes.windows(4).position(|value| value == b"\r\n\r\n") else {
-                        continue;
-                    };
-                    let headers = String::from_utf8(bytes[..end].to_vec()).unwrap();
-                    let length: usize = headers
-                        .lines()
-                        .find_map(|line| {
-                            line.to_ascii_lowercase()
-                                .strip_prefix("content-length: ")
-                                .map(|value| value.parse().unwrap())
-                        })
-                        .unwrap();
-                    if bytes.len() < end + 4 + length {
-                        continue;
-                    }
-                    let form = form_urlencoded::parse(&bytes[end + 4..end + 4 + length])
-                        .into_owned()
-                        .collect();
-                    requests.push(Request { headers, form });
-                    let _ = observed.send(());
-                    break;
-                }
-                if let Some(release) = reply.release {
-                    release.recv_timeout(Duration::from_secs(5)).unwrap();
-                }
-                let _ = write!(
-                    socket,
-                    "HTTP/1.1 {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    reply.status,
-                    reply.headers,
-                    reply.body.len(),
-                    reply.body
-                );
-            }
-            requests
-        });
-        Self {
-            endpoint,
-            worker,
-            observed: observations,
         }
     }
 }
 
 #[tokio::test]
 async fn google_posts_form_and_returns_plain_translation_without_credentials() {
-    let server = Server::new(vec![Reply::translation("你好\n世界", "fr")]);
+    let server = Server::new(
+        "/translate_a/single",
+        vec![Reply::google_translation("你好\n世界", "fr")],
+    );
     let result = translate_at(
         &server.endpoint,
         "Bonjour\nmonde",
@@ -180,11 +80,14 @@ async fn google_posts_form_and_returns_plain_translation_without_credentials() {
 #[tokio::test]
 async fn google_chunks_five_thousand_unicode_characters_and_locks_french_fallback_before_progress()
 {
-    let server = Server::new(vec![
-        Reply::translation("wrong target", "zh-CN"),
-        Reply::translation("Premier", "zh-CN"),
-        Reply::translation("Suite", "en"),
-    ]);
+    let server = Server::new(
+        "/translate_a/single",
+        vec![
+            Reply::google_translation("wrong target", "zh-CN"),
+            Reply::google_translation("Premier", "zh-CN"),
+            Reply::google_translation("Suite", "en"),
+        ],
+    );
     let text = format!("{}\n\n{}", "学".repeat(3990), "文".repeat(1008));
     let mut deltas = Vec::new();
     let result = translate_at(
@@ -266,12 +169,15 @@ async fn google_reports_blocks_limits_changed_payloads_and_rejected_redirects() 
             "service_blocked_or_unavailable",
         ),
     ] {
-        let server = Server::new(vec![Reply {
-            status,
-            body,
-            headers: "Location: http://127.0.0.1:9/escape\r\n",
-            release: None,
-        }]);
+        let server = Server::new(
+            "/translate_a/single",
+            vec![Reply {
+                status,
+                body,
+                headers: "Location: http://127.0.0.1:9/escape\r\n".into(),
+                release: None,
+            }],
+        );
         let mut deltas = Vec::new();
         let result = translate_at(&server.endpoint, "Bonjour", "auto", "en", |text, _, _| {
             deltas.push(text.to_string())
@@ -287,9 +193,9 @@ async fn google_reports_blocks_limits_changed_payloads_and_rejected_redirects() 
 #[tokio::test(start_paused = true)]
 async fn google_request_times_out_at_thirty_seconds() {
     let (release, hold) = std::sync::mpsc::channel();
-    let mut reply = Reply::translation("late", "fr");
+    let mut reply = Reply::google_translation("late", "fr");
     reply.release = Some(hold);
-    let mut server = Server::new(vec![reply]);
+    let mut server = Server::new("/translate_a/single", vec![reply]);
     let endpoint = server.endpoint.clone();
     let operation =
         tokio::spawn(
@@ -312,12 +218,12 @@ async fn shared_keyless_deadline_stops_chunks_at_ninety_seconds() {
         .map(|_| {
             let (release, hold) = std::sync::mpsc::channel();
             releases.push(release);
-            let mut reply = Reply::translation("part", "zh-CN");
+            let mut reply = Reply::google_translation("part", "zh-CN");
             reply.release = Some(hold);
             reply
         })
         .collect();
-    let mut server = Server::new(replies);
+    let mut server = Server::new("/translate_a/single", replies);
     let endpoint = server.endpoint.clone();
     let (emit, mut deltas) = tokio::sync::mpsc::unbounded_channel();
     let operation = tokio::spawn(async move {
@@ -350,9 +256,12 @@ async fn shared_keyless_deadline_stops_chunks_at_ninety_seconds() {
 #[tokio::test]
 async fn google_cancellation_drops_pending_chunk_without_late_progress() {
     let (release, hold) = std::sync::mpsc::channel();
-    let mut reply = Reply::translation("late", "fr");
+    let mut reply = Reply::google_translation("late", "fr");
     reply.release = Some(hold);
-    let mut server = Server::new(vec![Reply::translation("first", "fr"), reply]);
+    let mut server = Server::new(
+        "/translate_a/single",
+        vec![Reply::google_translation("first", "fr"), reply],
+    );
     let endpoint = server.endpoint.clone();
     let (emit, mut deltas) = tokio::sync::mpsc::unbounded_channel();
     let operation = tokio::spawn(async move {
@@ -378,13 +287,16 @@ async fn google_preserves_partial_output_and_locks_unsupported_detection() {
             Reply {
                 status: "429 Too Many Requests",
                 body: String::new(),
-                headers: "",
+                headers: "".into(),
                 release: None,
             }
         } else {
-            Reply::translation("second", "fr")
+            Reply::google_translation("second", "fr")
         };
-        let server = Server::new(vec![Reply::translation("first", "es"), second]);
+        let server = Server::new(
+            "/translate_a/single",
+            vec![Reply::google_translation("first", "es"), second],
+        );
         let text = format!("{}\n\n{}", "é".repeat(3990), "é".repeat(1008));
         let mut deltas = Vec::new();
         let result = translate_at(
@@ -434,11 +346,20 @@ async fn google_splits_at_sentences_or_unicode_boundaries_and_preserves_explicit
             "🗼".repeat(1000),
             "onetwo",
         ),
+        (
+            "ab.".repeat(1500),
+            format!("{}a", "ab.".repeat(1333)),
+            format!("b.{}", "ab.".repeat(166)),
+            "onetwo",
+        ),
     ] {
-        let server = Server::new(vec![
-            Reply::translation("one", "zh-CN"),
-            Reply::translation("two", "en"),
-        ]);
+        let server = Server::new(
+            "/translate_a/single",
+            vec![
+                Reply::google_translation("one", "zh-CN"),
+                Reply::google_translation("two", "en"),
+            ],
+        );
         let result = translate_at(&server.endpoint, &text, "fr", "zh-CN", |_, _, _| {})
             .await
             .unwrap();
@@ -463,6 +384,29 @@ async fn google_splits_at_sentences_or_unicode_boundaries_and_preserves_explicit
                 .unwrap_err(),
             "invalid_request"
         );
+    }
+}
+
+#[tokio::test]
+async fn google_prefers_unspaced_chinese_sentence_boundaries() {
+    for sentence in ["你好。", "你好！", "你好？"] {
+        let input = sentence.repeat(1500);
+        let server = Server::new(
+            "/translate_a/single",
+            vec![
+                Reply::google_translation("one", "zh-CN"),
+                Reply::google_translation("two", "zh-CN"),
+            ],
+        );
+        let result = translate_at(&server.endpoint, &input, "zh-CN", "en", |_, _, _| {})
+            .await
+            .unwrap();
+        let requests = server.worker.await.unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].form["q"].chars().count(), 3999);
+        assert_eq!(requests[0].form["q"], sentence.repeat(1333));
+        assert_eq!(requests[1].form["q"], sentence.repeat(167));
+        assert_eq!(result.text, "onetwo");
     }
 }
 

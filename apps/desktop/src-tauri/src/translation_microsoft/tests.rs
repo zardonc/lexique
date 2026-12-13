@@ -1,10 +1,6 @@
 use super::*;
-use std::{
-    collections::BTreeMap,
-    io::{Read, Write},
-    net::TcpListener,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
-};
+use crate::translation_keyless::test_http::{Reply, Server};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[tokio::test]
 #[ignore = "Live Microsoft system-proxy connectivity smoke"]
@@ -16,18 +12,6 @@ async fn live_microsoft_system_proxy_smoke() {
         serde_json::json!({ "host": HOST, "elapsed_ms": started.elapsed().as_millis(), "result": result.as_ref().ok(), "error": result.as_ref().err() })
     );
     assert!(result.is_ok(), "Live Microsoft smoke: {:?}", result.err());
-}
-
-struct Request {
-    headers: String,
-    form: BTreeMap<String, String>,
-}
-
-struct Reply {
-    status: &'static str,
-    body: String,
-    headers: String,
-    release: Option<std::sync::mpsc::Receiver<()>>,
 }
 
 impl Reply {
@@ -77,87 +61,7 @@ impl Reply {
     }
 }
 
-struct Server {
-    endpoint: String,
-    worker: tokio::task::JoinHandle<Vec<Request>>,
-    observed: tokio::sync::mpsc::UnboundedReceiver<()>,
-}
-
 impl Server {
-    fn new(replies: Vec<Reply>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let endpoint = format!("http://{}", listener.local_addr().unwrap());
-        let (observed, observations) = tokio::sync::mpsc::unbounded_channel();
-        let worker = tokio::task::spawn_blocking(move || {
-            let mut requests = Vec::new();
-            for reply in replies {
-                let deadline = Instant::now() + Duration::from_secs(3);
-                let mut socket = loop {
-                    match listener.accept() {
-                        Ok((socket, _)) => break socket,
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            if Instant::now() >= deadline {
-                                return requests;
-                            }
-                            std::thread::sleep(Duration::from_millis(5));
-                        }
-                        Err(error) => panic!("Loopback accept: {error}"),
-                    }
-                };
-                socket.set_nonblocking(false).unwrap();
-                socket
-                    .set_read_timeout(Some(Duration::from_secs(3)))
-                    .unwrap();
-                let mut bytes = Vec::new();
-                let mut buffer = [0; 4096];
-                loop {
-                    let count = socket.read(&mut buffer).unwrap();
-                    assert!(count > 0, "Incomplete loopback request");
-                    bytes.extend_from_slice(&buffer[..count]);
-                    let Some(end) = bytes.windows(4).position(|value| value == b"\r\n\r\n") else {
-                        continue;
-                    };
-                    let headers = String::from_utf8(bytes[..end].to_vec()).unwrap();
-                    let length: usize = headers
-                        .lines()
-                        .find_map(|line| {
-                            line.to_ascii_lowercase()
-                                .strip_prefix("content-length: ")
-                                .map(|value| value.parse().unwrap())
-                        })
-                        .unwrap_or(0);
-                    if bytes.len() < end + 4 + length {
-                        continue;
-                    }
-                    let form = form_urlencoded::parse(&bytes[end + 4..end + 4 + length])
-                        .into_owned()
-                        .collect();
-                    requests.push(Request { headers, form });
-                    let _ = observed.send(());
-                    break;
-                }
-                if let Some(release) = reply.release {
-                    release.recv_timeout(Duration::from_secs(5)).unwrap();
-                }
-                let _ = write!(
-                    socket,
-                    "HTTP/1.1 {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    reply.status,
-                    reply.headers,
-                    reply.body.len(),
-                    reply.body
-                );
-            }
-            requests
-        });
-        Self {
-            endpoint,
-            worker,
-            observed: observations,
-        }
-    }
-
     fn microsoft(&self) -> Microsoft {
         let mut microsoft = Microsoft::new().unwrap();
         microsoft.endpoint = Some(self.endpoint.clone());
@@ -167,7 +71,10 @@ impl Server {
 
 #[tokio::test]
 async fn microsoft_gets_anonymous_session_then_posts_plain_translation_without_credentials() {
-    let server = Server::new(vec![Reply::page(), Reply::translation("你好\n世界", "fr")]);
+    let server = Server::new(
+        "",
+        vec![Reply::page(), Reply::translation("你好\n世界", "fr")],
+    );
     let result = server
         .microsoft()
         .translate("Bonjour\nmonde", "auto", "zh-CN", |_, _, _| {})
@@ -205,11 +112,14 @@ async fn microsoft_gets_anonymous_session_then_posts_plain_translation_without_c
 
 #[tokio::test]
 async fn microsoft_follows_allowlisted_redirect_and_posts_to_the_session_issuer() {
-    let server = Server::new(vec![
-        Reply::redirect("https://cn.bing.com/translator"),
-        Reply::page(),
-        Reply::translation("你好", "fr"),
-    ]);
+    let server = Server::new(
+        "",
+        vec![
+            Reply::redirect("https://cn.bing.com/translator"),
+            Reply::page(),
+            Reply::translation("你好", "fr"),
+        ],
+    );
     let result = server
         .microsoft()
         .translate("Bonjour", "auto", "zh-CN", |_, _, _| {})
@@ -233,7 +143,10 @@ async fn microsoft_reuses_session_and_updated_cookies_across_translations() {
     first
         .headers
         .push_str("Set-Cookie: session=updated-cookie; Path=/\r\n");
-    let server = Server::new(vec![Reply::page(), first, Reply::translation("世界", "fr")]);
+    let server = Server::new(
+        "",
+        vec![Reply::page(), first, Reply::translation("世界", "fr")],
+    );
     let microsoft = server.microsoft();
     let first = microsoft
         .translate("Bonjour", "fr", "zh-CN", |_, _, _| {})
@@ -258,12 +171,15 @@ async fn microsoft_reuses_session_and_updated_cookies_across_translations() {
 async fn microsoft_refreshes_a_rejected_session_once_before_succeeding() {
     let mut refreshed = Reply::page();
     refreshed.body = refreshed.body.replace("anonymous-token", "refreshed-token");
-    let server = Server::new(vec![
-        Reply::page(),
-        Reply::failure("403 Forbidden", ""),
-        refreshed,
-        Reply::translation("你好", "fr"),
-    ]);
+    let server = Server::new(
+        "",
+        vec![
+            Reply::page(),
+            Reply::failure("403 Forbidden", ""),
+            refreshed,
+            Reply::translation("你好", "fr"),
+        ],
+    );
     let result = server
         .microsoft()
         .translate("Bonjour", "auto", "zh-CN", |_, _, _| {})
@@ -279,11 +195,10 @@ async fn microsoft_refreshes_a_rejected_session_once_before_succeeding() {
 async fn microsoft_refreshes_an_expired_session_before_sending_text() {
     let mut expired = Reply::page();
     expired.body = r#"<html><script>IG:"expired-ig"; params_AbusePreventionHelper=[1,"expired-token",60000];</script><div data-iid="translator.1"></div></html>"#.into();
-    let server = Server::new(vec![
-        expired,
-        Reply::page(),
-        Reply::translation("你好", "fr"),
-    ]);
+    let server = Server::new(
+        "",
+        vec![expired, Reply::page(), Reply::translation("你好", "fr")],
+    );
     let result = server
         .microsoft()
         .translate("Bonjour", "auto", "zh-CN", |_, _, _| {})
@@ -306,7 +221,7 @@ async fn microsoft_stops_on_json_captcha_without_refresh_or_progress() {
             } else {
                 vec![Reply::page(), blocked]
             };
-            let server = Server::new(replies);
+            let server = Server::new("", replies);
             let mut deltas = Vec::new();
             let result = server
                 .microsoft()
@@ -329,7 +244,10 @@ async fn microsoft_stops_on_json_captcha_without_refresh_or_progress() {
 #[tokio::test]
 async fn microsoft_rejects_malformed_detected_languages_before_progress() {
     for detected in ["x", "", "fr unexpected"] {
-        let server = Server::new(vec![Reply::page(), Reply::translation("hello", detected)]);
+        let server = Server::new(
+            "",
+            vec![Reply::page(), Reply::translation("hello", detected)],
+        );
         let mut deltas = Vec::new();
         let result = server
             .microsoft()
@@ -352,7 +270,7 @@ async fn microsoft_limits_redirects_to_three_and_rejects_other_hosts_or_http() {
         "https://cn.bing.com:444/translator",
         "https://user:password@www.bing.com/translator",
     ] {
-        let server = Server::new(vec![Reply::redirect(location)]);
+        let server = Server::new("", vec![Reply::redirect(location)]);
         let result = server
             .microsoft()
             .translate("Bonjour", "auto", "zh-CN", |_, _, _| {})
@@ -373,7 +291,7 @@ async fn microsoft_limits_redirects_to_three_and_rejects_other_hosts_or_http() {
         if hops == 3 {
             replies.extend([Reply::page(), Reply::translation("你好", "fr")]);
         }
-        let server = Server::new(replies);
+        let server = Server::new("", replies);
         let result = server
             .microsoft()
             .translate("Bonjour", "auto", "zh-CN", |_, _, _| {})
@@ -394,11 +312,10 @@ async fn microsoft_limits_redirects_to_three_and_rejects_other_hosts_or_http() {
 async fn microsoft_scopes_cookies_to_the_issuing_host_and_path() {
     let mut redirect = Reply::redirect("https://cn.bing.com/translator");
     redirect.headers.push_str("Set-Cookie: www-only=private; Path=/; Secure\r\nSet-Cookie: shared=anonymous; Domain=.bing.com; Path=/; Secure\r\nSet-Cookie: page-only=page; Domain=.bing.com; Path=/translator; Secure\r\n");
-    let server = Server::new(vec![
-        redirect,
-        Reply::page(),
-        Reply::translation("你好", "fr"),
-    ]);
+    let server = Server::new(
+        "",
+        vec![redirect, Reply::page(), Reply::translation("你好", "fr")],
+    );
     assert_eq!(
         server
             .microsoft()
@@ -420,10 +337,13 @@ async fn microsoft_scopes_cookies_to_the_issuing_host_and_path() {
 
 #[tokio::test]
 async fn microsoft_never_follows_post_redirects() {
-    let server = Server::new(vec![
-        Reply::page(),
-        Reply::redirect("https://cn.bing.com/ttranslatev3"),
-    ]);
+    let server = Server::new(
+        "",
+        vec![
+            Reply::page(),
+            Reply::redirect("https://cn.bing.com/ttranslatev3"),
+        ],
+    );
     assert_eq!(
         server
             .microsoft()
@@ -443,12 +363,15 @@ async fn microsoft_refreshes_http_and_response_rejections_only_once() {
         ("200 OK", r#"{"StatusCode":401}"#),
         ("200 OK", r#"[{"StatusCode":403}]"#),
     ] {
-        let server = Server::new(vec![
-            Reply::page(),
-            Reply::failure(rejected.0, rejected.1),
-            Reply::page(),
-            Reply::failure(rejected.0, rejected.1),
-        ]);
+        let server = Server::new(
+            "",
+            vec![
+                Reply::page(),
+                Reply::failure(rejected.0, rejected.1),
+                Reply::page(),
+                Reply::failure(rejected.0, rejected.1),
+            ],
+        );
         assert_eq!(
             server
                 .microsoft()
@@ -463,13 +386,16 @@ async fn microsoft_refreshes_http_and_response_rejections_only_once() {
 
 #[tokio::test]
 async fn microsoft_shares_one_refresh_budget_across_chunks_and_preserves_progress() {
-    let server = Server::new(vec![
-        Reply::page(),
-        Reply::failure("401 Unauthorized", ""),
-        Reply::page(),
-        Reply::translation("first", "fr"),
-        Reply::failure("403 Forbidden", ""),
-    ]);
+    let server = Server::new(
+        "",
+        vec![
+            Reply::page(),
+            Reply::failure("401 Unauthorized", ""),
+            Reply::page(),
+            Reply::translation("first", "fr"),
+            Reply::failure("403 Forbidden", ""),
+        ],
+    );
     let mut deltas = Vec::new();
     let result = server
         .microsoft()
@@ -490,7 +416,7 @@ async fn microsoft_chunks_five_thousand_characters_and_locks_french_fallback_bef
         Reply::translation("Bonjour", "zh-Hans"),
     ];
     replies.extend((0..5).map(|_| Reply::translation("suite", "fr")));
-    let server = Server::new(replies);
+    let server = Server::new("", replies);
     let mut deltas = Vec::new();
     let input = format!("学\n\n{}", "文".repeat(4997));
     let result = server
@@ -539,12 +465,87 @@ async fn microsoft_chunks_five_thousand_characters_and_locks_french_fallback_bef
 }
 
 #[tokio::test]
+async fn microsoft_prefers_unspaced_chinese_sentence_boundaries() {
+    for sentence in ["你好。", "你好！", "你好？"] {
+        let input = sentence.repeat(1500);
+        let mut replies = vec![Reply::page()];
+        replies.extend((0..5).map(|_| Reply::translation("one", "zh-Hans")));
+        let server = Server::new("", replies);
+        let result = server
+            .microsoft()
+            .translate(&input, "zh-CN", "en", |_, _, _| {})
+            .await
+            .unwrap();
+        let requests = server.worker.await.unwrap();
+        assert_eq!(requests.len(), 6);
+        assert_eq!(requests[1].form["text"].chars().count(), 999);
+        for request in &requests[1..5] {
+            assert_eq!(request.form["text"], sentence.repeat(333));
+        }
+        assert_eq!(requests[5].form["text"], sentence.repeat(168));
+        assert_eq!(result.text, "oneoneoneoneone");
+    }
+}
+
+#[tokio::test]
+async fn microsoft_preserves_latin_sentence_and_unicode_boundaries() {
+    let mut cases = vec![
+        (
+            format!("{}. {}", "a".repeat(990), "b".repeat(800)),
+            format!("{}.", "a".repeat(990)),
+            "b".repeat(800),
+            "one two",
+        ),
+        (
+            "🗼".repeat(1800),
+            "🗼".repeat(1000),
+            "🗼".repeat(800),
+            "onetwo",
+        ),
+    ];
+    for punctuation in ['.', '!', '?'] {
+        let sentence = format!("ab{punctuation}");
+        cases.push((
+            sentence.repeat(600),
+            format!("{}a", sentence.repeat(333)),
+            format!("b{punctuation}{}", sentence.repeat(266)),
+            "onetwo",
+        ));
+    }
+    for (input, first, second, output) in cases {
+        let server = Server::new(
+            "",
+            vec![
+                Reply::page(),
+                Reply::translation("one", "en"),
+                Reply::translation("two", "en"),
+            ],
+        );
+        let result = server
+            .microsoft()
+            .translate(&input, "fr", "en", |_, _, _| {})
+            .await
+            .unwrap();
+        let requests = server.worker.await.unwrap();
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[1].form["text"], first);
+        assert_eq!(requests[2].form["text"], second);
+        assert_eq!(requests[2].form["fromLang"], "fr");
+        assert_eq!(result.text, output);
+        assert_eq!(result.source, "fr");
+    }
+}
+
+#[tokio::test]
 async fn microsoft_preserves_partial_output_and_locks_other_detected_languages() {
-    let server = Server::new(vec![
-        Reply::page(),
-        Reply::translation("first", "es"),
-        Reply::failure("429 Too Many Requests", ""),
-    ]);
+    let server = Server::new(
+        "",
+        vec![
+            Reply::page(),
+            Reply::translation("first", "es"),
+            Reply::failure("429 Too Many Requests", ""),
+        ],
+    );
     let mut deltas = Vec::new();
     let input = format!("{}\n\n{}", "é".repeat(990), "é".repeat(1008));
     let result = server
@@ -586,7 +587,7 @@ async fn microsoft_classifies_html_blocks_limits_and_changed_payloads() {
         ),
         ("500 Server Error", "", "invalid_response"),
     ] {
-        let server = Server::new(vec![Reply::page(), Reply::failure(status, body)]);
+        let server = Server::new("", vec![Reply::page(), Reply::failure(status, body)]);
         let mut deltas = Vec::new();
         assert_eq!(
             server
@@ -623,7 +624,7 @@ async fn microsoft_classifies_html_blocks_limits_and_changed_payloads() {
             "invalid_response",
         ),
     ] {
-        let server = Server::new(vec![reply]);
+        let server = Server::new("", vec![reply]);
         assert_eq!(
             server
                 .microsoft()
@@ -634,10 +635,13 @@ async fn microsoft_classifies_html_blocks_limits_and_changed_payloads() {
         );
         assert_eq!(server.worker.await.unwrap().len(), 1);
     }
-    let server = Server::new(vec![
-        Reply::page(),
-        Reply::failure("200 OK", &"x".repeat(256 * 1024 + 1)),
-    ]);
+    let server = Server::new(
+        "",
+        vec![
+            Reply::page(),
+            Reply::failure("200 OK", &"x".repeat(256 * 1024 + 1)),
+        ],
+    );
     assert_eq!(
         server
             .microsoft()
@@ -653,12 +657,15 @@ async fn microsoft_classifies_html_blocks_limits_and_changed_payloads() {
 async fn microsoft_refreshes_expired_cached_sessions_and_limits_expired_refreshes() {
     let mut short_lived = Reply::page();
     short_lived.body = short_lived.body.replace("3600000", "1000");
-    let server = Server::new(vec![
-        short_lived,
-        Reply::translation("first", "fr"),
-        Reply::page(),
-        Reply::translation("second", "fr"),
-    ]);
+    let server = Server::new(
+        "",
+        vec![
+            short_lived,
+            Reply::translation("first", "fr"),
+            Reply::page(),
+            Reply::translation("second", "fr"),
+        ],
+    );
     let microsoft = server.microsoft();
     assert_eq!(
         microsoft
@@ -686,7 +693,7 @@ async fn microsoft_refreshes_expired_cached_sessions_and_limits_expired_refreshe
             r#"<html><script>IG:"old";params_AbusePreventionHelper=[1,"old",60000];</script><div data-iid="translator.1"></div></html>"#,
         )
     };
-    let server = Server::new(vec![expired(), expired()]);
+    let server = Server::new("", vec![expired(), expired()]);
     assert_eq!(
         server
             .microsoft()
@@ -709,7 +716,7 @@ async fn microsoft_request_times_out_at_thirty_seconds() {
     let (release, hold) = std::sync::mpsc::channel();
     let mut reply = Reply::translation("late", "fr");
     reply.release = Some(hold);
-    let mut server = Server::new(vec![Reply::page(), reply]);
+    let mut server = Server::new("", vec![Reply::page(), reply]);
     let microsoft = server.microsoft();
     let operation = tokio::spawn(async move {
         microsoft
@@ -732,11 +739,10 @@ async fn microsoft_cancellation_drops_the_pending_chunk_without_late_progress() 
     let (release, hold) = std::sync::mpsc::channel();
     let mut reply = Reply::translation("late", "fr");
     reply.release = Some(hold);
-    let mut server = Server::new(vec![
-        Reply::page(),
-        Reply::translation("first", "fr"),
-        reply,
-    ]);
+    let mut server = Server::new(
+        "",
+        vec![Reply::page(), Reply::translation("first", "fr"), reply],
+    );
     let microsoft = server.microsoft();
     let (emit, mut deltas) = tokio::sync::mpsc::unbounded_channel();
     let operation = tokio::spawn(async move {
@@ -759,7 +765,7 @@ async fn microsoft_cancellation_drops_the_pending_chunk_without_late_progress() 
 
 #[tokio::test]
 async fn microsoft_rejects_oversized_input_without_contacting_the_service() {
-    let server = Server::new(Vec::new());
+    let server = Server::new("", Vec::new());
     assert_eq!(
         server
             .microsoft()

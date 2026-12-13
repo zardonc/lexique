@@ -101,15 +101,8 @@ impl Adapter for Google<'_> {
             .get(2)
             .and_then(serde_json::Value::as_str)
             .ok_or("invalid_response")?;
-        let mut subtags = detected.split('-');
-        let primary = subtags.next().unwrap_or_default();
         if translated.trim().is_empty()
-            || !(2..=3).contains(&primary.len())
-            || detected.len() > 15
-            || !primary.bytes().all(|ch| ch.is_ascii_alphabetic())
-            || subtags.any(|tag| {
-                tag.is_empty() || tag.len() > 8 || !tag.bytes().all(|ch| ch.is_ascii_alphanumeric())
-            })
+            || !crate::translation_keyless::valid_detected_language(detected)
         {
             return Err("invalid_response");
         }

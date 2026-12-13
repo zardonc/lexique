@@ -1,10 +1,10 @@
 /* global process, window */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { expect } from '@playwright/test';
 import { native24Fixture } from './native-24-harness.mjs';
+import { selectNativeFile } from './native-file-picker.mjs';
 import { compareLearning, inspectPackage, readState } from './native-backup-state.mjs';
 
 assert.equal(process.argv.length, 6, 'Expected resources, native test host, new destination and provider');
@@ -15,19 +15,6 @@ const previous = process.env.LEXIQUE_TEST_GOOGLE_ENDPOINT;
 process.env.LEXIQUE_TEST_GOOGLE_ENDPOINT = 'http://127.0.0.1:9/translate_a/single';
 let fixture, page;
 const invoke = (command, args = {}) => page.evaluate(({ command, args }) => window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
-function picker(filename, filenameId) {
-  const args = ['-NoProfile', '-NonInteractive', '-File', resolve('e2e/native-input-helper.ps1'), '-SourcePid', String(fixture.hostPid()), '-SourceExecutable', join(destination, 'Lexique.exe')];
-  const run = (extra) => {
-    const result = spawnSync('pwsh', [...args, ...extra], { windowsHide: true, encoding: 'utf8', timeout: 8000 });
-    assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout);
-  };
-  const controls = run(['-Action', 'picker-controls']);
-  assert.equal(controls.pid, fixture.hostPid());
-  assert.equal(controls.controls.filter((control) => control.class === 'Edit' && control.id === filenameId && control.visible && control.enabled).length, 1);
-  const result = run(['-Action', 'picker-select', '-Text', filename, '-FilenameControlId', String(filenameId)]);
-  assert.equal(result.dialog, controls.dialog); assert.equal(result.disappeared, true);
-}
 try {
   fixture = await native24Fixture(resources, binary, destination, ['translation_google::tests::native_translation_host', '--exact', '--ignored', '--nocapture']);
   page = await fixture.start(); page.setDefaultTimeout(8000);
@@ -59,7 +46,7 @@ try {
   assert.equal(expected.records.length, 2); assert.equal(expected.cards.length, 2); assert.equal(expected.ratings.length, 1);
   const restoreExpected = { ...expected, preferences: [...expected.preferences.filter((entry) => entry.key !== 'review-auto-enroll'), { key: 'review-auto-enroll', value: false }].sort((left, right) => left.key.localeCompare(right.key)) };
   const backup = join(destination, `${provider}.lexique-backup`);
-  const exported = await invoke('backup_export_start'); picker(backup, 1001);
+  const exported = await invoke('backup_export_start'); selectNativeFile(fixture.hostPid(), join(destination, 'Lexique.exe'), backup, 1001);
   await expect.poll(async () => (await invoke('backup_operation_status', { operation: exported.operation })).state, { timeout: 10000 }).toBe('completed');
   const archive = inspectPackage(destination, backup);
   assert.ok(!JSON.stringify(archive).includes('translation-preferences'));
@@ -70,7 +57,7 @@ try {
   await invoke('review_auto_enroll', { enabled: true });
   const first = await invoke('vocabulary_find', { headword: 'école' });
   await invoke('vocabulary_save', { request: { ...saves[0].request, operation: 'native259-after-backup', id: first.id, revision: first.revision, notes: 'Newer synthetic note to be replaced by full restore' } });
-  const preview = await invoke('backup_preview_start'); picker(backup, 1148);
+  const preview = await invoke('backup_preview_start'); selectNativeFile(fixture.hostPid(), join(destination, 'Lexique.exe'), backup, 1148);
   await expect.poll(async () => (await invoke('backup_preview_status', { operation: preview.operation })).state, { timeout: 10000 }).toBe('preview_ready');
   page = await fixture.followRestart(() => invoke('backup_restore_start', { operation: preview.operation }));
   await expect.poll(async () => (await invoke('startup_status')).state, { timeout: 10000 }).toBe('ready');

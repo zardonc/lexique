@@ -264,15 +264,7 @@ impl Microsoft {
             .and_then(serde_json::Value::as_str)
             .or_else(|| (source != "auto").then_some(source))
             .ok_or("invalid_response")?;
-        let mut subtags = detected.split('-');
-        let primary = subtags.next().unwrap_or_default();
-        if !(2..=3).contains(&primary.len())
-            || detected.len() > 15
-            || !primary.bytes().all(|ch| ch.is_ascii_alphabetic())
-            || subtags.any(|tag| {
-                tag.is_empty() || tag.len() > 8 || !tag.bytes().all(|ch| ch.is_ascii_alphanumeric())
-            })
-        {
+        if !crate::translation_keyless::valid_detected_language(detected) {
             return Err(PostError::Failed("invalid_response"));
         }
         Ok(ChunkTranslation {
