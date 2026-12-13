@@ -2,6 +2,19 @@
 
 All notable changes to Lexique are documented in this file.
 
+## [v0.1.0-beta.3] - 2026-12-12 (Pre-release)
+
+- Add exact-first approximate dictionary and conjugation lookup, with case, accent and French apostrophe normalization, a visible match hint, and candidate switching.
+- Add up to 10 persistent recent dictionary lookups in the lookup sidebar; restore query navigation when switching dictionary tabs.
+- Preserve canonical headwords when saving vocabulary and keep local lookup history across restarts, backup restores and synchronization checkpoint replacement. Recent history stays local and is excluded from learning backups and cloud synchronization.
+- Fix release artifact collection for macOS packages.
+
+Windows 11 x64 portable ZIPs and unsigned macOS arm64 / x64 DMGs are available in Lite and Full variants. Existing `speech-assets-v1` packs remain compatible.
+
+Google Drive requires a Google Desktop OAuth Client ID and Client Secret in Settings → Sync → Advanced settings; use the same client on all devices.
+
+Windows x64 native lookup, recent-history persistence and backup restoration checks passed on the feature source. macOS device testing, clean-machine acceptance, signing and notarization remain pending.
+
 ## [v0.1.0-beta.2] - 2026-12-12 (Pre-release)
 
 - Add Google Drive synchronization for vocabulary, grammar notes, categories, flashcards and review progress across desktop devices, with manual and scheduled synchronization.
