@@ -98,6 +98,8 @@
 .lookup-input { container: translation-page / inline-size; }
 .translation-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; margin-bottom: 20px; }
 .translation-heading h1, .translation-heading .service-destination { margin: 0; }
+.translation-service { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; max-width: 100%; }
+.translation-service select { width: 240px; max-width: 100%; min-height: 40px; flex-shrink: 0; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); color: var(--lx-text); }
 .translation-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1000px; margin-inline: auto; }
 .translation-workspace[data-lookup='true'] { grid-template-columns: minmax(0, 1fr) 340px; max-width: none; }
 .translation-workspace > * { min-width: 0; }

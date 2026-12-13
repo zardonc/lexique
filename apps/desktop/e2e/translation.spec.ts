@@ -113,7 +113,7 @@ test('disabled provider has a direct save and incomplete configuration is identi
   await page.evaluate(() => window.testNative.emit('selection-input', { kind: 'captured', request: 1, text: 'Bonjour' }));
   await expect(page.getByText('服务未配置')).toBeVisible();
   await openSettings(page, 'services');
-  const services = page.locator('section').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
+  const services = page.locator('.settings-pane').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
   await services.getByLabel('当前翻译服务').selectOption('disabled');
   await services.getByRole('button', { name: '保存当前翻译服务' }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_settings' && (call.args?.preferences as { active_provider?: string } | undefined)?.active_provider === 'disabled').length)).toBe(1);
