@@ -17,7 +17,7 @@
       "exit_code": 0,
       "elapsed_seconds": 11.7469642,
       "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
-      "source_scope": "Documentation state at the recorded command time; final linked evidence checked by docs-final"
+      "source_scope": "Final linked documentation snapshot; validated successfully by docs-current"
     },
     {
       "evidence": "final-lint.json",
