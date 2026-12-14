@@ -2595,3 +2595,22 @@ Windows x64 的 8 项 Google HTTP／分片／时限回归、31 项桌面翻译�
 OS／环境代理，因此该结果不证明已配置的系统代理路由。降级前切回旧枚举的路径已
 检查，旧应用二进制未实际运行；macOS 实机与集成提交 CI 仍待各自验收。
 完整命令、红绿回归、截图和原生数据保存在本工作区的 `target/issue-256/`。
+
+### v0.1.0-beta.4 预发行（2026-12-14）
+
+从 `main` 使用原手动发布工作流交付免凭据微软／Google 翻译。用户选择先公开 Windows
+x64 与 macOS x64 的 Lite／Full 四个应用包；macOS arm64 在构建成功后补充。
+首轮 [发布构建](https://github.com/zardonc/lexique/actions/runs/49348875052) 的 Windows
+与 macOS x64 打包通过，arm64 因 GitHub hosted runner 容量不足取消。
+[恢复构建](https://github.com/zardonc/lexique/actions/runs/49363182739) 固定使用 macOS 15
+arm64 runner，复用已有包，并在完整矩阵通过后向同一 Release 追加缺少资产。
+
+四个应用包和两份现有语音 ZIP 下载后的 SHA256 校验通过。应用及打包源码与首轮
+构建提交 `cc32d07` 一致；后续 `6a4f86e`／`4d09a70` 只调整发布 runner、草稿查询、
+回归测试及说明。`pnpm lint`、`pnpm typecheck`、`pnpm build`、14 项发布测试和文档
+链接检查通过；草稿查询回归先复现失败，修复后实际读取八个已有应用资产通过。
+完整日志与恢复制品保存在本工作区 `target/release-beta4/`。
+
+本版 [pre-release](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.4) 的
+Windows 原生翻译和实网证据归属于 [#259 功能源码](evidence/issue-259/edge-2026-12-13.md)。
+macOS 实机、干净机器、签名、公证及正式发行门槛仍待验收。

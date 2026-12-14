@@ -9,7 +9,7 @@ All notable changes to Lexique are documented in this file.
 - Preserve paragraph breaks and Chinese sentence boundaries; improve service recovery hints and keep translation preferences local across backup restoration and synchronization.
 - Reuse existing draft release assets when recovering an interrupted release build.
 
-Windows 11 x64 portable ZIPs and unsigned macOS arm64 / x64 DMGs are available in Lite and Full variants. Existing `speech-assets-v1` packs remain compatible.
+This pre-release initially provides Windows 11 x64 portable ZIPs and unsigned macOS x64 DMGs in Lite and Full variants. macOS arm64 packages are added after successful builds. Existing `speech-assets-v1` packs remain compatible.
 
 Online translation is disabled by default. Microsoft and Google use public services on a best-effort basis; failures remain visible without automatic provider switching. Google Drive still requires the same Google Desktop OAuth client on each device.
 
