@@ -23,6 +23,21 @@ class ReleaseArtifactsTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, '403'):
                 release_artifacts.release_assets('v0.1.0-beta.1')
 
+    def test_release_lookup_resolves_unpublished_draft_assets(self):
+        assets = [{'name': 'Lexique-0.1.0-beta.4-windows-x64-lite.zip'}]
+
+        def lookup(command, **kwargs):
+            if command[:3] == ['gh', 'release', 'view']:
+                return CompletedProcess(command, 0, json.dumps({'assets': assets}), '')
+            return CompletedProcess(command, 1, '', 'gh: Not Found (HTTP 404)')
+
+        with patch('subprocess.run', side_effect=lookup):
+            self.assertEqual(release_artifacts.release_assets('v0.1.0-beta.4'), assets)
+
+    def test_release_lookup_returns_none_for_missing_release(self):
+        with patch('subprocess.run', return_value=CompletedProcess([], 1, '', 'release not found')):
+            self.assertIsNone(release_artifacts.release_assets('v0.1.0-beta.4'))
+
     def test_reuse_fetches_existing_application_and_speech_assets(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(release_artifacts, 'release_assets', side_effect=[

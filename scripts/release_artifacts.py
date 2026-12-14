@@ -12,9 +12,10 @@ REPOSITORY = 'zardonc/lexique'
 
 
 def release_assets(tag):
-    result = subprocess.run(['gh', 'api', f'repos/{REPOSITORY}/releases/tags/{tag}'], capture_output=True, text=True)
+    result = subprocess.run(['gh', 'release', 'view', tag, '--repo', REPOSITORY, '--json', 'assets'],
+                            capture_output=True, text=True)
     if result.returncode:
-        if 'HTTP 404' in result.stderr:
+        if 'HTTP 404' in result.stderr or 'release not found' in result.stderr.lower():
             return None
         raise RuntimeError(f'Release lookup failed: {result.stderr}')
     return json.loads(result.stdout)['assets']

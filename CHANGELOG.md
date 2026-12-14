@@ -7,6 +7,7 @@ All notable changes to Lexique are documented in this file.
 - Add Microsoft and Google translation without API credentials, with independent connection tests, system proxy support, and incremental results for long text.
 - Add five translation provider shortcuts with immediate preference saving, request cancellation when switching, and setup guidance for DeepL and OpenAI-compatible services.
 - Preserve paragraph breaks and Chinese sentence boundaries; improve service recovery hints and keep translation preferences local across backup restoration and synchronization.
+- Reuse existing draft release assets when recovering an interrupted release build.
 
 Windows 11 x64 portable ZIPs and unsigned macOS arm64 / x64 DMGs are available in Lite and Full variants. Existing `speech-assets-v1` packs remain compatible.
 
