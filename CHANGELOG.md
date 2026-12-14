@@ -2,6 +2,18 @@
 
 All notable changes to Lexique are documented in this file.
 
+## [v0.1.0-beta.4] - 2026-12-14 (Pre-release)
+
+- Add Microsoft and Google translation without API credentials, with independent connection tests, system proxy support, and incremental results for long text.
+- Add five translation provider shortcuts with immediate preference saving, request cancellation when switching, and setup guidance for DeepL and OpenAI-compatible services.
+- Preserve paragraph breaks and Chinese sentence boundaries; improve service recovery hints and keep translation preferences local across backup restoration and synchronization.
+
+Windows 11 x64 portable ZIPs and unsigned macOS arm64 / x64 DMGs are available in Lite and Full variants. Existing `speech-assets-v1` packs remain compatible.
+
+Online translation is disabled by default. Microsoft and Google use public services on a best-effort basis; failures remain visible without automatic provider switching. Google Drive still requires the same Google Desktop OAuth client on each device.
+
+Windows native translation, live-network and backup restoration checks are recorded for the feature source. macOS device testing, clean-machine acceptance, signing and notarization remain pending.
+
 ## [v0.1.0-beta.3] - 2026-12-12 (Pre-release)
 
 - Add exact-first approximate dictionary and conjugation lookup, with case, accent and French apostrophe normalization, a visible match hint, and candidate switching.
