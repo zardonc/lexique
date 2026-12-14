@@ -46,16 +46,16 @@ test('Google keeps partial output and reports a keyless block before retrying', 
   await expect(page.locator('.translation-output pre')).toHaveText('Bonjour\n');
   await page.evaluate(() => window.testNative.release('chunks'));
   await expect(page.getByText('Translation incomplete; retry.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'The service is blocked or unavailable; try again later.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'The translation service is temporarily unavailable or rate-blocked; retry later or switch providers.' })).toBeVisible();
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.locator('.translation-output pre')).toHaveText('Bonjour\nmonde');
   await expect(page.getByRole('button', { name: 'Copy translation', exact: true })).toBeEnabled();
 });
 
 for (const item of [
-  { locale: 'zh', name: 'Google 翻译', source: '原文', test: '测试连接', blocked: '服务被阻止或暂不可用，请稍后重试。', notice: '非官方公开网页接口' },
-  { locale: 'en', name: 'Google Translate', source: 'Source text', test: 'Test connection', blocked: 'The service is blocked or unavailable; try again later.', notice: 'unofficial public web endpoint' },
-  { locale: 'fr', name: 'Google Traduction', source: 'Texte source', test: 'Tester la connexion', blocked: 'Le service est bloqué ou indisponible ; réessayez plus tard.', notice: 'web public non officiel' },
+  { locale: 'zh', name: 'Google 翻译', source: '原文', test: '测试连接', blocked: '翻译服务暂时不可用或触发访问限制，请稍后重试或切换其他服务。', notice: '非官方公开网页接口' },
+  { locale: 'en', name: 'Google Translate', source: 'Source text', test: 'Test connection', blocked: 'The translation service is temporarily unavailable or rate-blocked; retry later or switch providers.', notice: 'unofficial public web endpoint' },
+  { locale: 'fr', name: 'Google Traduction', source: 'Texte source', test: 'Tester la connexion', blocked: 'Le service de traduction est temporairement indisponible ou bloqué ; réessayez plus tard ou changez de service.', notice: 'web public non officiel' },
 ] as const) {
   for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
     for (const width of [360, 1366]) {

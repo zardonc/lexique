@@ -7,6 +7,9 @@ pub(crate) const RESPONSE_LIMIT: usize = 256 * 1024;
 #[cfg(test)]
 pub(crate) mod test_http;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) struct ChunkTranslation {
     pub text: String,
     pub detected_source: String,
@@ -93,20 +96,20 @@ fn chunks(mut text: &str, limit: usize) -> Vec<Chunk<'_>> {
             .nth(limit)
             .map_or(text.len(), |(index, _)| index);
         let prefix = &text[..end];
-        let cut = if end == text.len() {
+        let cut = if let Some(index) = prefix.find(['\r', '\n']) {
+            index
+        } else if end == text.len() {
             end
         } else {
             prefix
-                .rfind('\n')
-                .filter(|index| *index > 0)
-                .or_else(|| {
-                    prefix.char_indices().rev().find_map(|(index, ch)| {
-                        let next = index + ch.len_utf8();
-                        (matches!(ch, '。' | '！' | '？')
-                            || (matches!(ch, '.' | '!' | '?')
-                                && text[next..].chars().next().is_none_or(char::is_whitespace)))
-                        .then_some(next)
-                    })
+                .char_indices()
+                .rev()
+                .find_map(|(index, ch)| {
+                    let next = index + ch.len_utf8();
+                    (matches!(ch, '。' | '！' | '？')
+                        || (matches!(ch, '.' | '!' | '?')
+                            && text[next..].chars().next().is_none_or(char::is_whitespace)))
+                    .then_some(next)
                 })
                 .or_else(|| prefix.rfind(char::is_whitespace).filter(|index| *index > 0))
                 .unwrap_or(end)

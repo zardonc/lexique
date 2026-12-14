@@ -27,7 +27,10 @@ impl Reply {
 async fn google_posts_form_and_returns_plain_translation_without_credentials() {
     let server = Server::new(
         "/translate_a/single",
-        vec![Reply::google_translation("你好\n世界", "fr")],
+        vec![
+            Reply::google_translation("你好", "fr"),
+            Reply::google_translation("世界", "fr"),
+        ],
     );
     let result = translate_at(
         &server.endpoint,
@@ -47,7 +50,7 @@ async fn google_posts_form_and_returns_plain_translation_without_credentials() {
         ),
         ("你好\n世界", "fr", "zh-CN")
     );
-    assert_eq!(requests.len(), 1);
+    assert_eq!(requests.len(), 2);
     assert!(
         requests[0]
             .headers
@@ -72,9 +75,12 @@ async fn google_posts_form_and_returns_plain_translation_without_credentials() {
             ("dt".into(), "t".into()),
             ("sl".into(), "auto".into()),
             ("tl".into(), "zh-CN".into()),
-            ("q".into(), "Bonjour\nmonde".into()),
+            ("q".into(), "Bonjour".into()),
         ])
     );
+    assert_eq!(requests[1].form["q"], "monde");
+    assert_eq!(requests[1].form["sl"], "fr");
+    assert_eq!(requests[1].form["tl"], "zh-CN");
 }
 
 #[tokio::test]

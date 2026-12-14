@@ -65,14 +65,20 @@ async fn live_microsoft_system_proxy_smoke() {
 
 #[tokio::test]
 async fn microsoft_posts_edge_json_without_session_or_credentials() {
-    let server = Server::new("", vec![Reply::translation("你好\n世界", "fr")]);
+    let server = Server::new(
+        "",
+        vec![
+            Reply::translation("你好", "fr"),
+            Reply::translation("世界", "fr"),
+        ],
+    );
     let result = server
         .microsoft()
         .translate("Bonjour\nmonde", "auto", "zh-CN", |_, _, _| {})
         .await;
     let requests = server.worker.await.unwrap();
     assert_eq!(result.unwrap().text, "你好\n世界");
-    assert_eq!(requests.len(), 1);
+    assert_eq!(requests.len(), 2);
     let request = &requests[0];
     assert!(
         request
@@ -93,8 +99,11 @@ async fn microsoft_posts_edge_json_without_session_or_credentials() {
     assert!(!request.headers.contains("from="));
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&request.body).unwrap(),
-        serde_json::json!(["Bonjour\nmonde"])
+        serde_json::json!(["Bonjour"])
     );
+    assert_eq!(requests[1].text(), "monde");
+    assert_eq!(requests[1].query("from"), "fr");
+    assert_eq!(requests[1].query("to"), "zh-Hans");
 }
 
 #[tokio::test]
