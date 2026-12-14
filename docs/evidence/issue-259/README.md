@@ -1,6 +1,9 @@
 # 免凭据翻译 Windows 集成验收（#259）
 
-2026-12-13，Windows 11 Home x64 `10.0.26300`。Google／Microsoft 固定主机翻译、
+Microsoft Edge 匿名 JSON 接口的当前源码、原生与实网验证见
+[Edge 接入验收](edge-2026-12-13.md)。下文保留原 Bing 实现的源码与实网观察归属。
+
+原验收：2026-12-13，Windows 11 Home x64 `10.0.26300`。Google／Microsoft 固定主机翻译、
 五项快捷切换、独立连接测试与本机数据隔离已完成原生验收；实际生产程序的 Google
 实网翻译通过，Microsoft 实网返回 `service_blocked_or_unavailable`。
 本记录对应 [#255 规格](../../keyless-translation-providers-spec.md)与

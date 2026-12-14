@@ -1,5 +1,21 @@
 # 骨架验证记录
 
+## Microsoft Edge 匿名翻译接入（2026-12-13）
+
+运行时源码 `3295581e0e1353a3c1d30f5b52ece2941cbe1db3`，Windows x64。
+微软通过固定 Edge HTTPS 端点提交 JSON，自动检测省略 `from`，中文映射为 `zh-Hans`，
+无需登录、令牌、Cookie 或密钥。44 项桌面翻译测试、102 项翻译 E2E、lint／typecheck／build、
+Rust 格式、锁定编译与生产构建通过；独立 Standards／Spec 审查均无发现。
+原生双服务连接／切换取消、Microsoft 备份恢复／重启和进程 OS 代理 CONNECT 路由通过。
+实际生产程序通过原始 CDP 完成显式法语、自动法语、中文回退法语及 4,500 字中文实网翻译，
+UI 显示 `你好`，正常退出且无所属进程残留。新 188 文件 Lite ZIP 与实际执行程序一致。
+
+Playwright 实网路径的翻译与 UI 断言通过，但关闭时的 WebView2 访问异常落在注入的
+`RTSSHooks64.dll + 0x1490AF`，该次完整驱动保持失败；原始 CDP 对照通过。
+完整命令、失败与对照、源码／产物绑定见[当前 Edge 验收](evidence/issue-259/edge-2026-12-13.md)。
+成功真实活动代理 TLS、其他平台实机、干净机器／整机离线及正式发行分别验收；
+既有完整 Rust 超时原因保持未确定。以下历史验证保留各自源码与原 Bing 实网结果归属。
+
 ## 免凭据翻译中文句界与共享 helper 修复（2026-12-13）
 
 修复源码 `046bee0a5f5e467da1e8ab49f42daca9daf05a5a` 在 Windows x64 通过
