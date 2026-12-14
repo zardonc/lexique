@@ -4,6 +4,6 @@ export const googleTranslation = {
 } as const;
 
 export const microsoftTranslation = {
-  host: 'www.bing.com',
+  host: 'edge.microsoft.com',
   names: { zh: '微软翻译', en: 'Microsoft Translate', fr: 'Microsoft Traducteur' },
 } as const;

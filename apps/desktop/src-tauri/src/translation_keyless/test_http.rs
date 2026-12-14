@@ -8,6 +8,7 @@ use std::{
 pub(crate) struct Request {
     pub headers: String,
     pub form: BTreeMap<String, String>,
+    pub body: String,
 }
 
 pub(crate) struct Reply {
@@ -76,7 +77,13 @@ impl Server {
                     let form = form_urlencoded::parse(&bytes[end + 4..end + 4 + length])
                         .into_owned()
                         .collect();
-                    requests.push(Request { headers, form });
+                    let body =
+                        String::from_utf8(bytes[end + 4..end + 4 + length].to_vec()).unwrap();
+                    requests.push(Request {
+                        headers,
+                        form,
+                        body,
+                    });
                     let _ = observed.send(());
                     break;
                 }

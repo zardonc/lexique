@@ -18,7 +18,7 @@ test('quick switching persists the provider immediately and makes keyless transl
   await expect(translate).toBeDisabled();
   await provider.selectOption('microsoft');
   await expect(provider).toHaveValue('microsoft');
-  await expect(page.getByText('微软翻译 · www.bing.com', { exact: true })).toBeVisible();
+  await expect(page.getByText('微软翻译 · edge.microsoft.com', { exact: true })).toBeVisible();
   await expect(translate).toBeEnabled();
   const saved = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_settings' && call.args?.preferences).map((call) => call.args));
   expect(saved).toEqual([{ locale: 'zh', preferences: { active_provider: 'microsoft', source_language: 'auto', target_language: 'zh-CN', deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' } }, replacement: null }]);
@@ -174,7 +174,7 @@ test('returning from Settings reflects a different saved active provider', async
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_settings' && (call.args?.preferences as { active_provider?: string } | undefined)?.active_provider === 'microsoft').length)).toBe(1);
   await page.locator('.sidebar [data-page="5"]').click();
   await expect(provider).toHaveValue('microsoft');
-  await expect(page.locator('.service-destination')).toHaveText('微软翻译 · www.bing.com');
+  await expect(page.locator('.service-destination')).toHaveText('微软翻译 · edge.microsoft.com');
   await page.getByLabel('原文', { exact: true }).fill('Bonjour');
   await expect(page.locator('.translation-toolbar').getByRole('button', { name: '翻译', exact: true })).toBeEnabled();
 });
@@ -206,7 +206,7 @@ for (const item of locales) {
         for (const value of ['microsoft', 'google']) {
           await provider.selectOption(value);
           await expect(provider).toHaveValue(value);
-          await expect(destination).toContainText(value === 'microsoft' ? `${item.options[1]} · www.bing.com` : `${item.options[2]} · translate.googleapis.com`);
+          await expect(destination).toContainText(value === 'microsoft' ? `${item.options[1]} · edge.microsoft.com` : `${item.options[2]} · translate.googleapis.com`);
           await expect(translate).toBeEnabled();
           await translate.click();
           await expect(page.locator('.translation-output pre')).toHaveText('Bonjour');

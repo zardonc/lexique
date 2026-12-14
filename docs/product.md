@@ -90,7 +90,7 @@ Tauri 2 / TypeScript / Rust / SQLite 为已接受的暂定方案 A。这里选�
 
 2026-12-12 查词与变位近似匹配及查词页最近查询记录已在集成分支实现，并通过 Windows x64 当前源码便携包的原生验收：交互式查词（四类词典来源）与动词变位采用精确优先、忽略大小写与变音符号（并归一法语直／弯撇号）回退的近似匹配，并在共享查询框下方显示近似提示及提供多词头候选切换；查词页右侧辅助侧栏常驻显示最多 10 条本机持久化最近查词记录。历史不进入学习备份或云同步，学习快照导入、整包恢复及同步检查点替换保留目标库本机历史；生词收藏与标准词头身份维持严格精确。此结果不改变当前公开预发行版本范围。详见[近似匹配与最近记录规格](approximate-lookup-recent-history-spec.md)、[分片实施计划](approximate-lookup-recent-history-plan.md)、[Windows 验收证据](evidence/issue-253/README.md)及[#248](https://github.com/zardonc/lexique/issues/248)。
 
-2026-12-13 集成分支已接入免凭据微软与 Google 翻译服务：通过固定官方 HTTPS 主机上的公开网页接口提供尽力而为的翻译，支持系统代理、5,000 字符分片与增量译文；新安装默认未启用，失败不静默切换服务。翻译页五项快捷切换立即保存并取消在途请求；未配置 DeepL／OpenAI 时保留选择并提供前往设置的指引。设置页分别测试两项免凭据服务，翻译偏好保持本机独立，不进入学习快照或云同步，整包恢复保留目标偏好。此变化尚未发布。实际 Windows 构建、原生结果、真实网络观察与其余平台／发行门槛见 [#259 证据](evidence/issue-259/README.md)；设计见 [ADR 0014](adr/0014-keyless-public-web-translation-providers.md)与[规格](keyless-translation-providers-spec.md)。
+2026-12-13 集成分支已接入免凭据微软与 Google 翻译服务：微软使用固定 Edge HTTPS JSON 接口，Google 使用固定 HTTPS 公开网页接口，提供尽力而为的翻译，支持系统代理、5,000 字符分片与增量译文；新安装默认未启用，失败不静默切换服务。翻译页五项快捷切换立即保存并取消在途请求；未配置 DeepL／OpenAI 时保留选择并提供前往设置的指引。设置页分别测试两项免凭据服务，翻译偏好保持本机独立，不进入学习快照或云同步，整包恢复保留目标偏好。此变化尚未发布。实际 Windows 构建、原生结果、真实网络观察与其余平台／发行门槛见 [#259 证据](evidence/issue-259/README.md)；设计见 [ADR 0014](adr/0014-keyless-public-web-translation-providers.md)与[规格](keyless-translation-providers-spec.md)。
 
 ## v0.1.0-beta.1 发布准备
 

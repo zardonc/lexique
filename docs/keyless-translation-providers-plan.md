@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-  T1["#256 切片1：免凭据基础能力与 Google 翻译端到端接入"] --> T2["#257 切片2：微软翻译（Bing 网页会话链路）端到端接入"]
+  T1["#256 切片1：免凭据基础能力与 Google 翻译端到端接入"] --> T2["#257 切片2：微软翻译（Edge 匿名 JSON 接口）端到端接入"]
   T2 --> T3["#258 切片3：翻译页五项快捷服务商切换器与状态联动"]
   T3 --> T4["#259 切片4：Windows 原生实机验收、系统代理核验与文档回填"]
 ```
@@ -26,7 +26,7 @@ flowchart LR
 | 位置 | 职责 | 边界约束 |
 | --- | --- | --- |
 | `crates/storage` | 扩展 `TranslationProvider` 枚举支持 `microsoft` 与 `google`；保持默认 `disabled`、损坏报错与 `preserve_translation_preferences` | 不新增顶层 JSON 字段，不提升 SQLite schema 版本，不进入学习快照与云端同步 |
-| `apps/desktop/src-tauri` | 启用 `reqwest` `system-proxy`（更新 `Cargo.lock`）；实现共享免凭据段落／句子分片、`auto → fr` 首片锁定与 `delta` 推送；接入 Google 适配器与 Bing 网页适配器（含白名单跳转与进程内存会话缓存）；扩展 `translation_settings`／`translation_execute`／`translation_test_connection` 与本地回环测试端点 | 仅内置固定官方 HTTPS 域名；零凭据槽访问；零 CAPTCHA 绕过；会话参数与 Cookie 仅存进程内存不落盘不写日志 |
+| `apps/desktop/src-tauri` | 启用 `reqwest` `system-proxy`（更新 `Cargo.lock`）；实现共享免凭据段落／句子分片、`auto → fr` 首片锁定与 `delta` 推送；接入 Google 适配器与 Edge JSON 适配器（拒绝重定向，无需网页会话）；扩展 `translation_settings`／`translation_execute`／`translation_test_connection` 与本地回环测试端点 | 仅内置固定官方 HTTPS 域名；零凭据槽访问；零 CAPTCHA 绕过；无需令牌、Cookie 或登录 |
 | `apps/desktop/src` | 扩展 Zod 偏好 schema 与 `service_blocked_or_unavailable` 三语错误映射；设置页接入两项免凭据选项、只读说明区块与独立「测试连接」；翻译页接入五项快捷切换器与状态联动 | 遵循 [UI 重构规格](ui-rebuild-spec.md) 与三语／三主题／窄宽视口约束；零静默回退；浏览器保持桌面专用预览提示 |
 
 ## 垂直切片说明
@@ -35,9 +35,9 @@ flowchart LR
 
 为桌面端 `reqwest` 开启 `system-proxy` 并更新锁文件；在存储、IPC 与前端错误映射接入 `google` 与 `service_blocked_or_unavailable`；构建共享的免凭据段落／句子顺序分片、首片锁定与 `auto → fr` 重译、`delta` 增量推送、半截保留与超时取消骨架；完成 Google 翻译适配器（POST `translate.googleapis.com/translate_a/single`，拒绝重定向）及设置页／翻译页接入，并通过 Rust 与 Playwright 回归测试。
 
-### 切片 2：微软翻译（Bing 网页会话链路）端到端接入（[#257](https://github.com/zardonc/lexique/issues/257)）
+### 切片 2：微软翻译（Edge 匿名 JSON 接口）端到端接入（[#257](https://github.com/zardonc/lexique/issues/257)）
 
-扩展存储与前后端契约支持 `microsoft`；复用切片 1 的共享分片、`delta` 与错误分类骨架，实现 Bing 网页翻译适配器（GET `www.bing.com/translator`、`www.bing.com` ↔ `cn.bing.com` 最多 3 跳 HTTPS 白名单跳转、进程内存匿名会话缓存与单次自动刷新、同主机 POST `/ttranslatev3`、约 1,000 字分片及零 CAPTCHA 绕过）；接入设置页微软只读区块与测试连接，并通过 Rust 与 Playwright 回归测试。
+扩展存储与前后端契约支持 `microsoft`；复用切片 1 的共享分片、`delta` 与错误分类骨架，实现 Edge 匿名翻译适配器（固定 `edge.microsoft.com/translate/translatetext` POST JSON 字符串数组、通过查询参数传递语言、自动检测省略 `from`、应用策略每片最多 1,000 字、拒绝重定向且无需 Cookie 或令牌）；接入设置页微软只读区块与测试连接，并通过 Rust 与 Playwright 回归测试。
 
 ### 切片 3：翻译页五项快捷服务商切换器与状态联动（[#258](https://github.com/zardonc/lexique/issues/258)）
 
@@ -50,6 +50,6 @@ flowchart LR
 ## 风险控制与实施前核查清单
 
 - **Cargo 锁文件一致性**：在切片 1 修改 `reqwest` 的 `system-proxy` 特性时，务必同步更新 `Cargo.lock` 并保证 `--locked` 构建与测试通过。
-- **Bing 会话与敏感状态隔离**：`IG`、`IID`、`params_AbusePreventionHelper` 与会话 Cookie 严禁写入 SQLite、日志或错误消息；测试中同时校验白名单外跳转（如第三方域名或 HTTP 降级）被拒绝。
+- **Edge 请求边界**：固定官方 HTTPS 主机，JSON 正文只包含原文，查询参数包含语言与 `isEnterpriseClient=false`；不发送 Cookie、登录令牌或密钥，拒绝所有重定向，不跨接口静默回退。
 - **错误文案与提示边界**：确认 `service_blocked_or_unavailable` 覆盖 401/403 与 CAPTCHA HTML 响应，不向免凭据服务输出“请检查 API 密钥”的误导提示。
 - **实网与回环证据分离**：自动化 CI 与常规回归全部依赖本地回环模拟服务保持确定性；真实网络与操作系统代理连通性作为独立烟测结果单独记录。

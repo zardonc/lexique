@@ -5,11 +5,12 @@
 桌面 `translation_google` 与 `translation_microsoft` 通过既有翻译 IPC 接入，
 `translation_keyless` 共用输入校验、顺序分片、检测语言锁定、增量进度与取消边界。
 Google 向固定 `translate.googleapis.com/translate_a/single` POST 表单，拒绝重定向；
-Bing 先 GET `www.bing.com/translator`，仅允许最多三次 `www.bing.com`／`cn.bing.com`
-之间的 HTTPS 重定向，再向颁发会话的同一主机 POST `/ttranslatev3`。
-匿名参数与 Cookie 只在进程内存缓存；过期／拒绝最多刷新一次，不落盘、不写日志。
+微软直接向固定 `edge.microsoft.com/translate/translatetext` POST JSON 字符串数组，
+通过查询参数传递 `to`、显式 `from` 与 `isEnterpriseClient=false`；自动检测省略 `from`。
+应用 `zh-CN` 映射为 `zh-Hans`；拒绝重定向，无需登录、令牌、Cookie 或凭据槽。
 桌面 `reqwest` 启用 `system-proxy`；连接测试 15 s、单请求 30 s、整次分片 90 s。
-Bing 会话 HTML 最多 1 MiB；两项服务的翻译响应保持 256 KiB 上限，逐块读取并拒绝超限。
+两项服务的翻译响应保持 256 KiB 上限，逐块读取并拒绝超限；微软按应用策略每片最多
+1,000 个 Unicode 字符，以提供顺序进度和取消边界。
 两项服务解析纯译文，保持段落；首片完成检测与自动译向法语的决策后才发送 `delta`。
 分片失败保留已完成内容；取消、编辑、导航和切换使旧结果失效，不跨服务商回退。
 

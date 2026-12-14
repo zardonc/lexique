@@ -51,7 +51,7 @@ try {
   await writeFile(join(evidence, 'process-proxy-native.log'), stdout + stderr);
   assert.equal(code, 0, stderr || stdout);
   assert.ok(requests.includes('translate.googleapis.com:443'));
-  assert.ok(requests.includes('www.bing.com:443'));
+  assert.ok(requests.includes('edge.microsoft.com:443'));
   await writeFile(join(evidence, 'configured-os-proxy.json'), JSON.stringify({ nativeOsProxyDetection: true, scope: 'test process registry mapping', connectTargets: requests, rejectedConnectsVisible: true, tlsInterception: false, machineSettingsPreserved: true, taskRegistryRemoved: true, privateValuesRecorded: false }, null, 2));
 } finally {
   server.closeAllConnections(); await new Promise((done) => server.close(done));

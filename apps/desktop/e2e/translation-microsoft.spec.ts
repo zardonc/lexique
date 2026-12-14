@@ -4,14 +4,14 @@ import { openSettings } from './interface-controls';
 
 test('Microsoft can be tested independently, saved and used without a key', async ({ page }) => {
   await nativeFixture(page, {
-    translation_test_connection: [{ value: { host: 'www.bing.com', elapsed_ms: 42 } }],
+    translation_test_connection: [{ value: { host: 'edge.microsoft.com', elapsed_ms: 42 } }],
     translation_execute: [{ value: { text: '你好\n世界', source: 'fr', target: 'zh-CN' } }],
   });
   await page.goto('/');
   await openSettings(page, 'services');
   const microsoft = page.getByRole('group', { name: '微软翻译', exact: true });
   await expect(microsoft).toBeVisible();
-  await expect(microsoft.getByText('www.bing.com', { exact: true })).toBeVisible();
+  await expect(microsoft.getByText('edge.microsoft.com', { exact: true })).toBeVisible();
   await expect(microsoft.getByRole('textbox')).toHaveCount(0);
   await microsoft.getByRole('button', { name: '测试连接', exact: true }).click();
   await expect(microsoft.getByRole('status')).toContainText('42 ms');
@@ -22,7 +22,7 @@ test('Microsoft can be tested independently, saved and used without a key', asyn
   await page.getByRole('button', { name: '保存当前翻译服务', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_settings' && (call.args?.preferences as { active_provider?: string } | undefined)?.active_provider === 'microsoft').length)).toBe(1);
   await page.getByRole('button', { name: '翻译', exact: true }).click();
-  await expect(page.getByText('微软翻译 · www.bing.com', { exact: true })).toBeVisible();
+  await expect(page.getByText('微软翻译 · edge.microsoft.com', { exact: true })).toBeVisible();
   await page.getByLabel('原文', { exact: true }).fill('Bonjour\nmonde');
   await page.locator('.lookup-input').getByRole('button', { name: '翻译', exact: true }).click();
   await expect(page.locator('.translation-output pre')).toHaveText('你好\n世界');
@@ -31,7 +31,7 @@ test('Microsoft can be tested independently, saved and used without a key', asyn
 test('keyless connection tests have independent busy states and preserve the active service', async ({ page }) => {
   await nativeFixture(page, {
     translation_test_connection: [
-      { gate: 'microsoft-test', value: { host: 'www.bing.com', elapsed_ms: 51 } },
+      { gate: 'microsoft-test', value: { host: 'edge.microsoft.com', elapsed_ms: 51 } },
       { value: { host: 'translate.googleapis.com', elapsed_ms: 42 } },
     ],
   });
@@ -94,7 +94,7 @@ for (const item of [
         await page.goto('/');
         await openSettings(page, 'services');
         const microsoft = page.getByRole('group', { name: item.name, exact: true });
-        await expect(microsoft.getByText('www.bing.com', { exact: true })).toBeVisible();
+        await expect(microsoft.getByText('edge.microsoft.com', { exact: true })).toBeVisible();
         await expect(microsoft.getByRole('textbox')).toHaveCount(0);
         await expect(microsoft.getByText(item.notice, { exact: false })).toBeVisible();
         await microsoft.getByRole('button', { name: item.test, exact: true }).click();
