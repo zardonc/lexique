@@ -9,6 +9,7 @@ import { notebookMessages } from './notebook-content';
 import { ArrowLeftRight, Copy, Volume2 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useToast } from './components/ui/toast';
+import { googleTranslation, microsoftTranslation } from './translation-providers';
 
 const labels = {
   zh: { source: '原文语言', target: '目标语言', auto: '自动检测', swap: '互换语言', translate: '翻译', retry: '重试', cancel: '取消', copy: '复制译文', settings: '前往设置', disabled: '在线翻译未启用', missing: '密钥未配置', unreadable: '密钥无法读取', preview: '在线翻译仅在桌面应用中可用', error: '翻译失败', incomplete: '译文不完整，请重试。', copied: '已复制译文', result: '译文' },
@@ -19,6 +20,7 @@ const languages = ['fr', 'zh-CN', 'en'] as const;
 const languageNames = { zh: { fr: '法语', 'zh-CN': '简体中文', en: '英语' }, en: { fr: 'French', 'zh-CN': 'Simplified Chinese', en: 'English' }, fr: { fr: 'Français', 'zh-CN': 'Chinois simplifié', en: 'Anglais' } } as const;
 const unconfiguredMessages = { zh: '服务未配置', en: 'Service is not configured', fr: 'Service non configuré' } as const;
 const openaiNames = { zh: 'OpenAI 兼容服务', en: 'OpenAI-compatible', fr: 'Service compatible OpenAI' } as const;
+const providerLabels = { zh: { provider: '当前翻译服务', disabled: '未启用' }, en: { provider: 'Translation service', disabled: 'Disabled' }, fr: { provider: 'Service de traduction', disabled: 'Désactivé' } } as const;
 type Language = typeof languages[number];
 const speechMessages = {
   zh: { play: '朗读文本', chinese: '暂不支持中文语音。' },
@@ -41,7 +43,14 @@ export function useTranslation(runtime: RuntimeAdapter, locale: Locale, { raw, v
   const [complete, setComplete] = useState(false);
   const [saving, setSaving] = useState(false);
   const active = useRef<string | undefined>(undefined);
-  useEffect(() => { let live = true; if (visible) void runtime.translationSettings(locale).then((value) => { if (live) setSettings(value); }).catch((error: unknown) => { if (live) setStatus(translationError(locale, error)); }); return () => { live = false; }; }, [runtime, locale, visible]);
+  useEffect(() => {
+    let live = true;
+    if (visible) {
+      setSettings(undefined); setStatus('');
+      void runtime.translationSettings(locale).then((value) => { if (live) setSettings(value); }).catch((error: unknown) => { if (live) setStatus(translationError(locale, error)); });
+    }
+    return () => { live = false; };
+  }, [runtime, locale, visible]);
   function cancel() { const id = active.current; active.current = undefined; if (id) void runtime.cancelTranslation(id).catch((error: unknown) => setStatus(translationError(locale, error))); setBusy(false); setComplete(false); setResult(undefined); }
   useEffect(() => () => { const id = active.current; active.current = undefined; if (id) void runtime.cancelTranslation(id).catch(() => {}); }, [runtime]);
   async function change(preferences: TranslationPreferences) {
@@ -106,6 +115,13 @@ function openaiReadiness(preferences: TranslationPreferences, keyState: Translat
 }
 
 function serviceState(settings: TranslationSettings, locale: Locale) {
+  const preferences = settings.preferences;
+  if (preferences.active_provider === 'google') return { available: true, reason: '', destination: `${googleTranslation.names[locale]} · ${googleTranslation.host}` };
+  if (preferences.active_provider === 'microsoft') return { available: true, reason: '', destination: `${microsoftTranslation.names[locale]} · ${microsoftTranslation.host}` };
+  return credentialedServiceState(settings, locale);
+}
+
+function credentialedServiceState(settings: TranslationSettings, locale: Locale) {
   const text = labels[locale], preferences = settings.preferences;
   const openai = preferences.active_provider === 'openai_compatible';
   const keyState = settings.keys[openai ? 'openai_compatible' : 'deepl'];
@@ -118,11 +134,17 @@ function serviceState(settings: TranslationSettings, locale: Locale) {
 }
 
 export function TranslationService({ translation, locale, onSettings }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly onSettings: () => void }) {
-  const { settings, status } = translation, text = labels[locale];
+  const { settings, status, saving } = translation, text = labels[locale], providers = providerLabels[locale];
   if (settings === null) return <p className="service-destination">{text.preview}</p>;
   if (!settings) return status ? <p role="alert">{text.error}: {translationError(locale, status)}</p> : null;
   const { available, reason, destination } = serviceState(settings, locale);
-  return <p className="service-destination">{available ? destination : <>{reason} <Button variant="outline" onClick={onSettings}>{text.settings}</Button></>}</p>;
+  return <div className="translation-service">
+    <select aria-label={providers.provider} value={settings.preferences.active_provider} disabled={saving} onChange={(event) => {
+      const value = event.target.value;
+      if (value === 'disabled' || value === 'microsoft' || value === 'google' || value === 'deepl' || value === 'openai_compatible') void translation.change({ ...settings.preferences, active_provider: value });
+    }}><option value="disabled">{providers.disabled}</option><option value="microsoft">{microsoftTranslation.names[locale]}</option><option value="google">{googleTranslation.names[locale]}</option><option value="deepl">DeepL</option><option value="openai_compatible">{openaiNames[locale]}</option></select>
+    <p className="service-destination">{available ? destination : <>{reason} <Button variant="outline" onClick={onSettings}>{text.settings}</Button></>}</p>
+  </div>;
 }
 
 export function TranslationPanel({ translation, locale, raw, children }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly raw: string; readonly children: ReactNode }) {

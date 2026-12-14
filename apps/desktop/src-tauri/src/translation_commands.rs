@@ -201,19 +201,23 @@ pub(crate) async fn translation_execute(
                         lexique_storage::translation_preferences(&connection, &locale).map_err(
                             |error| format!("Could not read translation preferences: {error}"),
                         )?;
-                    let store = credentials(&path)?;
+
                     let key = match preferences.active_provider {
                         lexique_storage::TranslationProvider::Disabled => {
                             return Err("unconfigured".into());
                         }
-                        lexique_storage::TranslationProvider::Deepl => store
+                        lexique_storage::TranslationProvider::Google
+                        | lexique_storage::TranslationProvider::Microsoft => String::new(),
+                        lexique_storage::TranslationProvider::Deepl => credentials(&path)?
                             .read("deepl")
                             .map_err(|error| format!("credential_unreadable: {error}"))?
                             .ok_or("credential_missing")?,
-                        lexique_storage::TranslationProvider::OpenaiCompatible => store
-                            .read("openai_compatible")
-                            .map_err(|error| format!("credential_unreadable: {error}"))?
-                            .unwrap_or_default(),
+                        lexique_storage::TranslationProvider::OpenaiCompatible => {
+                            credentials(&path)?
+                                .read("openai_compatible")
+                                .map_err(|error| format!("credential_unreadable: {error}"))?
+                                .unwrap_or_default()
+                        }
                     };
                     Ok((preferences, key))
                 })
@@ -240,7 +244,9 @@ pub(crate) async fn translation_execute(
                     &preferences.openai_compatible.base_url, &preferences.openai_compatible.model, &key, &text, source, target,
                     |delta, source, target| { let _ = app.emit("translation-progress", serde_json::json!({"id": event_id, "kind": "delta", "text": delta, "source": source, "target": target})); },
                 ).await,
-                lexique_storage::TranslationProvider::Disabled => Err("unconfigured"),
+                lexique_storage::TranslationProvider::Google => crate::translation_google::translate(&text, source, target, |delta, source, target| { let _ = app.emit("translation-progress", serde_json::json!({"id": event_id, "kind": "delta", "text": delta, "source": source, "target": target})); }).await,
+            lexique_storage::TranslationProvider::Microsoft => crate::translation_microsoft::translate(&text, source, target, |delta, source, target| { let _ = app.emit("translation-progress", serde_json::json!({"id": event_id, "kind": "delta", "text": delta, "source": source, "target": target})); }).await,
+            lexique_storage::TranslationProvider::Disabled => Err("unconfigured"),
             };
             let kind = if result.is_ok() {
                 "completed"
@@ -341,11 +347,13 @@ pub(crate) async fn translation_test_connection(
     let slot = match preferences.active_provider {
         lexique_storage::TranslationProvider::Deepl => "deepl",
         lexique_storage::TranslationProvider::OpenaiCompatible => "openai_compatible",
+        lexique_storage::TranslationProvider::Google
+        | lexique_storage::TranslationProvider::Microsoft => "",
         lexique_storage::TranslationProvider::Disabled => return Err("unconfigured".into()),
     };
     if replacement
         .as_ref()
-        .is_some_and(|value| value.provider != slot)
+        .is_some_and(|value| slot.is_empty() || value.provider != slot)
     {
         return Err("invalid_request".into());
     }
@@ -353,6 +361,9 @@ pub(crate) async fn translation_test_connection(
     let path = DatabasePath(path.0.clone());
     let key = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let _reader = reader;
+        if slot.is_empty() {
+            return Ok(String::new());
+        }
         Ok(match replacement {
             Some(value) if value.provider == slot && !value.key.is_empty() => value.key,
             Some(_) => return Err("invalid_request".into()),
@@ -383,6 +394,10 @@ pub(crate) async fn translation_test_connection(
             .ok_or("invalid_request")?
             .to_string()
         }
+        lexique_storage::TranslationProvider::Google => crate::translation_google::HOST.to_string(),
+        lexique_storage::TranslationProvider::Microsoft => {
+            crate::translation_microsoft::HOST.to_string()
+        }
         lexique_storage::TranslationProvider::Disabled => return Err("unconfigured".into()),
     };
     let started = std::time::Instant::now();
@@ -412,6 +427,13 @@ pub(crate) async fn translation_test_connection(
                     |_, _, _| {},
                 )
                 .await
+            }
+            lexique_storage::TranslationProvider::Microsoft => {
+                crate::translation_microsoft::translate("Bonjour", "fr", "zh-CN", |_, _, _| {})
+                    .await
+            }
+            lexique_storage::TranslationProvider::Google => {
+                crate::translation_google::translate("Bonjour", "fr", "zh-CN", |_, _, _| {}).await
             }
             lexique_storage::TranslationProvider::Disabled => Err("unconfigured"),
         }

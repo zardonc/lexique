@@ -6,7 +6,7 @@ export const D2_ISSUE_DIRECTORIES = Array.from({ length: 86 }, (_, index) => `is
 
 function ownedDestination(destination) {
   const root = resolve(destination);
-  assert.ok(['issue-75', ...D2_ISSUE_DIRECTORIES, 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201', 'ticket-213', 'ticket-214', 'ticket-215', 'ticket-216', 'ticket-217', 'issue-253'].some(issue => {
+  assert.ok(['issue-75', ...D2_ISSUE_DIRECTORIES, 'grammar-classification', 'issue-189', 'review-fixes', 'ticket-201', 'ticket-213', 'ticket-214', 'ticket-215', 'ticket-216', 'ticket-217', 'issue-253', 'issue-259'].some(issue => {
     const owned = relative(resolve('../../target', issue), root);
     return owned && !owned.startsWith('..') && !isAbsolute(owned);
   }));
@@ -160,7 +160,7 @@ print(json.dumps(result,ensure_ascii=False))`, {}, true);
 }
 
 export function compareLearning(actual, expected) {
-  assert.equal(actual.schema, 21); assert.deepEqual(actual.integrity, ['ok']); assert.deepEqual(actual.foreign_keys, []);
+  assert.equal(actual.schema, 24); assert.deepEqual(actual.integrity, ['ok']); assert.deepEqual(actual.foreign_keys, []);
   for (const key of ['records', 'saves', 'cards', 'progress', 'ratings', 'queue_context', 'queue', 'paused', 'batches', 'batch_items', 'settings', 'preferences', 'absent_progress', 'grammar_cards', 'grammar_exchange_identities', 'categories', 'record_categories', 'retained_review_usage', 'deleted_grammar_operations']) {
     assert.deepEqual(actual[key], expected[key], `Independent restored ${key}`);
   }

@@ -1,0 +1,536 @@
+{
+  "date": "2026-12-13",
+  "identity": {
+    "runtime_source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+    "runtime_tree": "696576bc5c4fa16315601bf5545af7dff608ccc5",
+    "integration_base": "71099311aa911e168dcb9744bc62a3168f23aca3",
+    "frontend_full_suite_source": "e3c5e32d7e2761a907da5d9da8cadde637b08ec3",
+    "native_host": "target/release/deps/lexique_desktop_lib-a9647b465009570a.exe",
+    "native_host_sha256": "b56e1a47ee77cb2088b397d9ffeb6d3b22c88979b168da325acbb0ec136c39c1",
+    "production_binary": "target/release/lexique-desktop.exe",
+    "production_sha256": "f5cc198e36ff1935859caff10dccdfb1400b879c098ea82716612de0a46d12b5",
+    "portable_archive": "target/issue-259/portable-final/Lexique-0.1.0-beta.3-windows-x64-lite.zip",
+    "portable_sha256": "fabae7aaf308f9f83a3a38b04bc253d588ce2bf4f15aac8104809df92c00d9e3",
+    "old_binary_source": "d31b9a71234fb3eff52fa0a83634af314f0ce5e0",
+    "old_reader_source": "64a5440837335618a83fb6589de5c1d3a0754d17",
+    "platform": "Windows 11 Home x64 10.0.26300",
+    "edge_version": "159.0.4402.55",
+    "node": "v26.13.1",
+    "pnpm": "11.25.0",
+    "powershell": "7.6.11"
+  },
+  "evidence_root": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\target\\issue-259",
+  "frontend": {
+    "source": "e3c5e32d7e2761a907da5d9da8cadde637b08ec3",
+    "unchanged_frontend_at_runtime_source": true,
+    "passed": 859
+  },
+  "rust": {
+    "result_blocks": 47,
+    "passed": 418,
+    "incomplete_timing_capture": "rust-full-current.json",
+    "incomplete_timing_cause": "unestablished",
+    "hard_execution_limit_seconds": 60,
+    "doctest_packages": 4,
+    "final_pass_capture": "rust-full-current-recovery.json",
+    "test_executables": 43
+  },
+  "desktop_translation": {
+    "ignored": 5,
+    "ignored_entries": [
+      "DeepL native host",
+      "Google native host",
+      "Google live smoke",
+      "Microsoft live smoke",
+      "process-scoped OS proxy route"
+    ],
+    "passed": 50,
+    "dedicated_deepl_native_host_rerun": false
+  },
+  "native_switcher": {
+    "nativeIpc": true,
+    "connections": [
+      {
+        "provider": "google",
+        "host": "translate.googleapis.com",
+        "independent": true
+      },
+      {
+        "provider": "microsoft",
+        "host": "www.bing.com",
+        "independent": true
+      }
+    ],
+    "bingHtml": {
+      "acceptedPaddingBytes": 614400,
+      "rejectedPaddingBytes": 1048576
+    },
+    "fiveOptions": true,
+    "bothUiTranslations": true,
+    "switchCancellation": [
+      "google",
+      "microsoft"
+    ],
+    "missingCredentialGuidance": true,
+    "zeroFallback": true,
+    "restartProvider": "microsoft",
+    "zeroCredentialSlots": true
+  },
+  "native_state": [
+    {
+      "provider": "google",
+      "backupIsolation": true,
+      "fullRestorePreservesPreferences": true,
+      "nativeRestart": true,
+      "learningIntegrity": true,
+      "records": 2,
+      "cards": 2,
+      "ratings": 1,
+      "publicReadAndSavedOperationReplay": true,
+      "zeroCredentialSlots": true
+    },
+    {
+      "provider": "microsoft",
+      "backupIsolation": true,
+      "fullRestorePreservesPreferences": true,
+      "nativeRestart": true,
+      "learningIntegrity": true,
+      "records": 2,
+      "cards": 2,
+      "ratings": 1,
+      "publicReadAndSavedOperationReplay": true,
+      "zeroCredentialSlots": true
+    }
+  ],
+  "snapshot_checkpoint": [
+    {
+      "canonical_headword_public_reads": true,
+      "cards": 2,
+      "checkpoint_bytes": 5504,
+      "checkpoint_records": 11,
+      "native_source_preferences_preserved": true,
+      "passed": true,
+      "ratings": 1,
+      "records": 2,
+      "snapshot_bytes": 14975,
+      "snapshot_excludes_translation": true,
+      "source_provider": "google",
+      "sync_checkpoint_excludes_translation": true
+    },
+    {
+      "canonical_headword_public_reads": true,
+      "cards": 2,
+      "checkpoint_bytes": 5504,
+      "checkpoint_records": 11,
+      "native_source_preferences_preserved": true,
+      "passed": true,
+      "ratings": 1,
+      "records": 2,
+      "snapshot_bytes": 14975,
+      "snapshot_excludes_translation": true,
+      "source_provider": "microsoft",
+      "sync_checkpoint_excludes_translation": true
+    }
+  ],
+  "old_binary": [
+    {
+      "provider": "google",
+      "oldSource": "d31b9a71234fb3eff52fa0a83634af314f0ce5e0",
+      "oldBinarySha256": "5ab9ee5d156cd7da19899f4663ee052ed4ae474546957a7968dafb54981ac617",
+      "supported": false,
+      "error": "Invalid saved translation preferences: unknown variant `google`, expected one of `disabled`, `deepl`, `openai_compatible` at line 1 column 28",
+      "wholeSettingsResponseRejected": true,
+      "learningReadsRemainUsable": true,
+      "originalSyntheticDatabasePreserved": true,
+      "originalPackagePreserved": true
+    },
+    {
+      "provider": "microsoft",
+      "oldSource": "d31b9a71234fb3eff52fa0a83634af314f0ce5e0",
+      "oldBinarySha256": "5ab9ee5d156cd7da19899f4663ee052ed4ae474546957a7968dafb54981ac617",
+      "supported": false,
+      "error": "Invalid saved translation preferences: unknown variant `microsoft`, expected one of `disabled`, `deepl`, `openai_compatible` at line 1 column 31",
+      "wholeSettingsResponseRejected": true,
+      "learningReadsRemainUsable": true,
+      "originalSyntheticDatabasePreserved": true,
+      "originalPackagePreserved": true
+    },
+    {
+      "provider": "disabled",
+      "oldSource": "d31b9a71234fb3eff52fa0a83634af314f0ce5e0",
+      "oldBinarySha256": "5ab9ee5d156cd7da19899f4663ee052ed4ae474546957a7968dafb54981ac617",
+      "supported": true,
+      "wholeSettingsResponseRejected": false,
+      "learningReadsRemainUsable": true,
+      "originalSyntheticDatabasePreserved": true,
+      "originalPackagePreserved": true
+    },
+    {
+      "provider": "deepl",
+      "oldSource": "d31b9a71234fb3eff52fa0a83634af314f0ce5e0",
+      "oldBinarySha256": "5ab9ee5d156cd7da19899f4663ee052ed4ae474546957a7968dafb54981ac617",
+      "supported": true,
+      "wholeSettingsResponseRejected": false,
+      "learningReadsRemainUsable": true,
+      "originalSyntheticDatabasePreserved": true,
+      "originalPackagePreserved": true
+    },
+    {
+      "provider": "openai_compatible",
+      "oldSource": "d31b9a71234fb3eff52fa0a83634af314f0ce5e0",
+      "oldBinarySha256": "5ab9ee5d156cd7da19899f4663ee052ed4ae474546957a7968dafb54981ac617",
+      "supported": true,
+      "wholeSettingsResponseRejected": false,
+      "learningReadsRemainUsable": true,
+      "originalSyntheticDatabasePreserved": true,
+      "originalPackagePreserved": true
+    }
+  ],
+  "live_production": [
+    {
+      "provider": "google",
+      "productionNativeIpc": true,
+      "fixedOfficialEndpoint": true,
+      "connection": {
+        "ok": true,
+        "value": {
+          "host": "translate.googleapis.com",
+          "elapsed_ms": 95
+        }
+      },
+      "translation": {
+        "attempted": true,
+        "ok": true,
+        "value": {
+          "text": "早上好",
+          "source": "fr",
+          "target": "zh-CN"
+        }
+      },
+      "privateProxyValuesRecorded": false,
+      "fallback": false
+    },
+    {
+      "provider": "microsoft",
+      "productionNativeIpc": true,
+      "fixedOfficialEndpoint": true,
+      "connection": {
+        "ok": false,
+        "error": "service_blocked_or_unavailable"
+      },
+      "translation": {
+        "attempted": false,
+        "reason": "connection_failed"
+      },
+      "privateProxyValuesRecorded": false,
+      "fallback": false
+    }
+  ],
+  "configured_os_proxy": {
+    "nativeOsProxyDetection": true,
+    "scope": "test process registry mapping",
+    "connectTargets": [
+      "translate.googleapis.com:443",
+      "www.bing.com:443"
+    ],
+    "rejectedConnectsVisible": true,
+    "tlsInterception": false,
+    "machineSettingsPreserved": true,
+    "taskRegistryRemoved": true,
+    "privateValuesRecorded": false
+  },
+  "final_native_cleanup": {
+    "helpers": 0,
+    "workers": 0,
+    "hosts": 0,
+    "fixtures": 11
+  },
+  "checks": [
+    {
+      "name": "lint-bing-fix",
+      "command": "pnpm lint",
+      "exit_code": 0,
+      "elapsed_seconds": 11.5372383,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "lint-bing-fix.log"
+    },
+    {
+      "name": "typecheck-final-tree",
+      "command": "pnpm typecheck",
+      "exit_code": 0,
+      "elapsed_seconds": 46.1053526,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "e3c5e32d7e2761a907da5d9da8cadde637b08ec3",
+      "log": "typecheck-final-tree.log"
+    },
+    {
+      "name": "e2e-full-final",
+      "command": "pnpm test:e2e --workers=4 --output=../../target/issue-259/e2e-full-final-results",
+      "exit_code": 0,
+      "elapsed_seconds": 674.1874088,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "e3c5e32d7e2761a907da5d9da8cadde637b08ec3",
+      "log": "e2e-full-final.log"
+    },
+    {
+      "name": "production-bing-fix",
+      "command": "pnpm desktop:build --no-bundle",
+      "exit_code": 0,
+      "elapsed_seconds": 133.6524768,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "production-bing-fix.log"
+    },
+    {
+      "name": "portable-final",
+      "command": "python -X utf8 scripts/package_portable.py --output-dir target/issue-259/portable-final --variant lite",
+      "exit_code": 0,
+      "elapsed_seconds": 13.9637924,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "portable-final.log"
+    },
+    {
+      "name": "guard-verified",
+      "command": "pnpm test:native:fixtures",
+      "exit_code": 0,
+      "elapsed_seconds": 6.6136752,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "d0fa6f80c37d3ca1fbb7d0ec419430999c8fb4da; unchanged driver/helper at final runtime source",
+      "log": "guard-verified.log"
+    },
+    {
+      "name": "workspace-check-current",
+      "command": "cargo check --locked --workspace",
+      "exit_code": 0,
+      "elapsed_seconds": 15.3544543,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "workspace-check-current.log"
+    },
+    {
+      "name": "format-current",
+      "command": "cargo fmt --all --check",
+      "exit_code": 0,
+      "elapsed_seconds": 3.4022921,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "format-current.log"
+    },
+    {
+      "name": "rust-precompile-current",
+      "command": "pnpm rust:test:build",
+      "exit_code": 0,
+      "elapsed_seconds": 31.6713863,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "rust-precompile-current.log"
+    },
+    {
+      "name": "rust-full-current-recovery",
+      "command": "pnpm test:rust",
+      "exit_code": 0,
+      "elapsed_seconds": 51.1061367,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "rust-full-current-recovery.log"
+    },
+    {
+      "name": "desktop-normal-final-precompile",
+      "command": "cargo test --locked -p lexique-desktop --lib --release --no-run",
+      "exit_code": 0,
+      "elapsed_seconds": 1.5617389,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "desktop-normal-final-precompile.log"
+    },
+    {
+      "name": "desktop-translation-final",
+      "command": "node scripts/test-rust.mjs --desktop-lib translation_",
+      "exit_code": 0,
+      "elapsed_seconds": 7.0201372,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "desktop-translation-final.log"
+    },
+    {
+      "name": "desktop-native-final-precompile",
+      "command": "cargo test --locked -p lexique-desktop --lib --release --features tauri/custom-protocol --no-run",
+      "exit_code": 0,
+      "elapsed_seconds": 114.3953731,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "desktop-native-final-precompile.log"
+    },
+    {
+      "name": "native-large-bing-final",
+      "command": "node e2e/native-translation-keyless-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/deps/lexique_desktop_lib-a9647b465009570a.exe ../../target/issue-259/large-bing-final",
+      "exit_code": 0,
+      "elapsed_seconds": 17.4700612,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "native-large-bing-final.log"
+    },
+    {
+      "name": "native-state-google-current",
+      "command": "node e2e/native-translation-keyless-state-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/deps/lexique_desktop_lib-a9647b465009570a.exe ../../target/issue-259/state-google-current google",
+      "exit_code": 0,
+      "elapsed_seconds": 21.1169964,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "native-state-google-current.log"
+    },
+    {
+      "name": "native-state-microsoft-current",
+      "command": "node e2e/native-translation-keyless-state-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/deps/lexique_desktop_lib-a9647b465009570a.exe ../../target/issue-259/state-microsoft-current microsoft",
+      "exit_code": 0,
+      "elapsed_seconds": 21.2165299,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "native-state-microsoft-current.log"
+    },
+    {
+      "name": "native-google-current",
+      "command": "node e2e/native-translation-google-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/deps/lexique_desktop_lib-a9647b465009570a.exe ../../target/issue-259/google-current",
+      "exit_code": 0,
+      "elapsed_seconds": 32.5559888,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "native-google-current.log"
+    },
+    {
+      "name": "old-reader-build",
+      "command": "rustc --edition=2024 target/issue-259/old-reader.rs -L dependency=target/debug/deps --extern lexique_storage=target/debug/deps/liblexique_storage-cc7f963134dcfcbc.rlib --extern rusqlite=target/debug/deps/librusqlite-77ceffb75ae4b470.rlib --extern serde=target/debug/deps/libserde-d21b195a621dafa5.rlib --extern serde_json=target/debug/deps/libserde_json-91d77f776a5256ea.rlib -o target/issue-259/old-reader.exe",
+      "exit_code": 0,
+      "elapsed_seconds": 2.5314015,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "d0fa6f80c37d3ca1fbb7d0ec419430999c8fb4da; unchanged driver/helper at final runtime source",
+      "log": "old-reader-build.log"
+    },
+    {
+      "name": "old-reader",
+      "command": "target/issue-259/old-reader.exe target/issue-259/state-google-final/Lexique-data/data/lexique.sqlite3 target/issue-259/old-reader-results.json",
+      "exit_code": 0,
+      "elapsed_seconds": 1.0965954,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "d0fa6f80c37d3ca1fbb7d0ec419430999c8fb4da; unchanged driver/helper at final runtime source",
+      "log": "old-reader.log"
+    },
+    {
+      "name": "old-binary-google-current",
+      "command": "node e2e/native-translation-downgrade-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/issue-259/state-google-current/Lexique-data/data/lexique.sqlite3 ../../target/issue-259/old-binary-google-current google",
+      "exit_code": 0,
+      "elapsed_seconds": 11.0945957,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "old-binary-google-current.log"
+    },
+    {
+      "name": "old-binary-microsoft-current",
+      "command": "node e2e/native-translation-downgrade-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/issue-259/state-google-current/Lexique-data/data/lexique.sqlite3 ../../target/issue-259/old-binary-microsoft-current microsoft",
+      "exit_code": 0,
+      "elapsed_seconds": 10.9631877,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "old-binary-microsoft-current.log"
+    },
+    {
+      "name": "old-binary-disabled-current",
+      "command": "node e2e/native-translation-downgrade-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/issue-259/state-google-current/Lexique-data/data/lexique.sqlite3 ../../target/issue-259/old-binary-disabled-current disabled",
+      "exit_code": 0,
+      "elapsed_seconds": 10.9354276,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "old-binary-disabled-current.log"
+    },
+    {
+      "name": "old-binary-deepl-current",
+      "command": "node e2e/native-translation-downgrade-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/issue-259/state-google-current/Lexique-data/data/lexique.sqlite3 ../../target/issue-259/old-binary-deepl-current deepl",
+      "exit_code": 0,
+      "elapsed_seconds": 10.8379817,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "old-binary-deepl-current.log"
+    },
+    {
+      "name": "old-binary-openai_compatible-current",
+      "command": "node e2e/native-translation-downgrade-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/issue-259/state-google-current/Lexique-data/data/lexique.sqlite3 ../../target/issue-259/old-binary-openai_compatible-current openai_compatible",
+      "exit_code": 0,
+      "elapsed_seconds": 11.0039344,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "old-binary-openai_compatible-current.log"
+    },
+    {
+      "name": "snapshot-checkpoint-google-current",
+      "command": "target/debug/examples/keyless_translation_acceptance.exe target/issue-259/state-google-current/Lexique-data/data/lexique.sqlite3 target/issue-259/snapshot-checkpoint-google-current",
+      "exit_code": 0,
+      "elapsed_seconds": 0.398578,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "snapshot-checkpoint-google-current.log"
+    },
+    {
+      "name": "snapshot-checkpoint-microsoft-current",
+      "command": "target/debug/examples/keyless_translation_acceptance.exe target/issue-259/state-microsoft-current/Lexique-data/data/lexique.sqlite3 target/issue-259/snapshot-checkpoint-microsoft-current",
+      "exit_code": 0,
+      "elapsed_seconds": 0.355299,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "snapshot-checkpoint-microsoft-current.log"
+    },
+    {
+      "name": "os-proxy-current",
+      "command": "node e2e/native-translation-system-proxy-check.mjs ../../target/release/deps/lexique_desktop_lib-a9647b465009570a.exe ../../target/issue-259/os-proxy-current",
+      "exit_code": 0,
+      "elapsed_seconds": 1.7486883,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "os-proxy-current.log"
+    },
+    {
+      "name": "live-google-production-final",
+      "command": "node e2e/native-translation-live-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/lexique-desktop.exe ../../target/issue-259/live-google-production-final google",
+      "exit_code": 0,
+      "elapsed_seconds": 10.6720485,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "live-google-production-final.log"
+    },
+    {
+      "name": "live-microsoft-production-final",
+      "command": "node e2e/native-translation-live-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-253/review-final-package/Lexique-0.1.0-beta.2-windows-x64-lite ../../target/release/lexique-desktop.exe ../../target/issue-259/live-microsoft-production-final microsoft",
+      "exit_code": 0,
+      "elapsed_seconds": 10.8175631,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01\\apps\\desktop",
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "live-microsoft-production-final.log"
+    },
+    {
+      "name": "docs-current-tracked",
+      "command": "pnpm test:docs",
+      "exit_code": 0,
+      "elapsed_seconds": 11.67599,
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-dfa62d83-8d8eab82edd8bd01",
+      "source": "documentation delivery after 12eda63a21d2c929782f50e99d33481e2c85d664",
+      "log": "docs-current-tracked.log"
+    }
+  ],
+  "remaining_gates": [
+    "Microsoft live translation blocked",
+    "Successful provider TLS through a real active OS proxy",
+    "Unexplained isolated Rust timing sample",
+    "macOS and ARM64 physical execution",
+    "Clean-machine and whole-machine offline acceptance",
+    "Real cloud two-device acceptance",
+    "Signing, notarization, final integration CI and release acceptance"
+  ],
+  "documentation": {
+    "passed": true,
+    "documents": 655,
+    "local_links": 4960,
+    "skipped_local_links": 618,
+    "problems": 0
+  }
+}

@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { Locale } from '../content';
 
 export const translationPreferencesSchema = z.object({
-  active_provider: z.enum(['disabled', 'deepl', 'openai_compatible']),
+  active_provider: z.enum(['disabled', 'google', 'microsoft', 'deepl', 'openai_compatible']),
   source_language: z.enum(['auto', 'fr', 'zh-CN', 'en']),
   target_language: z.enum(['fr', 'zh-CN', 'en']),
   deepl: z.object({ tier: z.enum(['free', 'pro']) }).strict().readonly(),

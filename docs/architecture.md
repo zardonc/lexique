@@ -1,5 +1,35 @@
 # 架构与开发边界
 
+## 免凭据翻译服务（#255–#259）
+
+桌面 `translation_google` 与 `translation_microsoft` 通过既有翻译 IPC 接入，
+`translation_keyless` 共用输入校验、顺序分片、检测语言锁定、增量进度与取消边界。
+Google 向固定 `translate.googleapis.com/translate_a/single` POST 表单，拒绝重定向；
+微软直接向固定 `edge.microsoft.com/translate/translatetext` POST JSON 字符串数组，
+通过查询参数传递 `to`、显式 `from` 与 `isEnterpriseClient=false`；自动检测省略 `from`。
+应用 `zh-CN` 映射为 `zh-Hans`；拒绝重定向，无需登录、令牌、Cookie 或凭据槽。
+桌面 `reqwest` 启用 `system-proxy`；连接测试 15 s、单请求 30 s、整次分片 90 s。
+两项服务的翻译响应保持 256 KiB 上限，逐块读取并拒绝超限；微软按应用策略每片最多
+1,000 个 Unicode 字符，以提供顺序进度和取消边界。
+两项服务解析纯译文，保持段落；首片完成检测与自动译向法语的决策后才发送 `delta`。
+分片失败保留已完成内容；取消、编辑、导航和切换使旧结果失效，不跨服务商回退。
+
+401／403／CAPTCHA 使用 `service_blocked_or_unavailable`，429 使用
+`quota_or_rate_limited`，结构变化使用 `invalid_response`，传输／超时使用
+`network_or_timeout`。设置中固定主机、尽力而为说明和连接测试相互独立；翻译页
+选择立即保存整个偏好并取消在途请求，未配置凭据服务保留选择与设置指引。
+
+仅扩展本机 `TranslationProvider` 的 `google`／`microsoft` 值，不新增顶层偏好字段，
+不提升 schema 24 或学习快照版本。默认 `disabled`；学习快照和同步检查点排除翻译偏好，
+整包恢复通过 `preserve_translation_preferences` 保留目标偏好，两项服务不占凭据槽。
+旧 reader 不识别新枚举时拒绝整份翻译设置响应，学习记录读取仍可用；降级前必须在新版
+切回 `disabled`、`deepl` 或 `openai_compatible`，并核对目标应用支持的数据库版本。
+
+原生测试主机的 loopback 注入仅在 `cfg(test)` 编译，限定 `127.0.0.1` HTTP；生产端点
+保持固定 HTTPS。Windows OS 代理检查通过测试进程的临时 HKCU 映射读取独立的合成
+配置，保留机器原配置和其他进程的路由。源码、构建、实际旧 binary／reader、真实网络
+与平台门槛见 [#259 证据](evidence/issue-259/README.md)及 [ADR 0014](adr/0014-keyless-public-web-translation-providers.md)。
+
 ## 自选 CEFR 叠层与名词性别
 
 `CoreSense` 和字段来源新增可选 `gender`，仅允许 `NOM` 的 `m`／`f`／`mf`，值与来源成对。

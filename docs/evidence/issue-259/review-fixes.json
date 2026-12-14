@@ -1,0 +1,406 @@
+{
+  "date": "2026-12-13",
+  "platform": "Windows 11 Home x64 10.0.26300",
+  "toolchain": {
+    "powershell": "7.6.11",
+    "node": "v26.13.1",
+    "pnpm": "11.25.0",
+    "rust": "1.99.1",
+    "edge": "159.0.4402.55",
+    "msvc": "14.52.37025"
+  },
+  "identity": {
+    "runtime_source": "046bee0a5f5e467da1e8ab49f42daca9daf05a5a",
+    "runtime_tree": "c62d44bbc82b96b094a6b6db4dc95ae5d6ed70f7",
+    "base": "6e41132a9a7be300b61f2979910f0e7b6c481cf5",
+    "branch": "t3/fix-translation-chunk-boundaries",
+    "worktree": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+    "cache": "C:/Users/inthe/IdeaProjects/lexique/target",
+    "evidence_root": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes"
+  },
+  "native_host": {
+    "runtime_source": "046bee0a5f5e467da1e8ab49f42daca9daf05a5a",
+    "runtime_tree": "c62d44bbc82b96b094a6b6db4dc95ae5d6ed70f7",
+    "path": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259\\review-fixes\\native-host.exe",
+    "sha256": "cb36d17e1cb65a41cdaf5e0dc5130af49d68312bced2961a7a4386ba36226878",
+    "bytes": 52310016,
+    "features": "tauri/custom-protocol",
+    "test_only_loopback": true
+  },
+  "artifact": {
+    "runtime_source": "046bee0a5f5e467da1e8ab49f42daca9daf05a5a",
+    "runtime_tree": "c62d44bbc82b96b094a6b6db4dc95ae5d6ed70f7",
+    "archive": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259\\review-fixes\\portable\\Lexique-0.1.0-beta.3-windows-x64-lite.zip",
+    "stable_path": "C:\\Users\\inthe\\.t3\\scratch\\implement-255-20261213\\artifacts\\046bee0a5f5e467da1e8ab49f42daca9daf05a5a\\Lexique-0.1.0-beta.3-windows-x64-lite.zip",
+    "sha256": "72a743d26988bf1e33947832f4c254b190baa464cd8bab031bd1d12a3d81486e",
+    "bytes": 57147406,
+    "verified_files": 188,
+    "production_binary": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\release\\lexique-desktop.exe",
+    "production_sha256": "1f429bdb47fbf8f59d5a86bebdb035eee8c6541c5b2e2f96dc5a266c6cfdf900"
+  },
+  "regressions": [
+    {
+      "provider": "google",
+      "test": "google_prefers_unspaced_chinese_sentence_boundaries",
+      "input": "你好。 repeated 1500 times",
+      "unicode_characters": 4500,
+      "red_source": "6e41132a9a7be300b61f2979910f0e7b6c481cf5 plus named regression test before sentence fix",
+      "red_capture": "red-google.json",
+      "red_exit_code": 101,
+      "observed_first_chunk": 4000,
+      "expected_first_chunk": 3999,
+      "green_capture": "green-google.json",
+      "green_exit_code": 0,
+      "final_green_capture": "translation-final.json",
+      "final_green_source": "046bee0a5f5e467da1e8ab49f42daca9daf05a5a",
+      "punctuation": [
+        "。",
+        "！",
+        "？"
+      ]
+    },
+    {
+      "provider": "microsoft",
+      "test": "microsoft_prefers_unspaced_chinese_sentence_boundaries",
+      "input": "你好。 repeated 1500 times",
+      "unicode_characters": 4500,
+      "red_source": "6e41132a9a7be300b61f2979910f0e7b6c481cf5 plus named regression test before sentence fix",
+      "red_capture": "red-microsoft.json",
+      "red_exit_code": 101,
+      "observed_first_chunk": 1000,
+      "expected_first_chunk": 999,
+      "green_capture": "green-microsoft.json",
+      "green_exit_code": 0,
+      "final_green_capture": "translation-final.json",
+      "final_green_source": "046bee0a5f5e467da1e8ab49f42daca9daf05a5a",
+      "punctuation": [
+        "。",
+        "！",
+        "？"
+      ]
+    }
+  ],
+  "desktop_translation": {
+    "passed": 53,
+    "ignored": 5,
+    "execution_seconds": 5.05,
+    "command_seconds": 7.3004692,
+    "hard_execution_limit_seconds": 60,
+    "ignored_entries": [
+      "DeepL native host",
+      "Google native host",
+      "Google live",
+      "Microsoft live",
+      "OS proxy"
+    ],
+    "dedicated_current_google_host_executed": true,
+    "other_ignored_entries_rerun": false
+  },
+  "native_checks": [
+    {
+      "name": "google-state",
+      "directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259\\review-fixes\\google-state",
+      "binary_sha256": "cb36d17e1cb65a41cdaf5e0dc5130af49d68312bced2961a7a4386ba36226878",
+      "hard_timeout_seconds": 60,
+      "cleanup": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    },
+    {
+      "name": "keyless-state-google",
+      "directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259\\review-fixes\\keyless-state-google",
+      "binary_sha256": "cb36d17e1cb65a41cdaf5e0dc5130af49d68312bced2961a7a4386ba36226878",
+      "hard_timeout_seconds": 60,
+      "cleanup": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    },
+    {
+      "name": "keyless-state-microsoft",
+      "directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259\\review-fixes\\keyless-state-microsoft",
+      "binary_sha256": "cb36d17e1cb65a41cdaf5e0dc5130af49d68312bced2961a7a4386ba36226878",
+      "hard_timeout_seconds": 60,
+      "cleanup": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    },
+    {
+      "name": "google-ipc",
+      "directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259\\review-fixes\\google-ipc",
+      "binary_sha256": "cb36d17e1cb65a41cdaf5e0dc5130af49d68312bced2961a7a4386ba36226878",
+      "hard_timeout_seconds": 60,
+      "cleanup": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    }
+  ],
+  "process_inventory": {
+    "checked_at": "2026-12-13T20:13:21.7277146Z",
+    "worktree": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+    "owned_processes": [],
+    "native_fixtures": 4,
+    "hosts": 0,
+    "workers": 0,
+    "helpers": 0
+  },
+  "reused_evidence": {
+    "source_equality_capture": "reused-evidence.json",
+    "frontend": {
+      "source": "e3c5e32d7e2761a907da5d9da8cadde637b08ec3",
+      "passed": 859,
+      "rerun": false,
+      "relevant_runtime_spec_and_config_unchanged": true,
+      "log": "C:/Users/inthe/.t3/worktrees/lexique/t3-dfa62d83-8d8eab82edd8bd01/target/issue-259/e2e-full-final.log"
+    },
+    "storage": {
+      "source": "12eda63a21d2c929782f50e99d33481e2c85d664",
+      "passed": 418,
+      "test_executables": 43,
+      "doctest_packages": 4,
+      "rerun": false,
+      "crates_and_runner_unchanged": true,
+      "hard_execution_limit_seconds": 60,
+      "log": "C:/Users/inthe/.t3/worktrees/lexique/t3-dfa62d83-8d8eab82edd8bd01/target/issue-259/rust-full-current-recovery.log"
+    }
+  },
+  "documentation": {
+    "capture": "docs-check.json",
+    "command": "pnpm test:docs",
+    "exit_code": 0,
+    "elapsed_seconds": 19.4082551,
+    "documents": 656,
+    "local_links": 4965,
+    "skipped_local_links": 618,
+    "problems": [],
+    "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\docs-check.log"
+  },
+  "checks": [
+    {
+      "capture": "final-normal-precompile-corrected.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; cargo fmt --all; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo fmt --all --check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo test --locked -p lexique-desktop --lib --release --no-run",
+      "exit_code": 101,
+      "started_at": "2026-12-13T20:00:07.0414358Z",
+      "elapsed_seconds": 17.6367546,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\final-normal-precompile-corrected.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "superseded compilation"
+    },
+    {
+      "capture": "final-normal-precompile.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; cargo fmt --all; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo fmt --all --check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo test --locked -p lexique-desktop --lib --release --no-run",
+      "exit_code": 101,
+      "started_at": "2026-12-13T19:59:13.0415185Z",
+      "elapsed_seconds": 19.7128473,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\final-normal-precompile.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "superseded compilation"
+    },
+    {
+      "capture": "frontend-checks.json",
+      "command": "pnpm lint; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm typecheck; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm build",
+      "exit_code": 0,
+      "started_at": "2026-12-13T19:52:43.5564818Z",
+      "elapsed_seconds": 84.2200054,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\frontend-checks.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "green-google.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; node scripts/test-rust.mjs --desktop-lib google_prefers_unspaced_chinese_sentence_boundaries",
+      "exit_code": 0,
+      "started_at": "2026-12-13T19:58:06.4214161Z",
+      "elapsed_seconds": 3.0378593,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\green-google.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "green-microsoft.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; node scripts/test-rust.mjs --desktop-lib microsoft_prefers_unspaced_chinese_sentence_boundaries",
+      "exit_code": 0,
+      "started_at": "2026-12-13T19:58:06.4608668Z",
+      "elapsed_seconds": 3.0890695,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\green-microsoft.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "green-precompile.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; cargo test --locked -p lexique-desktop --lib --release --no-run",
+      "exit_code": 0,
+      "started_at": "2026-12-13T19:55:50.4979485Z",
+      "elapsed_seconds": 109.6713853,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\green-precompile.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "install.json",
+      "command": "pnpm install --frozen-lockfile",
+      "exit_code": 0,
+      "started_at": "2026-12-13T19:50:52.0869931Z",
+      "elapsed_seconds": 12.8798481,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\install.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "native-google-ipc.json",
+      "command": "node e2e/native-translation-google-check.mjs ../../target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite ../../target/issue-259/review-fixes/native-host.exe ../../target/issue-259/review-fixes/google-ipc",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:11:00.8487858Z",
+      "elapsed_seconds": 31.3990785,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\native-google-ipc.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\apps\\desktop",
+      "classification": "passed"
+    },
+    {
+      "capture": "native-google-state.json",
+      "command": "node e2e/native-translation-google-state-check.mjs ../../target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite ../../target/issue-259/review-fixes/native-host.exe ../../target/issue-259/review-fixes/google-state",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:09:57.4404767Z",
+      "elapsed_seconds": 19.5801252,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\native-google-state.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\apps\\desktop",
+      "classification": "passed"
+    },
+    {
+      "capture": "native-keyless-state-google.json",
+      "command": "node e2e/native-translation-keyless-state-check.mjs ../../target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite ../../target/issue-259/review-fixes/native-host.exe ../../target/issue-259/review-fixes/keyless-state-google google",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:10:17.9297109Z",
+      "elapsed_seconds": 20.7555968,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\native-keyless-state-google.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\apps\\desktop",
+      "classification": "passed"
+    },
+    {
+      "capture": "native-keyless-state-microsoft.json",
+      "command": "node e2e/native-translation-keyless-state-check.mjs ../../target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite ../../target/issue-259/review-fixes/native-host.exe ../../target/issue-259/review-fixes/keyless-state-microsoft microsoft",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:10:39.6106912Z",
+      "elapsed_seconds": 20.2707042,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\native-keyless-state-microsoft.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\apps\\desktop",
+      "classification": "passed"
+    },
+    {
+      "capture": "native-precompile.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; cargo test --locked -p lexique-desktop --lib --release --features tauri/custom-protocol --no-run",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:03:14.6377079Z",
+      "elapsed_seconds": 167.1843025,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\native-precompile.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "normal-precompile-final.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; cargo fmt --all; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo fmt --all --check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo test --locked -p lexique-desktop --lib --release --no-run",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:00:32.2396756Z",
+      "elapsed_seconds": 110.2551638,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\normal-precompile-final.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "portable.json",
+      "command": "python -X utf8 scripts/package_portable.py --output-dir target/issue-259/review-fixes/portable --variant lite",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:08:19.8041901Z",
+      "elapsed_seconds": 11.7613064,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\portable.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "production-build.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; pnpm desktop:build --no-bundle; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Copy-Item -LiteralPath C:/Users/inthe/IdeaProjects/lexique/target/release/lexique-desktop.exe -Destination target/release/lexique-desktop.exe; if (-not (Test-Path -LiteralPath target/release/lexique-desktop.exe)) { throw \"Production binary missing\" }",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:05:20.1838616Z",
+      "elapsed_seconds": 157.6356743,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\production-build.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "red-google.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; node scripts/test-rust.mjs --desktop-lib google_prefers_unspaced_chinese_sentence_boundaries",
+      "exit_code": 101,
+      "started_at": "2026-12-13T19:55:33.5441494Z",
+      "elapsed_seconds": 2.8902307,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\red-google.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "expected red"
+    },
+    {
+      "capture": "red-microsoft.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; node scripts/test-rust.mjs --desktop-lib microsoft_prefers_unspaced_chinese_sentence_boundaries",
+      "exit_code": 101,
+      "started_at": "2026-12-13T19:55:33.5891583Z",
+      "elapsed_seconds": 2.86674,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\red-microsoft.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "expected red"
+    },
+    {
+      "capture": "red-precompile.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; pnpm resources:prepare; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm core:prepare; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm conjugation:prepare; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm frequency:prepare; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo test --locked -p lexique-desktop --lib --release --no-run",
+      "exit_code": 0,
+      "started_at": "2026-12-13T19:51:31.9558641Z",
+      "elapsed_seconds": 226.583684,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\red-precompile.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "reused-evidence.json",
+      "command": "git diff --exit-code e3c5e32d7e2761a907da5d9da8cadde637b08ec3 HEAD -- apps/desktop/src \"*.spec.ts\" apps/desktop/playwright.config.ts apps/desktop/package.json pnpm-lock.yaml; if ($LASTEXITCODE -ne 0) { throw \"Retained full frontend evidence no longer matches\" }; git diff --exit-code 12eda63a21d2c929782f50e99d33481e2c85d664 HEAD -- crates scripts/test-rust.mjs; if ($LASTEXITCODE -ne 0) { throw \"Retained storage evidence no longer matches\" }; Write-Output \"859 frontend cases: e3c5e32d7e2761a907da5d9da8cadde637b08ec3; 418 backend cases: 12eda63a21d2c929782f50e99d33481e2c85d664; relevant source unchanged\"",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:10:29.7808797Z",
+      "elapsed_seconds": 0.2254064,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\reused-evidence.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "toolchain.json",
+      "command": "$PSVersionTable.PSVersion.ToString(); node --version; pnpm --version; cargo --version; rustc --version; (Get-Command link.exe).Source; (Get-Item \"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe\").VersionInfo.ProductVersion; [Environment]::OSVersion.Version.ToString()",
+      "exit_code": 0,
+      "started_at": "2026-12-13T19:56:25.1831984Z",
+      "elapsed_seconds": 1.5419579,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\toolchain.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    },
+    {
+      "capture": "translation-final.json",
+      "command": "$env:CARGO_TARGET_DIR = \"C:/Users/inthe/IdeaProjects/lexique/target\"; node scripts/test-rust.mjs --desktop-lib translation_",
+      "exit_code": 0,
+      "started_at": "2026-12-13T20:02:38.9310007Z",
+      "elapsed_seconds": 7.3004692,
+      "log": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5\\target\\issue-259-review-fixes\\translation-final.log",
+      "working_directory": "C:\\Users\\inthe\\.t3\\worktrees\\lexique\\t3-83d05332-6b2f4165eed0bfa5",
+      "classification": "passed"
+    }
+  ],
+  "remaining_gates": [
+    "Microsoft live translation: previous production source 12eda63 was blocked; new package not tested live",
+    "Successful provider TLS through a real active OS proxy",
+    "Unestablished cause of earlier isolated storage-test timing sample",
+    "macOS and ARM64 physical execution",
+    "Clean-machine and whole-machine offline acceptance",
+    "Real cloud two-device acceptance",
+    "Signing, notarization, final integration CI and release acceptance"
+  ]
+}

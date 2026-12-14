@@ -1,0 +1,323 @@
+{
+  "runtime_source": "3295581e0e1353a3c1d30f5b52ece2941cbe1db3",
+  "diff_base": "081c8fbc06854f2a2efb7f82511c4c3b3c05ed30",
+  "platform": "Windows 11 x64",
+  "evidence_root": "C:\\Users\\inthe\\IdeaProjects\\lexique\\target\\issue-259\\edge",
+  "automation": {
+    "translation_e2e_passed": 102,
+    "desktop_translation_passed": 44,
+    "desktop_translation_ignored": 5,
+    "lint_typecheck_build": "passed",
+    "rust_formatting_locked_compilation": "passed"
+  },
+  "commands": [
+    {
+      "evidence": "docs-current.json",
+      "command": "pnpm test:docs",
+      "exit_code": 0,
+      "elapsed_seconds": 11.7469642,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Final linked documentation snapshot; validated successfully by docs-current"
+    },
+    {
+      "evidence": "final-lint.json",
+      "command": "pnpm lint",
+      "exit_code": 0,
+      "elapsed_seconds": 10.0614654,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "formatting-check.json",
+      "command": "pnpm rust:fmt",
+      "exit_code": 0,
+      "elapsed_seconds": 4.4451284,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "frontend-checks.json",
+      "command": "pnpm lint; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm typecheck; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm build",
+      "exit_code": 0,
+      "elapsed_seconds": 104.7583234,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "frontend-smoke-valid.json",
+      "command": "pnpm exec playwright test translation-microsoft.spec.ts -g \"Microsoft can be tested independently\" --workers=1",
+      "exit_code": 0,
+      "elapsed_seconds": 16.6117969,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique\\apps\\desktop",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "frontend-translation.json",
+      "command": "pnpm exec playwright test translation.spec.ts translation-google.spec.ts translation-microsoft.spec.ts translation-switcher.spec.ts --workers=4",
+      "exit_code": 0,
+      "elapsed_seconds": 82.5904655,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique\\apps\\desktop",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "green-request-current.json",
+      "command": "node scripts/test-rust.mjs --desktop-lib microsoft_posts_edge_json_without_session_or_credentials",
+      "exit_code": 0,
+      "elapsed_seconds": 2.2240023,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Edge adapter and direct-request regression before migration of the other protocol fixtures; reviewed adapter and regression match 3295581"
+    },
+    {
+      "evidence": "live-adapter.json",
+      "command": "& ./target/release/deps/lexique_desktop_lib-e409e6975f46313a.exe translation_microsoft::tests::live_microsoft_system_proxy_smoke --exact --ignored --nocapture",
+      "exit_code": 0,
+      "elapsed_seconds": 0.2495983,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "native-host-build.json",
+      "command": "cargo test --locked -p lexique-desktop --lib --release --features tauri/custom-protocol --no-run",
+      "exit_code": 0,
+      "elapsed_seconds": 136.1909747,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "native-keyless.json",
+      "command": "node e2e/native-translation-keyless-check.mjs C:/Users/inthe/.t3/worktrees/lexique/t3-83d05332-6b2f4165eed0bfa5/target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite C:/Users/inthe/IdeaProjects/lexique/target/issue-259/edge/native-host.exe ../../target/issue-259/edge/keyless-ipc",
+      "exit_code": 0,
+      "elapsed_seconds": 18.4213411,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique\\apps\\desktop",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "native-live-microsoft.json",
+      "command": "node e2e/native-translation-live-check.mjs C:/Users/inthe/.t3/worktrees/lexique/t3-83d05332-6b2f4165eed0bfa5/target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite C:/Users/inthe/IdeaProjects/lexique/target/release/lexique-desktop.exe ../../target/issue-259/edge/live-microsoft microsoft",
+      "exit_code": 1,
+      "elapsed_seconds": 22.2265213,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique\\apps\\desktop",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "native-live-raw-current.json",
+      "command": "node ../../target/issue-259/edge/raw-live.mjs C:/Users/inthe/.t3/worktrees/lexique/t3-83d05332-6b2f4165eed0bfa5/target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite C:/Users/inthe/IdeaProjects/lexique/target/release/lexique-desktop.exe ../../target/issue-259/edge/live-microsoft-raw",
+      "exit_code": 0,
+      "elapsed_seconds": 12.5141604,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique\\apps\\desktop",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "native-microsoft-state.json",
+      "command": "node e2e/native-translation-keyless-state-check.mjs C:/Users/inthe/.t3/worktrees/lexique/t3-83d05332-6b2f4165eed0bfa5/target/issue-259/review-fixes/portable/Lexique-0.1.0-beta.3-windows-x64-lite C:/Users/inthe/IdeaProjects/lexique/target/issue-259/edge/native-host.exe ../../target/issue-259/edge/microsoft-state microsoft",
+      "exit_code": 0,
+      "elapsed_seconds": 22.1706551,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique\\apps\\desktop",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "native-system-proxy.json",
+      "command": "node e2e/native-translation-system-proxy-check.mjs C:/Users/inthe/IdeaProjects/lexique/target/issue-259/edge/native-host.exe ../../target/issue-259/edge/proxy",
+      "exit_code": 0,
+      "elapsed_seconds": 1.7706286,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique\\apps\\desktop",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "package.json",
+      "command": "python -X utf8 scripts/package_portable.py --output-dir target/issue-259/edge/portable --variant lite",
+      "exit_code": 0,
+      "elapsed_seconds": 10.2479584,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "production-build.json",
+      "command": "pnpm desktop:build --no-bundle",
+      "exit_code": 0,
+      "elapsed_seconds": 138.3501539,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "red-request-current.json",
+      "command": "node scripts/test-rust.mjs --desktop-lib microsoft_posts_edge_json_without_session_or_credentials",
+      "exit_code": 101,
+      "elapsed_seconds": 2.1386801,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Baseline Bing adapter at 081c8fb plus the new direct-request regression"
+    },
+    {
+      "evidence": "translation-build.json",
+      "command": "cargo test --locked -p lexique-desktop --lib --release --no-run",
+      "exit_code": 0,
+      "elapsed_seconds": 168.0887094,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    },
+    {
+      "evidence": "translation-tests.json",
+      "command": "node scripts/test-rust.mjs --desktop-lib translation_",
+      "exit_code": 0,
+      "elapsed_seconds": 7.3076349,
+      "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique",
+      "source_scope": "Relevant runtime or frontend source matches 3295581; acceptance-only control scripts are retained in the evidence root"
+    }
+  ],
+  "native": {
+    "keyless": {
+      "evidence": "keyless-ipc/keyless-native-result.json",
+      "status": "passed",
+      "no_credentials": true,
+      "restart_persistence": true,
+      "switching_cancellation": [
+        "google",
+        "microsoft"
+      ]
+    },
+    "microsoft_state": {
+      "evidence": "microsoft-state/keyless-state-result.json",
+      "status": "passed",
+      "backup_restore_restart": true,
+      "records": 2,
+      "cards": 2,
+      "ratings": 1
+    },
+    "system_proxy": {
+      "nativeOsProxyDetection": true,
+      "scope": "test process registry mapping",
+      "connectTargets": [
+        "translate.googleapis.com:443",
+        "edge.microsoft.com:443"
+      ],
+      "rejectedConnectsVisible": true,
+      "tlsInterception": false,
+      "machineSettingsPreserved": true,
+      "taskRegistryRemoved": true,
+      "privateValuesRecorded": false
+    },
+    "raw_live": {
+      "evidence": "live-microsoft-raw/live-native-result.json",
+      "driver": "raw-live.mjs",
+      "status": "passed",
+      "normal_exit": 0,
+      "mode": "raw CDP",
+      "ui_translation": "你好",
+      "connection": {
+        "ok": true,
+        "value": {
+          "host": "edge.microsoft.com",
+          "elapsed_ms": 127
+        }
+      },
+      "translations": [
+        {
+          "name": "explicit-french",
+          "input_characters": 7,
+          "elapsed_ms": 36,
+          "ok": true,
+          "source": "fr",
+          "target": "zh-CN",
+          "output_characters": 2
+        },
+        {
+          "name": "auto-french",
+          "input_characters": 17,
+          "elapsed_ms": 37,
+          "ok": true,
+          "source": "fr",
+          "target": "zh-CN",
+          "output_characters": 4
+        },
+        {
+          "name": "auto-chinese-french-fallback",
+          "input_characters": 6,
+          "elapsed_ms": 70,
+          "ok": true,
+          "source": "zh-CN",
+          "target": "fr",
+          "output_characters": 15
+        },
+        {
+          "name": "long-chinese-sentence-boundaries",
+          "input_characters": 4500,
+          "elapsed_ms": 247,
+          "ok": true,
+          "source": "zh-CN",
+          "target": "fr",
+          "output_characters": 10495
+        }
+      ]
+    },
+    "playwright_live": {
+      "evidence": "live-microsoft/live-native-result.json",
+      "translation_assertions": true,
+      "status": "failed during normal close",
+      "process_failed": "0xC0000005",
+      "module": "RTSSHooks64.dll",
+      "offset": "0x1490AF",
+      "dump_retained": true,
+      "diagnostic": "crash-diagnosis.log",
+      "cleanup": {
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    },
+    "cleanup": [
+      {
+        "fixture": "keyless-ipc",
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      },
+      {
+        "fixture": "microsoft-state",
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      },
+      {
+        "fixture": "live-microsoft-raw",
+        "hosts": [],
+        "workers": [],
+        "helpers": 0
+      }
+    ]
+  },
+  "artifact": {
+    "archive": "target\\issue-259\\edge\\portable\\Lexique-0.1.0-beta.3-windows-x64-lite.zip",
+    "bytes": 57188197,
+    "installed_bytes": 293736776,
+    "core_installed_bytes": 211887450,
+    "sha256": "5f42e10ae0a494b56fc5398a40e7097965225a75423ff9e2f64c6c96b403afcb",
+    "verified_files": 188,
+    "runtime_source": "3295581e0e1353a3c1d30f5b52ece2941cbe1db3",
+    "stable_archive": "C:\\Users\\inthe\\.t3\\scratch\\implement-255-20261213\\artifacts\\3295581e0e1353a3c1d30f5b52ece2941cbe1db3\\Lexique-0.1.0-beta.3-windows-x64-lite.zip",
+    "command": "python -X utf8 target/issue-259/edge/verify-artifact.py",
+    "exit_code": 0,
+    "started_at": "2026-12-14T00:48:19.6993974Z",
+    "elapsed_seconds": 0.3430737,
+    "log": "C:\\Users\\inthe\\IdeaProjects\\lexique\\target\\issue-259\\edge\\artifact-verification.log",
+    "working_directory": "C:\\Users\\inthe\\IdeaProjects\\lexique"
+  },
+  "independent_review": {
+    "standards": {
+      "findings": 0,
+      "report": "C:/Users/inthe/.t3/scratch/implement-255-20261213/review-edge-standards.md"
+    },
+    "spec": {
+      "findings": 0,
+      "report": "C:/Users/inthe/.t3/scratch/implement-255-20261213/review-edge-spec.md"
+    },
+    "reviewed_head": "3295581e0e1353a3c1d30f5b52ece2941cbe1db3"
+  },
+  "remaining_gates": [
+    "successful TLS translation through a real active proxy",
+    "Playwright instrumented production close with RTSS injection",
+    "physical macOS and ARM64",
+    "clean-machine/offline acceptance",
+    "signing/notarization/release acceptance",
+    "earlier unchanged full Rust hard-timeout cause remains unexplained"
+  ]
+}
