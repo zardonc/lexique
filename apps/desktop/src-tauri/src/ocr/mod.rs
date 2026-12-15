@@ -10,6 +10,8 @@ pub mod ai_vision;
 pub mod commands;
 pub mod manager;
 pub mod model_manager;
+pub mod onnx_local;
+pub mod onnx_pipeline;
 pub mod postprocess;
 pub mod preprocess;
 pub mod tencent_cloud;

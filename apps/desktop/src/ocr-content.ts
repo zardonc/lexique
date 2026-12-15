@@ -246,6 +246,18 @@ export const onnxTierLabels: Readonly<Record<Locale, Readonly<Record<'mobile' | 
   fr: { mobile: 'Léger (RapidOCR mobile)', server: 'Haute précision (PaddleOCR server)' },
 };
 
+export const onnxQuickTierLabels: Readonly<Record<Locale, Readonly<Record<'mobile' | 'server', string>>>> = {
+  zh: { mobile: '轻量', server: '高精度' },
+  en: { mobile: 'Mobile', server: 'Server' },
+  fr: { mobile: 'Léger', server: 'Serveur' },
+};
+
+export const onnxQuickLanguageLabels: Readonly<Record<Locale, Readonly<Record<'latin' | 'ch', string>>>> = {
+  zh: { latin: '法语 / 拉丁', ch: '中英' },
+  en: { latin: 'Latin / FR', ch: 'CN / EN' },
+  fr: { latin: 'Latin / FR', ch: 'CN / EN' },
+};
+
 export const onnxLanguageLabels: Readonly<Record<Locale, Readonly<Record<'latin' | 'ch', string>>>> = {
   zh: { latin: '法语 / 拉丁语系（latin，推荐）', ch: '中英双语（ch）' },
   en: { latin: 'French / Latin (latin, recommended)', ch: 'Chinese + English (ch)' },
