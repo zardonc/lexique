@@ -1,6 +1,6 @@
 import type { Locale } from './content';
 import type {
-  OcrEngineId, OcrEngineStatus, OcrErrorCode,
+  AiVisionOcrPreset, OcrEngineId, OcrEngineStatus, OcrErrorCode,
   TencentCloudOcrAction, WebWorkerLanguage, WebWorkerPsmMode,
 } from './platform/ocr';
 
@@ -87,6 +87,98 @@ export const webWorkerPsmLabels: Readonly<Record<Locale, Readonly<Record<WebWork
   en: { auto: 'Auto (Block 6 / Single line 7)', block: 'Uniform block (PSM 6)', single_line: 'Single line (PSM 7)' },
   fr: { auto: 'Automatique (Bloc 6 / Ligne 7)', block: 'Bloc uniforme (PSM 6)', single_line: 'Ligne unique (PSM 7)' },
 };
+
+export const aiVisionQuickPresets = ['plain_text', 'structured_markdown', 'formula_latex', 'table_markdown'] as const;
+
+export const aiVisionPresetLabels: Readonly<Record<Locale, Readonly<Record<AiVisionOcrPreset, string>>>> = {
+  zh: {
+    plain_text: '纯文本 OCR（默认）',
+    structured_markdown: '结构化 Markdown',
+    formula_latex: '公式转 LaTeX',
+    table_markdown: '表格转 Markdown',
+    custom: '自定义 Prompt',
+  },
+  en: {
+    plain_text: 'Plain Text OCR (default)',
+    structured_markdown: 'Structured Markdown',
+    formula_latex: 'Formula to LaTeX',
+    table_markdown: 'Table to Markdown',
+    custom: 'Custom Prompt',
+  },
+  fr: {
+    plain_text: 'Texte brut OCR (par défaut)',
+    structured_markdown: 'Markdown structuré',
+    formula_latex: 'Formule en LaTeX',
+    table_markdown: 'Tableau en Markdown',
+    custom: 'Prompt personnalisé',
+  },
+};
+
+export const aiVisionSettingsMessages = {
+  zh: {
+    title: 'AI 视觉识别（多模态 VLM）',
+    privacyLocal: '本机隐私提示：当前绑定本机回环地址，截图仅发送到本机服务处理，不会上传至外部服务器。',
+    privacyRemote: '云端隐私提示：启用后，截图将编码为 JPEG 并上传至所选 AI 提供商接口进行识别。',
+    unboundHint: '尚未选择共享 AI 提供商。请先在「AI 与服务」中新增配置后再绑定。',
+    profile: '绑定 AI 提供商配置',
+    unbound: '未绑定',
+    modelOverride: '视觉模型覆写（留空使用配置默认模型）',
+    preset: '默认视觉识别预设',
+    presetHint: 'Markdown / LaTeX / 表格预设仅输出纯源码（不提供内置渲染），并自动跳过「合并孤立断行」。',
+    customPrompt: '自定义 Prompt',
+    customPromptPlaceholder: '输入自定义视觉识别指令（仍会附带防注入系统约束）',
+    maxImageSide: '图片最大边长（px）',
+    jpegQuality: 'JPEG 压缩质量（10–100）',
+    stream: '启用 SSE 流式输出到原文框',
+    timeout: '超时时间（秒）',
+    testButton: '测试视觉能力',
+    testing: '正在发送 64×32 OK 测试图验证视觉能力…',
+    testSuccess: '视觉能力测试通过',
+    testFailure: '视觉能力测试失败：',
+  },
+  en: {
+    title: 'AI Vision OCR (Multimodal VLM)',
+    privacyLocal: 'Local privacy notice: bound to a local loopback endpoint. Screenshots stay on this machine and are not uploaded remotely.',
+    privacyRemote: 'Privacy disclosure: screenshots are encoded as JPEG and uploaded to the selected AI provider endpoint for recognition.',
+    unboundHint: 'No shared AI provider profile selected. Add a profile in AI & Services first.',
+    profile: 'Bound AI provider profile',
+    unbound: 'Not bound',
+    modelOverride: 'Vision model override (leave blank for profile default)',
+    preset: 'Default visual preset',
+    presetHint: 'Markdown, LaTeX, and Table presets output raw source only (no in-app renderer) and automatically skip line-break merging.',
+    customPrompt: 'Custom prompt',
+    customPromptPlaceholder: 'Enter custom visual recognition instructions (prompt-injection guard still applies)',
+    maxImageSide: 'Max image side (px)',
+    jpegQuality: 'JPEG quality (10–100)',
+    stream: 'Enable SSE streaming into source box',
+    timeout: 'Timeout (seconds)',
+    testButton: 'Test vision capability',
+    testing: 'Sending 64×32 OK test image to verify vision capability…',
+    testSuccess: 'Vision capability verified',
+    testFailure: 'Vision test failed: ',
+  },
+  fr: {
+    title: 'Reconnaissance visuelle IA (VLM multimodal)',
+    privacyLocal: 'Confidentialité locale : relié à une adresse de bouclage locale. Les captures restent sur cet ordinateur.',
+    privacyRemote: 'Confidentialité : les captures sont encodées en JPEG et envoyées au fournisseur IA sélectionné pour reconnaissance.',
+    unboundHint: 'Aucun profil IA partagé sélectionné. Ajoutez-en un dans IA et services.',
+    profile: 'Profil fournisseur IA lié',
+    unbound: 'Non lié',
+    modelOverride: 'Modèle visuel personnalisé (vide = modèle par défaut du profil)',
+    preset: 'Préréglage visuel par défaut',
+    presetHint: 'Les préréglages Markdown / LaTeX / Tableau produisent uniquement le code source brut et ignorent la fusion des sauts de ligne.',
+    customPrompt: 'Prompt personnalisé',
+    customPromptPlaceholder: 'Saisissez vos instructions personnalisées (la protection contre l’injection reste active)',
+    maxImageSide: 'Côté maximal de l’image (px)',
+    jpegQuality: 'Qualité JPEG (10–100)',
+    stream: 'Activer le streaming SSE dans la zone source',
+    timeout: 'Délai d’expiration (secondes)',
+    testButton: 'Tester la capacité visuelle',
+    testing: 'Envoi de l’image de test 64×32 OK pour vérifier la vision…',
+    testSuccess: 'Capacité visuelle vérifiée',
+    testFailure: 'Échec du test visuel : ',
+  },
+} as const;
 
 export const ocrSettingsMessages = {
   zh: {

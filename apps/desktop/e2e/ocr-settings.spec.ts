@@ -130,3 +130,52 @@ test('Settings OCR Tencent Cloud section renders privacy notice, masked credenti
   await expect(tencent).toContainText('已保存的凭据状态: 未配置');
   await expect(engineSelect.locator('option[value="tencent_cloud"]')).toHaveText('腾讯云 OCR (待配置)');
 });
+
+const aiProfilesFixture = [
+  { id: 'local-ollama', name: 'Local Ollama', protocol: 'openai_compatible', base_url: 'http://localhost:11434/v1', default_model: 'qwen2.5-vl', api_key_state: 'missing' },
+  { id: 'cloud-vlm', name: 'Cloud VLM', protocol: 'openai_compatible', base_url: 'https://api.example.com/v1', default_model: 'gpt-4o', api_key_state: 'configured' },
+];
+
+test('Settings AI Vision section distinguishes local vs remote privacy, saves options, and runs 64x32 vision test', async ({ page }) => {
+  await nativeFixture(page, {
+    ai_provider_settings: [{ value: { profiles: aiProfilesFixture } }],
+    ocr_test_ai_vision: [
+      { value: { host: 'localhost', model: 'qwen2.5-vl-7b', text: 'OK', elapsed_ms: 215 } },
+      { error: { code: 'auth_failed', message: 'Invalid API key' } },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'ocr');
+
+  const section = page.locator('.ocr-ai-vision-settings'), privacy = section.locator('.ocr-privacy-notice');
+  await expect(privacy).toHaveAttribute('data-privacy', 'remote');
+
+  await section.getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true }).selectOption('local-ollama');
+  await expect(privacy).toHaveAttribute('data-privacy', 'local');
+  await expect(privacy).toContainText('本机回环地址');
+
+  await section.getByLabel('视觉模型覆写（留空使用配置默认模型）', { exact: true }).fill('qwen2.5-vl-7b');
+  await section.getByRole('combobox', { name: '默认视觉识别预设', exact: true }).selectOption('structured_markdown');
+  await section.getByLabel('自定义 Prompt', { exact: true }).fill('Preserve French accents.');
+  await section.getByLabel('图片最大边长（px）', { exact: true }).fill('1536');
+  await section.getByLabel('JPEG 压缩质量（10–100）', { exact: true }).fill('80');
+  await section.getByLabel('启用 SSE 流式输出到原文框', { exact: true }).uncheck();
+  await section.getByLabel('超时时间（秒）', { exact: true }).fill('45');
+
+  await section.getByRole('button', { name: '测试视觉能力', exact: true }).click();
+  await expect(section.getByRole('status')).toContainText('视觉能力测试通过: localhost · qwen2.5-vl-7b · 215 ms (OK)');
+
+  await section.getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true }).selectOption('cloud-vlm');
+  await expect(privacy).toHaveAttribute('data-privacy', 'remote');
+  await section.getByRole('button', { name: '测试视觉能力', exact: true }).click();
+  await expect(section.getByRole('status')).toContainText('OCR 凭据认证失败');
+
+  await page.getByRole('button', { name: '保存 OCR 设置', exact: true }).click();
+  const updateCall = await page.evaluate(() => window.testNative.calls.find((call) => call.command === 'ocr_settings' && call.args?.update));
+  expect(updateCall?.args?.update).toMatchObject({
+    ai_vision: {
+      profile_id: 'cloud-vlm', model_override: 'qwen2.5-vl-7b', preset: 'structured_markdown',
+      custom_prompt: 'Preserve French accents.', max_image_side: 1536, jpeg_quality: 80, stream: false, timeout_seconds: 45,
+    },
+  });
+});

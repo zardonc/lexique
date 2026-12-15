@@ -224,6 +224,7 @@ pub fn run() {
             ocr::commands::ocr_tencent_clear_credentials,
             ocr::commands::ocr_test_tencent_cloud,
             ocr::commands::ocr_recognize,
+            ocr::commands::ocr_test_ai_vision,
             ocr::commands::ocr_cancel,
             ocr::commands::ocr_clear_cache,
             ocr_capture::ocr_capture,

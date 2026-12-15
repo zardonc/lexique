@@ -66,6 +66,7 @@ class NativeFixture {
       ocr_tencent_credentials: { state: 'missing' },
       ocr_tencent_clear_credentials: { state: 'missing' },
       ocr_test_tencent_cloud: { host: 'ocr.tencentcloudapi.com', elapsed_ms: 88, detected_text: 'OK' },
+      ocr_test_ai_vision: { host: 'localhost', model: 'qwen2.5-vl', text: 'OK', elapsed_ms: 120 },
       ocr_settings: {
         active_engine: 'web_worker', auto_fallback_to_local: false, merge_line_breaks: false,
         web_worker: { languages: 'fra+eng', upscale_small_images: true, auto_invert_dark: true, adaptive_threshold: false, psm_mode: 'auto', idle_timeout_minutes: 10 },

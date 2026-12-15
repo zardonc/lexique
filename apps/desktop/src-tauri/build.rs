@@ -201,6 +201,7 @@ fn main() {
             "ocr_tencent_clear_credentials",
             "ocr_test_tencent_cloud",
             "ocr_recognize",
+            "ocr_test_ai_vision",
             "ocr_cancel",
             "ocr_clear_cache",
             "ocr_capture",

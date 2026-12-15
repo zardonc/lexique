@@ -3,6 +3,7 @@ import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { useToast } from './components/ui/toast';
 import type { Locale } from './content';
+import { AiVisionFieldset } from './ocr-ai-vision-settings';
 import {
   ocrEngineNames, ocrEngineStatuses, ocrErrorLabels, ocrSettingsMessages,
   tencentSettingsMessages, webWorkerLanguageLabels, webWorkerPsmLabels,
@@ -15,6 +16,7 @@ import {
   type WebWorkerLanguage, type WebWorkerPsmMode,
 } from './platform/ocr';
 import type { RuntimeAdapter } from './platform/runtime';
+import type { AiProviderProfileView } from './platform/translation';
 import { errorMessage } from './platform/vocabulary';
 
 const emptyDraft: TencentDraftCredentials = { secretId: '', secretKey: '' };
@@ -130,10 +132,11 @@ function useOcrSettingsActions(ctx: ActionContext) {
   return { save, clearTencent, testTencent };
 }
 
-export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
-  const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
+function useOcrSettingsData(runtime: RuntimeAdapter, locale: Locale) {
+  const text = ocrSettingsMessages[locale];
   const [prefs, setPrefs] = useState<OcrPreferences | null | undefined>(undefined);
   const [engines, setEngines] = useState<readonly OcrEngineInfo[]>([]);
+  const [profiles, setProfiles] = useState<readonly AiProviderProfileView[]>([]);
   const [tencentState, setTencentState] = useState<TencentCredentialState>('missing');
   const [draft, setDraft] = useState<TencentDraftCredentials>(emptyDraft);
   const [tencentStatus, setTencentStatus] = useState('');
@@ -141,11 +144,12 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
 
   useEffect(() => {
     let active = true;
-    void Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines(), runtime.ocrTencentCredentials()])
-      .then(([loaded, available, creds]) => {
+    void Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines(), runtime.aiProviderSettings(), runtime.ocrTencentCredentials()])
+      .then(([loaded, available, aiSettings, creds]) => {
         if (!active) return;
         setPrefs(loaded);
         setEngines((available ?? []).filter((engine) => engine.supported));
+        setProfiles(aiSettings?.profiles ?? []);
         if (creds) setTencentState(creds.state);
       }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
     return () => { active = false; setDraft(emptyDraft); };
@@ -154,6 +158,13 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
   const actions = useOcrSettingsActions({
     runtime, locale, prefs, draft, setPrefs, setEngines, setTencentState, setDraft, setTencentStatus, setBusy, setError,
   });
+  return { prefs, setPrefs, engines, profiles, tencentState, draft, setDraft, tencentStatus, busy, error, actions };
+}
+
+export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
+  const data = useOcrSettingsData(runtime, locale);
+  const { prefs, setPrefs, engines, profiles, tencentState, draft, setDraft, tencentStatus, busy, error, actions } = data;
 
   if (prefs === null) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p>{text.preview}</p></section>;
   if (!prefs) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p role="status">{error || text.loading}</p></section>;
@@ -176,6 +187,8 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
     <TencentCloudFieldset value={prefs.tencent_cloud} locale={locale} disabled={busy} credentialState={tencentState}
       draft={draft} statusMessage={tencentStatus} onChange={(tencent_cloud) => setPrefs({ ...prefs, tencent_cloud })}
       onDraftChange={setDraft} onClearCredentials={actions.clearTencent} onTestConnection={() => void actions.testTencent()} />
+    <AiVisionFieldset prefs={prefs} profiles={profiles} locale={locale} disabled={busy} runtime={runtime}
+      onChange={(ai_vision) => setPrefs({ ...prefs, ai_vision })} />
     <div className="actions"><Button disabled={busy} onClick={actions.save}>{text.save}</Button></div>
     {error && <p role="alert">{error}</p>}
   </section>;

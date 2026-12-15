@@ -400,6 +400,7 @@ fn parse_tencent_response(bytes: &[u8]) -> Result<OcrProviderOutput, OcrError> {
     Ok(OcrProviderOutput {
         text: joined,
         confidence,
+        truncated: false,
     })
 }
 

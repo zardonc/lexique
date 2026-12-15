@@ -1,9 +1,14 @@
 import { expect, test } from '@playwright/test';
 import {
+  isLoopbackBaseUrl,
   ocrEngineInfoSchema,
   ocrPreferencesSchema,
+  ocrRecognizeRequestSchema,
   ocrRecognizeResponseSchema,
   ocrRuntime,
+  ocrStreamEventSchema,
+  ocrTestAiVisionRequestSchema,
+  ocrTestAiVisionResultSchema,
   parseOcrError,
   postprocessWebWorkerText,
   resolveWebWorkerPsm,
@@ -113,6 +118,7 @@ test('ocrRuntime returns null in non-Tauri preview instead of simulating native 
   expect(await ocrRuntime.ocrTencentCredentials()).toBeNull();
   expect(await ocrRuntime.ocrTencentClearCredentials()).toBeNull();
   await expect(ocrRuntime.ocrTestTencentCloud(ocrPreferencesSchema.parse(validPreferences).tencent_cloud)).rejects.toThrow(/desktop app only/i);
+  await expect(ocrRuntime.ocrTestAiVision({ profile_id: 'local-ollama' })).rejects.toThrow(/desktop app only/i);
 });
 
 test('Tencent Cloud OCR Zod schemas validate credential status, updates, and test results strictly', () => {
@@ -123,4 +129,25 @@ test('Tencent Cloud OCR Zod schemas validate credential status, updates, and tes
   expect(tencentTestResultSchema.parse({
     host: 'ocr.tencentcloudapi.com', elapsed_ms: 95, detected_text: 'OK',
   }).detected_text).toBe('OK');
+});
+
+test('AI Vision OCR schemas and loopback privacy classifier validate contracts', () => {
+  expect(ocrRecognizeRequestSchema.parse({
+    request_id: 2, engine_id: 'ai_vision', ai_vision_preset: 'structured_markdown',
+  }).ai_vision_preset).toBe('structured_markdown');
+  expect(ocrStreamEventSchema.parse({
+    request_id: 2, engine_id: 'ai_vision', delta: '# Titre', truncated: false,
+  }).delta).toBe('# Titre');
+  expect(ocrTestAiVisionRequestSchema.parse({
+    profile_id: 'local_ollama', model_override: 'qwen2.5-vl', timeout_seconds: 30,
+  }).profile_id).toBe('local_ollama');
+  expect(ocrTestAiVisionResultSchema.parse({
+    host: '127.0.0.1', model: 'qwen2.5-vl', text: 'OK', elapsed_ms: 85,
+  }).text).toBe('OK');
+
+  expect(isLoopbackBaseUrl('http://localhost:11434/v1')).toBe(true);
+  expect(isLoopbackBaseUrl('http://127.0.0.1:8000/v1')).toBe(true);
+  expect(isLoopbackBaseUrl('http://[::1]:8000/v1')).toBe(true);
+  expect(isLoopbackBaseUrl('https://api.openai.com/v1')).toBe(false);
+  expect(isLoopbackBaseUrl('https://openrouter.ai/api/v1')).toBe(false);
 });

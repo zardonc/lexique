@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { z } from 'zod';
 import { ocrImageSchema, selectionText } from './selection';
 import { errorMessage } from './vocabulary';
@@ -72,10 +73,15 @@ export const tencentTestResultSchema = z.object({
 }).strict().readonly();
 export type TencentTestResult = z.infer<typeof tencentTestResultSchema>;
 
+export const aiVisionOcrPresetSchema = z.enum([
+  'plain_text', 'structured_markdown', 'formula_latex', 'table_markdown', 'custom',
+]);
+export type AiVisionOcrPreset = z.infer<typeof aiVisionOcrPresetSchema>;
+
 export const aiVisionOcrPreferencesSchema = z.object({
   profile_id: z.string().max(128).nullable(),
   model_override: z.string().max(256),
-  preset: z.enum(['plain_text', 'structured_markdown', 'formula_latex', 'table_markdown', 'custom']),
+  preset: aiVisionOcrPresetSchema,
   custom_prompt: z.string().max(4000),
   max_image_side: z.number().int().min(256).max(4096),
   jpeg_quality: z.number().int().min(10).max(100),
@@ -141,8 +147,42 @@ export type OcrEngineInfo = z.infer<typeof ocrEngineInfoSchema>;
 export const ocrRecognizeRequestSchema = z.object({
   request_id: requestIdSchema,
   engine_id: ocrEngineIdSchema.nullable().optional(),
+  ai_vision_preset: aiVisionOcrPresetSchema.nullable().optional(),
 }).strict().readonly();
 export type OcrRecognizeRequest = z.infer<typeof ocrRecognizeRequestSchema>;
+
+export const ocrStreamEventSchema = z.object({
+  request_id: requestIdSchema,
+  engine_id: ocrEngineIdSchema,
+  delta: z.string().max(5_000),
+  truncated: z.boolean(),
+}).strict().readonly();
+export type OcrStreamEvent = z.infer<typeof ocrStreamEventSchema>;
+
+export const ocrTestAiVisionRequestSchema = z.object({
+  profile_id: z.string().min(1).max(64).refine((v) => /^[a-zA-Z0-9_-]+$/.test(v)),
+  model_override: z.string().max(256).refine((v) => !/\p{Cc}/u.test(v)).optional(),
+  timeout_seconds: z.number().int().min(1).max(180).optional(),
+}).strict().readonly();
+export type OcrTestAiVisionRequest = z.infer<typeof ocrTestAiVisionRequestSchema>;
+
+export const ocrTestAiVisionResultSchema = z.object({
+  host: z.string().min(1).max(256),
+  model: z.string().min(1).max(256),
+  text: z.string().max(512),
+  elapsed_ms: z.number().int().nonnegative().safe(),
+}).strict().readonly();
+export type OcrTestAiVisionResult = z.infer<typeof ocrTestAiVisionResultSchema>;
+
+export function isLoopbackBaseUrl(baseUrl: string): boolean {
+  const idx = baseUrl.indexOf('://');
+  if (idx < 0) return false;
+  const authority = baseUrl.slice(idx + 3).split('/')[0] ?? '';
+  const host = authority.startsWith('[')
+    ? `${authority.slice(0, authority.indexOf(']') + 1)}`.toLowerCase()
+    : (authority.split(':')[0] ?? '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
 
 export const ocrRecognizeResponseSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('result'), ...ocrResultShape }).strict().readonly(),
@@ -203,7 +243,29 @@ export const ocrRuntime = {
     if (!isTauri()) return null;
     const valid = ocrRecognizeRequestSchema.parse(request);
     return ocrRecognizeResponseSchema.parse(await invoke('ocr_recognize', {
-      request: { request_id: valid.request_id, engine_id: valid.engine_id ?? null },
+      request: {
+        request_id: valid.request_id,
+        engine_id: valid.engine_id ?? null,
+        ai_vision_preset: valid.ai_vision_preset ?? null,
+      },
+    }));
+  },
+  async listenOcrStream(callback: (event: OcrStreamEvent) => void): Promise<() => void> {
+    if (!isTauri()) return () => {};
+    return listen('ocr-stream', (event) => {
+      const parsed = ocrStreamEventSchema.safeParse(event.payload);
+      if (parsed.success) callback(parsed.data);
+    });
+  },
+  async ocrTestAiVision(request: OcrTestAiVisionRequest): Promise<OcrTestAiVisionResult> {
+    if (!isTauri()) throw new Error('AI Vision OCR testing is available in the desktop app only');
+    const valid = ocrTestAiVisionRequestSchema.parse(request);
+    return ocrTestAiVisionResultSchema.parse(await invoke('ocr_test_ai_vision', {
+      request: {
+        profile_id: valid.profile_id,
+        model_override: valid.model_override ?? '',
+        timeout_seconds: valid.timeout_seconds ?? null,
+      },
     }));
   },
   async ocrCancel(requestId?: number): Promise<void> {
