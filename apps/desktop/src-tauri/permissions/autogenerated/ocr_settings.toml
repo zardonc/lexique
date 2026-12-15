@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-settings"
+description = "Enables the ocr_settings command without any pre-configured scope."
+commands.allow = ["ocr_settings"]
+
+[[permission]]
+identifier = "deny-ocr-settings"
+description = "Denies the ocr_settings command without any pre-configured scope."
+commands.deny = ["ocr_settings"]

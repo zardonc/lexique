@@ -6,6 +6,11 @@ use serde::Serialize;
 
 use crate::selection::{self, SelectionError, SelectionEvent};
 
+pub mod commands;
+pub mod manager;
+pub mod postprocess;
+pub mod preprocess;
+
 pub(crate) const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SIDE: u32 = 4096;
 
@@ -120,7 +125,7 @@ mod tests {
 
     #[test]
     fn image_boundary_accepts_french_png_and_refuses_damaged_or_oversized_images() {
-        let sample = include_bytes!("../../e2e/fixtures/ocr-french.png");
+        let sample = include_bytes!("../../../e2e/fixtures/ocr-french.png");
         let preview = decode(sample).unwrap();
         assert_eq!((preview.width, preview.height), (948, 159));
         assert!(preview.data_url.starts_with("data:image/png;base64,"));

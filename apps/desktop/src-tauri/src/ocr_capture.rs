@@ -93,6 +93,9 @@ fn close_windows(app: &tauri::AppHandle, request: Option<u64>) -> Result<(), Str
 }
 
 pub fn clear(app: &tauri::AppHandle) -> Result<(), String> {
+    if let Some(manager) = app.try_state::<ocr::manager::OcrManager>() {
+        manager.clear_cache();
+    }
     app.state::<CaptureState>()
         .capture
         .lock()
@@ -469,6 +472,9 @@ pub async fn ocr_region(
             bitmap
         };
         close_windows(&app, Some(request))?;
+        if let Some(manager) = app.try_state::<ocr::manager::OcrManager>() {
+            manager.cache_screenshot(request, bitmap.clone());
+        }
         ocr::finish(
             &app,
             request,

@@ -2308,6 +2308,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
  "tokio",
+ "tokio-util",
  "unicode-normalization",
  "webview2-com",
  "windows",
