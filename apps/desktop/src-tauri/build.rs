@@ -200,6 +200,7 @@ fn main() {
             "ocr_recognize",
             "ocr_cancel",
             "ocr_clear_cache",
+            "ocr_open_screen_recording_settings",
             "ocr_capture",
             "ocr_locale",
             "ocr_screen",

@@ -223,6 +223,7 @@ pub fn run() {
             ocr::commands::ocr_recognize,
             ocr::commands::ocr_cancel,
             ocr::commands::ocr_clear_cache,
+            ocr::commands::ocr_open_screen_recording_settings,
             ocr_capture::ocr_capture,
             ocr_capture::ocr_locale,
             ocr_capture::ocr_screen,

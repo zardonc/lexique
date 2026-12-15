@@ -62,7 +62,7 @@ class NativeFixture {
       review_batch_status: null, speech_retry_missing: 1, review_cancel_batch: null,
       selection_cancel: null, selection_shortcut: { shortcut: 'Ctrl+Alt+Shift+D', registered: true, error: null },
       ocr_locale: null, ocr_shortcut: { shortcut: 'Ctrl+Alt+Shift+O', registered: true, error: null },
-      ocr_cancel: null, ocr_clear_cache: null,
+      ocr_cancel: null, ocr_clear_cache: null, ocr_open_screen_recording_settings: null,
       ocr_settings: {
         active_engine: 'web_worker', auto_fallback_to_local: false, merge_line_breaks: false,
         web_worker: { languages: 'fra+eng', upscale_small_images: true, auto_invert_dark: true, adaptive_threshold: false, psm_mode: 'auto', idle_timeout_minutes: 10 },

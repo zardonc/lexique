@@ -58,4 +58,7 @@ windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Security
 [target.'cfg(target_os = "macos")'.dependencies]
 accessibility-sys = "=0.2.0"
 core-foundation = "=0.10.1"
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSObject", "NSProcessInfo", "NSString", "objc2-core-foundation"] }
+objc2-vision = { version = "=0.3.2", default-features = false, features = ["std", "VNRecognizeTextRequest", "VNRequestHandler", "VNRequest", "VNObservation", "VNTypes", "objc2-core-foundation"] }
 security-framework = "3"

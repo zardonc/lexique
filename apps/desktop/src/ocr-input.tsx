@@ -12,6 +12,7 @@ export const ocrMessages = {
     empty: '没有识别到文字。请重新框选清晰的文字区域。',
     uncertain: '识别结果不确定，请对照截图核对并编辑原文。', confidence: '识别置信度：',
     retry: '重试', openSettings: '前往 OCR 设置', useLocal: '使用本地引擎重识别',
+    openScreenRecording: '打开系统屏幕录制设置',
     fallbackPrefix: '已回退至', fallbackCause: '失败',
   },
   en: {
@@ -20,6 +21,7 @@ export const ocrMessages = {
     empty: 'No text recognized. Select a clearer text region.',
     uncertain: 'Recognition is uncertain. Compare the screenshot and edit the text.', confidence: 'Recognition confidence: ',
     retry: 'Retry', openSettings: 'Open OCR settings', useLocal: 'Re-run with local engine',
+    openScreenRecording: 'Open Screen Recording settings',
     fallbackPrefix: 'Fell back to', fallbackCause: 'failed',
   },
   fr: {
@@ -28,6 +30,7 @@ export const ocrMessages = {
     empty: 'Aucun texte reconnu. Sélectionnez une zone de texte plus nette.',
     uncertain: 'La reconnaissance est incertaine. Comparez la capture et corrigez le texte.', confidence: 'Confiance de reconnaissance : ',
     retry: 'Réessayer', openSettings: 'Ouvrir les réglages OCR', useLocal: 'Relancer en local',
+    openScreenRecording: 'Ouvrir les réglages d’enregistrement d’écran',
     fallbackPrefix: 'Repli vers', fallbackCause: 'en échec',
   },
 } as const;
@@ -57,19 +60,27 @@ export function OcrCapture({ ocr, locale, onCancel, onStart }: {
   </>;
 }
 
+function resolveLocalFallbackEngine(ocr: ReturnType<typeof useOcrInput>): OcrEngineId {
+  const apple = (ocr.availableEngines ?? []).find((engine) => engine.engine_id === 'apple_vision');
+  return apple?.supported && apple.status === 'ready' ? 'apple_vision' : 'web_worker';
+}
+
 function OcrErrorAlert({ ocr, locale, onStart, onOcrSettings }: {
   readonly ocr: ReturnType<typeof useOcrInput>; readonly locale: Locale; readonly onStart: () => void; readonly onOcrSettings: () => void;
 }) {
   if (!ocr.error) return null;
   const text = ocrMessages[locale], label = ocrErrorLabels[locale][ocr.error.code];
   const needsSettings = settingsErrorCodes.has(ocr.error.code);
-  const canFallbackLocal = Boolean(ocr.image) && ocr.selectedEngine !== 'web_worker';
+  const isPermission = ocr.error.code === 'permission_denied';
+  const localEngine = resolveLocalFallbackEngine(ocr);
+  const canFallbackLocal = Boolean(ocr.image) && !isPermission && ocr.selectedEngine !== localEngine;
   return <div className="ocr-error-alert" role="alert">
     <p>{text.failed}{label}{ocr.error.message ? ` (${ocr.error.message})` : ''}</p>
     <div className="ocr-error-actions">
+      {isPermission && <Button variant="outline" onClick={ocr.openScreenRecordingSettings}>{text.openScreenRecording}</Button>}
       {ocr.image && <Button variant="outline" onClick={() => { onStart(); ocr.recognize(); }}>{text.retry}</Button>}
       {needsSettings && <Button variant="outline" onClick={onOcrSettings}>{text.openSettings}</Button>}
-      {canFallbackLocal && <Button variant="outline" onClick={() => { onStart(); ocr.switchEngine('web_worker'); }}>{text.useLocal}</Button>}
+      {canFallbackLocal && <Button variant="outline" onClick={() => { onStart(); ocr.switchEngine(localEngine); }}>{text.useLocal}</Button>}
     </div>
   </div>;
 }

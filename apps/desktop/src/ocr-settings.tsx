@@ -4,12 +4,23 @@ import { Input } from './components/ui/input';
 import { useToast } from './components/ui/toast';
 import type { Locale } from './content';
 import {
-  ocrEngineNames, ocrEngineStatuses, ocrSettingsMessages,
+  appleVisionLevelLabels, ocrEngineNames, ocrEngineStatuses, ocrSettingsMessages,
   webWorkerLanguageLabels, webWorkerPsmLabels,
 } from './ocr-content';
 import type { OcrEngineId, OcrEngineInfo, OcrPreferences, WebWorkerLanguage, WebWorkerPsmMode } from './platform/ocr';
 import type { RuntimeAdapter } from './platform/runtime';
 import { errorMessage } from './platform/vocabulary';
+
+const defaultAppleLanguages = ['fr-FR', 'en-US', 'zh-Hans'] as const;
+
+function parseLanguages(raw: string): readonly string[] {
+  const unique: string[] = [];
+  for (const token of raw.split(',')) {
+    const trimmed = token.trim().slice(0, 64);
+    if (trimmed && !unique.includes(trimmed)) unique.push(trimmed);
+  }
+  return unique.length ? unique.slice(0, 32) : defaultAppleLanguages;
+}
 
 function EngineCapabilityList({ engines, locale }: { readonly engines: readonly OcrEngineInfo[]; readonly locale: Locale }) {
   const names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
@@ -52,9 +63,64 @@ function WebWorkerFieldset({ prefs, locale, disabled, onChange }: {
   </fieldset>;
 }
 
-export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+function AppleVisionFieldset({ prefs, engine, locale, disabled, onChange, onOpenPermission }: {
+  readonly prefs: OcrPreferences['apple_vision']; readonly engine: OcrEngineInfo; readonly locale: Locale;
+  readonly disabled: boolean; readonly onChange: (next: OcrPreferences['apple_vision']) => void;
+  readonly onOpenPermission: () => void;
+}) {
+  const text = ocrSettingsMessages[locale], levels = appleVisionLevelLabels[locale];
+  const [langDraft, setLangDraft] = useState(prefs.recognition_languages.join(', '));
+  useEffect(() => { setLangDraft(prefs.recognition_languages.join(', ')); }, [prefs.recognition_languages]);
+  const showAutoDetect = engine.supports_auto_language_detection === true;
+  const denied = engine.status === 'permission_denied';
+  return <fieldset className="ocr-apple-vision-settings">
+    <legend>{text.appleVisionTitle}</legend>
+    <p className="ocr-permission-row">
+      <span>{text.permissionStatus}{denied ? text.permissionDenied : text.permissionGranted}</span>{' '}
+      <Button type="button" variant="outline" disabled={disabled} onClick={onOpenPermission}>
+        {text.openScreenRecordingSettings}
+      </Button>
+    </p>
+    <label>{text.recognitionLevel}<select value={prefs.recognition_level} disabled={disabled}
+      onChange={(event) => onChange({ ...prefs, recognition_level: event.target.value as 'accurate' | 'fast' })}>
+      <option value="accurate">{levels.accurate}</option>
+      <option value="fast">{levels.fast}</option>
+    </select></label>
+    <label><input type="checkbox" checked={prefs.uses_language_correction} disabled={disabled}
+      onChange={(event) => onChange({ ...prefs, uses_language_correction: event.target.checked })} />{text.usesLanguageCorrection}</label>
+    {showAutoDetect && <label><input type="checkbox" checked={prefs.automatically_detects_language} disabled={disabled}
+      onChange={(event) => onChange({ ...prefs, automatically_detects_language: event.target.checked })} />{text.automaticallyDetectsLanguage}</label>}
+    <label>{text.recognitionLanguages}<Input type="text" value={langDraft} disabled={disabled}
+      onChange={(event) => {
+        setLangDraft(event.target.value);
+        onChange({ ...prefs, recognition_languages: parseLanguages(event.target.value) });
+      }} /></label>
+    <p>{text.recognitionLanguagesHint}</p>
+  </fieldset>;
+}
+
+function OcrGeneralControls({ prefs, selectable, locale, disabled, onChange }: {
+  readonly prefs: OcrPreferences; readonly selectable: readonly OcrEngineInfo[]; readonly locale: Locale;
+  readonly disabled: boolean; readonly onChange: (next: OcrPreferences) => void;
+}) {
   const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
-  const notify = useToast();
+  return <>
+    <label>{text.defaultEngine}<select value={prefs.active_engine} disabled={disabled}
+      onChange={(event) => onChange({ ...prefs, active_engine: event.target.value as OcrEngineId })}>
+      {selectable.map((engine) => <option key={engine.engine_id} value={engine.engine_id}>
+        {names[engine.engine_id]} ({statuses[engine.status]})
+      </option>)}
+    </select></label>
+    <label><input type="checkbox" checked={prefs.auto_fallback_to_local} disabled={disabled}
+      onChange={(event) => onChange({ ...prefs, auto_fallback_to_local: event.target.checked })} />{text.autoFallback}</label>
+    <p>{text.autoFallbackHint}</p>
+    <label><input type="checkbox" checked={prefs.merge_line_breaks} disabled={disabled}
+      onChange={(event) => onChange({ ...prefs, merge_line_breaks: event.target.checked })} />{text.mergeLineBreaks}</label>
+    <p>{text.mergeHint}</p>
+  </>;
+}
+
+function useOcrSettingsState(runtime: RuntimeAdapter, failurePrefix: string) {
   const [prefs, setPrefs] = useState<OcrPreferences | null | undefined>(undefined);
   const [engines, setEngines] = useState<readonly OcrEngineInfo[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -65,9 +131,16 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
       if (!active) return;
       setPrefs(loaded);
       setEngines((available ?? []).filter((engine) => engine.supported));
-    }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
+    }).catch((cause: unknown) => { if (active) setError(`${failurePrefix}${errorMessage(cause)}`); });
     return () => { active = false; };
-  }, [runtime, text.failure]);
+  }, [runtime, failurePrefix]);
+
+  return { prefs, setPrefs, engines, setEngines, busy, setBusy, error, setError };
+}
+
+export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const text = ocrSettingsMessages[locale], notify = useToast();
+  const { prefs, setPrefs, engines, setEngines, busy, setBusy, error, setError } = useOcrSettingsState(runtime, text.failure);
 
   if (prefs === null) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p>{text.preview}</p></section>;
   if (!prefs) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p role="status">{error || text.loading}</p></section>;
@@ -86,22 +159,23 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
     finally { setBusy(false); }
   }
 
+  function openScreenRecording() {
+    setError('');
+    void runtime.ocrOpenScreenRecordingSettings().catch((cause: unknown) => setError(`${text.failure}${errorMessage(cause)}`));
+  }
+
   const selectable = engines.length ? engines : [{ engine_id: prefs.active_engine, supported: true, status: 'ready' as const, reason: null }];
+  const appleVisionEngine = engines.find((engine) => engine.engine_id === 'apple_vision' && engine.supported);
   return <section className="ocr-settings" aria-labelledby="ocr-panel-title">
     <h3 id="ocr-panel-title">{text.title}</h3>
     <h4>{text.enginesTitle}</h4>
     <EngineCapabilityList engines={selectable} locale={locale} />
-    <label>{text.defaultEngine}<select value={prefs.active_engine} disabled={busy}
-      onChange={(event) => setPrefs({ ...prefs, active_engine: event.target.value as OcrEngineId })}>
-      {selectable.map((engine) => <option key={engine.engine_id} value={engine.engine_id}>
-        {names[engine.engine_id]} ({statuses[engine.status]})
-      </option>)}
-    </select></label>
-    <label><input type="checkbox" checked={prefs.merge_line_breaks} disabled={busy}
-      onChange={(event) => setPrefs({ ...prefs, merge_line_breaks: event.target.checked })} />{text.mergeLineBreaks}</label>
-    <p>{text.mergeHint}</p>
+    <OcrGeneralControls prefs={prefs} selectable={selectable} locale={locale} disabled={busy} onChange={setPrefs} />
     <WebWorkerFieldset prefs={prefs} locale={locale} disabled={busy}
       onChange={(web_worker) => setPrefs({ ...prefs, web_worker })} />
+    {appleVisionEngine && <AppleVisionFieldset prefs={prefs.apple_vision} engine={appleVisionEngine} locale={locale}
+      disabled={busy} onChange={(apple_vision) => setPrefs({ ...prefs, apple_vision })}
+      onOpenPermission={openScreenRecording} />}
     <div className="actions"><Button disabled={busy} onClick={() => void save()}>{text.save}</Button></div>
     {error && <p role="alert">{error}</p>}
   </section>;

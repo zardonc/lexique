@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use crate::selection::{self, SelectionError, SelectionEvent};
 
+pub mod apple_vision;
 pub mod commands;
 pub mod manager;
 pub mod postprocess;
@@ -14,7 +15,7 @@ pub mod preprocess;
 pub(crate) const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SIDE: u32 = 4096;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct OcrImage {
     width: u32,
     height: u32,

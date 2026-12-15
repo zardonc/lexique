@@ -36,7 +36,13 @@ interface UseOcrOptions {
 
 async function runWebWorker(
   worker: ResidentOcrWorker,
-  params: { readonly requestId: number; readonly image: OcrImage; readonly prefs?: OcrPreferences | null; readonly onProgress: (p: number) => void },
+  params: {
+    readonly requestId: number;
+    readonly image: OcrImage;
+    readonly prefs?: OcrPreferences | null;
+    readonly fallbackFrom?: OcrFallbackInfo;
+    readonly onProgress: (p: number) => void;
+  },
 ): Promise<CompletedOcr> {
   const ww = params.prefs?.web_worker;
   const psm = resolveWebWorkerPsm(ww?.psm_mode ?? 'auto', params.image.width, params.image.height);
@@ -49,7 +55,13 @@ async function runWebWorker(
     onProgress: params.onProgress,
   });
   const processed = postprocessWebWorkerText(raw.text, params.prefs?.merge_line_breaks ?? false);
-  return { text: processed.text, engine: 'web_worker', elapsedMs: raw.elapsedMs, confidence: raw.confidence };
+  return {
+    text: processed.text,
+    engine: 'web_worker',
+    elapsedMs: raw.elapsedMs,
+    confidence: raw.confidence,
+    fallbackFrom: params.fallbackFrom,
+  };
 }
 
 function fromNativeResult(response: Extract<Awaited<ReturnType<RuntimeAdapter['ocrRecognize']>>, { readonly kind: 'result' }>): CompletedOcr {
@@ -83,6 +95,7 @@ async function executeRecognition(
     requestId: params.requestId,
     image: response ? response.image : params.image,
     prefs: params.prefs,
+    fallbackFrom: response?.fallback_from ?? undefined,
     onProgress: params.onProgress,
   });
 }
@@ -181,11 +194,17 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
     });
   }
 
+  function openScreenRecordingSettings() {
+    void runtime.ocrOpenScreenRecordingSettings().catch((cause: unknown) => {
+      runner.setState((current) => ({ ...current, error: { code: 'permission_denied', message: errorMessage(cause) } }));
+    });
+  }
+
   return {
     ...runner.state, preferences, availableEngines, overrideEngine: runner.overrideEngine,
     selectedEngine: runner.overrideEngine ?? preferences?.active_engine ?? 'web_worker',
     recognize: (engineOverride?: OcrEngineId) => { if (runner.state.image) void runner.runRecognize(runner.state.image, engineOverride); },
     switchEngine: (engineId: OcrEngineId) => { runner.setOverrideEngine(engineId); if (runner.state.image) void runner.runRecognize(runner.state.image, engineId); },
-    screen, stop: runner.stop, cancel,
+    screen, stop: runner.stop, cancel, openScreenRecordingSettings,
   };
 }
