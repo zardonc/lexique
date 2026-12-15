@@ -78,16 +78,24 @@ for (const item of [
     await expect(translate).toBeDisabled();
     expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_execute'))).toHaveLength(0);
     await page.locator('.service-destination').getByRole('button', { name: '前往设置', exact: true }).click();
-    const card = page.locator('.settings-pane').getByRole('group', { name: item.name, exact: true });
+    const settingsCardName = item.provider === 'openai_compatible' ? 'AI 模型翻译' : item.name;
+    const card = page.locator('.settings-pane').getByRole('group', { name: settingsCardName, exact: true });
     await expect(card).toBeVisible();
     await expect(page.locator('.settings-pane').getByRole('combobox', { name: '当前翻译服务', exact: true })).toHaveValue(item.provider);
     if (item.provider === 'openai_compatible') {
-      await card.getByLabel('服务地址', { exact: true }).fill('https://example.com/v1');
-      await card.getByLabel('模型', { exact: true }).fill('saved-model');
+      await page.locator('.settings-pane').getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+      const aiCard = page.locator('[data-testid="ai-provider-profiles"] fieldset').first();
+      await aiCard.getByLabel('服务地址 (Base URL)', { exact: true }).fill('https://example.com/v1');
+      await aiCard.getByLabel('默认模型', { exact: true }).fill('saved-model');
+      await aiCard.getByLabel('替换 API 密钥', { exact: true }).fill('fixture-key');
+      await aiCard.getByRole('button', { name: '保存配置', exact: true }).click();
+      await expect(aiCard.getByText('密钥状态: 已配置', { exact: true })).toBeVisible();
+      await card.getByRole('button', { name: '保存服务设置', exact: true }).click();
+    } else {
+      await card.getByLabel('替换 API 密钥', { exact: true }).fill('fixture-key');
+      await card.getByRole('button', { name: '保存服务设置', exact: true }).click();
+      await expect(card.getByText('已保存的密钥状态: 已配置', { exact: true })).toBeVisible();
     }
-    await card.getByLabel('替换 API 密钥', { exact: true }).fill('fixture-key');
-    await card.getByRole('button', { name: '保存服务设置', exact: true }).click();
-    await expect(card.getByText('已保存的密钥状态: 已配置', { exact: true })).toBeVisible();
     await page.locator('.sidebar [data-page="5"]').click();
     await expect(provider).toHaveValue(item.provider);
     await expect(translate).toBeEnabled();

@@ -33,21 +33,21 @@ pub(crate) struct ReplacementKey {
 }
 
 #[cfg(windows)]
-fn credentials(path: &DatabasePath) -> Result<Box<dyn CredentialStore>, String> {
+pub(crate) fn credentials(path: &DatabasePath) -> Result<Box<dyn CredentialStore>, String> {
     Ok(Box::new(
         crate::translation_credentials::WindowsCredentials::new(&path.0)?,
     ))
 }
 
 #[cfg(target_os = "macos")]
-fn credentials(_: &DatabasePath) -> Result<Box<dyn CredentialStore>, String> {
+pub(crate) fn credentials(_: &DatabasePath) -> Result<Box<dyn CredentialStore>, String> {
     Ok(Box::new(
         crate::translation_credentials_macos::MacCredentials::new()?,
     ))
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-fn credentials(_: &DatabasePath) -> Result<Box<dyn CredentialStore>, String> {
+pub(crate) fn credentials(_: &DatabasePath) -> Result<Box<dyn CredentialStore>, String> {
     Err("Credential storage is not available on this platform".into())
 }
 
@@ -57,6 +57,38 @@ fn state(store: &dyn CredentialStore, slot: &str) -> &'static str {
         Ok(None) => "missing",
         Err(_) => "unreadable",
     }
+}
+
+fn resolve_openai_target(
+    connection: &rusqlite::Connection,
+    store: &dyn CredentialStore,
+    openai: &lexique_storage::OpenaiCompatiblePreferences,
+) -> Result<(String, String, String), String> {
+    if let Some(profile_id) = openai.profile_id.as_deref().filter(|id| !id.is_empty()) {
+        crate::translation_store::valid_profile_id(profile_id)?;
+        let has_legacy_key = matches!(store.read("openai_compatible"), Ok(Some(_)));
+        let config = lexique_storage::ai_providers_with_migration(connection, has_legacy_key)
+            .map_err(|error| format!("Could not read AI provider profiles: {error}"))?;
+        let profile = config
+            .profiles
+            .into_iter()
+            .find(|p| p.id == profile_id)
+            .ok_or_else(|| "unconfigured".to_string())?;
+        let model = if !openai.model_override.trim().is_empty() {
+            openai.model_override.clone()
+        } else {
+            profile.default_model
+        };
+        let key = crate::translation_store::read_ai_provider_key(store, &profile.id)
+            .map_err(|error| format!("credential_unreadable: {error}"))?
+            .unwrap_or_default();
+        return Ok((profile.base_url, model, key));
+    }
+    let key = store
+        .read("openai_compatible")
+        .map_err(|error| format!("credential_unreadable: {error}"))?
+        .unwrap_or_default();
+    Ok((openai.base_url.clone(), openai.model.clone(), key))
 }
 
 fn valid_operation_id(id: &str) -> bool {
@@ -78,6 +110,13 @@ pub(crate) async fn translation_settings(
         let config = &preferences.openai_compatible;
         if config.model.len() > 256 || config.model.chars().any(char::is_control) {
             return Err("invalid_request".into());
+        }
+        if config.model_override.len() > 256 || config.model_override.chars().any(char::is_control)
+        {
+            return Err("invalid_request".into());
+        }
+        if let Some(profile_id) = config.profile_id.as_deref().filter(|id| !id.is_empty()) {
+            crate::translation_store::valid_profile_id(profile_id)?;
         }
         if config.base_url.len() > 512 || config.base_url.chars().any(char::is_control) {
             return Err("invalid_request".into());
@@ -193,7 +232,7 @@ pub(crate) async fn translation_execute(
         let path = DatabasePath(path.0.clone());
         let event_id = id.clone();
         let task = tokio::spawn(async move {
-            let (preferences, key) =
+            let (preferences, key, openai_base, openai_model) =
                 tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
                     let _reader = reader;
                     let connection = open(&path)?;
@@ -202,24 +241,33 @@ pub(crate) async fn translation_execute(
                             |error| format!("Could not read translation preferences: {error}"),
                         )?;
 
-                    let key = match preferences.active_provider {
+                    let (key, openai_base, openai_model) = match preferences.active_provider {
                         lexique_storage::TranslationProvider::Disabled => {
                             return Err("unconfigured".into());
                         }
                         lexique_storage::TranslationProvider::Google
-                        | lexique_storage::TranslationProvider::Microsoft => String::new(),
-                        lexique_storage::TranslationProvider::Deepl => credentials(&path)?
-                            .read("deepl")
-                            .map_err(|error| format!("credential_unreadable: {error}"))?
-                            .ok_or("credential_missing")?,
-                        lexique_storage::TranslationProvider::OpenaiCompatible => {
+                        | lexique_storage::TranslationProvider::Microsoft => {
+                            (String::new(), String::new(), String::new())
+                        }
+                        lexique_storage::TranslationProvider::Deepl => (
                             credentials(&path)?
-                                .read("openai_compatible")
+                                .read("deepl")
                                 .map_err(|error| format!("credential_unreadable: {error}"))?
-                                .unwrap_or_default()
+                                .ok_or("credential_missing")?,
+                            String::new(),
+                            String::new(),
+                        ),
+                        lexique_storage::TranslationProvider::OpenaiCompatible => {
+                            let store = credentials(&path)?;
+                            let (base, model, key) = resolve_openai_target(
+                                &connection,
+                                store.as_ref(),
+                                &preferences.openai_compatible,
+                            )?;
+                            (key, base, model)
                         }
                     };
-                    Ok((preferences, key))
+                    Ok((preferences, key, openai_base, openai_model))
                 })
                 .await
                 .map_err(|error| format!("Could not load translation settings: {error}"))??;
@@ -241,7 +289,7 @@ pub(crate) async fn translation_execute(
             let result = match preferences.active_provider {
                 lexique_storage::TranslationProvider::Deepl => crate::translation_deepl::translate_deepl(&preferences.deepl.tier, &key, &text, source, target).await,
                 lexique_storage::TranslationProvider::OpenaiCompatible => crate::translation_openai::translate(
-                    &preferences.openai_compatible.base_url, &preferences.openai_compatible.model, &key, &text, source, target,
+                    &openai_base, &openai_model, &key, &text, source, target,
                     |delta, source, target| { let _ = app.emit("translation-progress", serde_json::json!({"id": event_id, "kind": "delta", "text": delta, "source": source, "target": target})); },
                 ).await,
                 lexique_storage::TranslationProvider::Google => crate::translation_google::translate(&text, source, target, |delta, source, target| { let _ = app.emit("translation-progress", serde_json::json!({"id": event_id, "kind": "delta", "text": delta, "source": source, "target": target})); }).await,
@@ -359,20 +407,45 @@ pub(crate) async fn translation_test_connection(
     }
     let reader = maintenance.admit_reader()?;
     let path = DatabasePath(path.0.clone());
-    let key = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
-        let _reader = reader;
-        if slot.is_empty() {
-            return Ok(String::new());
-        }
-        Ok(match replacement {
-            Some(value) if value.provider == slot && !value.key.is_empty() => value.key,
-            Some(_) => return Err("invalid_request".into()),
-            None => credentials(&path)?
-                .read(slot)
-                .map_err(|error| format!("credential_unreadable: {error}"))?
-                .unwrap_or_default(),
-        })
-    })
+    let openai_prefs = lexique_storage::OpenaiCompatiblePreferences {
+        base_url: preferences.openai_compatible.base_url.clone(),
+        model: preferences.openai_compatible.model.clone(),
+        profile_id: preferences.openai_compatible.profile_id.clone(),
+        model_override: preferences.openai_compatible.model_override.clone(),
+    };
+    let is_openai = matches!(
+        preferences.active_provider,
+        lexique_storage::TranslationProvider::OpenaiCompatible
+    );
+    let (key, openai_base, openai_model) = tauri::async_runtime::spawn_blocking(
+        move || -> Result<(String, String, String), String> {
+            let _reader = reader;
+            if slot.is_empty() {
+                return Ok((String::new(), String::new(), String::new()));
+            }
+            if is_openai {
+                let connection = open(&path)?;
+                let store = credentials(&path)?;
+                let (base, model, stored_key) =
+                    resolve_openai_target(&connection, store.as_ref(), &openai_prefs)?;
+                let key = match replacement {
+                    Some(value) if value.provider == slot && !value.key.is_empty() => value.key,
+                    Some(_) => return Err("invalid_request".into()),
+                    None => stored_key,
+                };
+                return Ok((key, base, model));
+            }
+            let key = match replacement {
+                Some(value) if value.provider == slot && !value.key.is_empty() => value.key,
+                Some(_) => return Err("invalid_request".into()),
+                None => credentials(&path)?
+                    .read(slot)
+                    .map_err(|error| format!("credential_unreadable: {error}"))?
+                    .unwrap_or_default(),
+            };
+            Ok((key, String::new(), String::new()))
+        },
+    )
     .await
     .map_err(|error| format!("Could not read translation credential: {error}"))??;
     let host = match preferences.active_provider {
@@ -385,14 +458,10 @@ pub(crate) async fn translation_test_connection(
             .to_string()
         }
         lexique_storage::TranslationProvider::OpenaiCompatible => {
-            crate::translation_openai::endpoint(
-                &preferences.openai_compatible.base_url,
-                &preferences.openai_compatible.model,
-                &key,
-            )?
-            .host_str()
-            .ok_or("invalid_request")?
-            .to_string()
+            crate::translation_openai::endpoint(&openai_base, &openai_model, &key)?
+                .host_str()
+                .ok_or("invalid_request")?
+                .to_string()
         }
         lexique_storage::TranslationProvider::Google => crate::translation_google::HOST.to_string(),
         lexique_storage::TranslationProvider::Microsoft => {
@@ -418,8 +487,8 @@ pub(crate) async fn translation_test_connection(
             }
             lexique_storage::TranslationProvider::OpenaiCompatible => {
                 crate::translation_openai::translate(
-                    &preferences.openai_compatible.base_url,
-                    &preferences.openai_compatible.model,
+                    &openai_base,
+                    &openai_model,
                     &key,
                     "Bonjour",
                     "fr",
@@ -449,8 +518,8 @@ pub(crate) async fn translation_test_connection(
 
 #[derive(Serialize)]
 pub(crate) struct ConnectionResult {
-    host: String,
-    elapsed_ms: u64,
+    pub host: String,
+    pub elapsed_ms: u64,
 }
 
 #[cfg(test)]

@@ -1,0 +1,126 @@
+use rusqlite::{Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::{StorageError, set_translation_preferences, translation_preferences};
+
+pub(crate) const METADATA_KEY: &str = "ai-providers";
+pub const DEFAULT_MIGRATED_PROFILE_ID: &str = "default-openai";
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiProviderProtocol {
+    OpenaiCompatible,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiProviderProfile {
+    pub id: String,
+    pub name: String,
+    pub protocol: AiProviderProtocol,
+    pub base_url: String,
+    pub default_model: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiProviderConfig {
+    pub profiles: Vec<AiProviderProfile>,
+}
+
+pub fn ai_providers(connection: &Connection) -> Result<AiProviderConfig, StorageError> {
+    let value: Option<String> = connection
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key = ?1",
+            [METADATA_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match value {
+        Some(value) => serde_json::from_str(&value).map_err(|error| {
+            StorageError::Invalid(format!("Invalid saved AI provider profiles: {error}"))
+        }),
+        None => Ok(AiProviderConfig::default()),
+    }
+}
+
+/// Reads `ai-providers`, and if absent on first read, losslessly migrates legacy
+/// `translation-preferences.openai_compatible` (or an existing legacy credential slot)
+/// into a default AI Profile and binds online translation to it.
+pub fn ai_providers_with_migration(
+    connection: &Connection,
+    has_legacy_key: bool,
+) -> Result<AiProviderConfig, StorageError> {
+    let existing: Option<String> = connection
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key = ?1",
+            [METADATA_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(value) = existing {
+        return serde_json::from_str(&value).map_err(|error| {
+            StorageError::Invalid(format!("Invalid saved AI provider profiles: {error}"))
+        });
+    }
+
+    let mut prefs = translation_preferences(connection, "en")?;
+    let legacy = &prefs.openai_compatible;
+    let has_legacy_config =
+        !legacy.base_url.trim().is_empty() || !legacy.model.trim().is_empty() || has_legacy_key;
+
+    if !has_legacy_config {
+        return Ok(AiProviderConfig::default());
+    }
+
+    let migrated = AiProviderConfig {
+        profiles: vec![AiProviderProfile {
+            id: DEFAULT_MIGRATED_PROFILE_ID.to_string(),
+            name: "OpenAI Compatible".to_string(),
+            protocol: AiProviderProtocol::OpenaiCompatible,
+            base_url: legacy.base_url.clone(),
+            default_model: legacy.model.clone(),
+        }],
+    };
+    set_ai_providers(connection, &migrated)?;
+
+    if prefs.openai_compatible.profile_id.is_none() {
+        prefs.openai_compatible.profile_id = Some(DEFAULT_MIGRATED_PROFILE_ID.to_string());
+        set_translation_preferences(connection, &prefs)?;
+    }
+
+    Ok(migrated)
+}
+
+pub fn set_ai_providers(
+    connection: &Connection,
+    config: &AiProviderConfig,
+) -> Result<(), StorageError> {
+    connection.execute(
+        "INSERT INTO app_metadata (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [METADATA_KEY, &serde_json::to_string(config)?],
+    )?;
+    Ok(())
+}
+
+pub fn preserve_ai_providers(
+    source: &Connection,
+    destination: &Connection,
+) -> Result<(), StorageError> {
+    let value: Option<String> = source
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key = ?1",
+            [METADATA_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(value) = value {
+        destination.execute(
+            "INSERT INTO app_metadata (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [METADATA_KEY, &value],
+        )?;
+    } else {
+        destination.execute("DELETE FROM app_metadata WHERE key = ?1", [METADATA_KEY])?;
+    }
+    Ok(())
+}
