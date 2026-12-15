@@ -27,6 +27,14 @@
 .ocr-privacy-notice { margin: 0 0 14px; padding: 10px 12px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); font-size: 13px; }
 .ocr-privacy-notice[data-privacy='local'] { border-color: var(--lx-primary); background: var(--lx-primary-container); color: var(--lx-on-primary-container); }
 .ocr-ai-custom-prompt { resize: vertical; font: inherit; }
+.onnx-model-settings h5 { margin: 18px 0 8px; font-size: 14px; }
+.onnx-model-card { flex-direction: column; align-items: stretch; }
+.onnx-model-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.onnx-model-id, .onnx-model-size { font-size: 12px; color: var(--lx-muted); }
+.onnx-update-badge { border-color: var(--lx-primary); font-weight: 600; }
+.onnx-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; font-size: 12px; }
+.onnx-progress progress { flex: 1 1 140px; min-width: 0; height: 8px; accent-color: var(--lx-primary); }
+.onnx-model-actions { display: flex; flex-wrap: wrap; margin-block: 4px 0; }
 .interface-settings .interface-choices { border: 0; padding: 0; margin: 0 0 28px; }
 .preference-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .interface-settings .preference-cards label { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; min-height: 58px; padding: 14px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); cursor: pointer; }

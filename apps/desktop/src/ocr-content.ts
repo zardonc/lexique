@@ -1,5 +1,8 @@
 import type { Locale } from './content';
-import type { AiVisionOcrPreset, OcrEngineId, OcrEngineStatus, OcrErrorCode, WebWorkerLanguage, WebWorkerPsmMode } from './platform/ocr';
+import type {
+  AiVisionOcrPreset, OcrEngineId, OcrEngineStatus, OcrErrorCode, OcrModelProgressPhase,
+  WebWorkerLanguage, WebWorkerPsmMode,
+} from './platform/ocr';
 
 export const ocrEngineNames: Readonly<Record<Locale, Readonly<Record<OcrEngineId, string>>>> = {
   zh: {
@@ -234,5 +237,113 @@ export const ocrSettingsMessages = {
     save: 'Enregistrer les réglages OCR',
     saved: 'Réglages OCR enregistrés.',
     failure: 'Échec des réglages OCR : ',
+  },
+} as const;
+
+export const onnxTierLabels: Readonly<Record<Locale, Readonly<Record<'mobile' | 'server', string>>>> = {
+  zh: { mobile: '轻量档（RapidOCR mobile）', server: '高精度档（PaddleOCR server）' },
+  en: { mobile: 'Lightweight (RapidOCR mobile)', server: 'High-accuracy (PaddleOCR server)' },
+  fr: { mobile: 'Léger (RapidOCR mobile)', server: 'Haute précision (PaddleOCR server)' },
+};
+
+export const onnxLanguageLabels: Readonly<Record<Locale, Readonly<Record<'latin' | 'ch', string>>>> = {
+  zh: { latin: '法语 / 拉丁语系（latin，推荐）', ch: '中英双语（ch）' },
+  en: { latin: 'French / Latin (latin, recommended)', ch: 'Chinese + English (ch)' },
+  fr: { latin: 'Français / Latin (latin, recommandé)', ch: 'Chinois + anglais (ch)' },
+};
+
+export const onnxProgressPhaseLabels: Readonly<Record<Locale, Readonly<Record<OcrModelProgressPhase, string>>>> = {
+  zh: {
+    downloading: '正在下载', verifying: '正在校验 SHA-256', extracting: '正在安全解压',
+    switching: '正在原子切换', completed: '已完成', cancelled: '已取消', failed: '失败',
+  },
+  en: {
+    downloading: 'Downloading', verifying: 'Verifying SHA-256', extracting: 'Extracting safely',
+    switching: 'Switching active version', completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed',
+  },
+  fr: {
+    downloading: 'Téléchargement', verifying: 'Vérification SHA-256', extracting: 'Extraction sécurisée',
+    switching: 'Bascule atomique', completed: 'Terminé', cancelled: 'Annulé', failed: 'Échec',
+  },
+};
+
+export const onnxSettingsMessages = {
+  zh: {
+    title: '本地 ONNX（RapidOCR / PaddleOCR）',
+    offlineHint: '离线优先：启动时不自动联网，仅在您点击下方按钮时拉取版本清单。',
+    tier: '模型档位',
+    languagePack: '当前识别语种包',
+    threads: '推理线程数（0 = 自动）',
+    idleTimeout: 'ONNX 空闲释放时长（分钟）',
+    checkUpdates: '检查模型更新',
+    checking: '正在检查更新…',
+    manifestVersion: '清单版本',
+    runtimeTitle: 'ONNX Runtime 运行库',
+    packsTitle: '当前档位模型包',
+    installed: '已安装',
+    notInstalled: '未安装',
+    updateAvailable: '有更新',
+    download: '下载',
+    update: '更新',
+    cancel: '取消',
+    importZip: '导入本地模型 ZIP',
+    deleteItem: '删除',
+    checkedToast: '已检查 ONNX 模型更新。',
+    installedToast: 'ONNX 模型已安装。',
+    deletedToast: 'ONNX 模型已删除。',
+    cancelledToast: '已取消下载。',
+    failure: 'ONNX 模型管理失败：',
+  },
+  en: {
+    title: 'Local ONNX (RapidOCR / PaddleOCR)',
+    offlineHint: 'Offline-first: never checks the network at startup; manifest updates are fetched only on demand.',
+    tier: 'Model tier',
+    languagePack: 'Active language pack',
+    threads: 'Inference threads (0 = auto)',
+    idleTimeout: 'ONNX idle unload timeout (minutes)',
+    checkUpdates: 'Check model updates',
+    checking: 'Checking updates…',
+    manifestVersion: 'Manifest version',
+    runtimeTitle: 'ONNX Runtime library',
+    packsTitle: 'Model packs for selected tier',
+    installed: 'Installed',
+    notInstalled: 'Not installed',
+    updateAvailable: 'Update available',
+    download: 'Download',
+    update: 'Update',
+    cancel: 'Cancel',
+    importZip: 'Import local model ZIP',
+    deleteItem: 'Delete',
+    checkedToast: 'Checked for ONNX model updates.',
+    installedToast: 'ONNX model installed.',
+    deletedToast: 'ONNX model deleted.',
+    cancelledToast: 'Download cancelled.',
+    failure: 'ONNX model operation failed: ',
+  },
+  fr: {
+    title: 'ONNX local (RapidOCR / PaddleOCR)',
+    offlineHint: 'Hors ligne d’abord : aucune requête réseau au démarrage ; le manifeste n’est vérifié que manuellement.',
+    tier: 'Niveau de modèle',
+    languagePack: 'Pack de langue actif',
+    threads: 'Fils d’inférence (0 = auto)',
+    idleTimeout: 'Délai de déchargement ONNX (minutes)',
+    checkUpdates: 'Vérifier les mises à jour',
+    checking: 'Vérification…',
+    manifestVersion: 'Version du manifeste',
+    runtimeTitle: 'Bibliothèque ONNX Runtime',
+    packsTitle: 'Packs de modèles pour ce niveau',
+    installed: 'Installé',
+    notInstalled: 'Non installé',
+    updateAvailable: 'Mise à jour disponible',
+    download: 'Télécharger',
+    update: 'Mettre à jour',
+    cancel: 'Annuler',
+    importZip: 'Importer un ZIP local',
+    deleteItem: 'Supprimer',
+    checkedToast: 'Vérification des modèles ONNX terminée.',
+    installedToast: 'Modèle ONNX installé.',
+    deletedToast: 'Modèle ONNX supprimé.',
+    cancelledToast: 'Téléchargement annulé.',
+    failure: 'Échec de gestion des modèles ONNX : ',
   },
 } as const;

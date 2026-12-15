@@ -106,13 +106,30 @@ struct ActiveRecognition {
     cancel: CancellationToken,
 }
 
+type OnnxReleaseHook = Box<dyn Fn() + Send + Sync>;
+
 #[derive(Default)]
 pub struct OcrManager {
     cached_screenshot: Mutex<Option<CachedScreenshot>>,
     active: Mutex<Option<ActiveRecognition>>,
+    onnx_release_hook: Mutex<Option<OnnxReleaseHook>>,
 }
 
 impl OcrManager {
+    pub fn set_onnx_release_hook(&self, hook: impl Fn() + Send + Sync + 'static) {
+        if let Ok(mut guard) = self.onnx_release_hook.lock() {
+            *guard = Some(Box::new(hook));
+        }
+    }
+
+    pub fn release_onnx_session(&self) {
+        self.cancel(None);
+        if let Ok(guard) = self.onnx_release_hook.lock()
+            && let Some(hook) = guard.as_ref()
+        {
+            hook();
+        }
+    }
     pub fn cache_screenshot(&self, request_id: u64, image: RgbaImage) {
         self.cancel(None);
         if let Ok(mut guard) = self.cached_screenshot.lock() {

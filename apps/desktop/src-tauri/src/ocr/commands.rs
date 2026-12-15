@@ -3,6 +3,7 @@ use std::{sync::Arc, time::Duration};
 use lexique_storage::{AiVisionOcrPreset, OcrEngineId, OcrPreferences};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     llm::openai_compatible::{OpenAiCompatibleProvider, endpoint},
@@ -20,6 +21,9 @@ use super::{
     },
     encode,
     manager::{OcrEngineInfo, OcrEngineStatus, OcrError, OcrErrorCode, OcrManager, OcrResult},
+    model_manager::{
+        self, OCR_MODEL_PROGRESS_EVENT, OcrModelDownloads, OcrOnnxItemKind, OcrOnnxStatus,
+    },
     postprocess::PostprocessOptions,
     preprocess::{PreprocessOptions, preprocess_for_web_worker},
 };
@@ -179,27 +183,29 @@ pub async fn ocr_available_engines(
     manager: State<'_, OcrManager>,
 ) -> Result<Vec<OcrEngineInfo>, String> {
     let reader = maintenance.admit_reader()?;
-    let path = DatabasePath(path.0.clone());
-    let (preferences, ai_vision_probe) = tauri::async_runtime::spawn_blocking(move || {
-        let _reader = reader;
-        let connection = crate::vocabulary::open(&path)?;
-        let preferences =
-            lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())?;
-        let ai_probe = match credentials(&path) {
-            Ok(store) => resolve_ai_vision_target(
-                &connection,
-                store.as_ref(),
-                preferences.ai_vision.profile_id.as_deref(),
-                &preferences.ai_vision.model_override,
-            )
-            .map(|_| ())
-            .map_err(|err| err.message),
-            Err(error) => Err(error),
-        };
-        Ok::<_, String>((preferences, ai_probe))
-    })
-    .await
-    .map_err(|error| format!("OCR capability probe failed: {error}"))??;
+    let db_path = DatabasePath(path.0.clone());
+    let (preferences, ai_vision_probe, onnx_disk_ready) =
+        tauri::async_runtime::spawn_blocking(move || {
+            let _reader = reader;
+            let connection = crate::vocabulary::open(&db_path)?;
+            let preferences =
+                lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())?;
+            let ai_probe = match credentials(&db_path) {
+                Ok(store) => resolve_ai_vision_target(
+                    &connection,
+                    store.as_ref(),
+                    preferences.ai_vision.profile_id.as_deref(),
+                    &preferences.ai_vision.model_override,
+                )
+                .map(|_| ())
+                .map_err(|err| err.message),
+                Err(error) => Err(error),
+            };
+            let onnx_ready = model_manager::is_active_onnx_ready_on_disk(&db_path.0, &preferences);
+            Ok::<_, String>((preferences, ai_probe, onnx_ready))
+        })
+        .await
+        .map_err(|error| format!("OCR capability probe failed: {error}"))??;
 
     let mut engines = manager.available_engines(&preferences);
     if let Some(ai_engine) = engines
@@ -215,6 +221,18 @@ pub async fn ocr_available_engines(
                 ai_engine.status = OcrEngineStatus::NeedConfig;
                 ai_engine.reason = Some(reason);
             }
+        }
+    }
+    if let Some(onnx) = engines
+        .iter_mut()
+        .find(|info| info.engine_id == OcrEngineId::OnnxLocal)
+    {
+        if onnx_disk_ready {
+            onnx.status = OcrEngineStatus::Ready;
+            onnx.reason = None;
+        } else {
+            onnx.status = OcrEngineStatus::NeedDownload;
+            onnx.reason = Some("ONNX runtime or selected language pack is not installed".into());
         }
     }
     Ok(engines)
@@ -410,4 +428,162 @@ pub fn ocr_cancel(manager: State<'_, OcrManager>, request_id: Option<u64>) -> Re
 pub fn ocr_clear_cache(manager: State<'_, OcrManager>) -> Result<(), String> {
     manager.clear_cache();
     Ok(())
+}
+
+#[tauri::command]
+pub async fn ocr_onnx_status(
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+) -> Result<OcrOnnxStatus, String> {
+    let reader = maintenance.admit_reader()?;
+    let db = path.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
+        let connection = crate::vocabulary::open(&DatabasePath(db.clone()))?;
+        let preferences =
+            lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())?;
+        model_manager::local_status(&db, &preferences)
+    })
+    .await
+    .map_err(|error| format!("OCR ONNX status task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn ocr_onnx_check_updates(
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+    downloads: State<'_, OcrModelDownloads>,
+) -> Result<OcrOnnxStatus, OcrError> {
+    let _reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let token = downloads.begin("__manifest__")?;
+    let fetch_result = model_manager::fetch_manifest(
+        &path.0,
+        &model_manager::default_manifest_urls(),
+        token,
+        false,
+    )
+    .await;
+    downloads.finish("__manifest__");
+    fetch_result?;
+
+    let db = path.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = crate::vocabulary::open(&DatabasePath(db.clone()))
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+        let preferences = lexique_storage::ocr_preferences(&connection)
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?;
+        model_manager::local_status(&db, &preferences)
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
+}
+
+#[tauri::command]
+pub async fn ocr_onnx_download(
+    app: tauri::AppHandle,
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+    manager: State<'_, OcrManager>,
+    downloads: State<'_, OcrModelDownloads>,
+    kind: OcrOnnxItemKind,
+    id: String,
+) -> Result<OcrOnnxStatus, OcrError> {
+    let _reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let emit_app = app.clone();
+    model_manager::download_and_install(
+        &path.0,
+        &manager,
+        &downloads,
+        kind,
+        &id,
+        false,
+        &mut |event| {
+            let _ = emit_app.emit(OCR_MODEL_PROGRESS_EVENT, &event);
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn ocr_onnx_cancel_download(
+    downloads: State<'_, OcrModelDownloads>,
+    id: Option<String>,
+) -> Result<(), String> {
+    downloads.cancel(id.as_deref());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn ocr_onnx_import_zip(
+    app: tauri::AppHandle,
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+    kind: OcrOnnxItemKind,
+    id: String,
+) -> Result<OcrOnnxStatus, OcrError> {
+    let reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let db = path.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
+        let selected = app
+            .dialog()
+            .file()
+            .add_filter("OCR Model ZIP", &["zip"])
+            .blocking_pick_file();
+        let Some(file_path) = selected else {
+            let connection = crate::vocabulary::open(&DatabasePath(db.clone()))
+                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+            let preferences = lexique_storage::ocr_preferences(&connection)
+                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?;
+            return model_manager::local_status(&db, &preferences)
+                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error));
+        };
+        let zip_path = file_path
+            .into_path()
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?;
+        let ocr_manager = app.state::<OcrManager>();
+        let emit_app = app.clone();
+        model_manager::import_local_zip(
+            &db,
+            &ocr_manager,
+            kind,
+            &id,
+            &zip_path,
+            None,
+            &mut |event| {
+                let _ = emit_app.emit(OCR_MODEL_PROGRESS_EVENT, &event);
+            },
+        )
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
+}
+
+#[tauri::command]
+pub async fn ocr_onnx_delete(
+    app: tauri::AppHandle,
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+    kind: OcrOnnxItemKind,
+    id: String,
+) -> Result<OcrOnnxStatus, OcrError> {
+    let reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let db = path.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
+        let ocr_manager = app.state::<OcrManager>();
+        let downloads = app.state::<OcrModelDownloads>();
+        model_manager::delete_item(&db, &ocr_manager, &downloads, kind, &id)
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
 }
