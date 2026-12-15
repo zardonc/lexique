@@ -523,6 +523,7 @@ pub(crate) fn prepare_normal(
     lexique_storage::preserve_translation_preferences(&old, &target)
         .map_err(|error| error.to_string())?;
     lexique_storage::preserve_ai_providers(&old, &target).map_err(|error| error.to_string())?;
+    lexique_storage::preserve_ocr_preferences(&old, &target).map_err(|error| error.to_string())?;
     lexique_storage::preserve_dictionary_recent_lookups(&old, &target)
         .map_err(|error| error.to_string())?;
     old.close().map_err(|(_, error)| error.to_string())?;

@@ -144,6 +144,7 @@ pub fn run() {
         .manage(selection::SelectionState::default())
         .manage(translation_commands::TranslationOperation::default())
         .manage(ocr_capture::CaptureState::default())
+        .manage(ocr::manager::OcrManager::default())
         .manage(startup::StartupState::new(startup::unavailable(
             "Learning initialization has not completed",
         )))
@@ -217,6 +218,11 @@ pub fn run() {
             selection_shortcut::selection_shortcut,
             selection_shortcut::ocr_shortcut,
             ocr::ocr_image,
+            ocr::commands::ocr_settings,
+            ocr::commands::ocr_available_engines,
+            ocr::commands::ocr_recognize,
+            ocr::commands::ocr_cancel,
+            ocr::commands::ocr_clear_cache,
             ocr_capture::ocr_capture,
             ocr_capture::ocr_locale,
             ocr_capture::ocr_screen,
@@ -294,6 +300,9 @@ pub fn run() {
         .expect("Lexique could not start; check native initialization errors")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(manager) = app.try_state::<ocr::manager::OcrManager>() {
+                    manager.clear_cache();
+                }
                 sync_runtime::stop_app(app);
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {

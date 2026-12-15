@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-clear-cache"
+description = "Enables the ocr_clear_cache command without any pre-configured scope."
+commands.allow = ["ocr_clear_cache"]
+
+[[permission]]
+identifier = "deny-ocr-clear-cache"
+description = "Denies the ocr_clear_cache command without any pre-configured scope."
+commands.deny = ["ocr_clear_cache"]
