@@ -196,10 +196,29 @@ impl OcrManager {
     }
 
     pub fn available_engines(&self, preferences: &OcrPreferences) -> Vec<OcrEngineInfo> {
+        self.available_engines_with_tencent(preferences, "missing")
+    }
+
+    pub fn available_engines_with_tencent(
+        &self,
+        preferences: &OcrPreferences,
+        tencent_credential_state: &str,
+    ) -> Vec<OcrEngineInfo> {
         let is_macos = cfg!(target_os = "macos");
         let onnx_ready = preferences.onnx_local.active_runtime_version.is_some()
             && !preferences.onnx_local.active_pack_versions.is_empty();
         let ai_ready = preferences.ai_vision.profile_id.is_some();
+        let (tencent_status, tencent_reason) = match tencent_credential_state {
+            "configured" => (OcrEngineStatus::Ready, None),
+            "unreadable" => (
+                OcrEngineStatus::NeedConfig,
+                Some("Tencent Cloud OCR credentials are unreadable".into()),
+            ),
+            _ => (
+                OcrEngineStatus::NeedConfig,
+                Some("Tencent Cloud OCR credentials are not configured".into()),
+            ),
+        };
 
         vec![
             OcrEngineInfo {
@@ -239,8 +258,8 @@ impl OcrManager {
             OcrEngineInfo {
                 engine_id: OcrEngineId::TencentCloud,
                 supported: true,
-                status: OcrEngineStatus::NeedConfig,
-                reason: Some("Tencent Cloud OCR credentials are not configured".into()),
+                status: tencent_status,
+                reason: tencent_reason,
             },
             OcrEngineInfo {
                 engine_id: OcrEngineId::AiVision,
@@ -379,6 +398,22 @@ mod tests {
         assert_eq!(engines[1].supported, cfg!(target_os = "macos"));
         assert_eq!(engines[2].engine_id, OcrEngineId::OnnxLocal);
         assert_eq!(engines[2].status, OcrEngineStatus::NeedDownload);
+        assert_eq!(engines[3].engine_id, OcrEngineId::TencentCloud);
+        assert_eq!(engines[3].status, OcrEngineStatus::NeedConfig);
+
+        let configured = manager.available_engines_with_tencent(&prefs, "configured");
+        assert_eq!(configured[3].engine_id, OcrEngineId::TencentCloud);
+        assert_eq!(configured[3].status, OcrEngineStatus::Ready);
+        assert!(configured[3].reason.is_none());
+
+        let unreadable = manager.available_engines_with_tencent(&prefs, "unreadable");
+        assert_eq!(unreadable[3].status, OcrEngineStatus::NeedConfig);
+        assert!(
+            unreadable[3]
+                .reason
+                .as_deref()
+                .is_some_and(|r| r.contains("unreadable"))
+        );
     }
 
     #[tokio::test]

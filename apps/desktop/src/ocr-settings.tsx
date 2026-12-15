@@ -4,12 +4,27 @@ import { Input } from './components/ui/input';
 import { useToast } from './components/ui/toast';
 import type { Locale } from './content';
 import {
-  ocrEngineNames, ocrEngineStatuses, ocrSettingsMessages,
-  webWorkerLanguageLabels, webWorkerPsmLabels,
+  ocrEngineNames, ocrEngineStatuses, ocrErrorLabels, ocrSettingsMessages,
+  tencentSettingsMessages, webWorkerLanguageLabels, webWorkerPsmLabels,
 } from './ocr-content';
-import type { OcrEngineId, OcrEngineInfo, OcrPreferences, WebWorkerLanguage, WebWorkerPsmMode } from './platform/ocr';
+import { TencentCloudFieldset, type TencentDraftCredentials } from './ocr-tencent-settings';
+import {
+  parseOcrError,
+  type OcrEngineId, type OcrEngineInfo, type OcrPreferences,
+  type TencentCredentialState, type TencentCredentialUpdate,
+  type WebWorkerLanguage, type WebWorkerPsmMode,
+} from './platform/ocr';
 import type { RuntimeAdapter } from './platform/runtime';
 import { errorMessage } from './platform/vocabulary';
+
+const emptyDraft: TencentDraftCredentials = { secretId: '', secretKey: '' };
+
+function resolveTencentDraft(draft: TencentDraftCredentials, partialError: string): TencentCredentialUpdate | undefined {
+  const secretId = draft.secretId.trim(), secretKey = draft.secretKey.trim();
+  if (!secretId && !secretKey) return undefined;
+  if (!secretId || !secretKey) throw new Error(partialError);
+  return { secret_id: secretId, secret_key: secretKey };
+}
 
 function EngineCapabilityList({ engines, locale }: { readonly engines: readonly OcrEngineInfo[]; readonly locale: Locale }) {
   const names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
@@ -52,39 +67,96 @@ function WebWorkerFieldset({ prefs, locale, disabled, onChange }: {
   </fieldset>;
 }
 
+interface ActionContext {
+  readonly runtime: RuntimeAdapter;
+  readonly locale: Locale;
+  readonly prefs: OcrPreferences | null | undefined;
+  readonly draft: TencentDraftCredentials;
+  readonly setPrefs: (next: OcrPreferences | null) => void;
+  readonly setEngines: (next: readonly OcrEngineInfo[]) => void;
+  readonly setTencentState: (next: TencentCredentialState) => void;
+  readonly setDraft: (next: TencentDraftCredentials) => void;
+  readonly setTencentStatus: (next: string) => void;
+  readonly setBusy: (next: boolean) => void;
+  readonly setError: (next: string) => void;
+}
+
+function useOcrSettingsActions(ctx: ActionContext) {
+  const text = ocrSettingsMessages[ctx.locale], tcText = tencentSettingsMessages[ctx.locale];
+  const notify = useToast();
+  const refreshEngines = async () => {
+    const refreshed = await ctx.runtime.ocrAvailableEngines();
+    if (refreshed) ctx.setEngines(refreshed.filter((engine) => engine.supported));
+  };
+  const run = async (task: () => Promise<void>) => {
+    ctx.setBusy(true); ctx.setError(''); ctx.setTencentStatus('');
+    try { await task(); }
+    catch (cause: unknown) { ctx.setError(`${text.failure}${errorMessage(cause)}`); }
+    finally { ctx.setBusy(false); }
+  };
+  const save = () => void run(async () => {
+    if (!ctx.prefs) return;
+    const credsUpdate = resolveTencentDraft(ctx.draft, tcText.partialCreds);
+    const next = await ctx.runtime.ocrSettings(ctx.prefs);
+    if (!next) throw new Error(text.preview);
+    ctx.setPrefs(next);
+    if (credsUpdate) {
+      const creds = await ctx.runtime.ocrTencentCredentials(credsUpdate);
+      if (creds) ctx.setTencentState(creds.state);
+      ctx.setDraft(emptyDraft);
+    }
+    await refreshEngines();
+    notify(text.saved);
+  });
+  const clearTencent = () => void run(async () => {
+    const creds = await ctx.runtime.ocrTencentClearCredentials();
+    if (creds) ctx.setTencentState(creds.state);
+    ctx.setDraft(emptyDraft);
+    await refreshEngines();
+    notify(tcText.cleared);
+  });
+  const testTencent = async () => {
+    if (!ctx.prefs) return;
+    ctx.setBusy(true); ctx.setError(''); ctx.setTencentStatus('');
+    try {
+      const draftCreds = resolveTencentDraft(ctx.draft, tcText.partialCreds);
+      const result = await ctx.runtime.ocrTestTencentCloud(ctx.prefs.tencent_cloud, draftCreds);
+      ctx.setTencentStatus(`${tcText.testSuccess}: ${result.host} · ${result.elapsed_ms} ms (${result.detected_text})`);
+    } catch (cause: unknown) {
+      const parsed = parseOcrError(cause);
+      ctx.setTencentStatus(`${tcText.testFailure}${ocrErrorLabels[ctx.locale][parsed.code]}${parsed.message ? ` (${parsed.message})` : ''}`);
+    } finally { ctx.setBusy(false); }
+  };
+  return { save, clearTencent, testTencent };
+}
+
 export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
   const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
-  const notify = useToast();
   const [prefs, setPrefs] = useState<OcrPreferences | null | undefined>(undefined);
   const [engines, setEngines] = useState<readonly OcrEngineInfo[]>([]);
+  const [tencentState, setTencentState] = useState<TencentCredentialState>('missing');
+  const [draft, setDraft] = useState<TencentDraftCredentials>(emptyDraft);
+  const [tencentStatus, setTencentStatus] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    void Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines()]).then(([loaded, available]) => {
-      if (!active) return;
-      setPrefs(loaded);
-      setEngines((available ?? []).filter((engine) => engine.supported));
-    }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
-    return () => { active = false; };
+    void Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines(), runtime.ocrTencentCredentials()])
+      .then(([loaded, available, creds]) => {
+        if (!active) return;
+        setPrefs(loaded);
+        setEngines((available ?? []).filter((engine) => engine.supported));
+        if (creds) setTencentState(creds.state);
+      }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
+    return () => { active = false; setDraft(emptyDraft); };
   }, [runtime, text.failure]);
+
+  const actions = useOcrSettingsActions({
+    runtime, locale, prefs, draft, setPrefs, setEngines, setTencentState, setDraft, setTencentStatus, setBusy, setError,
+  });
 
   if (prefs === null) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p>{text.preview}</p></section>;
   if (!prefs) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p role="status">{error || text.loading}</p></section>;
-
-  async function save() {
-    if (!prefs) return;
-    setBusy(true); setError('');
-    try {
-      const next = await runtime.ocrSettings(prefs);
-      if (!next) throw new Error(text.preview);
-      setPrefs(next);
-      const refreshed = await runtime.ocrAvailableEngines();
-      if (refreshed) setEngines(refreshed.filter((engine) => engine.supported));
-      notify(text.saved);
-    } catch (cause: unknown) { setError(`${text.failure}${errorMessage(cause)}`); }
-    finally { setBusy(false); }
-  }
 
   const selectable = engines.length ? engines : [{ engine_id: prefs.active_engine, supported: true, status: 'ready' as const, reason: null }];
   return <section className="ocr-settings" aria-labelledby="ocr-panel-title">
@@ -100,9 +172,11 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
     <label><input type="checkbox" checked={prefs.merge_line_breaks} disabled={busy}
       onChange={(event) => setPrefs({ ...prefs, merge_line_breaks: event.target.checked })} />{text.mergeLineBreaks}</label>
     <p>{text.mergeHint}</p>
-    <WebWorkerFieldset prefs={prefs} locale={locale} disabled={busy}
-      onChange={(web_worker) => setPrefs({ ...prefs, web_worker })} />
-    <div className="actions"><Button disabled={busy} onClick={() => void save()}>{text.save}</Button></div>
+    <WebWorkerFieldset prefs={prefs} locale={locale} disabled={busy} onChange={(web_worker) => setPrefs({ ...prefs, web_worker })} />
+    <TencentCloudFieldset value={prefs.tencent_cloud} locale={locale} disabled={busy} credentialState={tencentState}
+      draft={draft} statusMessage={tencentStatus} onChange={(tencent_cloud) => setPrefs({ ...prefs, tencent_cloud })}
+      onDraftChange={setDraft} onClearCredentials={actions.clearTencent} onTestConnection={() => void actions.testTencent()} />
+    <div className="actions"><Button disabled={busy} onClick={actions.save}>{text.save}</Button></div>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

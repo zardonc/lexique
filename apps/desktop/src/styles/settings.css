@@ -24,6 +24,7 @@
 .ocr-status-badge { padding: 2px 8px; border-radius: var(--lx-radius-pill); font-size: 12px; border: var(--lx-border-width) solid var(--lx-border); background: var(--lx-surface); color: var(--lx-text); }
 .ocr-status-badge[data-status='ready'] { border-color: var(--lx-primary); background: var(--lx-primary-container); color: var(--lx-on-primary-container); }
 .ocr-engine-reason { font-size: 12px; color: var(--lx-muted); flex-basis: 100%; }
+.ocr-privacy-notice { margin: 4px 0 12px; padding: 10px 12px; border-left: 3px solid var(--lx-primary); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); font-size: 13px; color: var(--lx-text); }
 .interface-settings .interface-choices { border: 0; padding: 0; margin: 0 0 28px; }
 .preference-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .interface-settings .preference-cards label { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; min-height: 58px; padding: 14px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); cursor: pointer; }

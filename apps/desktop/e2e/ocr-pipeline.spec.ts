@@ -102,3 +102,35 @@ test('structured OCR error recovery CTA opens OCR settings tab directly', async 
   await expect(page.locator('[data-settings-group="ocr"]')).toHaveAttribute('aria-selected', 'true');
 });
 
+test('translation quick switcher shows ready Tencent Cloud OCR and re-recognizes cached screenshot', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_available_engines: [{
+      value: [
+        { engine_id: 'web_worker', supported: true, status: 'ready', reason: null },
+        { engine_id: 'apple_vision', supported: false, status: 'need_config', reason: 'Apple Vision is only available on macOS' },
+        { engine_id: 'onnx_local', supported: true, status: 'need_download', reason: 'Local ONNX model pack is not installed' },
+        { engine_id: 'tencent_cloud', supported: true, status: 'ready', reason: null },
+        { engine_id: 'ai_vision', supported: true, status: 'need_config', reason: 'AI Vision OCR is not configured' },
+      ],
+    }],
+    ocr_recognize: [{
+      value: {
+        kind: 'result', request_id: 2, text: 'Bonjour depuis Tencent Cloud',
+        engine_id: 'tencent_cloud', elapsed_ms: 215, confidence: 99, truncated: false, fallback_from: null,
+      },
+    }],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  const switcher = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
+  await expect(switcher.locator('option[value="tencent_cloud"]')).toHaveText('腾讯云 OCR');
+
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
+  await switcher.selectOption('tencent_cloud');
+
+  await expect(page.getByLabel('原文', { exact: true })).toHaveValue('Bonjour depuis Tencent Cloud');
+  await expect(page.locator('.ocr-meta')).toContainText('腾讯云 OCR');
+  await expect(page.locator('.ocr-meta')).toContainText('215 ms');
+  await expect(page.locator('.ocr-meta')).toContainText('99%');
+});
+

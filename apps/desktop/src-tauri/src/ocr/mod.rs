@@ -10,6 +10,7 @@ pub mod commands;
 pub mod manager;
 pub mod postprocess;
 pub mod preprocess;
+pub mod tencent_cloud;
 
 pub(crate) const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SIDE: u32 = 4096;

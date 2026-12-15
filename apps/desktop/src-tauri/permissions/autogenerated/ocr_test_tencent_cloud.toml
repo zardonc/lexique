@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-test-tencent-cloud"
+description = "Enables the ocr_test_tencent_cloud command without any pre-configured scope."
+commands.allow = ["ocr_test_tencent_cloud"]
+
+[[permission]]
+identifier = "deny-ocr-test-tencent-cloud"
+description = "Denies the ocr_test_tencent_cloud command without any pre-configured scope."
+commands.deny = ["ocr_test_tencent_cloud"]

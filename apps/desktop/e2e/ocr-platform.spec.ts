@@ -7,6 +7,9 @@ import {
   parseOcrError,
   postprocessWebWorkerText,
   resolveWebWorkerPsm,
+  tencentCredentialStatusSchema,
+  tencentCredentialUpdateSchema,
+  tencentTestResultSchema,
 } from '../src/platform/ocr';
 
 const validPreferences = {
@@ -107,4 +110,17 @@ test('ocrRuntime returns null in non-Tauri preview instead of simulating native 
   expect(await ocrRuntime.ocrSettings()).toBeNull();
   expect(await ocrRuntime.ocrAvailableEngines()).toBeNull();
   expect(await ocrRuntime.ocrRecognize({ request_id: 1 })).toBeNull();
+  expect(await ocrRuntime.ocrTencentCredentials()).toBeNull();
+  expect(await ocrRuntime.ocrTencentClearCredentials()).toBeNull();
+  await expect(ocrRuntime.ocrTestTencentCloud(ocrPreferencesSchema.parse(validPreferences).tencent_cloud)).rejects.toThrow(/desktop app only/i);
+});
+
+test('Tencent Cloud OCR Zod schemas validate credential status, updates, and test results strictly', () => {
+  expect(tencentCredentialStatusSchema.parse({ state: 'configured' }).state).toBe('configured');
+  expect(tencentCredentialStatusSchema.safeParse({ state: 'configured', secret_key: 'leak' }).success).toBe(false);
+  expect(tencentCredentialUpdateSchema.parse({ secret_id: 'AKID123', secret_key: 'KEY456' }).secret_id).toBe('AKID123');
+  expect(tencentCredentialUpdateSchema.safeParse({ secret_id: '', secret_key: 'KEY456' }).success).toBe(false);
+  expect(tencentTestResultSchema.parse({
+    host: 'ocr.tencentcloudapi.com', elapsed_ms: 95, detected_text: 'OK',
+  }).detected_text).toBe('OK');
 });

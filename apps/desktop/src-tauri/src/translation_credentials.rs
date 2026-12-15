@@ -124,6 +124,64 @@ mod tests {
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn tencent_ocr_dpapi_slot_encrypts_json_without_exposing_secrets_and_clears_cleanly() {
+        use crate::translation_store::{
+            TENCENT_OCR_SLOT, TencentOcrCredentials, clear_tencent_ocr_credentials,
+            read_tencent_ocr_credentials, tencent_ocr_credential_state,
+            write_tencent_ocr_credentials,
+        };
+
+        let root =
+            std::env::temp_dir().join(format!("lexique-tencent-ocr-dpapi-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
+        let store = WindowsCredentials::new(&root.join("Lexique-data/db/lexique.sqlite3")).unwrap();
+
+        store.write("deepl", "keep-deepl-secret").unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "missing");
+
+        let creds = TencentOcrCredentials {
+            secret_id: "AKIDtencentSecretId".into(),
+            secret_key: "TencentSecretKeyValue".into(),
+        };
+        write_tencent_ocr_credentials(&store, &creds).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "configured");
+
+        let path = root.join("Lexique-data/config/service-credentials.json");
+        let on_disk = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        assert!(!on_disk.contains("AKIDtencentSecretId"));
+        assert!(!on_disk.contains("TencentSecretKeyValue"));
+
+        let loaded = read_tencent_ocr_credentials(&store).unwrap().unwrap();
+        assert_eq!(loaded.secret_id, "AKIDtencentSecretId");
+        assert_eq!(loaded.secret_key, "TencentSecretKeyValue");
+
+        // Corrupting tencent_ocr ciphertext surfaces unreadable without affecting deepl.
+        let mut slots: BTreeMap<String, String> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        slots.insert(
+            TENCENT_OCR_SLOT.into(),
+            STANDARD.encode(protect(b"not-valid-json", TENCENT_OCR_SLOT).unwrap()),
+        );
+        std::fs::write(&path, serde_json::to_vec(&slots).unwrap()).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "unreadable");
+        assert_eq!(
+            store.read("deepl").unwrap().as_deref(),
+            Some("keep-deepl-secret")
+        );
+
+        clear_tencent_ocr_credentials(&store).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "missing");
+        assert_eq!(
+            store.read("deepl").unwrap().as_deref(),
+            Some("keep-deepl-secret")
+        );
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
 use std::{
     collections::BTreeMap,

@@ -1,6 +1,77 @@
+use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
 pub(crate) const GOOGLE_DRIVE_CLIENT_SLOT: &str = "google_drive_client";
 pub(crate) const GOOGLE_DRIVE_OAUTH_SLOT: &str = "google_drive_oauth";
+pub(crate) const TENCENT_OCR_SLOT: &str = "tencent_ocr";
 pub(crate) const AI_PROVIDER_SLOT_PREFIX: &str = "ai_provider:";
+
+#[derive(Clone, Deserialize, Serialize, Zeroize, ZeroizeOnDrop)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TencentOcrCredentials {
+    pub secret_id: String,
+    pub secret_key: String,
+}
+
+pub(crate) fn validate_tencent_ocr_credentials(
+    credentials: &TencentOcrCredentials,
+) -> Result<TencentOcrCredentials, String> {
+    let secret_id = credentials.secret_id.trim();
+    let secret_key = credentials.secret_key.trim();
+    let valid_part = |value: &str| {
+        !value.is_empty()
+            && value.len() <= 256
+            && !value
+                .chars()
+                .any(|ch| ch.is_control() || ch.is_whitespace())
+    };
+    if !valid_part(secret_id) || !valid_part(secret_key) {
+        return Err("Invalid Tencent Cloud OCR credentials".into());
+    }
+    Ok(TencentOcrCredentials {
+        secret_id: secret_id.to_owned(),
+        secret_key: secret_key.to_owned(),
+    })
+}
+
+pub(crate) fn read_tencent_ocr_credentials(
+    store: &dyn CredentialStore,
+) -> Result<Option<TencentOcrCredentials>, String> {
+    match store.read(TENCENT_OCR_SLOT)? {
+        Some(raw) => {
+            let raw = Zeroizing::new(raw);
+            let parsed: TencentOcrCredentials =
+                serde_json::from_str(&raw).map_err(|_| "Unreadable credential".to_string())?;
+            validate_tencent_ocr_credentials(&parsed)
+                .map(Some)
+                .map_err(|_| "Unreadable credential".to_string())
+        }
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn write_tencent_ocr_credentials(
+    store: &dyn CredentialStore,
+    credentials: &TencentOcrCredentials,
+) -> Result<(), String> {
+    let clean = validate_tencent_ocr_credentials(credentials)?;
+    let encoded = Zeroizing::new(
+        serde_json::to_string(&clean).map_err(|_| "Could not encode credential".to_string())?,
+    );
+    store.write(TENCENT_OCR_SLOT, &encoded)
+}
+
+pub(crate) fn clear_tencent_ocr_credentials(store: &dyn CredentialStore) -> Result<(), String> {
+    store.clear(TENCENT_OCR_SLOT)
+}
+
+pub(crate) fn tencent_ocr_credential_state(store: &dyn CredentialStore) -> &'static str {
+    match read_tencent_ocr_credentials(store) {
+        Ok(Some(_)) => "configured",
+        Ok(None) => "missing",
+        Err(_) => "unreadable",
+    }
+}
 
 pub(crate) trait CredentialStore {
     fn read(&self, slot: &str) -> Result<Option<String>, String>;
@@ -118,12 +189,50 @@ mod tests {
             Some("new-secret")
         );
     }
+
+    #[test]
+    fn tencent_ocr_slot_stores_json_credentials_separately_from_translation_slots() {
+        assert!(valid_slot(TENCENT_OCR_SLOT).is_ok());
+        assert!(valid_translation_slot(TENCENT_OCR_SLOT).is_err());
+
+        let store = MemoryStore(Mutex::new(BTreeMap::new()));
+        assert_eq!(tencent_ocr_credential_state(&store), "missing");
+        assert!(read_tencent_ocr_credentials(&store).unwrap().is_none());
+
+        let invalid = TencentOcrCredentials {
+            secret_id: "   ".into(),
+            secret_key: "key".into(),
+        };
+        assert!(write_tencent_ocr_credentials(&store, &invalid).is_err());
+
+        let valid = TencentOcrCredentials {
+            secret_id: "AKIDtest123".into(),
+            secret_key: "SecretKey456".into(),
+        };
+        write_tencent_ocr_credentials(&store, &valid).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "configured");
+        let loaded = read_tencent_ocr_credentials(&store).unwrap().unwrap();
+        assert_eq!(loaded.secret_id, "AKIDtest123");
+        assert_eq!(loaded.secret_key, "SecretKey456");
+
+        // Malformed JSON in the slot must surface as unreadable.
+        store.write(TENCENT_OCR_SLOT, "{bad-json").unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "unreadable");
+        assert!(read_tencent_ocr_credentials(&store).is_err());
+
+        clear_tencent_ocr_credentials(&store).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "missing");
+    }
 }
 
 pub(crate) fn valid_slot(slot: &str) -> Result<(), String> {
     if matches!(
         slot,
-        "deepl" | "openai_compatible" | GOOGLE_DRIVE_OAUTH_SLOT | GOOGLE_DRIVE_CLIENT_SLOT
+        "deepl"
+            | "openai_compatible"
+            | GOOGLE_DRIVE_OAUTH_SLOT
+            | GOOGLE_DRIVE_CLIENT_SLOT
+            | TENCENT_OCR_SLOT
     ) {
         return Ok(());
     }
