@@ -228,6 +228,7 @@ pub fn run() {
             ocr::commands::ocr_test_ai_vision,
             ocr::commands::ocr_cancel,
             ocr::commands::ocr_clear_cache,
+            ocr::commands::ocr_open_screen_recording_settings,
             ocr::commands::ocr_onnx_status,
             ocr::commands::ocr_onnx_check_updates,
             ocr::commands::ocr_onnx_download,

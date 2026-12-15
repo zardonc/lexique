@@ -144,6 +144,7 @@ export const ocrEngineInfoSchema = z.object({
   supported: z.boolean(),
   status: ocrEngineStatusSchema,
   reason: z.string().max(2000).nullable(),
+  supports_auto_language_detection: z.boolean().nullable().optional(),
 }).strict().readonly();
 export type OcrEngineInfo = z.infer<typeof ocrEngineInfoSchema>;
 
@@ -189,7 +190,12 @@ export function isLoopbackBaseUrl(baseUrl: string): boolean {
 
 export const ocrRecognizeResponseSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('result'), ...ocrResultShape }).strict().readonly(),
-  z.object({ kind: z.literal('web_worker_payload'), request_id: requestIdSchema, image: ocrImageSchema }).strict().readonly(),
+  z.object({
+    kind: z.literal('web_worker_payload'),
+    request_id: requestIdSchema,
+    image: ocrImageSchema,
+    fallback_from: ocrFallbackInfoSchema.nullable().optional(),
+  }).strict().readonly(),
 ]);
 export type OcrRecognizeResponse = z.infer<typeof ocrRecognizeResponseSchema>;
 
@@ -299,5 +305,9 @@ export const ocrRuntime = {
     return tencentTestResultSchema.parse(await invoke('ocr_test_tencent_cloud', {
       preferences: validPrefs, credentials: validCreds,
     }));
+  },
+  async ocrOpenScreenRecordingSettings(): Promise<void> {
+    if (!isTauri()) throw new Error('Screen Recording settings are available in the desktop app on macOS');
+    await invoke('ocr_open_screen_recording_settings');
   },
 };

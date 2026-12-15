@@ -44,7 +44,13 @@ interface UseOcrOptions {
 
 async function runWebWorker(
   worker: ResidentOcrWorker,
-  params: { readonly requestId: number; readonly image: OcrImage; readonly prefs?: OcrPreferences | null; readonly onProgress: (p: number) => void },
+  params: {
+    readonly requestId: number;
+    readonly image: OcrImage;
+    readonly prefs?: OcrPreferences | null;
+    readonly fallbackFrom?: OcrFallbackInfo;
+    readonly onProgress: (p: number) => void;
+  },
 ): Promise<CompletedOcr> {
   const ww = params.prefs?.web_worker;
   const psm = resolveWebWorkerPsm(ww?.psm_mode ?? 'auto', params.image.width, params.image.height);
@@ -57,7 +63,13 @@ async function runWebWorker(
     onProgress: params.onProgress,
   });
   const processed = postprocessWebWorkerText(raw.text, params.prefs?.merge_line_breaks ?? false);
-  return { text: processed.text, engine: 'web_worker', elapsedMs: raw.elapsedMs, confidence: raw.confidence };
+  return {
+    text: processed.text,
+    engine: 'web_worker',
+    elapsedMs: raw.elapsedMs,
+    confidence: raw.confidence,
+    fallbackFrom: params.fallbackFrom,
+  };
 }
 
 function fromNativeResult(response: Extract<Awaited<ReturnType<RuntimeAdapter['ocrRecognize']>>, { readonly kind: 'result' }>): CompletedOcr {
@@ -69,6 +81,18 @@ function fromNativeResult(response: Extract<Awaited<ReturnType<RuntimeAdapter['o
 
 function effectiveEngineOf(requested?: OcrEngineId, prefs?: OcrPreferences | null): OcrEngineId {
   return requested ?? prefs?.active_engine ?? 'web_worker';
+}
+
+function buildRecognizeRequest(
+  requestId: number,
+  effectiveEngine: OcrEngineId,
+  params: { readonly requestedEngine?: OcrEngineId; readonly requestedPreset?: AiVisionOcrPreset },
+) {
+  return {
+    request_id: requestId,
+    engine_id: params.requestedEngine ?? null,
+    ai_vision_preset: effectiveEngine === 'ai_vision' ? (params.requestedPreset ?? null) : null,
+  };
 }
 
 async function executeRecognition(
@@ -85,19 +109,12 @@ async function executeRecognition(
 ): Promise<CompletedOcr> {
   const effectiveEngine = effectiveEngineOf(params.requestedEngine, params.prefs);
   if (effectiveEngine !== 'web_worker') worker.scheduleSwitchUnload(30_000);
-  const response = await runtime.ocrRecognize({
-    request_id: params.requestId,
-    engine_id: params.requestedEngine ?? null,
-    ai_vision_preset: effectiveEngine === 'ai_vision' ? (params.requestedPreset ?? null) : null,
-  });
+  const response = await runtime.ocrRecognize(buildRecognizeRequest(params.requestId, effectiveEngine, params));
   if (response?.kind === 'result') return fromNativeResult(response);
   if (!response && effectiveEngine !== 'web_worker') throw { code: 'unconfigured', message: 'Desktop runtime required' };
-  return runWebWorker(worker, {
-    requestId: params.requestId,
-    image: response ? response.image : params.image,
-    prefs: params.prefs,
-    onProgress: params.onProgress,
-  });
+  const image = response ? response.image : params.image;
+  const fallbackFrom = response?.fallback_from ?? undefined;
+  return runWebWorker(worker, { requestId: params.requestId, image, prefs: params.prefs, fallbackFrom, onProgress: params.onProgress });
 }
 
 function useOcrCapabilities(runtime: RuntimeAdapter, visible: boolean) {
@@ -252,6 +269,12 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
     });
   }
 
+  function openScreenRecordingSettings() {
+    void runtime.ocrOpenScreenRecordingSettings().catch((cause: unknown) => {
+      runner.setState((current) => ({ ...current, error: { code: 'permission_denied', message: errorMessage(cause) } }));
+    });
+  }
+
   return {
     ...runner.state, preferences, availableEngines, overrideEngine: runner.overrideEngine, overridePreset: runner.overridePreset,
     selectedEngine: runner.overrideEngine ?? preferences?.active_engine ?? 'web_worker',
@@ -269,6 +292,6 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
         });
       }
     },
-    screen, stop: runner.stop, cancel,
+    screen, stop: runner.stop, cancel, openScreenRecordingSettings,
   };
 }

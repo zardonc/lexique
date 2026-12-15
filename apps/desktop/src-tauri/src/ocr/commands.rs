@@ -1,5 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
+use image::RgbaImage;
 use lexique_storage::{AiVisionOcrPreset, OcrEngineId, OcrPreferences, TencentCloudOcrPreferences};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
@@ -24,8 +25,11 @@ use super::{
         self, AiVisionOcrProvider, AiVisionTestResult, MAX_IMAGE_SIDE, MAX_JPEG_QUALITY,
         MIN_IMAGE_SIDE, MIN_JPEG_QUALITY, preserves_markdown_layout, test_vision_capability,
     },
-    encode,
-    manager::{OcrEngineInfo, OcrEngineStatus, OcrError, OcrErrorCode, OcrManager, OcrResult},
+    apple_vision, encode,
+    manager::{
+        OcrEngineInfo, OcrEngineStatus, OcrError, OcrErrorCode, OcrFallbackInfo, OcrManager,
+        OcrResult, resolve_offline_fallback,
+    },
     model_manager::{
         self, OCR_MODEL_PROGRESS_EVENT, OcrModelDownloads, OcrOnnxItemKind, OcrOnnxStatus,
     },
@@ -43,11 +47,16 @@ pub struct OcrRecognizeRequest {
     pub ai_vision_preset: Option<AiVisionOcrPreset>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum OcrRecognizeResponse {
     Result(OcrResult),
-    WebWorkerPayload { request_id: u64, image: OcrImage },
+    WebWorkerPayload {
+        request_id: u64,
+        image: OcrImage,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fallback_from: Option<OcrFallbackInfo>,
+    },
 }
 
 #[derive(Serialize)]
@@ -78,6 +87,145 @@ struct ResolvedAiVisionTarget {
     model: String,
     api_key: String,
     host: String,
+}
+
+async fn prepare_web_worker_payload(
+    manager: &OcrManager,
+    preferences: &OcrPreferences,
+    request_id: u64,
+    image: RgbaImage,
+    fallback_from: Option<OcrFallbackInfo>,
+) -> Result<OcrRecognizeResponse, OcrError> {
+    let token = manager.begin_recognition(request_id);
+    let options = PreprocessOptions {
+        upscale_small_images: preferences.web_worker.upscale_small_images,
+        auto_invert_dark: preferences.web_worker.auto_invert_dark,
+        adaptive_threshold: preferences.web_worker.adaptive_threshold,
+        ..PreprocessOptions::default()
+    };
+    let preprocessed = tauri::async_runtime::spawn_blocking(move || {
+        let processed = preprocess_for_web_worker(&image, &options);
+        encode(processed, MAX_SIDE, MAX_BYTES)
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.message))?;
+
+    if token.is_cancelled() || !manager.is_active(request_id) {
+        return Err(OcrError::cancelled());
+    }
+    Ok(OcrRecognizeResponse::WebWorkerPayload {
+        request_id,
+        image: preprocessed,
+        fallback_from,
+    })
+}
+
+async fn try_offline_fallback(
+    manager: &OcrManager,
+    preferences: &OcrPreferences,
+    request_id: u64,
+    failed_engine: OcrEngineId,
+    primary_error: OcrError,
+    image: RgbaImage,
+    platform_default: OcrEngineId,
+) -> Result<OcrRecognizeResponse, OcrError> {
+    if let Some((target, fallback_info)) = resolve_offline_fallback(
+        failed_engine,
+        primary_error.code,
+        preferences.auto_fallback_to_local,
+        platform_default,
+    ) {
+        match target {
+            OcrEngineId::WebWorker => {
+                return prepare_web_worker_payload(
+                    manager,
+                    preferences,
+                    request_id,
+                    image,
+                    Some(fallback_info),
+                )
+                .await;
+            }
+            OcrEngineId::AppleVision => {
+                let provider = apple_vision::AppleVisionProvider;
+                let postprocess_options = PostprocessOptions {
+                    merge_line_breaks: preferences.merge_line_breaks,
+                    ..PostprocessOptions::default()
+                };
+                let mut result = manager
+                    .recognize_with_provider(
+                        &provider,
+                        request_id,
+                        &image,
+                        preferences,
+                        postprocess_options,
+                    )
+                    .await?;
+                result.fallback_from = Some(fallback_info);
+                return Ok(OcrRecognizeResponse::Result(result));
+            }
+            _ => {}
+        }
+    }
+    manager.finish_recognition(request_id);
+    Err(primary_error)
+}
+
+async fn recognize_non_ai_engine(
+    manager: &OcrManager,
+    preferences: &OcrPreferences,
+    request_id: u64,
+    engine_id: OcrEngineId,
+    image: RgbaImage,
+    platform_default: OcrEngineId,
+) -> Result<OcrRecognizeResponse, OcrError> {
+    let postprocess_options = PostprocessOptions {
+        merge_line_breaks: preferences.merge_line_breaks,
+        ..PostprocessOptions::default()
+    };
+
+    let primary_error = match engine_id {
+        OcrEngineId::WebWorker => {
+            return prepare_web_worker_payload(manager, preferences, request_id, image, None).await;
+        }
+        OcrEngineId::AppleVision => {
+            let provider = apple_vision::AppleVisionProvider;
+            let result = manager
+                .recognize_with_provider(
+                    &provider,
+                    request_id,
+                    &image,
+                    preferences,
+                    postprocess_options,
+                )
+                .await?;
+            return Ok(OcrRecognizeResponse::Result(result));
+        }
+        OcrEngineId::OnnxLocal => OcrError::new(
+            OcrErrorCode::ModelMissing,
+            "Local ONNX OCR engine is not installed",
+        ),
+        OcrEngineId::TencentCloud => OcrError::new(
+            OcrErrorCode::Unconfigured,
+            "Tencent Cloud OCR is not configured",
+        ),
+        OcrEngineId::AiVision => OcrError::new(
+            OcrErrorCode::Unconfigured,
+            "AI Vision OCR is not configured",
+        ),
+    };
+
+    try_offline_fallback(
+        manager,
+        preferences,
+        request_id,
+        engine_id,
+        primary_error,
+        image,
+        platform_default,
+    )
+    .await
 }
 
 fn validate_ocr_preferences(preferences: &OcrPreferences) -> Result<(), String> {
@@ -162,6 +310,129 @@ fn resolve_ai_vision_target(
         api_key,
         host,
     })
+}
+
+async fn run_ai_vision(
+    app: &tauri::AppHandle,
+    path: &DatabasePath,
+    maintenance: &MaintenanceCoordinator,
+    manager: &OcrManager,
+    preferences: &OcrPreferences,
+    request: &OcrRecognizeRequest,
+    image: &RgbaImage,
+) -> Result<OcrResult, OcrError> {
+    let reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let db_path = DatabasePath(path.0.clone());
+    let profile_id = preferences.ai_vision.profile_id.clone();
+    let model_override = preferences.ai_vision.model_override.clone();
+    let target = tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
+        let connection = crate::vocabulary::open(&db_path)
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+        let store = open_credentials(&db_path)
+            .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
+        resolve_ai_vision_target(
+            &connection,
+            store.as_ref(),
+            profile_id.as_deref(),
+            &model_override,
+        )
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
+
+    let timeout = Duration::from_secs(u64::from(
+        preferences.ai_vision.timeout_seconds.clamp(1, 180),
+    ));
+    let llm = Arc::new(
+        OpenAiCompatibleProvider::new(target.base_url, target.api_key).with_timeout(timeout),
+    );
+    let req_id = request.request_id;
+    let app_for_stream = app.clone();
+    let on_stream = Arc::new(move |delta: &str, truncated: bool| {
+        if app_for_stream.state::<OcrManager>().is_active(req_id) {
+            let _ = app_for_stream.emit(
+                "ocr-stream",
+                OcrStreamEvent {
+                    request_id: req_id,
+                    engine_id: OcrEngineId::AiVision,
+                    delta: delta.to_string(),
+                    truncated,
+                },
+            );
+        }
+    });
+
+    let effective_preset = request
+        .ai_vision_preset
+        .unwrap_or(preferences.ai_vision.preset);
+    let postprocess_options = PostprocessOptions {
+        merge_line_breaks: preferences.merge_line_breaks
+            && !preserves_markdown_layout(effective_preset),
+        ..PostprocessOptions::default()
+    };
+    let provider =
+        AiVisionOcrProvider::new(llm, target.model, request.ai_vision_preset, Some(on_stream));
+
+    manager
+        .recognize_with_provider(
+            &provider,
+            request.request_id,
+            image,
+            preferences,
+            postprocess_options,
+        )
+        .await
+}
+
+async fn run_tencent_cloud(
+    path: &DatabasePath,
+    maintenance: &MaintenanceCoordinator,
+    manager: &OcrManager,
+    preferences: &OcrPreferences,
+    request_id: u64,
+    image: &RgbaImage,
+) -> Result<OcrResult, OcrError> {
+    let reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let cred_path = DatabasePath(path.0.clone());
+    let creds = tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
+        let store = open_credentials(&cred_path)
+            .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
+        read_tencent_ocr_credentials(store.as_ref())
+            .map_err(|error| {
+                OcrError::new(
+                    OcrErrorCode::AuthFailed,
+                    format!("Tencent Cloud OCR credentials are unreadable: {error}"),
+                )
+            })?
+            .ok_or_else(|| {
+                OcrError::new(
+                    OcrErrorCode::Unconfigured,
+                    "Tencent Cloud OCR credentials are not configured",
+                )
+            })
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
+
+    let provider = TencentCloudProvider::new(creds);
+    manager
+        .recognize_with_provider(
+            &provider,
+            request_id,
+            image,
+            preferences,
+            PostprocessOptions {
+                merge_line_breaks: preferences.merge_line_breaks,
+                ..PostprocessOptions::default()
+            },
+        )
+        .await
 }
 
 #[tauri::command]
@@ -388,154 +659,70 @@ pub async fn ocr_recognize(
     })?;
 
     let engine_id = request.engine_id.unwrap_or(preferences.active_engine);
-
-    match engine_id {
-        OcrEngineId::WebWorker => {
-            let token = manager.begin_recognition(request.request_id);
-            let options = PreprocessOptions {
-                upscale_small_images: preferences.web_worker.upscale_small_images,
-                auto_invert_dark: preferences.web_worker.auto_invert_dark,
-                adaptive_threshold: preferences.web_worker.adaptive_threshold,
-                ..PreprocessOptions::default()
-            };
-            let preprocessed = tauri::async_runtime::spawn_blocking(move || {
-                let processed = preprocess_for_web_worker(&image, &options);
-                encode(processed, MAX_SIDE, MAX_BYTES)
-            })
-            .await
-            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
-            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.message))?;
-
-            if token.is_cancelled() || !manager.is_active(request.request_id) {
-                return Err(OcrError::cancelled());
+    if engine_id == OcrEngineId::AiVision {
+        return match run_ai_vision(
+            &app,
+            path.inner(),
+            maintenance.inner(),
+            manager.inner(),
+            &preferences,
+            &request,
+            &image,
+        )
+        .await
+        {
+            Ok(result) => Ok(OcrRecognizeResponse::Result(result)),
+            Err(primary_error) => {
+                try_offline_fallback(
+                    manager.inner(),
+                    &preferences,
+                    request.request_id,
+                    OcrEngineId::AiVision,
+                    primary_error,
+                    image,
+                    OcrEngineId::platform_default(),
+                )
+                .await
             }
-            Ok(OcrRecognizeResponse::WebWorkerPayload {
-                request_id: request.request_id,
-                image: preprocessed,
-            })
-        }
-        OcrEngineId::AppleVision => Err(OcrError::new(
-            OcrErrorCode::Unconfigured,
-            "Apple Vision engine is not yet enabled in this build",
-        )),
-        OcrEngineId::OnnxLocal => Err(OcrError::new(
-            OcrErrorCode::ModelMissing,
-            "Local ONNX OCR engine is not installed",
-        )),
-        OcrEngineId::TencentCloud => {
-            let reader = maintenance
-                .admit_reader()
-                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
-            let cred_path = DatabasePath(path.0.clone());
-            let creds = tauri::async_runtime::spawn_blocking(move || {
-                let _reader = reader;
-                let store = open_credentials(&cred_path)
-                    .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
-                read_tencent_ocr_credentials(store.as_ref())
-                    .map_err(|error| {
-                        OcrError::new(
-                            OcrErrorCode::AuthFailed,
-                            format!("Tencent Cloud OCR credentials are unreadable: {error}"),
-                        )
-                    })?
-                    .ok_or_else(|| {
-                        OcrError::new(
-                            OcrErrorCode::Unconfigured,
-                            "Tencent Cloud OCR credentials are not configured",
-                        )
-                    })
-            })
-            .await
-            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
-
-            let provider = TencentCloudProvider::new(creds);
-            let result = manager
-                .recognize_with_provider(
-                    &provider,
-                    request.request_id,
-                    &image,
-                    &preferences,
-                    PostprocessOptions {
-                        merge_line_breaks: preferences.merge_line_breaks,
-                        ..PostprocessOptions::default()
-                    },
-                )
-                .await?;
-            Ok(OcrRecognizeResponse::Result(result))
-        }
-        OcrEngineId::AiVision => {
-            let reader = maintenance
-                .admit_reader()
-                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
-            let db_path = DatabasePath(path.0.clone());
-            let profile_id = preferences.ai_vision.profile_id.clone();
-            let model_override = preferences.ai_vision.model_override.clone();
-            let target = tauri::async_runtime::spawn_blocking(move || {
-                let _reader = reader;
-                let connection = crate::vocabulary::open(&db_path)
-                    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
-                let store = open_credentials(&db_path)
-                    .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
-                resolve_ai_vision_target(
-                    &connection,
-                    store.as_ref(),
-                    profile_id.as_deref(),
-                    &model_override,
-                )
-            })
-            .await
-            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
-
-            let timeout = Duration::from_secs(u64::from(
-                preferences.ai_vision.timeout_seconds.clamp(1, 180),
-            ));
-            let llm = Arc::new(
-                OpenAiCompatibleProvider::new(target.base_url, target.api_key)
-                    .with_timeout(timeout),
-            );
-            let req_id = request.request_id;
-            let app_for_stream = app.clone();
-            let on_stream = Arc::new(move |delta: &str, truncated: bool| {
-                if app_for_stream.state::<OcrManager>().is_active(req_id) {
-                    let _ = app_for_stream.emit(
-                        "ocr-stream",
-                        OcrStreamEvent {
-                            request_id: req_id,
-                            engine_id: OcrEngineId::AiVision,
-                            delta: delta.to_string(),
-                            truncated,
-                        },
-                    );
-                }
-            });
-
-            let effective_preset = request
-                .ai_vision_preset
-                .unwrap_or(preferences.ai_vision.preset);
-            let postprocess_options = PostprocessOptions {
-                merge_line_breaks: preferences.merge_line_breaks
-                    && !preserves_markdown_layout(effective_preset),
-                ..PostprocessOptions::default()
-            };
-            let provider = AiVisionOcrProvider::new(
-                llm,
-                target.model,
-                request.ai_vision_preset,
-                Some(on_stream),
-            );
-
-            let result = manager
-                .recognize_with_provider(
-                    &provider,
-                    request.request_id,
-                    &image,
-                    &preferences,
-                    postprocess_options,
-                )
-                .await?;
-            Ok(OcrRecognizeResponse::Result(result))
-        }
+        };
     }
+
+    if engine_id == OcrEngineId::TencentCloud {
+        return match run_tencent_cloud(
+            path.inner(),
+            maintenance.inner(),
+            manager.inner(),
+            &preferences,
+            request.request_id,
+            &image,
+        )
+        .await
+        {
+            Ok(result) => Ok(OcrRecognizeResponse::Result(result)),
+            Err(primary_error) => {
+                try_offline_fallback(
+                    manager.inner(),
+                    &preferences,
+                    request.request_id,
+                    OcrEngineId::TencentCloud,
+                    primary_error,
+                    image,
+                    OcrEngineId::platform_default(),
+                )
+                .await
+            }
+        };
+    }
+
+    recognize_non_ai_engine(
+        manager.inner(),
+        &preferences,
+        request.request_id,
+        engine_id,
+        image,
+        OcrEngineId::platform_default(),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -586,6 +773,13 @@ pub fn ocr_cancel(manager: State<'_, OcrManager>, request_id: Option<u64>) -> Re
 pub fn ocr_clear_cache(manager: State<'_, OcrManager>) -> Result<(), String> {
     manager.clear_cache();
     Ok(())
+}
+
+#[tauri::command]
+pub async fn ocr_open_screen_recording_settings() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(apple_vision::open_screen_recording_settings)
+        .await
+        .map_err(|error| format!("Screen Recording settings task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -759,5 +953,72 @@ mod tests {
         assert_eq!(payload, serde_json::json!({ "state": "configured" }));
         assert!(payload.get("secret_id").is_none());
         assert!(payload.get("secret_key").is_none());
+    }
+
+    #[tokio::test]
+    async fn recognize_with_manager_falls_back_to_web_worker_only_when_opt_in_enabled() {
+        let manager = OcrManager::default();
+        let image = RgbaImage::new(24, 12);
+
+        // Disabled by default: returns ModelMissing directly.
+        let default_prefs = OcrPreferences::default();
+        let err = recognize_non_ai_engine(
+            &manager,
+            &default_prefs,
+            1,
+            OcrEngineId::OnnxLocal,
+            image.clone(),
+            OcrEngineId::WebWorker,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, OcrErrorCode::ModelMissing);
+
+        // Opt-in enabled: falls back one-way to WebWorker with fallback_from metadata.
+        let mut opt_in_prefs = OcrPreferences::default();
+        opt_in_prefs.auto_fallback_to_local = true;
+        let response = recognize_non_ai_engine(
+            &manager,
+            &opt_in_prefs,
+            2,
+            OcrEngineId::OnnxLocal,
+            image.clone(),
+            OcrEngineId::WebWorker,
+        )
+        .await
+        .unwrap();
+        match response {
+            OcrRecognizeResponse::WebWorkerPayload {
+                request_id,
+                fallback_from,
+                ..
+            } => {
+                assert_eq!(request_id, 2);
+                assert_eq!(
+                    fallback_from,
+                    Some(OcrFallbackInfo {
+                        engine_id: OcrEngineId::OnnxLocal,
+                        error_code: OcrErrorCode::ModelMissing,
+                    })
+                );
+            }
+            OcrRecognizeResponse::Result(_) => panic!("expected WebWorkerPayload fallback"),
+        }
+
+        // AppleVision on non-macOS fails with Unconfigured and NEVER falls back.
+        #[cfg(not(target_os = "macos"))]
+        {
+            let err = recognize_non_ai_engine(
+                &manager,
+                &opt_in_prefs,
+                3,
+                OcrEngineId::AppleVision,
+                image,
+                OcrEngineId::WebWorker,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err.code, OcrErrorCode::Unconfigured);
+        }
     }
 }

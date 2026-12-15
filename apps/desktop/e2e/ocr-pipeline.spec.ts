@@ -134,6 +134,51 @@ test('translation quick switcher shows ready Tencent Cloud OCR and re-recognizes
   await expect(page.locator('.ocr-meta')).toContainText('99%');
 });
 
+test('web_worker_payload one-way fallback renders visible badge naming both engines', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_recognize: [{
+      value: {
+        kind: 'web_worker_payload',
+        request_id: 1,
+        image,
+        fallback_from: { engine_id: 'onnx_local', error_code: 'model_missing' },
+      },
+    }],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img, recognize: true }), image);
+  await expect(page.getByLabel('原文', { exact: true })).toHaveValue(/Où est le café \?/, { timeout: 15_000 });
+  const badge = page.locator('.ocr-fallback-badge');
+  await expect(badge).toBeVisible();
+  await expect(badge).toContainText('本地 Web Worker（内置）');
+  await expect(badge).toContainText('本地 ONNX（Rapid / Paddle）');
+});
+
+test('permission_denied error exposes macOS Screen Recording settings button without local fallback', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_available_engines: [{
+      value: [
+        { engine_id: 'web_worker', supported: true, status: 'ready', reason: null },
+        { engine_id: 'apple_vision', supported: true, status: 'permission_denied', reason: 'Screen Recording required', supports_auto_language_detection: true },
+      ],
+    }],
+    ocr_recognize: [{ error: { code: 'permission_denied', message: 'Allow Lexique in Screen Recording' } }],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
+  await page.getByRole('combobox', { name: 'OCR 引擎', exact: true }).selectOption('apple_vision');
+
+  const alert = page.locator('.ocr-error-alert');
+  await expect(alert).toContainText('缺少屏幕录制或系统识别权限');
+  await expect(alert.getByRole('button', { name: '使用本地引擎重识别', exact: true })).toHaveCount(0);
+  await alert.getByRole('button', { name: '打开系统屏幕录制设置', exact: true }).click();
+  const opened = await page.evaluate(() =>
+    window.testNative.calls.some((call) => call.command === 'ocr_open_screen_recording_settings'));
+  expect(opened).toBe(true);
+});
+
 const aiVisionEngines = [
   { engine_id: 'web_worker', supported: true, status: 'ready', reason: null },
   { engine_id: 'onnx_local', supported: true, status: 'need_download', reason: 'Install model' },

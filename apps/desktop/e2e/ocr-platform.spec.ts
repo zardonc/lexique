@@ -68,9 +68,14 @@ test('OCR Zod schemas validate Rust IPC payloads and reject unknown fields', () 
   expect(ocrEngineInfoSchema.parse({
     engine_id: 'web_worker', supported: true, status: 'ready', reason: null,
   }).status).toBe('ready');
+  expect(ocrEngineInfoSchema.parse({
+    engine_id: 'apple_vision', supported: true, status: 'ready', reason: null,
+    supports_auto_language_detection: true,
+  }).supports_auto_language_detection).toBe(true);
   expect(ocrRecognizeResponseSchema.parse({
     kind: 'web_worker_payload', request_id: 3,
     image: { width: 100, height: 40, data_url: 'data:image/png;base64,AAAA' },
+    fallback_from: { engine_id: 'onnx_local', error_code: 'model_missing' },
   }).kind).toBe('web_worker_payload');
   expect(ocrRecognizeResponseSchema.parse({
     kind: 'result', request_id: 4, text: 'Bonjour', engine_id: 'apple_vision',
@@ -118,6 +123,7 @@ test('ocrRuntime returns null in non-Tauri preview instead of simulating native 
   expect(await ocrRuntime.ocrTencentCredentials()).toBeNull();
   expect(await ocrRuntime.ocrTencentClearCredentials()).toBeNull();
   await expect(ocrRuntime.ocrTestTencentCloud(ocrPreferencesSchema.parse(validPreferences).tencent_cloud)).rejects.toThrow(/desktop app only/i);
+  await expect(ocrRuntime.ocrOpenScreenRecordingSettings()).rejects.toThrow(/macOS/);
   await expect(ocrRuntime.ocrTestAiVision({ profile_id: 'local-ollama' })).rejects.toThrow(/desktop app only/i);
 });
 

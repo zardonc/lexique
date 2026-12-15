@@ -62,7 +62,7 @@ class NativeFixture {
       review_batch_status: null, speech_retry_missing: 1, review_cancel_batch: null,
       selection_cancel: null, selection_shortcut: { shortcut: 'Ctrl+Alt+Shift+D', registered: true, error: null },
       ocr_locale: null, ocr_shortcut: { shortcut: 'Ctrl+Alt+Shift+O', registered: true, error: null },
-      ocr_cancel: null, ocr_clear_cache: null, ocr_onnx_cancel_download: null,
+      ocr_cancel: null, ocr_clear_cache: null, ocr_open_screen_recording_settings: null, ocr_onnx_cancel_download: null,
       ocr_tencent_credentials: { state: 'missing' },
       ocr_tencent_clear_credentials: { state: 'missing' },
       ocr_test_tencent_cloud: { host: 'ocr.tencentcloudapi.com', elapsed_ms: 88, detected_text: 'OK' },

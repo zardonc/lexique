@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-open-screen-recording-settings"
+description = "Enables the ocr_open_screen_recording_settings command without any pre-configured scope."
+commands.allow = ["ocr_open_screen_recording_settings"]
+
+[[permission]]
+identifier = "deny-ocr-open-screen-recording-settings"
+description = "Denies the ocr_open_screen_recording_settings command without any pre-configured scope."
+commands.deny = ["ocr_open_screen_recording_settings"]
