@@ -1,14 +1,19 @@
 import { ScanText, X } from 'lucide-react';
 import { Button } from './components/ui/button';
 import type { Locale } from './content';
-import { aiVisionPresetLabels, aiVisionQuickPresets, ocrEngineNames, ocrEngineStatuses, ocrErrorLabels } from './ocr-content';
-import type { AiVisionOcrPreset, OcrEngineId, OcrErrorCode } from './platform/ocr';
+import {
+  aiVisionPresetLabels, aiVisionQuickPresets, ocrEngineNames, ocrEngineStatuses, ocrErrorLabels,
+} from './ocr-content';
+import type {
+  AiVisionOcrPreset, OcrEngineId, OcrErrorCode, OcrOnnxItemStatus, OnnxLanguagePack, OnnxModelTier,
+} from './platform/ocr';
 import type { useOcrInput } from './use-ocr-input';
 
 export const ocrMessages = {
   zh: {
     preview: '截图预览', recognize: '识别文字', cancel: '取消图片', screen: '截图查询',
-    engine: 'OCR 引擎', aiPresetsGroup: 'AI 视觉识别预设', working: '正在识别…', failed: '图片或 OCR 处理失败：',
+    engine: 'OCR 引擎', aiPresetsGroup: 'AI 视觉识别预设', onnxPacksGroup: '本地 ONNX 模型包',
+    working: '正在识别…', failed: '图片或 OCR 处理失败：',
     empty: '没有识别到文字。请重新框选清晰的文字区域。',
     uncertain: '识别结果不确定，请对照截图核对并编辑原文。', confidence: '识别置信度：',
     retry: '重试', openSettings: '前往 OCR 设置', useLocal: '使用本地引擎重识别',
@@ -17,7 +22,8 @@ export const ocrMessages = {
   },
   en: {
     preview: 'Screenshot preview', recognize: 'Recognize text', cancel: 'Cancel image', screen: 'Screen lookup',
-    engine: 'OCR engine', aiPresetsGroup: 'AI Vision presets', working: 'Recognizing…', failed: 'Image or OCR failed: ',
+    engine: 'OCR engine', aiPresetsGroup: 'AI Vision presets', onnxPacksGroup: 'Local ONNX packs',
+    working: 'Recognizing…', failed: 'Image or OCR failed: ',
     empty: 'No text recognized. Select a clearer text region.',
     uncertain: 'Recognition is uncertain. Compare the screenshot and edit the text.', confidence: 'Recognition confidence: ',
     retry: 'Retry', openSettings: 'Open OCR settings', useLocal: 'Re-run with local engine',
@@ -26,7 +32,8 @@ export const ocrMessages = {
   },
   fr: {
     preview: 'Aperçu de la capture', recognize: 'Reconnaître le texte', cancel: 'Annuler l’image', screen: 'Rechercher par capture',
-    engine: 'Moteur OCR', aiPresetsGroup: 'Préréglages vision IA', working: 'Reconnaissance…', failed: 'Échec de l’image ou de la reconnaissance : ',
+    engine: 'Moteur OCR', aiPresetsGroup: 'Préréglages vision IA', onnxPacksGroup: 'Packs ONNX locaux',
+    working: 'Reconnaissance…', failed: 'Échec de l’image ou de la reconnaissance : ',
     empty: 'Aucun texte reconnu. Sélectionnez une zone de texte plus nette.',
     uncertain: 'La reconnaissance est incertaine. Comparez la capture et corrigez le texte.', confidence: 'Confiance de reconnaissance : ',
     retry: 'Réessayer', openSettings: 'Ouvrir les réglages OCR', useLocal: 'Relancer en local',
@@ -35,34 +42,78 @@ export const ocrMessages = {
   },
 } as const;
 
+const onnxQuickTierLabels: Readonly<Record<Locale, Readonly<Record<OnnxModelTier, string>>>> = {
+  zh: { mobile: '轻量', server: '高精度' },
+  en: { mobile: 'Mobile', server: 'Server' },
+  fr: { mobile: 'Léger', server: 'Serveur' },
+};
+const onnxQuickLanguageLabels: Readonly<Record<Locale, Readonly<Record<OnnxLanguagePack, string>>>> = {
+  zh: { latin: '法语 / 拉丁', ch: '中英' },
+  en: { latin: 'Latin / FR', ch: 'CN / EN' },
+  fr: { latin: 'Latin / FR', ch: 'CN / EN' },
+};
+
 const settingsErrorCodes = new Set<OcrErrorCode>([
   'permission_denied', 'model_missing', 'checksum_mismatch', 'unconfigured', 'auth_failed',
 ]);
+
+type InstalledOnnxPack = OcrOnnxItemStatus & { readonly tier: OnnxModelTier; readonly language: OnnxLanguagePack };
+
+function installedOnnxPacksOf(ocr: ReturnType<typeof useOcrInput>): readonly InstalledOnnxPack[] {
+  const status = ocr.onnxStatus;
+  if (!status?.runtime.installed_version) return [];
+  return status.packs.filter((pack): pack is InstalledOnnxPack =>
+    Boolean(pack.installed_version && pack.tier && pack.language));
+}
+
+function currentSelectValue(ocr: ReturnType<typeof useOcrInput>): string {
+  if (ocr.selectedEngine === 'ai_vision' && ocr.overridePreset) return `ai_vision:${ocr.overridePreset}`;
+  if (ocr.selectedEngine === 'onnx_local' && ocr.overrideOnnxPack) {
+    return `onnx_local:${ocr.overrideOnnxPack.tier}:${ocr.overrideOnnxPack.language}`;
+  }
+  return ocr.selectedEngine;
+}
+
+function dispatchSelect(ocr: ReturnType<typeof useOcrInput>, raw: string) {
+  if (raw.startsWith('ai_vision:')) {
+    ocr.switchEngine('ai_vision', { preset: raw.slice('ai_vision:'.length) as AiVisionOcrPreset });
+    return;
+  }
+  if (raw.startsWith('onnx_local:')) {
+    const [, tier, language] = raw.split(':');
+    if ((tier === 'mobile' || tier === 'server') && (language === 'latin' || language === 'ch')) {
+      ocr.switchEngine('onnx_local', { onnxPack: { tier, language } });
+      return;
+    }
+  }
+  ocr.switchEngine(raw as OcrEngineId);
+}
 
 export function OcrCapture({ ocr, locale, onCancel, onStart }: {
   readonly ocr: ReturnType<typeof useOcrInput>; readonly locale: Locale; readonly onCancel: () => void; readonly onStart: () => void;
 }) {
   const text = ocrMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
-  const presets = aiVisionPresetLabels[locale];
+  const presets = aiVisionPresetLabels[locale], tiers = onnxQuickTierLabels[locale], langs = onnxQuickLanguageLabels[locale];
   const supported = (ocr.availableEngines ?? []).filter((engine) => engine.supported);
   const options = supported.length ? supported : [{ engine_id: 'web_worker' as const, supported: true, status: 'ready' as const, reason: null }];
   const hasAiVision = options.some((engine) => engine.engine_id === 'ai_vision');
-  const selectValue = ocr.selectedEngine === 'ai_vision' && ocr.overridePreset
-    ? `ai_vision:${ocr.overridePreset}` : ocr.selectedEngine;
-  function handleSelect(raw: string) {
-    onStart();
-    if (raw.startsWith('ai_vision:')) ocr.switchEngine('ai_vision', raw.slice('ai_vision:'.length) as AiVisionOcrPreset);
-    else ocr.switchEngine(raw as OcrEngineId);
-  }
+  const hasOnnxLocal = options.some((engine) => engine.engine_id === 'onnx_local');
+  const installedOnnxPacks = hasOnnxLocal ? installedOnnxPacksOf(ocr) : [];
+
   return <>
     <Button variant="outline" aria-label={text.screen} title={text.screen} onClick={() => { onStart(); ocr.screen(); }}>
       <ScanText size={18} aria-hidden="true" /><span className="translation-capture-label">{text.screen}</span>
     </Button>
-    <select className="ocr-engine-select" aria-label={text.engine} title={text.engine} value={selectValue}
-      onChange={(event) => handleSelect(event.target.value)}>
+    <select className="ocr-engine-select" aria-label={text.engine} title={text.engine} value={currentSelectValue(ocr)}
+      onChange={(event) => { onStart(); dispatchSelect(ocr, event.target.value); }}>
       {options.map((engine) => <option key={engine.engine_id} value={engine.engine_id}>
         {engine.status === 'ready' ? names[engine.engine_id] : `${names[engine.engine_id]} (${statuses[engine.status]})`}
       </option>)}
+      {installedOnnxPacks.length > 0 && <optgroup label={text.onnxPacksGroup}>
+        {installedOnnxPacks.map((pack) => <option key={pack.id} value={`onnx_local:${pack.tier}:${pack.language}`}>
+          {`${names.onnx_local} · ${tiers[pack.tier]} · ${langs[pack.language]}`}
+        </option>)}
+      </optgroup>}
       {hasAiVision && <optgroup label={text.aiPresetsGroup}>
         {aiVisionQuickPresets.map((preset) => <option key={preset} value={`ai_vision:${preset}`}>
           {`${names.ai_vision} · ${presets[preset]}`}
@@ -99,12 +150,20 @@ function OcrErrorAlert({ ocr, locale, onStart, onOcrSettings }: {
   </div>;
 }
 
+function activeEngineLabel(ocr: ReturnType<typeof useOcrInput>, locale: Locale): string {
+  const names = ocrEngineNames[locale], base = names[ocr.lastEngine!];
+  if (ocr.lastEngine === 'ai_vision' && ocr.lastPreset) return `${base} · ${aiVisionPresetLabels[locale][ocr.lastPreset]}`;
+  if (ocr.lastEngine === 'onnx_local' && ocr.lastOnnxPack) {
+    return `${base} · ${onnxQuickTierLabels[locale][ocr.lastOnnxPack.tier]} · ${onnxQuickLanguageLabels[locale][ocr.lastOnnxPack.language]}`;
+  }
+  return base;
+}
+
 function OcrMetaBadge({ ocr, locale }: { readonly ocr: ReturnType<typeof useOcrInput>; readonly locale: Locale }) {
   if (ocr.busy || !ocr.lastEngine) return null;
   const text = ocrMessages[locale], names = ocrEngineNames[locale], activeEngineName = names[ocr.lastEngine];
-  const presetLabel = ocr.lastEngine === 'ai_vision' && ocr.lastPreset ? aiVisionPresetLabels[locale][ocr.lastPreset] : undefined;
   return <p className="ocr-meta" role="status">
-    <span>{presetLabel ? `${activeEngineName} · ${presetLabel}` : activeEngineName}</span>
+    <span>{activeEngineLabel(ocr, locale)}</span>
     {ocr.elapsedMs !== undefined && <span> · {ocr.elapsedMs} ms</span>}
     {ocr.confidence !== undefined && <span> · {text.confidence}{Math.round(ocr.confidence)}%</span>}
     {ocr.fallbackFrom && <span className="ocr-fallback-badge"> · {text.fallbackPrefix} {activeEngineName} ({names[ocr.fallbackFrom.engine_id]} {text.fallbackCause})</span>}

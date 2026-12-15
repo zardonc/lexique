@@ -34,9 +34,15 @@ export const appleVisionOcrPreferencesSchema = z.object({
   recognition_languages: z.array(z.string().min(1).max(64)).max(32).readonly(),
 }).strict().readonly();
 
+export const onnxModelTierSchema = z.enum(['mobile', 'server']);
+export type OnnxModelTier = z.infer<typeof onnxModelTierSchema>;
+
+export const onnxLanguagePackSchema = z.enum(['latin', 'ch']);
+export type OnnxLanguagePack = z.infer<typeof onnxLanguagePackSchema>;
+
 export const onnxLocalOcrPreferencesSchema = z.object({
-  tier: z.enum(['mobile', 'server']),
-  language_pack: z.enum(['latin', 'ch']),
+  tier: onnxModelTierSchema,
+  language_pack: onnxLanguagePackSchema,
   threads: z.number().int().min(0).max(64),
   idle_timeout_minutes: z.number().int().min(1).max(120),
   execution_provider: z.enum(['cpu']),
@@ -152,6 +158,8 @@ export const ocrRecognizeRequestSchema = z.object({
   request_id: requestIdSchema,
   engine_id: ocrEngineIdSchema.nullable().optional(),
   ai_vision_preset: aiVisionOcrPresetSchema.nullable().optional(),
+  onnx_tier: onnxModelTierSchema.nullable().optional(),
+  onnx_language_pack: onnxLanguagePackSchema.nullable().optional(),
 }).strict().readonly();
 export type OcrRecognizeRequest = z.infer<typeof ocrRecognizeRequestSchema>;
 
@@ -257,6 +265,8 @@ export const ocrRuntime = {
         request_id: valid.request_id,
         engine_id: valid.engine_id ?? null,
         ai_vision_preset: valid.ai_vision_preset ?? null,
+        onnx_tier: valid.onnx_tier ?? null,
+        onnx_language_pack: valid.onnx_language_pack ?? null,
       },
     }));
   },

@@ -1,7 +1,10 @@
 use std::{sync::Arc, time::Duration};
 
 use image::RgbaImage;
-use lexique_storage::{AiVisionOcrPreset, OcrEngineId, OcrPreferences, TencentCloudOcrPreferences};
+use lexique_storage::{
+    AiVisionOcrPreset, OcrEngineId, OcrPreferences, OnnxLanguagePack, OnnxModelTier,
+    TencentCloudOcrPreferences,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -33,6 +36,7 @@ use super::{
     model_manager::{
         self, OCR_MODEL_PROGRESS_EVENT, OcrModelDownloads, OcrOnnxItemKind, OcrOnnxStatus,
     },
+    onnx_local::{OnnxLocalProvider, OnnxLocalRuntime, SWITCH_UNLOAD_DELAY},
     postprocess::PostprocessOptions,
     preprocess::{PreprocessOptions, preprocess_for_web_worker},
     tencent_cloud::{TencentCloudProvider, TencentTestResult, validate_tencent_preferences},
@@ -45,6 +49,25 @@ pub struct OcrRecognizeRequest {
     pub engine_id: Option<OcrEngineId>,
     #[serde(default)]
     pub ai_vision_preset: Option<AiVisionOcrPreset>,
+    #[serde(default)]
+    pub onnx_tier: Option<OnnxModelTier>,
+    #[serde(default)]
+    pub onnx_language_pack: Option<OnnxLanguagePack>,
+}
+
+fn apply_onnx_overrides(
+    preferences: &OcrPreferences,
+    tier: Option<OnnxModelTier>,
+    language_pack: Option<OnnxLanguagePack>,
+) -> OcrPreferences {
+    let mut effective = preferences.clone();
+    if let Some(t) = tier {
+        effective.onnx_local.tier = t;
+    }
+    if let Some(lang) = language_pack {
+        effective.onnx_local.language_pack = lang;
+    }
+    effective
 }
 
 #[derive(Debug, Serialize)]
@@ -249,6 +272,12 @@ fn validate_ocr_preferences(preferences: &OcrPreferences) -> Result<(), String> 
     if !(1..=180).contains(&ai.timeout_seconds) {
         return Err("AI vision timeout must be between 1 and 180 seconds".into());
     }
+    if preferences.onnx_local.threads > 64 {
+        return Err("ONNX inference threads must be between 0 and 64".into());
+    }
+    if !(1..=120).contains(&preferences.onnx_local.idle_timeout_minutes) {
+        return Err("ONNX idle timeout must be between 1 and 120 minutes".into());
+    }
     Ok(())
 }
 
@@ -435,14 +464,43 @@ async fn run_tencent_cloud(
         .await
 }
 
+async fn run_onnx_local(
+    path: &DatabasePath,
+    manager: &OcrManager,
+    onnx_runtime: &Arc<OnnxLocalRuntime>,
+    preferences: &OcrPreferences,
+    request: &OcrRecognizeRequest,
+    image: &RgbaImage,
+) -> Result<OcrResult, OcrError> {
+    let effective_preferences =
+        apply_onnx_overrides(preferences, request.onnx_tier, request.onnx_language_pack);
+    let provider = OnnxLocalProvider::new(path.0.clone(), Arc::clone(onnx_runtime));
+    manager
+        .recognize_with_provider(
+            &provider,
+            request.request_id,
+            image,
+            &effective_preferences,
+            PostprocessOptions {
+                merge_line_breaks: effective_preferences.merge_line_breaks,
+                ..PostprocessOptions::default()
+            },
+        )
+        .await
+}
+
 #[tauri::command]
 pub async fn ocr_settings(
     path: State<'_, DatabasePath>,
     maintenance: State<'_, MaintenanceCoordinator>,
+    onnx_runtime: State<'_, Arc<OnnxLocalRuntime>>,
     update: Option<OcrPreferences>,
 ) -> Result<OcrPreferences, String> {
     if let Some(preferences) = &update {
         validate_ocr_preferences(preferences)?;
+        if preferences.active_engine != OcrEngineId::OnnxLocal {
+            onnx_runtime.schedule_switch_unload(SWITCH_UNLOAD_DELAY);
+        }
     }
     let reader = maintenance.admit_reader()?;
     let path = DatabasePath(path.0.clone());
@@ -636,6 +694,7 @@ pub async fn ocr_recognize(
     path: State<'_, DatabasePath>,
     maintenance: State<'_, MaintenanceCoordinator>,
     manager: State<'_, OcrManager>,
+    onnx_runtime: State<'_, Arc<OnnxLocalRuntime>>,
     request: OcrRecognizeRequest,
 ) -> Result<OcrRecognizeResponse, OcrError> {
     let reader = maintenance
@@ -659,6 +718,37 @@ pub async fn ocr_recognize(
     })?;
 
     let engine_id = request.engine_id.unwrap_or(preferences.active_engine);
+    if engine_id != OcrEngineId::OnnxLocal {
+        onnx_runtime.schedule_switch_unload(SWITCH_UNLOAD_DELAY);
+    }
+
+    if engine_id == OcrEngineId::OnnxLocal {
+        return match run_onnx_local(
+            path.inner(),
+            manager.inner(),
+            onnx_runtime.inner(),
+            &preferences,
+            &request,
+            &image,
+        )
+        .await
+        {
+            Ok(result) => Ok(OcrRecognizeResponse::Result(result)),
+            Err(primary_error) => {
+                try_offline_fallback(
+                    manager.inner(),
+                    &preferences,
+                    request.request_id,
+                    OcrEngineId::OnnxLocal,
+                    primary_error,
+                    image,
+                    OcrEngineId::platform_default(),
+                )
+                .await
+            }
+        };
+    }
+
     if engine_id == OcrEngineId::AiVision {
         return match run_ai_vision(
             &app,
@@ -953,6 +1043,45 @@ mod tests {
         assert_eq!(payload, serde_json::json!({ "state": "configured" }));
         assert!(payload.get("secret_id").is_none());
         assert!(payload.get("secret_key").is_none());
+    }
+
+    #[test]
+    fn ocr_recognize_request_accepts_optional_onnx_tier_and_language_overrides() {
+        let req: OcrRecognizeRequest = serde_json::from_value(serde_json::json!({
+            "request_id": 7,
+            "engine_id": "onnx_local",
+            "onnx_tier": "server",
+            "onnx_language_pack": "ch"
+        }))
+        .unwrap();
+        assert_eq!(req.request_id, 7);
+        assert_eq!(req.engine_id, Some(OcrEngineId::OnnxLocal));
+        assert_eq!(req.onnx_tier, Some(OnnxModelTier::Server));
+        assert_eq!(req.onnx_language_pack, Some(OnnxLanguagePack::Ch));
+
+        let base = OcrPreferences::default();
+        let effective = apply_onnx_overrides(&base, req.onnx_tier, req.onnx_language_pack);
+        assert_eq!(effective.onnx_local.tier, OnnxModelTier::Server);
+        assert_eq!(effective.onnx_local.language_pack, OnnxLanguagePack::Ch);
+        // Saved defaults remain unchanged
+        assert_eq!(base.onnx_local.tier, OnnxModelTier::Mobile);
+        assert_eq!(base.onnx_local.language_pack, OnnxLanguagePack::Latin);
+    }
+
+    #[test]
+    fn validate_ocr_preferences_rejects_out_of_range_onnx_threads_and_idle_timeout() {
+        let mut prefs = OcrPreferences::default();
+        assert!(validate_ocr_preferences(&prefs).is_ok());
+
+        prefs.onnx_local.threads = 65;
+        assert!(validate_ocr_preferences(&prefs).is_err());
+
+        prefs.onnx_local.threads = 4;
+        prefs.onnx_local.idle_timeout_minutes = 0;
+        assert!(validate_ocr_preferences(&prefs).is_err());
+
+        prefs.onnx_local.idle_timeout_minutes = 121;
+        assert!(validate_ocr_preferences(&prefs).is_err());
     }
 
     #[tokio::test]

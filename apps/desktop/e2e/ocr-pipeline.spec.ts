@@ -233,3 +233,63 @@ test('quick OCR dropdown exposes AI Vision 4 presets, streams SSE deltas, and ab
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_settings' && call.args?.update))).toEqual([]);
 });
 
+const onnxQuickFixture = {
+  ocr_available_engines: [{
+    value: [
+      { engine_id: 'web_worker', supported: true, status: 'ready', reason: null },
+      { engine_id: 'onnx_local', supported: true, status: 'ready', reason: null },
+      { engine_id: 'tencent_cloud', supported: true, status: 'need_config', reason: 'Unconfigured' },
+      { engine_id: 'ai_vision', supported: true, status: 'need_config', reason: 'Unconfigured' },
+    ],
+  }],
+  ocr_onnx_status: [{
+    value: {
+      platform: 'windows-x64',
+      manifest_version: '1.0.0',
+      manifest_cached: true,
+      runtime: {
+        id: 'onnxruntime-windows-x64', kind: 'runtime', tier: null, language: null,
+        installed_version: '1.23.2', available_version: '1.23.2', update_available: false, size: null, download_available: false,
+      },
+      packs: [
+        { id: 'rapidocr-latin-mobile', kind: 'pack', tier: 'mobile', language: 'latin', installed_version: '1.0.0', available_version: '1.0.0', update_available: false, size: null, download_available: false },
+        { id: 'rapidocr-ch-mobile', kind: 'pack', tier: 'mobile', language: 'ch', installed_version: '1.0.0', available_version: '1.0.0', update_available: false, size: null, download_available: false },
+        { id: 'paddleocr-latin-server', kind: 'pack', tier: 'server', language: 'latin', installed_version: '1.0.0', available_version: '1.0.0', update_available: false, size: null, download_available: false },
+        { id: 'paddleocr-ch-server', kind: 'pack', tier: 'server', language: 'ch', installed_version: null, available_version: '1.0.0', update_available: false, size: null, download_available: false },
+      ],
+    },
+  }],
+  ocr_recognize: [
+    { value: { kind: 'result', request_id: 2, text: '你好，世界！', engine_id: 'onnx_local', elapsed_ms: 118, confidence: 97.2, truncated: false, fallback_from: null } },
+    { value: { kind: 'result', request_id: 3, text: 'Où est l’œuvre d’été ?', engine_id: 'onnx_local', elapsed_ms: 210, confidence: 99.1, truncated: false, fallback_from: null } },
+  ],
+};
+
+test('quick OCR switcher lists installed ONNX latin/ch packs and re-recognizes cached screenshot without overwriting defaults', async ({ page }) => {
+  await nativeFixture(page, onnxQuickFixture);
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
+
+  const switcher = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
+  await expect(switcher.locator('option[value="onnx_local:mobile:latin"]')).toHaveCount(1);
+  await expect(switcher.locator('option[value="onnx_local:mobile:ch"]')).toHaveCount(1);
+  await expect(switcher.locator('option[value="onnx_local:server:latin"]')).toHaveCount(1);
+  await expect(switcher.locator('option[value="onnx_local:server:ch"]')).toHaveCount(0);
+
+  await switcher.selectOption('onnx_local:mobile:ch');
+  const field = page.getByLabel('原文', { exact: true });
+  await expect(field).toHaveValue('你好，世界！');
+  await expect(page.locator('.ocr-meta')).toContainText('本地 ONNX（Rapid / Paddle） · 轻量 · 中英');
+  await expect(page.locator('.ocr-meta')).toContainText('118 ms');
+
+  await switcher.selectOption('onnx_local:server:latin');
+  await expect(field).toHaveValue('Où est l’œuvre d’été ?');
+  await expect(page.locator('.ocr-meta')).toContainText('本地 ONNX（Rapid / Paddle） · 高精度 · 法语 / 拉丁');
+
+  const recognizeCalls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize'));
+  expect(recognizeCalls[0]?.args?.request).toMatchObject({ engine_id: 'onnx_local', onnx_tier: 'mobile', onnx_language_pack: 'ch' });
+  expect(recognizeCalls[1]?.args?.request).toMatchObject({ engine_id: 'onnx_local', onnx_tier: 'server', onnx_language_pack: 'latin' });
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_settings' && call.args?.update))).toEqual([]);
+});
+

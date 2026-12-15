@@ -132,6 +132,10 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(all(test, windows))]
     let builder = builder.any_thread();
+    let onnx_runtime = std::sync::Arc::new(ocr::onnx_local::OnnxLocalRuntime::default());
+    let ocr_manager = ocr::manager::OcrManager::default();
+    let onnx_release_target = std::sync::Arc::clone(&onnx_runtime);
+    ocr_manager.set_onnx_release_hook(move || onnx_release_target.release());
     builder
         .manage(vocabulary::CloseAuthorization::default())
         .manage(maintenance::MaintenanceCoordinator::default())
@@ -144,7 +148,8 @@ pub fn run() {
         .manage(selection::SelectionState::default())
         .manage(translation_commands::TranslationOperation::default())
         .manage(ocr_capture::CaptureState::default())
-        .manage(ocr::manager::OcrManager::default())
+        .manage(ocr_manager)
+        .manage(onnx_runtime)
         .manage(ocr::model_manager::OcrModelDownloads::default())
         .manage(startup::StartupState::new(startup::unavailable(
             "Learning initialization has not completed",
@@ -316,6 +321,7 @@ pub fn run() {
                     downloads.cancel(None);
                 }
                 if let Some(manager) = app.try_state::<ocr::manager::OcrManager>() {
+                    manager.release_onnx_session();
                     manager.clear_cache();
                 }
                 sync_runtime::stop_app(app);
