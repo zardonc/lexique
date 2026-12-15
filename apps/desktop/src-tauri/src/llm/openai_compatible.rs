@@ -34,29 +34,7 @@ pub(crate) fn endpoint(base: &str, model: &str, key: &str) -> Result<reqwest::Ur
     {
         return Err(LlmError::InvalidRequest);
     }
-    // Check the literal authority because URL parsing normalizes shorthand IP addresses.
-    let authority = base
-        .split_once("://")
-        .ok_or(LlmError::InvalidRequest)?
-        .1
-        .split('/')
-        .next()
-        .ok_or(LlmError::InvalidRequest)?;
-    let literal_host = if authority.starts_with('[') {
-        authority
-            .split(']')
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase()
-            + "]"
-    } else {
-        authority
-            .split(':')
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase()
-    };
-    let loopback = matches!(literal_host.as_str(), "localhost" | "127.0.0.1" | "[::1]");
+    let loopback = is_loopback_base_url(base);
     if !loopback && url.scheme() != "https" {
         return Err(LlmError::InvalidRequest);
     }
@@ -71,9 +49,34 @@ pub(crate) fn endpoint(base: &str, model: &str, key: &str) -> Result<reqwest::Ur
     Ok(url)
 }
 
+pub(crate) fn is_loopback_base_url(base: &str) -> bool {
+    let Some((_, rest)) = base.split_once("://") else {
+        return false;
+    };
+    let Some(authority) = rest.split('/').next() else {
+        return false;
+    };
+    let literal_host = if authority.starts_with('[') {
+        authority
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            + "]"
+    } else {
+        authority
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+    };
+    matches!(literal_host.as_str(), "localhost" | "127.0.0.1" | "[::1]")
+}
+
 pub(crate) struct OpenAiCompatibleProvider {
     base_url: String,
     api_key: String,
+    timeout: std::time::Duration,
 }
 
 impl OpenAiCompatibleProvider {
@@ -81,7 +84,13 @@ impl OpenAiCompatibleProvider {
         Self {
             base_url: base_url.into(),
             api_key: api_key.into(),
+            timeout: STREAM_TIMEOUT,
         }
+    }
+
+    pub(crate) fn with_timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 }
 
@@ -101,9 +110,13 @@ fn serialize_message(message: &LlmMessage) -> serde_json::Value {
         .iter()
         .map(|part| match part {
             LlmContentPart::Text(text) => serde_json::json!({ "type": "text", "text": text }),
-            LlmContentPart::ImageDataUrl(url) => {
-                serde_json::json!({ "type": "image_url", "image_url": { "url": url } })
-            }
+            LlmContentPart::ImageDataUrl { url, detail } => match detail {
+                Some(detail) => serde_json::json!({
+                    "type": "image_url",
+                    "image_url": { "url": url, "detail": detail }
+                }),
+                None => serde_json::json!({ "type": "image_url", "image_url": { "url": url } }),
+            },
         })
         .collect();
     serde_json::json!({ "role": role, "content": parts })
@@ -226,14 +239,18 @@ impl LlmProvider for OpenAiCompatibleProvider {
                 http_req = http_req.bearer_auth(&self.api_key);
             }
 
-            let total_deadline = tokio::time::Instant::now() + STREAM_TIMEOUT * 4;
-            let mut deadline = tokio::time::Instant::now() + STREAM_TIMEOUT;
+            let total_deadline = tokio::time::Instant::now() + self.timeout * 4;
+            let mut deadline = tokio::time::Instant::now() + self.timeout;
 
             let mut response = tokio::select! {
                 _ = cancel.cancelled() => return Err(LlmError::Cancelled),
-                res = tokio::time::timeout(STREAM_TIMEOUT, http_req.send()) => {
-                    res.map_err(|_| LlmError::NetworkOrTimeout)?
-                        .map_err(|_| LlmError::NetworkOrTimeout)?
+                res = tokio::time::timeout(self.timeout, http_req.send()) => {
+                    match res {
+                        Ok(Ok(response)) => response,
+                        Ok(Err(err)) if err.is_timeout() => return Err(LlmError::Timeout),
+                        Ok(Err(_)) => return Err(LlmError::NetworkOrTimeout),
+                        Err(_) => return Err(LlmError::Timeout),
+                    }
                 }
             };
 
@@ -268,9 +285,17 @@ impl LlmProvider for OpenAiCompatibleProvider {
                     res = tokio::time::timeout_at(deadline.min(total_deadline), response.chunk()) => {
                         match res {
                             Ok(Ok(chunk)) => chunk,
-                            _ => {
+                            Ok(Err(err)) if err.is_timeout() => {
+                                flush_partial(&mut stripper, on_delta);
+                                return Err(LlmError::Timeout);
+                            }
+                            Ok(Err(_)) => {
                                 flush_partial(&mut stripper, on_delta);
                                 return Err(LlmError::NetworkOrTimeout);
+                            }
+                            Err(_) => {
+                                flush_partial(&mut stripper, on_delta);
+                                return Err(LlmError::Timeout);
                             }
                         }
                     }
@@ -321,7 +346,7 @@ impl LlmProvider for OpenAiCompatibleProvider {
                             .and_then(|v| v.as_str())
                         {
                             if !content.is_empty() {
-                                deadline = tokio::time::Instant::now() + STREAM_TIMEOUT;
+                                deadline = tokio::time::Instant::now() + self.timeout;
                             }
                             let delta = stripper.push(content)?;
                             if !delta.is_empty() {
@@ -413,7 +438,10 @@ mod tests {
             model: "vision-model".into(),
             messages: vec![LlmMessage::user_parts(vec![
                 LlmContentPart::Text("Read image".into()),
-                LlmContentPart::ImageDataUrl("data:image/png;base64,AAAA".into()),
+                LlmContentPart::ImageDataUrl {
+                    url: "data:image/png;base64,AAAA".into(),
+                    detail: Some("high".into()),
+                },
             ])],
             temperature: Some(0.0),
             max_tokens: Some(64),
@@ -433,7 +461,37 @@ mod tests {
         let raw_request = handle.await.unwrap();
         assert!(raw_request.contains("\"image_url\""));
         assert!(raw_request.contains("data:image/png;base64,AAAA"));
+        assert!(raw_request.contains("\"detail\":\"high\""));
         assert!(raw_request.contains("\"response_format\":{\"type\":\"json_object\"}"));
+    }
+
+    #[tokio::test]
+    async fn provider_enforces_custom_timeout_as_timeout_error() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 4096];
+            let _ = socket.read(&mut buf).await;
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        });
+        let provider = OpenAiCompatibleProvider::new(format!("http://{addr}/v1"), "")
+            .with_timeout(std::time::Duration::from_millis(60));
+        let request = LlmRequest {
+            model: "vision-model".into(),
+            messages: vec![LlmMessage::user_text("hi")],
+            temperature: Some(0.1),
+            max_tokens: None,
+            stream: true,
+            response_format: LlmResponseFormat::Text,
+        };
+        let err = provider
+            .complete(request, CancellationToken::new(), &mut |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(err, LlmError::Timeout);
+        assert_eq!(err.code(), "network_or_timeout");
+        server.await.unwrap();
     }
 
     #[tokio::test]

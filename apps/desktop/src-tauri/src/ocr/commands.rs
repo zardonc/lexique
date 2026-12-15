@@ -1,15 +1,28 @@
-use image::RgbaImage;
-use lexique_storage::{OcrEngineId, OcrPreferences};
-use serde::{Deserialize, Serialize};
-use tauri::State;
+use std::{sync::Arc, time::Duration};
 
-use crate::{maintenance::MaintenanceCoordinator, vocabulary::DatabasePath};
+use image::RgbaImage;
+use lexique_storage::{AiVisionOcrPreset, OcrEngineId, OcrPreferences};
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State};
+
+use crate::{
+    llm::openai_compatible::{OpenAiCompatibleProvider, endpoint},
+    maintenance::MaintenanceCoordinator,
+    translation_commands::credentials,
+    translation_store::{CredentialStore, read_ai_provider_key, valid_profile_id},
+    vocabulary::DatabasePath,
+};
 
 use super::{
-    MAX_BYTES, MAX_SIDE, OcrImage, apple_vision, encode,
+    MAX_BYTES, MAX_SIDE, OcrImage,
+    ai_vision::{
+        self, AiVisionOcrProvider, AiVisionTestResult, MAX_IMAGE_SIDE, MAX_JPEG_QUALITY,
+        MIN_IMAGE_SIDE, MIN_JPEG_QUALITY, preserves_markdown_layout, test_vision_capability,
+    },
+    apple_vision, encode,
     manager::{
-        OcrEngineInfo, OcrError, OcrErrorCode, OcrFallbackInfo, OcrManager, OcrResult,
-        resolve_offline_fallback,
+        OcrEngineInfo, OcrEngineStatus, OcrError, OcrErrorCode, OcrFallbackInfo, OcrManager,
+        OcrResult, resolve_offline_fallback,
     },
     postprocess::PostprocessOptions,
     preprocess::{PreprocessOptions, preprocess_for_web_worker},
@@ -20,6 +33,8 @@ use super::{
 pub struct OcrRecognizeRequest {
     pub request_id: u64,
     pub engine_id: Option<OcrEngineId>,
+    #[serde(default)]
+    pub ai_vision_preset: Option<AiVisionOcrPreset>,
 }
 
 #[derive(Debug, Serialize)]
@@ -32,6 +47,31 @@ pub enum OcrRecognizeResponse {
         #[serde(skip_serializing_if = "Option::is_none")]
         fallback_from: Option<OcrFallbackInfo>,
     },
+}
+
+#[derive(Clone, Serialize)]
+pub struct OcrStreamEvent {
+    pub request_id: u64,
+    pub engine_id: OcrEngineId,
+    pub delta: String,
+    pub truncated: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OcrTestAiVisionRequest {
+    pub profile_id: String,
+    #[serde(default)]
+    pub model_override: String,
+    #[serde(default)]
+    pub timeout_seconds: Option<u32>,
+}
+
+struct ResolvedAiVisionTarget {
+    base_url: String,
+    model: String,
+    api_key: String,
+    host: String,
 }
 
 async fn prepare_web_worker_payload(
@@ -66,15 +106,65 @@ async fn prepare_web_worker_payload(
     })
 }
 
-async fn recognize_with_manager(
+async fn try_offline_fallback(
     manager: &OcrManager,
     preferences: &OcrPreferences,
     request_id: u64,
-    engine_override: Option<OcrEngineId>,
+    failed_engine: OcrEngineId,
+    primary_error: OcrError,
     image: RgbaImage,
     platform_default: OcrEngineId,
 ) -> Result<OcrRecognizeResponse, OcrError> {
-    let engine_id = engine_override.unwrap_or(preferences.active_engine);
+    if let Some((target, fallback_info)) = resolve_offline_fallback(
+        failed_engine,
+        primary_error.code,
+        preferences.auto_fallback_to_local,
+        platform_default,
+    ) {
+        match target {
+            OcrEngineId::WebWorker => {
+                return prepare_web_worker_payload(
+                    manager,
+                    preferences,
+                    request_id,
+                    image,
+                    Some(fallback_info),
+                )
+                .await;
+            }
+            OcrEngineId::AppleVision => {
+                let provider = apple_vision::AppleVisionProvider;
+                let postprocess_options = PostprocessOptions {
+                    merge_line_breaks: preferences.merge_line_breaks,
+                    ..PostprocessOptions::default()
+                };
+                let mut result = manager
+                    .recognize_with_provider(
+                        &provider,
+                        request_id,
+                        &image,
+                        preferences,
+                        postprocess_options,
+                    )
+                    .await?;
+                result.fallback_from = Some(fallback_info);
+                return Ok(OcrRecognizeResponse::Result(result));
+            }
+            _ => {}
+        }
+    }
+    manager.finish_recognition(request_id);
+    Err(primary_error)
+}
+
+async fn recognize_non_ai_engine(
+    manager: &OcrManager,
+    preferences: &OcrPreferences,
+    request_id: u64,
+    engine_id: OcrEngineId,
+    image: RgbaImage,
+    platform_default: OcrEngineId,
+) -> Result<OcrRecognizeResponse, OcrError> {
     let postprocess_options = PostprocessOptions {
         merge_line_breaks: preferences.merge_line_breaks,
         ..PostprocessOptions::default()
@@ -111,43 +201,174 @@ async fn recognize_with_manager(
         ),
     };
 
-    if let Some((target, fallback_info)) = resolve_offline_fallback(
+    try_offline_fallback(
+        manager,
+        preferences,
+        request_id,
         engine_id,
-        primary_error.code,
-        preferences.auto_fallback_to_local,
+        primary_error,
+        image,
         platform_default,
-    ) {
-        match target {
-            OcrEngineId::WebWorker => {
-                return prepare_web_worker_payload(
-                    manager,
-                    preferences,
-                    request_id,
-                    image,
-                    Some(fallback_info),
-                )
-                .await;
-            }
-            OcrEngineId::AppleVision => {
-                let provider = apple_vision::AppleVisionProvider;
-                let mut result = manager
-                    .recognize_with_provider(
-                        &provider,
-                        request_id,
-                        &image,
-                        preferences,
-                        postprocess_options,
-                    )
-                    .await?;
-                result.fallback_from = Some(fallback_info);
-                return Ok(OcrRecognizeResponse::Result(result));
-            }
-            _ => {}
-        }
+    )
+    .await
+}
+
+fn validate_ocr_preferences(preferences: &OcrPreferences) -> Result<(), String> {
+    let ai = &preferences.ai_vision;
+    if let Some(profile_id) = ai.profile_id.as_deref().filter(|id| !id.is_empty()) {
+        valid_profile_id(profile_id)?;
+    }
+    if ai.model_override.len() > 256 || ai.model_override.chars().any(char::is_control) {
+        return Err("Invalid AI vision model override".into());
+    }
+    if ai.custom_prompt.chars().count() > 4000 {
+        return Err("Custom prompt exceeds 4000 characters".into());
+    }
+    if !(MIN_IMAGE_SIDE..=MAX_IMAGE_SIDE).contains(&ai.max_image_side) {
+        return Err("Max image side must be between 256 and 4096".into());
+    }
+    if !(MIN_JPEG_QUALITY..=MAX_JPEG_QUALITY).contains(&ai.jpeg_quality) {
+        return Err("JPEG quality must be between 10 and 100".into());
+    }
+    if !(1..=180).contains(&ai.timeout_seconds) {
+        return Err("AI vision timeout must be between 1 and 180 seconds".into());
+    }
+    Ok(())
+}
+
+fn resolve_ai_vision_target(
+    connection: &rusqlite::Connection,
+    store: &dyn CredentialStore,
+    profile_id: Option<&str>,
+    model_override: &str,
+) -> Result<ResolvedAiVisionTarget, OcrError> {
+    let profile_id = profile_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| {
+            OcrError::new(
+                OcrErrorCode::Unconfigured,
+                "No AI provider profile is bound to AI Vision OCR",
+            )
+        })?;
+    valid_profile_id(profile_id)
+        .map_err(|error| OcrError::new(OcrErrorCode::Unconfigured, error))?;
+    if model_override.len() > 256 || model_override.chars().any(char::is_control) {
+        return Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            "Invalid AI vision model override",
+        ));
     }
 
-    manager.finish_recognition(request_id);
-    Err(primary_error)
+    let has_legacy_key = matches!(store.read("openai_compatible"), Ok(Some(_)));
+    let config = lexique_storage::ai_providers_with_migration(connection, has_legacy_key)
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?;
+    let profile = config
+        .profiles
+        .into_iter()
+        .find(|item| item.id == profile_id)
+        .ok_or_else(|| {
+            OcrError::new(
+                OcrErrorCode::Unconfigured,
+                "Selected AI provider profile no longer exists",
+            )
+        })?;
+
+    let model = if !model_override.trim().is_empty() {
+        model_override.trim().to_string()
+    } else {
+        profile.default_model.trim().to_string()
+    };
+    let api_key = read_ai_provider_key(store, &profile.id)
+        .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?
+        .unwrap_or_default();
+    let url = endpoint(&profile.base_url, &model, &api_key).map_err(ai_vision::map_llm_error)?;
+    let host = url
+        .host_str()
+        .ok_or_else(|| OcrError::new(OcrErrorCode::InvalidResponse, "Invalid AI provider URL"))?
+        .to_string();
+
+    Ok(ResolvedAiVisionTarget {
+        base_url: profile.base_url,
+        model,
+        api_key,
+        host,
+    })
+}
+
+async fn run_ai_vision(
+    app: &tauri::AppHandle,
+    path: &DatabasePath,
+    maintenance: &MaintenanceCoordinator,
+    manager: &OcrManager,
+    preferences: &OcrPreferences,
+    request: &OcrRecognizeRequest,
+    image: &RgbaImage,
+) -> Result<OcrResult, OcrError> {
+    let reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let db_path = DatabasePath(path.0.clone());
+    let profile_id = preferences.ai_vision.profile_id.clone();
+    let model_override = preferences.ai_vision.model_override.clone();
+    let target = tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
+        let connection = crate::vocabulary::open(&db_path)
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+        let store = credentials(&db_path)
+            .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
+        resolve_ai_vision_target(
+            &connection,
+            store.as_ref(),
+            profile_id.as_deref(),
+            &model_override,
+        )
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
+
+    let timeout = Duration::from_secs(u64::from(
+        preferences.ai_vision.timeout_seconds.clamp(1, 180),
+    ));
+    let llm = Arc::new(
+        OpenAiCompatibleProvider::new(target.base_url, target.api_key).with_timeout(timeout),
+    );
+    let req_id = request.request_id;
+    let app_for_stream = app.clone();
+    let on_stream = Arc::new(move |delta: &str, truncated: bool| {
+        if app_for_stream.state::<OcrManager>().is_active(req_id) {
+            let _ = app_for_stream.emit(
+                "ocr-stream",
+                OcrStreamEvent {
+                    request_id: req_id,
+                    engine_id: OcrEngineId::AiVision,
+                    delta: delta.to_string(),
+                    truncated,
+                },
+            );
+        }
+    });
+
+    let effective_preset = request
+        .ai_vision_preset
+        .unwrap_or(preferences.ai_vision.preset);
+    let postprocess_options = PostprocessOptions {
+        merge_line_breaks: preferences.merge_line_breaks
+            && !preserves_markdown_layout(effective_preset),
+        ..PostprocessOptions::default()
+    };
+    let provider =
+        AiVisionOcrProvider::new(llm, target.model, request.ai_vision_preset, Some(on_stream));
+
+    manager
+        .recognize_with_provider(
+            &provider,
+            request.request_id,
+            image,
+            preferences,
+            postprocess_options,
+        )
+        .await
 }
 
 #[tauri::command]
@@ -156,6 +377,9 @@ pub async fn ocr_settings(
     maintenance: State<'_, MaintenanceCoordinator>,
     update: Option<OcrPreferences>,
 ) -> Result<OcrPreferences, String> {
+    if let Some(preferences) = &update {
+        validate_ocr_preferences(preferences)?;
+    }
     let reader = maintenance.admit_reader()?;
     let path = DatabasePath(path.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
@@ -179,18 +403,49 @@ pub async fn ocr_available_engines(
 ) -> Result<Vec<OcrEngineInfo>, String> {
     let reader = maintenance.admit_reader()?;
     let path = DatabasePath(path.0.clone());
-    let preferences = tauri::async_runtime::spawn_blocking(move || {
+    let (preferences, ai_vision_probe) = tauri::async_runtime::spawn_blocking(move || {
         let _reader = reader;
         let connection = crate::vocabulary::open(&path)?;
-        lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())
+        let preferences =
+            lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())?;
+        let ai_probe = match credentials(&path) {
+            Ok(store) => resolve_ai_vision_target(
+                &connection,
+                store.as_ref(),
+                preferences.ai_vision.profile_id.as_deref(),
+                &preferences.ai_vision.model_override,
+            )
+            .map(|_| ())
+            .map_err(|err| err.message),
+            Err(error) => Err(error),
+        };
+        Ok::<_, String>((preferences, ai_probe))
     })
     .await
     .map_err(|error| format!("OCR capability probe failed: {error}"))??;
-    Ok(manager.available_engines(&preferences))
+
+    let mut engines = manager.available_engines(&preferences);
+    if let Some(ai_engine) = engines
+        .iter_mut()
+        .find(|item| item.engine_id == OcrEngineId::AiVision)
+    {
+        match ai_vision_probe {
+            Ok(()) => {
+                ai_engine.status = OcrEngineStatus::Ready;
+                ai_engine.reason = None;
+            }
+            Err(reason) => {
+                ai_engine.status = OcrEngineStatus::NeedConfig;
+                ai_engine.reason = Some(reason);
+            }
+        }
+    }
+    Ok(engines)
 }
 
 #[tauri::command]
 pub async fn ocr_recognize(
+    app: tauri::AppHandle,
     path: State<'_, DatabasePath>,
     maintenance: State<'_, MaintenanceCoordinator>,
     manager: State<'_, OcrManager>,
@@ -199,10 +454,10 @@ pub async fn ocr_recognize(
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
-    let path = DatabasePath(path.0.clone());
+    let db_path = DatabasePath(path.0.clone());
     let preferences = tauri::async_runtime::spawn_blocking(move || {
         let _reader = reader;
-        let connection = crate::vocabulary::open(&path)?;
+        let connection = crate::vocabulary::open(&db_path)?;
         lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())
     })
     .await
@@ -216,15 +471,82 @@ pub async fn ocr_recognize(
         )
     })?;
 
-    recognize_with_manager(
-        &manager,
+    let engine_id = request.engine_id.unwrap_or(preferences.active_engine);
+    if engine_id == OcrEngineId::AiVision {
+        return match run_ai_vision(
+            &app,
+            path.inner(),
+            maintenance.inner(),
+            manager.inner(),
+            &preferences,
+            &request,
+            &image,
+        )
+        .await
+        {
+            Ok(result) => Ok(OcrRecognizeResponse::Result(result)),
+            Err(primary_error) => {
+                try_offline_fallback(
+                    manager.inner(),
+                    &preferences,
+                    request.request_id,
+                    OcrEngineId::AiVision,
+                    primary_error,
+                    image,
+                    OcrEngineId::platform_default(),
+                )
+                .await
+            }
+        };
+    }
+
+    recognize_non_ai_engine(
+        manager.inner(),
         &preferences,
         request.request_id,
-        request.engine_id,
+        engine_id,
         image,
         OcrEngineId::platform_default(),
     )
     .await
+}
+
+#[tauri::command]
+pub async fn ocr_test_ai_vision(
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+    request: OcrTestAiVisionRequest,
+) -> Result<AiVisionTestResult, OcrError> {
+    let timeout_seconds = request.timeout_seconds.unwrap_or(30);
+    if !(1..=180).contains(&timeout_seconds) {
+        return Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            "AI vision timeout must be between 1 and 180 seconds",
+        ));
+    }
+    let reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let db_path = DatabasePath(path.0.clone());
+    let target = tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
+        let connection = crate::vocabulary::open(&db_path)
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+        let store = credentials(&db_path)
+            .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
+        resolve_ai_vision_target(
+            &connection,
+            store.as_ref(),
+            Some(&request.profile_id),
+            &request.model_override,
+        )
+    })
+    .await
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
+
+    let provider = OpenAiCompatibleProvider::new(target.base_url, target.api_key)
+        .with_timeout(Duration::from_secs(u64::from(timeout_seconds)));
+    test_vision_capability(&provider, &target.model, target.host).await
 }
 
 #[tauri::command]
@@ -257,11 +579,11 @@ mod tests {
 
         // Disabled by default: returns ModelMissing directly.
         let default_prefs = OcrPreferences::default();
-        let err = recognize_with_manager(
+        let err = recognize_non_ai_engine(
             &manager,
             &default_prefs,
             1,
-            Some(OcrEngineId::OnnxLocal),
+            OcrEngineId::OnnxLocal,
             image.clone(),
             OcrEngineId::WebWorker,
         )
@@ -272,11 +594,11 @@ mod tests {
         // Opt-in enabled: falls back one-way to WebWorker with fallback_from metadata.
         let mut opt_in_prefs = OcrPreferences::default();
         opt_in_prefs.auto_fallback_to_local = true;
-        let response = recognize_with_manager(
+        let response = recognize_non_ai_engine(
             &manager,
             &opt_in_prefs,
             2,
-            Some(OcrEngineId::OnnxLocal),
+            OcrEngineId::OnnxLocal,
             image.clone(),
             OcrEngineId::WebWorker,
         )
@@ -303,11 +625,11 @@ mod tests {
         // AppleVision on non-macOS fails with Unconfigured and NEVER falls back.
         #[cfg(not(target_os = "macos"))]
         {
-            let err = recognize_with_manager(
+            let err = recognize_non_ai_engine(
                 &manager,
                 &opt_in_prefs,
                 3,
-                Some(OcrEngineId::AppleVision),
+                OcrEngineId::AppleVision,
                 image,
                 OcrEngineId::WebWorker,
             )

@@ -221,6 +221,7 @@ pub fn run() {
             ocr::commands::ocr_settings,
             ocr::commands::ocr_available_engines,
             ocr::commands::ocr_recognize,
+            ocr::commands::ocr_test_ai_vision,
             ocr::commands::ocr_cancel,
             ocr::commands::ocr_clear_cache,
             ocr::commands::ocr_open_screen_recording_settings,

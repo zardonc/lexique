@@ -337,6 +337,7 @@ fn recognize_blocking(
     Ok(OcrProviderOutput {
         text: recognized.text,
         confidence: recognized.confidence,
+        truncated: false,
     })
 }
 
