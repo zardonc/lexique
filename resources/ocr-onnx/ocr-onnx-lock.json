@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "min_app_version": "0.1.0-beta.4",
+  "runtimes": {
+    "windows-x64": {
+      "id": "onnxruntime-windows-x64",
+      "platform": "windows-x64",
+      "version": "1.23.2",
+      "upstream_tag": "v1.23.2",
+      "upstream_commit": "a83fc4d58cb48eb68890dd689f94f28288cf2278",
+      "archive_name": "onnxruntime-win-x64-1.23.2.zip",
+      "library_name": "onnxruntime.dll",
+      "size": 78127794,
+      "sha256": "0b38df9af21834e41e73d602d90db5cb06dbd1ca618948b8f1d66d607ac9f3cd",
+      "urls": [
+        "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-win-x64-1.23.2.zip"
+      ],
+      "license": {
+        "spdx": "MIT",
+        "files": [
+          "licenses/onnxruntime-LICENSE.txt",
+          "licenses/ATTRIBUTION.md"
+        ]
+      }
+    },
+    "macos-arm64": {
+      "id": "onnxruntime-macos-arm64",
+      "platform": "macos-arm64",
+      "version": "1.23.2",
+      "upstream_tag": "v1.23.2",
+      "upstream_commit": "a83fc4d58cb48eb68890dd689f94f28288cf2278",
+      "archive_name": "onnxruntime-osx-arm64-1.23.2.tgz",
+      "library_name": "libonnxruntime.dylib",
+      "size": 9999931,
+      "sha256": "b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856",
+      "urls": [
+        "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-arm64-1.23.2.tgz"
+      ],
+      "license": {
+        "spdx": "MIT",
+        "files": [
+          "licenses/onnxruntime-LICENSE.txt",
+          "licenses/ATTRIBUTION.md"
+        ]
+      }
+    },
+    "macos-x64": {
+      "id": "onnxruntime-macos-x64",
+      "platform": "macos-x64",
+      "version": "1.23.2",
+      "upstream_tag": "v1.23.2",
+      "upstream_commit": "a83fc4d58cb48eb68890dd689f94f28288cf2278",
+      "archive_name": "onnxruntime-osx-x86_64-1.23.2.tgz",
+      "library_name": "libonnxruntime.dylib",
+      "size": 11676322,
+      "sha256": "d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6",
+      "urls": [
+        "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-x86_64-1.23.2.tgz"
+      ],
+      "license": {
+        "spdx": "MIT",
+        "files": [
+          "licenses/onnxruntime-LICENSE.txt",
+          "licenses/ATTRIBUTION.md"
+        ]
+      }
+    }
+  },
+  "packs": {
+    "rapidocr-latin-mobile": {
+      "id": "rapidocr-latin-mobile",
+      "tier": "mobile",
+      "language": "latin",
+      "version": "1.0.0",
+      "upstream_release": "RapidOCR v3.10.0",
+      "upstream_commit": "38ed48d802cfb9f91d24153258427beef2b3d50c",
+      "license": {
+        "spdx": "Apache-2.0",
+        "files": [
+          "licenses/rapidocr-LICENSE.txt",
+          "licenses/paddleocr-LICENSE.txt",
+          "licenses/ATTRIBUTION.md"
+        ]
+      },
+      "files": {
+        "det.onnx": {
+          "upstream_name": "ch_PP-OCRv4_det_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.onnx",
+          "sha256": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
+        },
+        "cls.onnx": {
+          "upstream_name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+          "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c",
+          "optional": true
+        },
+        "rec.onnx": {
+          "upstream_name": "latin_PP-OCRv5_rec_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+          "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
+        },
+        "keys.txt": {
+          "upstream_name": "ppocrv5_latin_dict.txt",
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/5cf92330404ea5860077b488557bdce2268e980e/ppocr/utils/dict/ppocrv5_latin_dict.txt",
+          "size": 2616,
+          "sha256": "ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff"
+        }
+      }
+    },
+    "rapidocr-ch-mobile": {
+      "id": "rapidocr-ch-mobile",
+      "tier": "mobile",
+      "language": "ch",
+      "version": "1.0.0",
+      "upstream_release": "RapidOCR v3.10.0",
+      "upstream_commit": "38ed48d802cfb9f91d24153258427beef2b3d50c",
+      "license": {
+        "spdx": "Apache-2.0",
+        "files": [
+          "licenses/rapidocr-LICENSE.txt",
+          "licenses/paddleocr-LICENSE.txt",
+          "licenses/ATTRIBUTION.md"
+        ]
+      },
+      "files": {
+        "det.onnx": {
+          "upstream_name": "ch_PP-OCRv4_det_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.onnx",
+          "sha256": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
+        },
+        "cls.onnx": {
+          "upstream_name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+          "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c",
+          "optional": true
+        },
+        "rec.onnx": {
+          "upstream_name": "ch_PP-OCRv4_rec_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/rec/ch_PP-OCRv4_rec_mobile.onnx",
+          "sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b"
+        },
+        "keys.txt": {
+          "upstream_name": "ppocr_keys_v1.txt",
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/5cf92330404ea5860077b488557bdce2268e980e/ppocr/utils/ppocr_keys_v1.txt",
+          "size": 26250,
+          "sha256": "a1c84d9bdb9ab29043c58896224d32941783eb821629618416dcb08f12886492"
+        }
+      }
+    },
+    "paddleocr-latin-server": {
+      "id": "paddleocr-latin-server",
+      "tier": "server",
+      "language": "latin",
+      "version": "1.0.0",
+      "upstream_release": "RapidOCR v3.10.0 / PaddleOCR PP-OCRv5",
+      "upstream_commit": "38ed48d802cfb9f91d24153258427beef2b3d50c",
+      "license": {
+        "spdx": "Apache-2.0",
+        "files": [
+          "licenses/rapidocr-LICENSE.txt",
+          "licenses/paddleocr-LICENSE.txt",
+          "licenses/ATTRIBUTION.md"
+        ]
+      },
+      "files": {
+        "det.onnx": {
+          "upstream_name": "ch_PP-OCRv5_det_server.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+          "sha256": "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad"
+        },
+        "cls.onnx": {
+          "upstream_name": "ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "sha256": "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7",
+          "optional": true
+        },
+        "rec.onnx": {
+          "upstream_name": "latin_PP-OCRv5_rec_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+          "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
+        },
+        "keys.txt": {
+          "upstream_name": "ppocrv5_latin_dict.txt",
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/5cf92330404ea5860077b488557bdce2268e980e/ppocr/utils/dict/ppocrv5_latin_dict.txt",
+          "size": 2616,
+          "sha256": "ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff"
+        }
+      }
+    },
+    "paddleocr-ch-server": {
+      "id": "paddleocr-ch-server",
+      "tier": "server",
+      "language": "ch",
+      "version": "1.0.0",
+      "upstream_release": "RapidOCR v3.10.0 / PaddleOCR PP-OCRv5",
+      "upstream_commit": "38ed48d802cfb9f91d24153258427beef2b3d50c",
+      "license": {
+        "spdx": "Apache-2.0",
+        "files": [
+          "licenses/rapidocr-LICENSE.txt",
+          "licenses/paddleocr-LICENSE.txt",
+          "licenses/ATTRIBUTION.md"
+        ]
+      },
+      "files": {
+        "det.onnx": {
+          "upstream_name": "ch_PP-OCRv5_det_server.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+          "sha256": "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad"
+        },
+        "cls.onnx": {
+          "upstream_name": "ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "sha256": "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7",
+          "optional": true
+        },
+        "rec.onnx": {
+          "upstream_name": "ch_PP-OCRv5_rec_server.onnx",
+          "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx",
+          "sha256": "e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a"
+        },
+        "keys.txt": {
+          "upstream_name": "ppocrv5_dict.txt",
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/5cf92330404ea5860077b488557bdce2268e980e/ppocr/utils/dict/ppocrv5_dict.txt",
+          "size": 74012,
+          "sha256": "d1979e9f794c464c0d2e0b70a7fe14dd978e9dc644c0e71f14158cdf8342af1b"
+        }
+      }
+    }
+  }
+}
