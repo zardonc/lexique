@@ -62,7 +62,8 @@ class NativeFixture {
       review_batch_status: null, speech_retry_missing: 1, review_cancel_batch: null,
       selection_cancel: null, selection_shortcut: { shortcut: 'Ctrl+Alt+Shift+D', registered: true, error: null },
       ocr_locale: null, ocr_shortcut: { shortcut: 'Ctrl+Alt+Shift+O', registered: true, error: null },
-      ocr_cancel: null, ocr_clear_cache: null,
+      ocr_cancel: null, ocr_clear_cache: null, ocr_onnx_cancel_download: null,
+      ocr_onnx_status: this.defaultOnnxStatus(),
       ocr_settings: {
         active_engine: 'web_worker', auto_fallback_to_local: false, merge_line_breaks: false,
         web_worker: { languages: 'fra+eng', upscale_small_images: true, auto_invert_dark: true, adaptive_threshold: false, psm_mode: 'auto', idle_timeout_minutes: 10 },
@@ -79,6 +80,19 @@ class NativeFixture {
         { engine_id: 'ai_vision', supported: true, status: 'need_config', reason: 'AI Vision OCR is not configured' },
       ],
       review_progress: { revision: 0, card: { phase: 'new', memory: null, last_review_at: null, due_at: null } } };
+  }
+  private defaultOnnxStatus() {
+    const empty = { installed_version: null, available_version: null, update_available: false, size: null, download_available: false };
+    return {
+      platform: 'windows-x64', manifest_version: null, manifest_cached: false,
+      runtime: { id: 'onnxruntime-windows-x64', kind: 'runtime', tier: null, language: null, ...empty },
+      packs: [
+        { id: 'rapidocr-latin-mobile', kind: 'pack', tier: 'mobile', language: 'latin', ...empty },
+        { id: 'rapidocr-ch-mobile', kind: 'pack', tier: 'mobile', language: 'ch', ...empty },
+        { id: 'paddleocr-latin-server', kind: 'pack', tier: 'server', language: 'latin', ...empty },
+        { id: 'paddleocr-ch-server', kind: 'pack', tier: 'server', language: 'ch', ...empty },
+      ],
+    };
   }
   private emit(event: string, payload: unknown = null) {
     if (event === 'selection-input' && payload && typeof payload === 'object' && (payload as { kind?: string }).kind === 'image') {

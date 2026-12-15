@@ -16,6 +16,8 @@ fn main() {
     )
     .expect("Native Desktop OAuth build configuration could not be staged");
     println!("cargo:rerun-if-env-changed=LEXIQUE_SPEECH_PACK_SHA256");
+    println!("cargo:rerun-if-env-changed=LEXIQUE_OCR_MANIFEST_URLS");
+    println!("cargo:rerun-if-env-changed=LEXIQUE_OCR_RUNTIME_SHA256");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         // Library test hosts use the same Common Controls v6 APIs as the desktop binary.
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
@@ -200,6 +202,12 @@ fn main() {
             "ocr_recognize",
             "ocr_cancel",
             "ocr_clear_cache",
+            "ocr_onnx_status",
+            "ocr_onnx_check_updates",
+            "ocr_onnx_download",
+            "ocr_onnx_cancel_download",
+            "ocr_onnx_import_zip",
+            "ocr_onnx_delete",
             "ocr_capture",
             "ocr_locale",
             "ocr_screen",

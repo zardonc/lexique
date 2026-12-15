@@ -1,7 +1,10 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { z } from 'zod';
+import { ocrModelRuntime } from './ocr-models';
 import { ocrImageSchema, selectionText } from './selection';
 import { errorMessage } from './vocabulary';
+
+export * from './ocr-models';
 
 const requestIdSchema = z.number().int().positive().safe();
 
@@ -165,6 +168,7 @@ export function postprocessWebWorkerText(raw: string, mergeLineBreaks: boolean):
 }
 
 export const ocrRuntime = {
+  ...ocrModelRuntime,
   async ocrSettings(update?: OcrPreferences): Promise<OcrPreferences | null> {
     if (!isTauri()) return null;
     const payload = update === undefined ? null : ocrPreferencesSchema.parse(update);

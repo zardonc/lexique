@@ -7,6 +7,7 @@ import {
   ocrEngineNames, ocrEngineStatuses, ocrSettingsMessages,
   webWorkerLanguageLabels, webWorkerPsmLabels,
 } from './ocr-content';
+import { OnnxModelFieldset } from './onnx-model-settings';
 import type { OcrEngineId, OcrEngineInfo, OcrPreferences, WebWorkerLanguage, WebWorkerPsmMode } from './platform/ocr';
 import type { RuntimeAdapter } from './platform/runtime';
 import { errorMessage } from './platform/vocabulary';
@@ -52,12 +53,10 @@ function WebWorkerFieldset({ prefs, locale, disabled, onChange }: {
   </fieldset>;
 }
 
-export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
-  const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
-  const notify = useToast();
+function useOcrSettingsState(runtime: RuntimeAdapter, failurePrefix: string) {
   const [prefs, setPrefs] = useState<OcrPreferences | null | undefined>(undefined);
   const [engines, setEngines] = useState<readonly OcrEngineInfo[]>([]);
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -65,9 +64,24 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
       if (!active) return;
       setPrefs(loaded);
       setEngines((available ?? []).filter((engine) => engine.supported));
-    }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
+    }).catch((cause: unknown) => { if (active) setError(`${failurePrefix}${errorMessage(cause)}`); });
     return () => { active = false; };
-  }, [runtime, text.failure]);
+  }, [runtime, failurePrefix]);
+
+  async function refresh() {
+    const [loaded, available] = await Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines()]);
+    if (loaded) setPrefs(loaded);
+    if (available) setEngines(available.filter((engine) => engine.supported));
+  }
+
+  return { prefs, setPrefs, engines, error, setError, refresh };
+}
+
+export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
+  const notify = useToast();
+  const { prefs, setPrefs, engines, error, setError, refresh } = useOcrSettingsState(runtime, text.failure);
+  const [busy, setBusy] = useState(false);
 
   if (prefs === null) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p>{text.preview}</p></section>;
   if (!prefs) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p role="status">{error || text.loading}</p></section>;
@@ -79,8 +93,7 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
       const next = await runtime.ocrSettings(prefs);
       if (!next) throw new Error(text.preview);
       setPrefs(next);
-      const refreshed = await runtime.ocrAvailableEngines();
-      if (refreshed) setEngines(refreshed.filter((engine) => engine.supported));
+      await refresh();
       notify(text.saved);
     } catch (cause: unknown) { setError(`${text.failure}${errorMessage(cause)}`); }
     finally { setBusy(false); }
@@ -102,6 +115,8 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
     <p>{text.mergeHint}</p>
     <WebWorkerFieldset prefs={prefs} locale={locale} disabled={busy}
       onChange={(web_worker) => setPrefs({ ...prefs, web_worker })} />
+    <OnnxModelFieldset runtime={runtime} locale={locale} prefs={prefs} disabled={busy}
+      onChange={(onnx_local) => setPrefs({ ...prefs, onnx_local })} onModelsChanged={refresh} />
     <div className="actions"><Button disabled={busy} onClick={() => void save()}>{text.save}</Button></div>
     {error && <p role="alert">{error}</p>}
   </section>;

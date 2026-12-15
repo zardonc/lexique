@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-onnx-download"
+description = "Enables the ocr_onnx_download command without any pre-configured scope."
+commands.allow = ["ocr_onnx_download"]
+
+[[permission]]
+identifier = "deny-ocr-onnx-download"
+description = "Denies the ocr_onnx_download command without any pre-configured scope."
+commands.deny = ["ocr_onnx_download"]

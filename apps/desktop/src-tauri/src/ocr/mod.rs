@@ -8,6 +8,7 @@ use crate::selection::{self, SelectionError, SelectionEvent};
 
 pub mod commands;
 pub mod manager;
+pub mod model_manager;
 pub mod postprocess;
 pub mod preprocess;
 
