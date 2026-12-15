@@ -145,6 +145,7 @@ pub fn run() {
         .manage(translation_commands::TranslationOperation::default())
         .manage(ocr_capture::CaptureState::default())
         .manage(ocr::manager::OcrManager::default())
+        .manage(ocr::model_manager::OcrModelDownloads::default())
         .manage(startup::StartupState::new(startup::unavailable(
             "Learning initialization has not completed",
         )))
@@ -225,6 +226,12 @@ pub fn run() {
             ocr::commands::ocr_cancel,
             ocr::commands::ocr_clear_cache,
             ocr::commands::ocr_open_screen_recording_settings,
+            ocr::commands::ocr_onnx_status,
+            ocr::commands::ocr_onnx_check_updates,
+            ocr::commands::ocr_onnx_download,
+            ocr::commands::ocr_onnx_cancel_download,
+            ocr::commands::ocr_onnx_import_zip,
+            ocr::commands::ocr_onnx_delete,
             ocr_capture::ocr_capture,
             ocr_capture::ocr_locale,
             ocr_capture::ocr_screen,
@@ -302,6 +309,9 @@ pub fn run() {
         .expect("Lexique could not start; check native initialization errors")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(downloads) = app.try_state::<ocr::model_manager::OcrModelDownloads>() {
+                    downloads.cancel(None);
+                }
                 if let Some(manager) = app.try_state::<ocr::manager::OcrManager>() {
                     manager.clear_cache();
                 }

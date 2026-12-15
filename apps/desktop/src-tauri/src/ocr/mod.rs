@@ -10,6 +10,7 @@ pub mod ai_vision;
 pub mod apple_vision;
 pub mod commands;
 pub mod manager;
+pub mod model_manager;
 pub mod postprocess;
 pub mod preprocess;
 
