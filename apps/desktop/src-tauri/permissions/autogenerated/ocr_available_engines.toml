@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-available-engines"
+description = "Enables the ocr_available_engines command without any pre-configured scope."
+commands.allow = ["ocr_available_engines"]
+
+[[permission]]
+identifier = "deny-ocr-available-engines"
+description = "Denies the ocr_available_engines command without any pre-configured scope."
+commands.deny = ["ocr_available_engines"]

@@ -29,6 +29,7 @@ serde.workspace = true
 serde_json = "1"
 reqwest = { version = "=0.13.5", default-features = false, features = ["native-tls", "json", "stream", "system-proxy"] }
 tokio = { version = "1", features = ["rt", "sync", "time", "net", "io-util", "macros"] }
+tokio-util = { version = "=0.7.20", default-features = false }
 cap-std = "4.0.3"
 cap-primitives = "4.0.3"
 cap-fs-ext = "=4.0.3"
