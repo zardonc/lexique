@@ -11,6 +11,8 @@ pub(crate) mod google_drive;
 mod interface;
 mod recent_lookups;
 use recent_lookups::dictionary_recent_lookups;
+mod ai_provider_commands;
+mod llm;
 mod translation_commands;
 #[cfg(windows)]
 mod translation_credentials;
@@ -234,6 +236,9 @@ pub fn run() {
             translation_commands::translation_execute,
             translation_commands::translation_cancel,
             translation_commands::translation_test_connection,
+            ai_provider_commands::ai_provider_settings,
+            ai_provider_commands::ai_provider_clear_key,
+            ai_provider_commands::ai_provider_test_text,
             conjugation_block_order,
             vocabulary_find,
             vocabulary_list,

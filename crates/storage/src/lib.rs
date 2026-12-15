@@ -41,6 +41,8 @@ mod recent_lookups;
 pub use recent_lookups::*;
 mod translation;
 pub use translation::*;
+mod ai_providers;
+pub use ai_providers::*;
 mod ocr;
 pub use ocr::*;
 mod review;
@@ -84,7 +86,7 @@ const LEARNING_ROWS: &str = "SELECT 1 FROM vocabulary UNION ALL SELECT 1 FROM sa
      UNION ALL SELECT 1 FROM grammar_exchange_identities
      UNION ALL SELECT 1 FROM record_categories UNION ALL SELECT 1 FROM retained_review_usage
      UNION ALL SELECT 1 FROM deleted_grammar_operations
-     UNION ALL SELECT 1 FROM app_metadata WHERE key NOT IN (?1, ?2) LIMIT 1";
+     UNION ALL SELECT 1 FROM app_metadata WHERE key NOT IN (?1, ?2, ?3) LIMIT 1";
 
 /// Checks storage before learning workers start; the schema version alone cannot prove health.
 pub fn validate_learning_database(connection: &Connection) -> Result<(), StorageError> {

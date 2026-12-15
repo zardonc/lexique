@@ -6,8 +6,8 @@ const configured = { preferences: { active_provider: 'deepl', source_language: '
 declare global { interface Window { translationPlays: number } }
 
 for (const item of [
-  { locale: 'en', source: 'Source text', language: 'Source language', option: 'French', settings: 'Settings', title: 'Services and keys', service: 'OpenAI-compatible' },
-  { locale: 'fr', source: 'Texte source', language: 'Langue source', option: 'Français', settings: 'Réglages', title: 'Services et clés', service: 'Service compatible OpenAI' },
+  { locale: 'en', source: 'Source text', language: 'Source language', option: 'French', settings: 'Settings', title: 'AI & services', service: 'AI model translation' },
+  { locale: 'fr', source: 'Texte source', language: 'Langue source', option: 'Français', settings: 'Réglages', title: 'IA et services', service: 'Traduction par modèle IA' },
 ] as const) {
   test(`${item.locale} translation controls and settings are localized`, async ({ page }) => {
     await nativeFixture(page, { interface_preferences: [{ value: { locale: item.locale, theme: 'neo_ink' } }], translation_settings: [{ value: configured }, { value: configured }] });
@@ -65,7 +65,7 @@ test('browser preview reports translation as native-only', async ({ page }) => {
   await page.getByRole('button', { name: '翻译', exact: true }).click();
   await expect(page.getByText('在线翻译仅在桌面应用中可用')).toBeVisible();
   await openSettings(page, 'services');
-  await expect(page.getByText('在线翻译设置仅在桌面应用中可用。')).toBeVisible();
+  await expect(page.getByText('AI 与在线翻译设置仅在桌面应用中可用。')).toBeVisible();
 });
 
 test('completed translation copies plain text and language changes cancel streaming', async ({ page, context }) => {
@@ -113,35 +113,43 @@ test('disabled provider has a direct save and incomplete configuration is identi
   await page.evaluate(() => window.testNative.emit('selection-input', { kind: 'captured', request: 1, text: 'Bonjour' }));
   await expect(page.getByText('服务未配置')).toBeVisible();
   await openSettings(page, 'services');
-  const services = page.locator('.settings-pane').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
+  const services = page.locator('.settings-pane').filter({ has: page.getByRole('heading', { name: 'AI 与服务' }) });
   await services.getByLabel('当前翻译服务').selectOption('disabled');
   await services.getByRole('button', { name: '保存当前翻译服务' }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_settings' && (call.args?.preferences as { active_provider?: string } | undefined)?.active_provider === 'disabled').length)).toBe(1);
 });
 
-test('both services can be configured and tested while translation is disabled', async ({ page }) => {
+test('both services and shared AI profiles can be configured and tested while translation is disabled', async ({ page }) => {
   const disabled = { ...configured, preferences: { ...configured.preferences, active_provider: 'disabled' } };
-  await nativeFixture(page, { translation_settings: [{ value: disabled }], translation_test_connection: [{ value: { host: 'api-free.deepl.com', elapsed_ms: 42 } }, { value: { host: 'localhost', elapsed_ms: 24 } }] });
+  await nativeFixture(page, {
+    translation_settings: [{ value: disabled }],
+    translation_test_connection: [{ value: { host: 'api-free.deepl.com', elapsed_ms: 42 } }, { value: { host: 'localhost', elapsed_ms: 24 } }],
+    ai_provider_test_text: [{ value: { host: 'localhost', elapsed_ms: 19 } }],
+  });
   await page.goto('/');
   await openSettings(page, 'services');
-  const services = page.locator('section').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
-  await expect(services.getByLabel('服务地址')).toBeVisible();
+  const services = page.locator('section').filter({ has: page.getByRole('heading', { name: 'AI 与服务' }) });
   await expect(services.getByLabel('DeepL 套餐')).toBeVisible();
-  await expect(services.getByRole('button', { name: '测试连接' })).toHaveCount(4);
+  await services.getByRole('button', { name: '新增 AI 配置' }).click();
+  const profileCard = services.locator('[data-testid="ai-provider-profiles"] fieldset').first();
+  await profileCard.getByLabel('配置名称').fill('Local Ollama');
+  await profileCard.getByLabel('服务地址 (Base URL)').fill('http://localhost:1234/v1');
+  await profileCard.getByLabel('默认模型').fill('test-model');
+  await profileCard.getByRole('button', { name: '保存配置' }).click();
+  await profileCard.getByRole('button', { name: '测试连接（文本）' }).click();
+  await expect(services.getByText(/localhost.*19/)).toBeVisible();
   await services.getByRole('group', { name: 'DeepL', exact: true }).getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/api-free\.deepl\.com.*42/)).toBeVisible();
-  await services.getByLabel('服务地址').fill('http://localhost:1234/v1');
-  await services.getByLabel('模型').fill('test-model');
-  await services.getByRole('group', { name: 'OpenAI 兼容服务', exact: true }).getByRole('button', { name: '测试连接' }).click();
+  const aiGroup = services.getByRole('group', { name: 'AI 模型翻译', exact: true });
+  await aiGroup.getByLabel('绑定 AI 配置').selectOption({ label: 'Local Ollama' });
+  await aiGroup.getByLabel('翻译模型覆写（可选）').fill('fast-model');
+  await aiGroup.getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/localhost.*24/)).toBeVisible();
   const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_test_connection').map((call) => call.args));
   expect(calls.map((call) => (call?.preferences as { active_provider: string }).active_provider)).toEqual(['deepl', 'openai_compatible']);
   await services.getByLabel('DeepL 套餐').selectOption('pro');
-  await services.getByLabel('替换 API 密钥').first().fill('fixture:fx');
+  await services.getByRole('group', { name: 'DeepL', exact: true }).getByLabel('替换 API 密钥').fill('fixture:fx');
   await expect(services.getByLabel('DeepL 套餐')).toHaveValue('free');
-  await services.getByLabel('替换 API 密钥').last().fill('other-slot-fixture');
-  await services.getByRole('button', { name: '保存服务设置' }).first().click();
-  await expect(services.getByLabel('替换 API 密钥').last()).toHaveValue('other-slot-fixture');
 });
 
 test('dictionary lookup waits for an explicit valid query', async ({ page }) => {
