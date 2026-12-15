@@ -1,5 +1,45 @@
 # 骨架验证记录
 
+## 多引擎 OCR 与共享 LLM 提供商验收（#261／#271，2026-12-15）
+
+集成分支基线 `feat/multi-engine-ocr-and-shared-llm`（`0c2b6c643448e6898c43554ff1ae14aaa249050d`，
+整合 #262–#270），验收分支 `feat/ocr-271`（补充 `ai-providers`／`ocr-preferences` 同步检查点隔离、
+旧版降级兼容与 ONNX 便携目录搬移回归）；运行环境为 Windows 11 Home x64 `10.0.26300`。
+完整命令、产物校验、忽略项说明与待验清单见 [#271 证据](evidence/issue-271/README.md)与
+[检查记录](evidence/issue-271/checks.json)。
+
+- **共享后端与存储**：`cargo fmt --all -- --check`、`cargo check --locked --workspace`（101.635 s）
+  与独立预编译 `pnpm rust:test:build`（20.151 s）通过。`pnpm test:rust` 首次冷缓存运行因
+  `speech_work` 耗时 42.68 s 触及 60 秒硬限（原因未单独归因）；复跑在 **50.675 秒**通过，
+  **427 项、46 个测试程序与 4 包 doctest 全通过、0 忽略**，保持硬 60 秒执行上限。覆盖 `ai-providers`
+  与 `ocr-preferences` 持久化、旧 `translation-preferences.openai_compatible` 首读无损迁移、
+  学习快照 v6 与云同步检查点／outbox 排除、`preserve_*` 与 `replace_sync_checkpoint` 目标保留、
+  以及 schema 24 与旧 `TranslationPreferences` reader 降级边界。
+- **桌面原生库与 Windows x64 构建**：`cargo test --locked -p lexique-desktop --lib` **378 项通过、
+  0 失败、9 项按用途忽略**（测试执行 57.59 s，含编译 318.831 s），其中 `ocr::`／`llm::`／
+  `translation_store::`／`translation_credentials::` 占 **70 项通过、1 项忽略**（`offline_model_benchmark`
+  需真实本地 ONNX 权重）。覆盖前／后处理、`request_id` 与 `CancellationToken` 取消、1 份原始截图缓存、
+  默认关闭的单向离线降级、共享 `LlmProvider` 与 AI 视觉 SSE／64×32 `OK` PNG 回环测试、腾讯云官方
+  TC3 v3 签名向量与回环错误映射、Windows DPAPI `tencent_ocr`／`ai_provider:<id>` 隔离与旧槽回读、
+  ONNX 清单 ETag／镜像回退／HTTP `Range` 断点续传／SHA-256／路径穿越与符号链接拒绝／原子切换／
+  便携 `Lexique-data/` 目录搬移保持，以及纯 Rust DBNet／`cls`／CTC 解码与 30 秒／10 分钟卸载钩子。
+  `cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml` 编译链接通过（101.556 s），
+  生成 `target/debug/lexique-desktop.exe`（46,713,856 字节）。
+- **Python 打包／基准与前端回归**：经 `uv` 托管 Python 运行 `test_package_ocr_onnx.py`（5 通过，
+  含 `pnpm test:ocr:onnx`）与 `test_bench_onnx_ocr.py`（2 通过）；`pnpm lint`、`pnpm typecheck`、
+  `pnpm build` 全部通过。Playwright Edge 先通过 `e2e/ocr.spec.ts` 5 项冒烟（42.8 s），随后 14 份
+  OCR／翻译／设置／截屏／快捷键／取词用例共 **187 项全部通过、0 失败、0 跳过**（138.771 s），
+  覆盖设置页 9 分组、能力探测裁剪、AI Profile CRUD 与文本测试、OCR 引擎设置与 64×32 测试交互、
+  翻译页轻量引擎／预设一键重识别、流式中止、结构化错误恢复入口、三语、三套主题及窄／宽视口。
+  `pnpm test:docs` 全仓库文档格式与链接检查 0 问题通过。
+
+限制与待验门槛（本轮不宣称通过）：未在本轮执行 `pnpm desktop:portable` release 便携包交互式
+WebView2 多 DPI 截屏／常驻 Web Worker 热耗时实测、真实外部密钥的腾讯云 OCR 与 AI 视觉实网烟测、
+真实 `onnxruntime` v1.23.2 与 RapidOCR／PaddleOCR 权重 ZIP 离线推理及内存回落实测，也未在真实
+macOS 设备上验证 `arm64`／`x64` 编译、`apple_vision`（macOS 12 与 13+ 自动语种检测）、屏幕录制
+权限系统设置直达或 macOS Keychain 槽位；相关清单均已在 [#271 证据](evidence/issue-271/README.md)
+逐项登记。本分支尚未发布。
+
 ## Microsoft Edge 匿名翻译接入（2026-12-13）
 
 运行时源码 `3295581e0e1353a3c1d30f5b52ece2941cbe1db3`，Windows x64。

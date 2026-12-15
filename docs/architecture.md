@@ -1,5 +1,55 @@
 # 架构与开发边界
 
+## 多引擎 OCR 流水线与共享 LLM 提供商（#261–#271）
+
+桌面 `apps/desktop/src-tauri/src/ocr/` 与 `apps/desktop/src-tauri/src/llm/` 建立统一
+`OcrManager`／`OcrProvider` 多引擎 OCR 管线与协议无关的共享 `LlmProvider` 抽象层，详细契约见
+[规格](ocr-llm-redesign-spec.md)、[实施计划](ocr-llm-redesign-plan.md)及
+[ADR 0015](adr/0015-unified-ocr-pipeline-and-shared-llm-provider.md)。
+
+- **统一 OCR 管线（`ocr/`）**：沿用既有 `selection-input` 通道与单调递增 `request_id`，绑定独立
+  `tokio_util::sync::CancellationToken` 防止过期响应覆写；在 Rust 内存中缓存最多 1 份最近框选的
+  原始物理像素 `RgbaImage`（沿用 `4096×4096`／`16 MiB` 上限，不落盘、不写库或日志，在新截屏、
+  取消、清空、离开翻译页、系统取词覆盖或退出时立即释放），支撑翻译页轻量引擎／预设快捷下拉一键
+  重识别而不改写全局默认引擎。提供 5 种引擎：
+  1. `web_worker`（Windows 默认／macOS 离线兜底）：Rust 预处理（小图 2× 放大、20 px 留白、
+     暗色自动反色、灰度／可选二值化）+ 常驻懒加载 Tesseract.js 7.0.0 Worker + 随包 `fra`／`eng`
+     `tessdata_fast` + PSM 6／7 调优与 30 秒切换卸载／10 分钟空闲释放；
+  2. `apple_vision`（macOS 默认）：`#[cfg(target_os = "macos")]` 纯 Rust `objc2-vision` 调用
+     `VNRecognizeTextRequest`（macOS 12 优先语种、macOS 13+ 运行时 `automaticallyDetectsLanguage`、
+     坐标排序与屏幕录制权限系统设置直达引导）；
+  3. `onnx_local`（双平台可选离线）：`ort`（`load-dynamic`）从 `Lexique-data/resources/ocr/runtime/<ver>/`
+     动态加载 CPU `onnxruntime`（默认物理核数一半上限 4，预留 `execution_provider` 位），以纯 Rust
+     DBNet／可选 `cls`／CRNN CTC 管线支持 RapidOCR（mobile）与 PaddleOCR（server）的 `latin`／`ch`
+     模型包；`model_manager.rs` 复用 `cap-std`（`FollowSymlinks::No`）与资源锁管理版本化目录、
+     显式触发 `manifest.json`（ETag 缓存、零启动静默联网）、主／镜像源回退、HTTP `Range` 断点续传、
+     SHA-256／路径穿越／符号链接校验、`active_version` 原子切换与原生本地 ZIP 导入；
+  4. `tencent_cloud`：纯 Rust TC3-HMAC-SHA256 v3 签名调用 `GeneralBasicOCR`／`GeneralAccurateOCR`，
+     JPEG 有界压缩（`< 2 MiB` Base64）与内置 64×32 `OK` PNG 测试；
+  5. `ai_vision`：通过共享 `LlmProvider` 发送多模态请求，支持 4 项预设（纯文本／结构化 Markdown／
+     公式转 LaTeX／表格转 Markdown，仅输出源码且后处理自动跳过合并断行）+ 自定义 Prompt、默认开启
+     SSE 流式（`ocr-stream`、`<think>` 剥离、5,000 字截断与编辑／取消即中止）及 64×32 `OK` PNG
+     视觉测试。
+- **单向离线降级与统一后处理**：失败自动降级默认关闭；主动开启后仅允许 `onnx_local`／`tencent_cloud`／
+  `ai_vision` 可恢复失败时回退至本机默认离线引擎，禁止离线→云端／AI，取消或权限被拒不降级，降级结果
+  携带 `fallback_from` 在翻译页显式徽章提示。后处理统一 `\r\n`→`\n`、去首尾空白、默认保留换行（可选
+  合并孤立断行）及 5,000 Unicode 字符截断。
+- **共享 `LlmProvider` 与多 Profile**：`llm::openai_compatible` 收敛原 `translation_openai.rs`
+  的 literal loopback HTTP 白名单、远端强制 HTTPS、禁止重定向、SSE／JSON 双解析、`<think>` 剥离与
+  超时／体积上限，由在线翻译与 AI 视觉 OCR 共用，并预留 `JsonObject` 结构化输出位（不添加未实现协议
+  桩代码）。设置页调整为 9 项分组（拆分「取词与快捷键」+「OCR」，升级原服务页为「AI 与服务」）。
+- **本机持久化、凭据槽、权限与降级边界**：在 `app_metadata` 新增 `ai-providers` 与 `ocr-preferences`
+  两个本机 JSON 键，不提升 SQLite schema 24、不改动 `LearningSnapshot` v6 与云同步协议；两者排除出
+  `LEARNING_ROWS`、学习快照及云同步检查点／outbox，并在整库恢复（`preserve_ai_providers`／
+  `preserve_ocr_preferences`）与同步检查点替换（`replace_sync_checkpoint`）中保留目标设备配置。
+  首次读取 `ai-providers` 缺失时自动无损迁移既有 `translation-preferences.openai_compatible`，且
+  `TranslationPreferences` 扩展可选 `profile_id`／`model_override` 保持旧 reader 字段兼容。
+  `CredentialStore`（Windows DPAPI + `zeroize`／macOS Keychain）扩展 `tencent_ocr` 与校验前缀槽
+  `ai_provider:<id>`（保留旧 `openai_compatible` 槽回读），前端仅接收状态枚举。新增的 `ai_provider_*`
+  与 `ocr_*` 命令全部登记于 `build.rs` 并仅授予本地 `main` 窗口。旧版二进制打开含新键的库可忽略未知键；
+  在旧版直接调用 `import_learning_snapshot` 沿用与 `dictionary-recent-lookups` 相同的空库或移除本机键前提。
+  自动化验证与待验清单见 [#271 证据](evidence/issue-271/README.md)。
+
 ## 免凭据翻译服务（#255–#259）
 
 桌面 `translation_google` 与 `translation_microsoft` 通过既有翻译 IPC 接入，
@@ -195,7 +245,7 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 - 选词与截屏位于桌面平台适配，复用 `RuntimeAdapter` 的输入校验和查询／导航生命周期。先取得来源应用选择，再切换焦点；快捷键冲突、权限拒绝及不可选来源明确返回状态。图片解码与屏幕坐标验证在平台入口完成，前端不获得任意文件系统或其他应用的持续读取权限。
 - Windows 取词沿焦点控件的 UI Automation 父节点查找 TextPattern，并在读取前确认节点属于捕获时的来源窗口；密码字段拒读。文字捕获先分配请求编号，完成读取后再发送结果，避免 Pending 导航及原文清空破坏应用内选区；截图与 OCR 保留原有 Pending 生命周期。
 - Windows 来源祖先链没有 TextPattern 时，使用同一读取 worker 模拟 Ctrl+C，处理快捷键修饰键并等待新的剪贴板序列号；复制前后校验来源窗口及请求有效性。已知空选区、密码及来源校验失败不进入复制。复制阶段限时 500ms，须在 1,800ms 内完成，外层两秒等待与未结束 worker 的占用保持。复制文字留在系统剪贴板，可能被系统历史／同步记录；不在应用库、日志或应用同步中保存。具体行为及无选区来源的整行复制限制见[取词规格](selection-input.md)。
-- 本地 CPU OCR 在 WebView Worker 中执行识别，使用本地 worker、六份 WASM 核心与完整法语数据；嵌套 worker 通过同源读取及 Blob URL 载入，CSP 仅为本地 worker 允许 `blob:`。原生 PNG／JPEG 解码与截图区域边界先验证，再返回可编辑文字；原文保留前 5,000 个 Unicode 字符，明确查词继续使用现有 1–512 UTF-8 字节入口。取消、新请求及离开页面使旧结果失效；截图和原文不写入用户库、日志或 outbox。固定资源与输入上限见[翻译输入规格](translation-inputs.md)及 [#59 证据](evidence/issue-59/README.md)。
+- 本地与多引擎 OCR 统一经 Rust `OcrManager` 调度（见文首[多引擎 OCR 流水线与共享 LLM 提供商](#多引擎-ocr-流水线与共享-llm-提供商261271)）：默认 Windows 离线路径在常驻懒加载 WebView Worker 中运行 Tesseract.js 7.0.0（六份内嵌 WASM 核心 + 随包 `fra`／`eng` `tessdata_fast`），消费 Rust 预处理图像并通过同源读取与 Blob URL 载入嵌套 worker（CSP 仅为本地 worker 允许 `blob:`）；macOS 默认路由至纯 Rust `objc2-vision` Apple Vision；可选路径涵盖本地 ONNX（`ort` 动态加载）、腾讯云 OCR 与共享 `LlmProvider` 驱动的 AI 视觉识别。原生 PNG／JPEG 解码与截图区域边界先验证，再返回可编辑文字；原文保留前 5,000 个 Unicode 字符，明确查词继续使用现有 1–512 UTF-8 字节入口。取消、新请求及离开页面使旧结果失效；截图和原文不写入用户库、日志或 outbox。固定资源与输入上限见[翻译输入规格](translation-inputs.md)、[#59 证据](evidence/issue-59/README.md)及 [#271 证据](evidence/issue-271/README.md)。
 - 词频沿用资源与学习数据分离：受限 `frequency_lookup` 接受最多 100 个无控制字符、1–512 UTF-8 字节词头；平台解析固定 `frequency/frequency.sqlite3`，每批只校验并打开一个只读内存快照。按 `(NFC(lemme),cgram)` 去重合计，保留缺失／冲突及可靠原形要求；前端严格校验请求身份、数值与来源并只读取当前页／详情。资源及派生颜色不进入用户库或 outbox，不覆写摘要、笔记、卡片、FSRS 或音频，见[词频规格](word-frequency-colors.md)及 [#57](evidence/issue-57/README.md)。
 - WPM 偏好继续由现有语音设置边界保存到 `app_metadata`，目标 JSON 为声线与整数 `wpm`，范围 80–240、步长 20、默认 180。已有 normal／slow 分别读取为 180／100，旧声线兼容保留，损坏内容仍失败。播放换算按已知声线基准统一处理，速度不是合成规格或内容版本；未知旧声线使用明确的近似默认基准，详见[语音偏好](speech-preferences.md)。
 

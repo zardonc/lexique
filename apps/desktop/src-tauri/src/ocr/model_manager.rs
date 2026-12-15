@@ -3033,4 +3033,100 @@ mod tests {
 
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn portable_directory_move_preserves_installed_onnx_runtime_and_packs() {
+        let root_a = test_temp_dir("portable-move-a");
+        let root_b = test_temp_dir("portable-move-b");
+        std::fs::remove_dir_all(&root_b).unwrap();
+
+        let db_a = test_database(&root_a);
+        let platform = current_platform().unwrap();
+        let rt_zip = valid_runtime_zip(platform, b"rt-portable-v1");
+        let pack_zip = valid_latin_pack_zip(b"pack-portable-v1");
+        let ocr_dir_a = open_ocr_resources_dir(&db_a).unwrap();
+
+        let manifest = make_manifest(
+            platform,
+            "1.23.2",
+            &rt_zip,
+            vec!["https://example.invalid/rt.zip".into()],
+            "1.0.0",
+            &pack_zip,
+            vec!["https://example.invalid/pack.zip".into()],
+        );
+        write_manifest_cache(
+            &ocr_dir_a,
+            &ManifestCache {
+                etag: None,
+                manifest,
+            },
+        )
+        .unwrap();
+
+        let manager = OcrManager::default();
+        let rt_path = root_a.join("rt.zip");
+        std::fs::write(&rt_path, &rt_zip).unwrap();
+        import_local_zip(
+            &db_a,
+            &manager,
+            OcrOnnxItemKind::Runtime,
+            &runtime_id_for_platform(platform).unwrap(),
+            &rt_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+
+        let pack_path = root_a.join("pack.zip");
+        std::fs::write(&pack_path, &pack_zip).unwrap();
+        import_local_zip(
+            &db_a,
+            &manager,
+            OcrOnnxItemKind::Pack,
+            "rapidocr-latin-mobile",
+            &pack_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+        drop(ocr_dir_a);
+
+        // Move the entire portable directory to a brand-new location.
+        std::fs::rename(&root_a, &root_b).unwrap();
+        let db_b = if cfg!(windows) {
+            root_b.join("Lexique-data/data/lexique.sqlite3")
+        } else {
+            root_b.join("app-data/lexique.sqlite3")
+        };
+
+        let db_path_b = crate::vocabulary::DatabasePath(db_b.clone());
+        let conn_b = crate::vocabulary::open(&db_path_b).unwrap();
+        let prefs_b = lexique_storage::ocr_preferences(&conn_b).unwrap();
+        let status_b = local_status(&db_b, &prefs_b).unwrap();
+        assert_eq!(
+            status_b.runtime.installed_version.as_deref(),
+            Some("1.23.2")
+        );
+        assert_eq!(
+            status_b
+                .packs
+                .iter()
+                .find(|p| p.id == "rapidocr-latin-mobile")
+                .unwrap()
+                .installed_version
+                .as_deref(),
+            Some("1.0.0")
+        );
+        assert!(is_active_onnx_ready_on_disk(&db_b, &prefs_b));
+        let resolved_rt = resolve_active_runtime(&db_b, &prefs_b).unwrap();
+        let resolved_pack = resolve_active_pack(&db_b, &prefs_b).unwrap();
+        assert!(resolved_rt.starts_with(&root_b));
+        assert!(resolved_pack.starts_with(&root_b));
+        assert!(resolved_rt.is_file());
+        assert!(resolved_pack.is_dir());
+
+        drop(conn_b);
+        std::fs::remove_dir_all(root_b).unwrap();
+    }
 }
