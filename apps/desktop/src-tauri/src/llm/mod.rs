@@ -53,7 +53,16 @@ pub(crate) enum LlmRole {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LlmContentPart {
     Text(String),
-    ImageDataUrl(String),
+    ImageDataUrl { url: String, detail: Option<String> },
+}
+
+impl LlmContentPart {
+    pub(crate) fn image_data_url_high(url: impl Into<String>) -> Self {
+        Self::ImageDataUrl {
+            url: url.into(),
+            detail: Some("high".into()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +86,6 @@ impl LlmMessage {
         }
     }
 
-    #[allow(dead_code)]
     pub(crate) fn user_parts(parts: Vec<LlmContentPart>) -> Self {
         Self {
             role: LlmRole::User,
@@ -116,6 +124,7 @@ pub(crate) enum LlmError {
     InvalidRequest,
     AuthFailed,
     QuotaOrRateLimited,
+    Timeout,
     NetworkOrTimeout,
     InvalidResponse,
     Cancelled,
@@ -129,7 +138,7 @@ impl LlmError {
             Self::InvalidRequest => "invalid_request",
             Self::AuthFailed => "auth_failed",
             Self::QuotaOrRateLimited => "quota_or_rate_limited",
-            Self::NetworkOrTimeout => "network_or_timeout",
+            Self::Timeout | Self::NetworkOrTimeout => "network_or_timeout",
             Self::InvalidResponse => "invalid_response",
             Self::Cancelled => "cancelled",
         }
