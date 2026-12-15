@@ -1,6 +1,6 @@
 # 产品基线
 
-更新：2026-12-05。来源：原需求整合版、产品设计说明与用户确认。以下区别已确认需求、工程选择和实际实现；本文件不将历史演示当作技术验证。
+更新：2026-12-15。来源：原需求整合版、产品设计说明与用户确认。以下区别已确认需求、工程选择和实际实现；本文件不将历史演示当作技术验证。
 
 ## 已确认方向
 
@@ -30,9 +30,9 @@
 | 笔记 | 生词与语法、分类、导入导出、权威语料词频颜色标记 | M1 生词记录及 Lexique 3.83 词频保持；独立语法笔记、共享多分类、明确保存、批量归类、搜索排序及重启恢复已接入；CSV、Markdown 与 ZIP 导入导出已接入，预览与原子提交保留学习进度 |
 | 闪卡 | FSRS 与跨端一致的进度快照 | 生词双卡与语法文字问答卡共用 Windows M2 队列、额度、评分、一级撤销、暂停及重启恢复；#24 有界队列／选定音频优化保持，浏览器持久复习未接入 |
 | 主题 | 分级、主题、自定义或 AI 生成词汇 | 侧栏保留灰色禁用入口，尚未实现 |
-| 翻译 | 应用内／其他应用选词、屏幕区域／图片 OCR 后查词；中英法互译，普通服务与 OpenAI 兼容 AI 分开接入 | Windows x64 系统选词与屏幕 OCR 进入可编辑原文，保留前 5,000 字；微软、Google、DeepL 与 OpenAI 兼容在线翻译已接入，默认未启用；翻译页提供五项快捷切换，设置页提供独立连接测试 |
+| 翻译 | 应用内／其他应用选词、屏幕区域 OCR（多引擎）后查词；中英法互译，普通服务与共享 AI 提供商分开接入 | Windows x64 系统选词与统一 `OcrManager` 多引擎屏幕 OCR 进入可编辑原文，保留前 5,000 字；默认常驻 Web Worker 随包 `fra + eng` + Rust 预处理（macOS 代码已接 Apple Vision），另支持可选本地 ONNX（RapidOCR／PaddleOCR `latin`／`ch` 按需包）、腾讯云 OCR 与共享 AI 视觉预设／SSE 流式，翻译页支持快捷重识别与五项在线翻译切换（微软、Google、DeepL、AI，默认未启用） |
 | 练习 | 动词变位听写、句子听写；建议后续交付 | 侧栏保留灰色禁用入口，尚未实现 |
-| 设置 | 使用偏好、80–240 WPM 朗读速度、额外资源、服务与密钥；同步控制 | 三语、主题、共用 WPM、取词／OCR 快捷键及 MDX 导入／顺序／移出可保存；八类自选词典／例句来源链接；离线语音包校验下载／本地 ZIP 导入与翻译服务配置已接入，资源尚未发布时下载明确失败 |
+| 设置 | 使用偏好、80–240 WPM 朗读速度、取词与快捷键、OCR、AI 与服务、额外资源与同步控制 | 9 组竖向设置（含独立「取词与快捷键」「OCR」与升级的「AI 与服务」共享多 Profile 管理）；三语、主题、共用 WPM、快捷键、MDX 导入／顺序／移出、离线语音包、ONNX 模型包按需下载／本地 ZIP 导入与在线翻译／AI 配置可本机保存 |
 
 2026-11-07，M3 变位已完成约定的 Windows x64 验收：23 个语式／时态区块、七个独立重点标记、英文译义／传统组别／助动词、普通主动式与代词式、三种着色模式、完整表达反查和逐形式发音。用户已报告 #49 的新鲜完整语音包断网验收通过；匹配格式 6 的 reader、资源、学习数据保持及逐项证据见 [#38 收尾](evidence/issue-38/README.md)。[变位范围](m3-conjugation-scope.md)保持不变；其他 M3 模块和 M5 正式发行按各自门槛推进。
 
@@ -91,6 +91,8 @@ Tauri 2 / TypeScript / Rust / SQLite 为已接受的暂定方案 A。这里选�
 2026-12-12 查词与变位近似匹配及查词页最近查询记录已在集成分支实现，并通过 Windows x64 当前源码便携包的原生验收：交互式查词（四类词典来源）与动词变位采用精确优先、忽略大小写与变音符号（并归一法语直／弯撇号）回退的近似匹配，并在共享查询框下方显示近似提示及提供多词头候选切换；查词页右侧辅助侧栏常驻显示最多 10 条本机持久化最近查词记录。历史不进入学习备份或云同步，学习快照导入、整包恢复及同步检查点替换保留目标库本机历史；生词收藏与标准词头身份维持严格精确。此结果不改变当前公开预发行版本范围。详见[近似匹配与最近记录规格](approximate-lookup-recent-history-spec.md)、[分片实施计划](approximate-lookup-recent-history-plan.md)、[Windows 验收证据](evidence/issue-253/README.md)及[#248](https://github.com/zardonc/lexique/issues/248)。
 
 2026-12-13 集成分支已接入免凭据微软与 Google 翻译服务：微软使用固定 Edge HTTPS JSON 接口，Google 使用固定 HTTPS 公开网页接口，提供尽力而为的翻译，支持系统代理、5,000 字符分片与增量译文；新安装默认未启用，失败不静默切换服务。翻译页五项快捷切换立即保存并取消在途请求；未配置 DeepL／OpenAI 时保留选择并提供前往设置的指引。设置页分别测试两项免凭据服务，翻译偏好保持本机独立，不进入学习快照或云同步，整包恢复保留目标偏好。此变化尚未发布。实际 Windows 构建、原生结果、真实网络观察与其余平台／发行门槛见 [#259 证据](evidence/issue-259/README.md)；设计见 [ADR 0014](adr/0014-keyless-public-web-translation-providers.md)与[规格](keyless-translation-providers-spec.md)。
+
+2026-12-15 集成分支已完成多引擎 OCR 流水线与共享 LLM 提供商改造（[#261](https://github.com/zardonc/lexique/issues/261)、#262–#271）：在统一 Rust `OcrManager` 下接入优化版常驻 Web Worker（Windows 默认，Rust 预处理 + 随包 `fra + eng`）、macOS Apple Vision（代码已接入纯 Rust `objc2-vision`）、本地 ONNX（`ort` 动态加载 + RapidOCR／PaddleOCR `latin`／`ch` 按需下载或本地 ZIP 导入）、腾讯云 OCR（原生 TC3 v3）与 AI 视觉识别（4 项纯文本／Markdown／LaTeX／表格预设 + SSE 流式 + 64×32 视觉测试），并在翻译页提供不改写全局默认的快捷引擎／预设一键重识别及默认关闭的单向离线降级；同时将 OpenAI 兼容配置抽离为独立的多 Profile 共享 `ai-providers` 并在首次读取时无损迁移旧翻译配置。`ai-providers` 与 `ocr-preferences` 保持本机隔离（不进入学习快照与云同步，整库恢复与检查点替换保留目标设备配置，schema 24 不变）。此变化尚未发布；自动化单元／回环／DPAPI／Playwright E2E 与 Windows x64 编译已通过，Windows 交互式便携包实机、云端／AI 实网烟测、真实 ONNX 权重推理与 macOS 实机验收仍按 [#271 证据](evidence/issue-271/README.md) 保留为独立门槛。设计见 [ADR 0015](adr/0015-unified-ocr-pipeline-and-shared-llm-provider.md) 与[规格](ocr-llm-redesign-spec.md)。
 
 ## v0.1.0-beta.1 发布准备
 

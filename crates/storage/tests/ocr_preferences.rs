@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use lexique_storage::{
-    OcrEngineId, OcrPreferences, export_learning_snapshot, import_learning_snapshot, initialize,
-    ocr_preferences, preserve_ocr_preferences, set_ocr_preferences,
+    OcrEngineId, OcrPreferences, export_learning_snapshot, export_sync_checkpoint,
+    import_learning_snapshot, initialize, ocr_preferences, preserve_ocr_preferences,
+    replace_sync_checkpoint, set_ocr_preferences, stage_sync_checkpoint, sync_outbox,
 };
 use rusqlite::Connection;
 
@@ -81,4 +82,63 @@ fn ocr_preferences_round_trip_and_stay_excluded_from_snapshots_and_preserved_on_
         ocr_preferences(&restore_target).unwrap(),
         OcrPreferences::default()
     );
+}
+
+#[test]
+fn checkpoint_replacement_keeps_ocr_preferences_outside_cloud_records() {
+    let mut source = Connection::open_in_memory().unwrap();
+    initialize(&source).unwrap();
+    let mut source_prefs = OcrPreferences::default();
+    source_prefs.active_engine = OcrEngineId::TencentCloud;
+    source_prefs.auto_fallback_to_local = true;
+    set_ocr_preferences(&source, &source_prefs).unwrap();
+
+    let records = export_sync_checkpoint(&mut source, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+    let serialized = serde_json::to_string(&records).unwrap();
+    assert!(!serialized.contains("ocr-preferences"));
+    assert!(!serialized.contains("tencent_cloud"));
+    assert!(sync_outbox(&source).unwrap().is_empty());
+
+    let lexique_sync::SnapshotRecord::Header(header) = &records[0] else {
+        panic!("expected checkpoint header")
+    };
+    let bytes = lexique_sync::encode_jsonl(&records, lexique_sync::ObjectRole::Snapshot).unwrap();
+    let manifest = lexique_sync::CommitManifest {
+        protocol_version: 1,
+        dataset_id: header.metadata.dataset_id.clone(),
+        epoch: header.metadata.epoch,
+        commit_id: header.checkpoint_id.clone(),
+        commit_type: lexique_sync::CommitType::Checkpoint,
+        replica_id: header.metadata.created_by_replica.clone(),
+        created_at: header.metadata.created_at.clone(),
+        parent_commit_ids: vec![],
+        covered_frontier: header.covered_frontier.clone(),
+        superseded_by: None,
+        objects: vec![lexique_sync::ObjectDescriptor {
+            role: lexique_sync::ObjectRole::Snapshot,
+            path: format!("snapshots/{}.jsonl", header.checkpoint_id),
+            sha256: lexique_sync::sha256(&bytes),
+            bytes: bytes.len() as u32,
+            record_count: records.len() as u32,
+            start_seq: None,
+            end_seq: None,
+        }],
+    };
+    let verified = lexique_sync::verify_checkpoint(&manifest, &[&bytes]).unwrap();
+
+    let mut destination = Connection::open_in_memory().unwrap();
+    initialize(&destination).unwrap();
+    let mut dest_prefs = OcrPreferences::default();
+    dest_prefs.active_engine = OcrEngineId::OnnxLocal;
+    dest_prefs.merge_line_breaks = true;
+    dest_prefs.onnx_local.active_runtime_version = Some("1.23.2".into());
+    set_ocr_preferences(&destination, &dest_prefs).unwrap();
+
+    replace_sync_checkpoint(
+        &mut destination,
+        stage_sync_checkpoint(&verified).unwrap(),
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(ocr_preferences(&destination).unwrap(), dest_prefs);
 }

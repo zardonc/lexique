@@ -1,8 +1,9 @@
 use lexique_storage::{
     AiProviderConfig, AiProviderProfile, AiProviderProtocol, DEFAULT_MIGRATED_PROFILE_ID,
     TranslationPreferences, ai_providers, ai_providers_with_migration, export_learning_snapshot,
-    import_learning_snapshot, initialize, preserve_ai_providers, set_ai_providers,
-    set_translation_preferences, translation_preferences,
+    export_sync_checkpoint, import_learning_snapshot, initialize, preserve_ai_providers,
+    replace_sync_checkpoint, set_ai_providers, set_translation_preferences, stage_sync_checkpoint,
+    sync_outbox, translation_preferences,
 };
 use rusqlite::Connection;
 
@@ -135,4 +136,151 @@ fn translation_preferences_supports_profile_id_and_model_override_with_backward_
         Some("fast-text")
     );
     assert_eq!(loaded.openai_compatible.model_override, "gpt-4.1-nano");
+}
+
+#[test]
+fn checkpoint_replacement_keeps_ai_providers_outside_cloud_records() {
+    let mut source = Connection::open_in_memory().unwrap();
+    initialize(&source).unwrap();
+    let source_config = AiProviderConfig {
+        profiles: vec![AiProviderProfile {
+            id: "source-ollama".into(),
+            name: "Source Ollama".into(),
+            protocol: AiProviderProtocol::OpenaiCompatible,
+            base_url: "http://127.0.0.1:11434/v1".into(),
+            default_model: "qwen2.5:7b".into(),
+        }],
+    };
+    set_ai_providers(&source, &source_config).unwrap();
+
+    let records = export_sync_checkpoint(&mut source, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+    let serialized = serde_json::to_string(&records).unwrap();
+    assert!(!serialized.contains("ai-providers"));
+    assert!(!serialized.contains("source-ollama"));
+    assert!(sync_outbox(&source).unwrap().is_empty());
+
+    let lexique_sync::SnapshotRecord::Header(header) = &records[0] else {
+        panic!("expected checkpoint header")
+    };
+    let bytes = lexique_sync::encode_jsonl(&records, lexique_sync::ObjectRole::Snapshot).unwrap();
+    let manifest = lexique_sync::CommitManifest {
+        protocol_version: 1,
+        dataset_id: header.metadata.dataset_id.clone(),
+        epoch: header.metadata.epoch,
+        commit_id: header.checkpoint_id.clone(),
+        commit_type: lexique_sync::CommitType::Checkpoint,
+        replica_id: header.metadata.created_by_replica.clone(),
+        created_at: header.metadata.created_at.clone(),
+        parent_commit_ids: vec![],
+        covered_frontier: header.covered_frontier.clone(),
+        superseded_by: None,
+        objects: vec![lexique_sync::ObjectDescriptor {
+            role: lexique_sync::ObjectRole::Snapshot,
+            path: format!("snapshots/{}.jsonl", header.checkpoint_id),
+            sha256: lexique_sync::sha256(&bytes),
+            bytes: bytes.len() as u32,
+            record_count: records.len() as u32,
+            start_seq: None,
+            end_seq: None,
+        }],
+    };
+    let verified = lexique_sync::verify_checkpoint(&manifest, &[&bytes]).unwrap();
+
+    let mut destination = Connection::open_in_memory().unwrap();
+    initialize(&destination).unwrap();
+    let dest_config = AiProviderConfig {
+        profiles: vec![AiProviderProfile {
+            id: "dest-vision".into(),
+            name: "Dest Vision".into(),
+            protocol: AiProviderProtocol::OpenaiCompatible,
+            base_url: "https://vision.example.com/v1".into(),
+            default_model: "gpt-4o".into(),
+        }],
+    };
+    set_ai_providers(&destination, &dest_config).unwrap();
+
+    replace_sync_checkpoint(
+        &mut destination,
+        stage_sync_checkpoint(&verified).unwrap(),
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(ai_providers(&destination).unwrap(), dest_config);
+}
+
+#[test]
+fn downgrade_boundary_keeps_schema_24_and_legacy_translation_reader_compatible() {
+    #[derive(serde::Deserialize, Debug, PartialEq)]
+    struct LegacyOpenAi {
+        base_url: String,
+        model: String,
+    }
+    #[derive(serde::Deserialize, Debug, PartialEq)]
+    struct LegacyDeepl {
+        tier: String,
+    }
+    #[derive(serde::Deserialize, Debug, PartialEq)]
+    struct LegacyTranslationPreferences {
+        active_provider: String,
+        source_language: String,
+        target_language: String,
+        deepl: LegacyDeepl,
+        openai_compatible: LegacyOpenAi,
+    }
+
+    let mut connection = Connection::open_in_memory().unwrap();
+    initialize(&connection).unwrap();
+    let schema: u32 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(schema, 24);
+
+    set_ai_providers(
+        &connection,
+        &AiProviderConfig {
+            profiles: vec![AiProviderProfile {
+                id: "default-openai".into(),
+                name: "Default".into(),
+                protocol: AiProviderProtocol::OpenaiCompatible,
+                base_url: "https://api.example.com/v1".into(),
+                default_model: "gpt-4o-mini".into(),
+            }],
+        },
+    )
+    .unwrap();
+
+    let prefs: TranslationPreferences = serde_json::from_value(serde_json::json!({
+        "active_provider": "openai_compatible",
+        "source_language": "fr",
+        "target_language": "zh-CN",
+        "deepl": { "tier": "free" },
+        "openai_compatible": {
+            "base_url": "https://api.example.com/v1",
+            "model": "gpt-4o-mini",
+            "profile_id": "default-openai",
+            "model_override": "gpt-4.1-mini"
+        }
+    }))
+    .unwrap();
+    set_translation_preferences(&connection, &prefs).unwrap();
+
+    // Legacy reader ignores unknown fields (`profile_id`, `model_override`) and unknown `app_metadata` keys.
+    let raw_translation: String = connection
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key = 'translation-preferences'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let legacy: LegacyTranslationPreferences = serde_json::from_str(&raw_translation).unwrap();
+    assert_eq!(legacy.active_provider, "openai_compatible");
+    assert_eq!(
+        legacy.openai_compatible.base_url,
+        "https://api.example.com/v1"
+    );
+    assert_eq!(legacy.openai_compatible.model, "gpt-4o-mini");
+
+    // Learning snapshot export still succeeds and remains v6 without leaking new machine-local keys.
+    let snapshot = export_learning_snapshot(&mut connection, 1).unwrap();
+    assert_eq!(snapshot.snapshot_version, 6);
 }
