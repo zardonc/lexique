@@ -206,6 +206,7 @@ fn main() {
             "ocr_test_ai_vision",
             "ocr_cancel",
             "ocr_clear_cache",
+            "ocr_open_screen_recording_settings",
             "ocr_onnx_status",
             "ocr_onnx_check_updates",
             "ocr_onnx_download",

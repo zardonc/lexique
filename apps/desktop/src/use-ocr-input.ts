@@ -59,7 +59,13 @@ interface UseOcrOptions {
 
 async function runWebWorker(
   worker: ResidentOcrWorker,
-  params: { readonly requestId: number; readonly image: OcrImage; readonly prefs?: OcrPreferences | null; readonly onProgress: (p: number) => void },
+  params: {
+    readonly requestId: number;
+    readonly image: OcrImage;
+    readonly prefs?: OcrPreferences | null;
+    readonly fallbackFrom?: OcrFallbackInfo;
+    readonly onProgress: (p: number) => void;
+  },
 ): Promise<CompletedOcr> {
   const ww = params.prefs?.web_worker;
   const psm = resolveWebWorkerPsm(ww?.psm_mode ?? 'auto', params.image.width, params.image.height);
@@ -72,7 +78,13 @@ async function runWebWorker(
     onProgress: params.onProgress,
   });
   const processed = postprocessWebWorkerText(raw.text, params.prefs?.merge_line_breaks ?? false);
-  return { text: processed.text, engine: 'web_worker', elapsedMs: raw.elapsedMs, confidence: raw.confidence };
+  return {
+    text: processed.text,
+    engine: 'web_worker',
+    elapsedMs: raw.elapsedMs,
+    confidence: raw.confidence,
+    fallbackFrom: params.fallbackFrom,
+  };
 }
 
 function fromNativeResult(response: Extract<Awaited<ReturnType<RuntimeAdapter['ocrRecognize']>>, { readonly kind: 'result' }>): CompletedOcr {
@@ -122,12 +134,9 @@ async function executeRecognition(
   const response = await runtime.ocrRecognize(buildRecognizeRequest(effectiveEngine, params));
   if (response?.kind === 'result') return fromNativeResult(response);
   if (!response && effectiveEngine !== 'web_worker') throw { code: 'unconfigured', message: 'Desktop runtime required' };
-  return runWebWorker(worker, {
-    requestId: params.requestId,
-    image: response ? response.image : params.image,
-    prefs: params.prefs,
-    onProgress: params.onProgress,
-  });
+  const image = response ? response.image : params.image;
+  const fallbackFrom = response?.fallback_from ?? undefined;
+  return runWebWorker(worker, { requestId: params.requestId, image, prefs: params.prefs, fallbackFrom, onProgress: params.onProgress });
 }
 
 function useOcrCapabilities(runtime: RuntimeAdapter, visible: boolean) {
@@ -223,11 +232,25 @@ function subscribeOcrStream(
   });
 }
 
+function useOcrOverrides() {
+  const [engine, setEngine] = useState<OcrEngineId | undefined>(undefined);
+  const [preset, setPreset] = useState<AiVisionOcrPreset | undefined>(undefined);
+  const [onnxPack, setOnnxPack] = useState<OnnxPackSelection | undefined>(undefined);
+
+  function clear() { setEngine(undefined); setPreset(undefined); setOnnxPack(undefined); }
+  function select(engineId: OcrEngineId, options?: SwitchEngineOptions) {
+    const nextPreset = engineId === 'ai_vision' ? options?.preset : undefined;
+    const nextOnnx = engineId === 'onnx_local' ? options?.onnxPack : undefined;
+    setEngine(engineId); setPreset(nextPreset); setOnnxPack(nextOnnx);
+    return { nextPreset, nextOnnx };
+  }
+
+  return { engine, preset, onnxPack, clear, select };
+}
+
 function useOcrRunner(runtime: RuntimeAdapter, edit: (value: string) => void, resolvePrefs: () => Promise<OcrPreferences | null>) {
   const [state, setState] = useState<OcrState>(initialState);
-  const [overrideEngine, setOverrideEngine] = useState<OcrEngineId | undefined>(undefined);
-  const [overridePreset, setOverridePreset] = useState<AiVisionOcrPreset | undefined>(undefined);
-  const [overrideOnnxPack, setOverrideOnnxPack] = useState<OnnxPackSelection | undefined>(undefined);
+  const overrides = useOcrOverrides();
   const requestRef = useRef(0), workerRef = useRef<ResidentOcrWorker | undefined>(undefined);
 
   function stop() {
@@ -235,15 +258,14 @@ function useOcrRunner(runtime: RuntimeAdapter, edit: (value: string) => void, re
     setState((current) => ({ ...current, busy: false }));
   }
 
-  function clearOverrides() { setOverrideEngine(undefined); setOverridePreset(undefined); setOverrideOnnxPack(undefined); }
-  function reset() { clearOverrides(); setState(initialState); }
+  function reset() { overrides.clear(); setState(initialState); }
 
   async function executeForRequest(identity: number, params: RecognizeRunParams) {
     const prefs = await resolvePrefs();
     if (identity !== requestRef.current) return;
-    const requestedEngine = params.engineOverride ?? overrideEngine;
-    const requestedPreset = resolveOverride(params.presetOverride, overridePreset);
-    const requestedOnnxPack = resolveOverride(params.onnxPackOverride, overrideOnnxPack);
+    const requestedEngine = params.engineOverride ?? overrides.engine;
+    const requestedPreset = resolveOverride(params.presetOverride, overrides.preset);
+    const requestedOnnxPack = resolveOverride(params.onnxPackOverride, overrides.onnxPack);
     const worker = workerRef.current ?? (workerRef.current = new ResidentOcrWorker());
     const done = await executeRecognition(runtime, worker, {
       requestId: identity, image: params.targetImage, requestedEngine, requestedPreset, requestedOnnxPack, prefs,
@@ -267,15 +289,10 @@ function useOcrRunner(runtime: RuntimeAdapter, edit: (value: string) => void, re
       if (identity === requestRef.current) await executeForRequest(identity, params);
     } catch (cause: unknown) {
       if (identity === requestRef.current) setState((current) => applyErrorState(current, cause));
-    } finally {
-      unlisten?.();
-    }
+    } finally { unlisten?.(); }
   }
 
-  return {
-    state, setState, overrideEngine, setOverrideEngine, overridePreset, setOverridePreset,
-    overrideOnnxPack, setOverrideOnnxPack, clearOverrides, requestRef, workerRef, stop, reset, runRecognize,
-  };
+  return { state, setState, overrides, requestRef, workerRef, stop, reset, runRecognize };
 }
 
 export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit }: UseOcrOptions) {
@@ -289,7 +306,7 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
     runner.stop();
     if (!selection) return;
     if (selection.kind === 'image') {
-      runner.clearOverrides();
+      runner.overrides.clear();
       runner.setState({ ...initialState, image: selection.image });
       if (selection.recognize) void runner.runRecognize({ targetImage: selection.image, explicitId: selection.request });
       return;
@@ -307,28 +324,25 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
   }
 
   function switchEngine(engineId: OcrEngineId, options?: SwitchEngineOptions) {
-    const preset = engineId === 'ai_vision' ? options?.preset : undefined;
-    const onnxPack = engineId === 'onnx_local' ? options?.onnxPack : undefined;
-    runner.setOverrideEngine(engineId);
-    runner.setOverridePreset(preset);
-    runner.setOverrideOnnxPack(onnxPack);
+    const { nextPreset, nextOnnx } = runner.overrides.select(engineId, options);
     if (runner.state.image) {
-      void runner.runRecognize({
-        targetImage: runner.state.image,
-        engineOverride: engineId,
-        presetOverride: preset ?? null,
-        onnxPackOverride: onnxPack ?? null,
-      });
+      void runner.runRecognize({ targetImage: runner.state.image, engineOverride: engineId, presetOverride: nextPreset ?? null, onnxPackOverride: nextOnnx ?? null });
     }
+  }
+
+  function openScreenRecordingSettings() {
+    void runtime.ocrOpenScreenRecordingSettings().catch((cause: unknown) => {
+      runner.setState((current) => ({ ...current, error: { code: 'permission_denied', message: errorMessage(cause) } }));
+    });
   }
 
   return {
     ...runner.state, preferences, availableEngines, onnxStatus,
-    overrideEngine: runner.overrideEngine, overridePreset: runner.overridePreset, overrideOnnxPack: runner.overrideOnnxPack,
-    selectedEngine: runner.overrideEngine ?? preferences?.active_engine ?? 'web_worker',
+    overrideEngine: runner.overrides.engine, overridePreset: runner.overrides.preset, overrideOnnxPack: runner.overrides.onnxPack,
+    selectedEngine: runner.overrides.engine ?? preferences?.active_engine ?? 'web_worker',
     recognize: (engineOverride?: OcrEngineId, presetOverride?: AiVisionOcrPreset) => {
       if (runner.state.image) void runner.runRecognize({ targetImage: runner.state.image, engineOverride, presetOverride });
     },
-    switchEngine, screen, stop: runner.stop, cancel,
+    switchEngine, screen, stop: runner.stop, cancel, openScreenRecordingSettings,
   };
 }
