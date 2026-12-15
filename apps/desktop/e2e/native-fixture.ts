@@ -35,6 +35,7 @@ class NativeFixture {
   private readonly listeners = new Map<number, { event: string; handler: number }>();
   private readonly calls: Call[] = [];
   private captureRequest = 0;
+  private cachedOcrImage: unknown = undefined;
   private readonly defaults: Record<string, unknown>;
 
   constructor(private readonly responses: Readonly<Record<string, readonly Reply[]>>, lookup: typeof dictionary) {
@@ -61,9 +62,28 @@ class NativeFixture {
       review_batch_status: null, speech_retry_missing: 1, review_cancel_batch: null,
       selection_cancel: null, selection_shortcut: { shortcut: 'Ctrl+Alt+Shift+D', registered: true, error: null },
       ocr_locale: null, ocr_shortcut: { shortcut: 'Ctrl+Alt+Shift+O', registered: true, error: null },
+      ocr_cancel: null, ocr_clear_cache: null,
+      ocr_settings: {
+        active_engine: 'web_worker', auto_fallback_to_local: false, merge_line_breaks: false,
+        web_worker: { languages: 'fra+eng', upscale_small_images: true, auto_invert_dark: true, adaptive_threshold: false, psm_mode: 'auto', idle_timeout_minutes: 10 },
+        apple_vision: { recognition_level: 'accurate', uses_language_correction: true, automatically_detects_language: true, recognition_languages: ['fr-FR', 'en-US', 'zh-Hans'] },
+        onnx_local: { tier: 'mobile', language_pack: 'latin', threads: 0, idle_timeout_minutes: 10, execution_provider: 'cpu', active_runtime_version: null, active_pack_versions: {} },
+        tencent_cloud: { action: 'general_basic', region: 'ap-guangzhou', language: 'auto', timeout_seconds: 15 },
+        ai_vision: { profile_id: null, model_override: '', preset: 'plain_text', custom_prompt: '', max_image_side: 2048, jpeg_quality: 85, stream: true, timeout_seconds: 30 },
+      },
+      ocr_available_engines: [
+        { engine_id: 'web_worker', supported: true, status: 'ready', reason: null },
+        { engine_id: 'apple_vision', supported: false, status: 'need_config', reason: 'Apple Vision is only available on macOS' },
+        { engine_id: 'onnx_local', supported: true, status: 'need_download', reason: 'Local ONNX model pack is not installed' },
+        { engine_id: 'tencent_cloud', supported: true, status: 'need_config', reason: 'Tencent Cloud OCR is not configured' },
+        { engine_id: 'ai_vision', supported: true, status: 'need_config', reason: 'AI Vision OCR is not configured' },
+      ],
       review_progress: { revision: 0, card: { phase: 'new', memory: null, last_review_at: null, due_at: null } } };
   }
   private emit(event: string, payload: unknown = null) {
+    if (event === 'selection-input' && payload && typeof payload === 'object' && (payload as { kind?: string }).kind === 'image') {
+      this.cachedOcrImage = (payload as { image?: unknown }).image;
+    }
     for (const [id, listener] of this.listeners) if (listener.event === event) this.callbacks.get(listener.handler)?.({ event, id, payload });
   }
   private availability() {
@@ -96,7 +116,7 @@ class NativeFixture {
       const current = this.defaults.translation_settings as { preferences: unknown; keys: unknown };
       this.defaults.translation_settings = { ...current, preferences: args.preferences };
     }
-    const settingKey = { speech_preferences: 'preferences', interface_preferences: 'preferences', review_settings: 'settings', review_scope: 'scope' }[command];
+    const settingKey = { speech_preferences: 'preferences', interface_preferences: 'preferences', review_settings: 'settings', review_scope: 'scope', ocr_settings: 'update' }[command];
     if (settingKey && args?.[settingKey]) this.defaults[command] = args[settingKey];
     const booleanKey = { review_auto_enroll: 'enabled', review_pause: 'paused' }[command];
     if (booleanKey && typeof args?.[booleanKey] === 'boolean') this.defaults[command] = args[booleanKey];
@@ -116,8 +136,24 @@ class NativeFixture {
       license: 'CC BY-SA 4.0', source_url: 'https://www.lexique.org/databases/Lexique383/Lexique383.tsv', license_url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
       metric: 'freqlemfilms2', entries: (args?.keys as string[]).map((key) => ({ key, lemma: null, per_million: null, reason: 'not_found', parts: [], candidates: [] })) };
   }
+  private ocrRecognize(args?: Record<string, unknown>) {
+    const request = (args?.request ?? {}) as { request_id?: number; engine_id?: string | null };
+    const prefs = this.defaults.ocr_settings as { active_engine: string };
+    const engineId = request.engine_id ?? prefs.active_engine;
+    if (!this.cachedOcrImage) throw { code: 'invalid_response', message: 'No cached screenshot available for recognition' };
+    if (engineId === 'web_worker') return { kind: 'web_worker_payload', request_id: request.request_id ?? 1, image: this.cachedOcrImage };
+    if (engineId === 'onnx_local') throw { code: 'model_missing', message: 'Local ONNX OCR engine is not installed' };
+    throw { code: 'unconfigured', message: `${engineId} is not configured` };
+  }
+  private ocrReply(command: string, args?: Record<string, unknown>) {
+    if (command === 'ocr_clear_cache') { this.cachedOcrImage = undefined; return { handled: true, value: null }; }
+    if (command === 'ocr_recognize') return { handled: true, value: this.ocrRecognize(args) };
+    if (command === 'dictionary_recent_lookups') return { handled: true, value: this.recentLookups(args) };
+    return { handled: false, value: undefined };
+  }
   private defaultReply(command: string, args?: Record<string, unknown>) {
-    if (command === 'dictionary_recent_lookups') return this.recentLookups(args);
+    const special = this.ocrReply(command, args);
+    if (special.handled) return special.value;
     const lookup = this.lookupReply(command, args);
     if (lookup) return lookup;
     if (command === 'selection_capture') return this.capture(args);

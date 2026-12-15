@@ -9,11 +9,16 @@ const output = join(root, 'apps/desktop/public/ocr');
 const modules = join(root, 'apps/desktop/node_modules');
 for (const name of ['tesseract.js', 'tesseract.js-core'])
   assert.equal(JSON.parse(readFileSync(join(modules, name, 'package.json'), 'utf8')).version, '7.0.0', `Wrong ${name} version`);
-const model = join(root, 'resources/tesseract-fra/fra.traineddata');
-assert.equal(createHash('sha256').update(readFileSync(model)).digest('hex'),
-  'ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca', 'French OCR model is invalid');
+const models = [
+  { file: 'fra.traineddata', sha256: 'ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca', label: 'French' },
+  { file: 'eng.traineddata', sha256: '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2', label: 'English' },
+];
 mkdirSync(output, { recursive: true });
-cpSync(model, join(output, 'fra.traineddata'));
+for (const { file, sha256, label } of models) {
+  const source = join(root, 'resources/tesseract-fra', file);
+  assert.equal(createHash('sha256').update(readFileSync(source)).digest('hex'), sha256, `${label} OCR model is invalid`);
+  cpSync(source, join(output, file));
+}
 cpSync(join(modules, 'tesseract.js/dist/worker.min.js'), join(output, 'worker.min.js'));
 cpSync(join(modules, 'tesseract.js/dist/worker.min.js.LICENSE.txt'), join(output, 'worker.min.js.LICENSE.txt'));
 for (const variant of ['', '-lstm', '-simd', '-simd-lstm', '-relaxedsimd', '-relaxedsimd-lstm']) {
