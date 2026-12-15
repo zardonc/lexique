@@ -81,6 +81,56 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const width of [360,
   });
 }
 
+test('Settings OCR Tencent Cloud section renders privacy notice, masked credentials, clear, and connection test', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_test_tencent_cloud: [
+      { value: { host: 'ocr.tencentcloudapi.com', elapsed_ms: 112, detected_text: 'OK' } },
+      { error: { code: 'auth_failed', message: 'AuthFailure.SignatureFailure' } },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'ocr');
+  const pane = page.locator('.settings-pane[data-state="active"]');
+  const tencent = pane.locator('.ocr-tencent-settings');
+  await expect(tencent).toBeVisible();
+  await expect(tencent.locator('.ocr-privacy-notice')).toContainText('上传至腾讯云服务器');
+
+  await tencent.getByRole('combobox', { name: '接口版本', exact: true }).selectOption('general_accurate');
+  await tencent.getByRole('combobox', { name: '服务地域', exact: true }).selectOption('ap-shanghai');
+  await tencent.getByRole('combobox', { name: '识别语种（标准版）', exact: true }).selectOption('fre');
+  await tencent.getByLabel('超时时长（秒）', { exact: true }).fill('20');
+
+  const secretId = tencent.getByLabel('SecretId', { exact: true });
+  const secretKey = tencent.getByLabel('SecretKey', { exact: true });
+  await expect(secretId).toHaveAttribute('type', 'password');
+  await expect(secretKey).toHaveAttribute('type', 'password');
+  await expect(tencent).toContainText('已保存的凭据状态: 未配置');
+
+  await secretId.fill('AKIDdemoSecretId');
+  await secretKey.fill('DemoSecretKeyValue');
+  await tencent.getByRole('button', { name: '测试连接', exact: true }).click();
+  await expect(tencent.locator('[role="status"]')).toContainText('连接成功: ocr.tencentcloudapi.com · 112 ms (OK)');
+
+  await pane.getByRole('button', { name: '保存 OCR 设置', exact: true }).click();
+  await expect(tencent).toContainText('已保存的凭据状态: 已配置');
+  await expect(secretId).toHaveValue('');
+  await expect(secretKey).toHaveValue('');
+
+  const engineSelect = pane.getByRole('combobox', { name: '默认 OCR 引擎', exact: true });
+  await expect(engineSelect.locator('option[value="tencent_cloud"]')).toHaveText('腾讯云 OCR (就绪)');
+
+  const savedCredCall = await page.evaluate(() =>
+    window.testNative.calls.find((call) => call.command === 'ocr_tencent_credentials' && call.args?.update));
+  expect(savedCredCall?.args?.update).toEqual({ secret_id: 'AKIDdemoSecretId', secret_key: 'DemoSecretKeyValue' });
+
+  await tencent.getByRole('button', { name: '测试连接', exact: true }).click();
+  await expect(tencent.locator('[role="status"]')).toContainText('连接测试失败：OCR 凭据认证失败');
+
+  await tencent.getByRole('button', { name: '清除凭据', exact: true }).click();
+  await expect(tencent).toContainText('已保存的凭据状态: 未配置');
+  await expect(engineSelect.locator('option[value="tencent_cloud"]')).toHaveText('腾讯云 OCR (待配置)');
+});
+
 const aiProfilesFixture = [
   { id: 'local-ollama', name: 'Local Ollama', protocol: 'openai_compatible', base_url: 'http://localhost:11434/v1', default_model: 'qwen2.5-vl', api_key_state: 'missing' },
   { id: 'cloud-vlm', name: 'Cloud VLM', protocol: 'openai_compatible', base_url: 'https://api.example.com/v1', default_model: 'gpt-4o', api_key_state: 'configured' },

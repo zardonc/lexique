@@ -44,12 +44,37 @@ export const onnxLocalOcrPreferencesSchema = z.object({
   active_pack_versions: z.record(z.string().max(64), z.string().max(128)),
 }).strict().readonly();
 
+export const tencentCloudOcrActionSchema = z.enum(['general_basic', 'general_accurate']);
+export type TencentCloudOcrAction = z.infer<typeof tencentCloudOcrActionSchema>;
+
 export const tencentCloudOcrPreferencesSchema = z.object({
-  action: z.enum(['general_basic', 'general_accurate']),
+  action: tencentCloudOcrActionSchema,
   region: z.string().min(1).max(64),
   language: z.string().min(1).max(32),
   timeout_seconds: z.number().int().min(1).max(120),
 }).strict().readonly();
+export type TencentCloudOcrPreferences = z.infer<typeof tencentCloudOcrPreferencesSchema>;
+
+export const tencentCredentialStateSchema = z.enum(['configured', 'missing', 'unreadable']);
+export type TencentCredentialState = z.infer<typeof tencentCredentialStateSchema>;
+
+export const tencentCredentialStatusSchema = z.object({
+  state: tencentCredentialStateSchema,
+}).strict().readonly();
+export type TencentCredentialStatus = z.infer<typeof tencentCredentialStatusSchema>;
+
+export const tencentCredentialUpdateSchema = z.object({
+  secret_id: z.string().min(1).max(256),
+  secret_key: z.string().min(1).max(256),
+}).strict().readonly();
+export type TencentCredentialUpdate = z.infer<typeof tencentCredentialUpdateSchema>;
+
+export const tencentTestResultSchema = z.object({
+  host: z.string().min(1).max(256),
+  elapsed_ms: z.number().int().nonnegative().safe(),
+  detected_text: z.string().max(2000),
+}).strict().readonly();
+export type TencentTestResult = z.infer<typeof tencentTestResultSchema>;
 
 export const aiVisionOcrPresetSchema = z.enum([
   'plain_text', 'structured_markdown', 'formula_latex', 'table_markdown', 'custom',
@@ -254,5 +279,25 @@ export const ocrRuntime = {
   async ocrClearCache(): Promise<void> {
     if (!isTauri()) return;
     await invoke('ocr_clear_cache');
+  },
+  async ocrTencentCredentials(update?: TencentCredentialUpdate): Promise<TencentCredentialStatus | null> {
+    if (!isTauri()) return null;
+    const payload = update === undefined ? null : tencentCredentialUpdateSchema.parse(update);
+    return tencentCredentialStatusSchema.parse(await invoke('ocr_tencent_credentials', { update: payload }));
+  },
+  async ocrTencentClearCredentials(): Promise<TencentCredentialStatus | null> {
+    if (!isTauri()) return null;
+    return tencentCredentialStatusSchema.parse(await invoke('ocr_tencent_clear_credentials'));
+  },
+  async ocrTestTencentCloud(
+    preferences: TencentCloudOcrPreferences,
+    credentials?: TencentCredentialUpdate,
+  ): Promise<TencentTestResult> {
+    if (!isTauri()) throw new Error('Tencent Cloud OCR test is available in the desktop app only');
+    const validPrefs = tencentCloudOcrPreferencesSchema.parse(preferences);
+    const validCreds = credentials === undefined ? null : tencentCredentialUpdateSchema.parse(credentials);
+    return tencentTestResultSchema.parse(await invoke('ocr_test_tencent_cloud', {
+      preferences: validPrefs, credentials: validCreds,
+    }));
   },
 };

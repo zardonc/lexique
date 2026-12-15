@@ -1,15 +1,20 @@
 use std::{sync::Arc, time::Duration};
 
-use lexique_storage::{AiVisionOcrPreset, OcrEngineId, OcrPreferences};
+use lexique_storage::{AiVisionOcrPreset, OcrEngineId, OcrPreferences, TencentCloudOcrPreferences};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+use tokio_util::sync::CancellationToken;
 
 use crate::{
     llm::openai_compatible::{OpenAiCompatibleProvider, endpoint},
     maintenance::MaintenanceCoordinator,
-    translation_commands::credentials,
-    translation_store::{CredentialStore, read_ai_provider_key, valid_profile_id},
+    translation_commands::credentials as open_credentials,
+    translation_store::{
+        CredentialStore, TencentOcrCredentials, clear_tencent_ocr_credentials,
+        read_ai_provider_key, read_tencent_ocr_credentials, tencent_ocr_credential_state,
+        valid_profile_id, validate_tencent_ocr_credentials, write_tencent_ocr_credentials,
+    },
     vocabulary::DatabasePath,
 };
 
@@ -26,6 +31,7 @@ use super::{
     },
     postprocess::PostprocessOptions,
     preprocess::{PreprocessOptions, preprocess_for_web_worker},
+    tencent_cloud::{TencentCloudProvider, TencentTestResult, validate_tencent_preferences},
 };
 
 #[derive(Deserialize)]
@@ -42,6 +48,11 @@ pub struct OcrRecognizeRequest {
 pub enum OcrRecognizeResponse {
     Result(OcrResult),
     WebWorkerPayload { request_id: u64, image: OcrImage },
+}
+
+#[derive(Serialize)]
+pub struct TencentCredentialStatus {
+    pub state: &'static str,
 }
 
 #[derive(Clone, Serialize)]
@@ -70,6 +81,7 @@ struct ResolvedAiVisionTarget {
 }
 
 fn validate_ocr_preferences(preferences: &OcrPreferences) -> Result<(), String> {
+    validate_tencent_preferences(&preferences.tencent_cloud).map_err(|error| error.message)?;
     let ai = &preferences.ai_vision;
     if let Some(profile_id) = ai.profile_id.as_deref().filter(|id| !id.is_empty()) {
         valid_profile_id(profile_id)?;
@@ -184,30 +196,33 @@ pub async fn ocr_available_engines(
 ) -> Result<Vec<OcrEngineInfo>, String> {
     let reader = maintenance.admit_reader()?;
     let db_path = DatabasePath(path.0.clone());
-    let (preferences, ai_vision_probe, onnx_disk_ready) =
+    let (preferences, tencent_state, ai_vision_probe, onnx_disk_ready) =
         tauri::async_runtime::spawn_blocking(move || {
             let _reader = reader;
             let connection = crate::vocabulary::open(&db_path)?;
             let preferences =
                 lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())?;
-            let ai_probe = match credentials(&db_path) {
-                Ok(store) => resolve_ai_vision_target(
-                    &connection,
-                    store.as_ref(),
-                    preferences.ai_vision.profile_id.as_deref(),
-                    &preferences.ai_vision.model_override,
-                )
-                .map(|_| ())
-                .map_err(|err| err.message),
-                Err(error) => Err(error),
+            let (tencent_state, ai_probe) = match open_credentials(&db_path) {
+                Ok(store) => (
+                    tencent_ocr_credential_state(store.as_ref()),
+                    resolve_ai_vision_target(
+                        &connection,
+                        store.as_ref(),
+                        preferences.ai_vision.profile_id.as_deref(),
+                        &preferences.ai_vision.model_override,
+                    )
+                    .map(|_| ())
+                    .map_err(|err| err.message),
+                ),
+                Err(error) => ("missing", Err(error)),
             };
             let onnx_ready = model_manager::is_active_onnx_ready_on_disk(&db_path.0, &preferences);
-            Ok::<_, String>((preferences, ai_probe, onnx_ready))
+            Ok::<_, String>((preferences, tencent_state, ai_probe, onnx_ready))
         })
         .await
         .map_err(|error| format!("OCR capability probe failed: {error}"))??;
 
-    let mut engines = manager.available_engines(&preferences);
+    let mut engines = manager.available_engines_with_tencent(&preferences, tencent_state);
     if let Some(ai_engine) = engines
         .iter_mut()
         .find(|item| item.engine_id == OcrEngineId::AiVision)
@@ -236,6 +251,112 @@ pub async fn ocr_available_engines(
         }
     }
     Ok(engines)
+}
+
+#[tauri::command]
+pub async fn ocr_tencent_credentials(
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+    update: Option<TencentOcrCredentials>,
+) -> Result<TencentCredentialStatus, String> {
+    let validated = match update {
+        Some(creds) => Some(validate_tencent_ocr_credentials(&creds)?),
+        None => None,
+    };
+    let admission = if validated.is_some() {
+        Some(maintenance.admit()?)
+    } else {
+        None
+    };
+    let reader = if admission.is_none() {
+        Some(maintenance.admit_reader()?)
+    } else {
+        None
+    };
+    let path = DatabasePath(path.0.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let (_admission, _reader) = (admission, reader);
+        let store = open_credentials(&path)?;
+        if let Some(creds) = validated {
+            write_tencent_ocr_credentials(store.as_ref(), &creds)?;
+        }
+        Ok(TencentCredentialStatus {
+            state: tencent_ocr_credential_state(store.as_ref()),
+        })
+    })
+    .await
+    .map_err(|error| format!("Tencent OCR credential task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn ocr_tencent_clear_credentials(
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+) -> Result<TencentCredentialStatus, String> {
+    let admission = maintenance.admit()?;
+    let path = DatabasePath(path.0.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _admission = admission;
+        let store = open_credentials(&path)?;
+        clear_tencent_ocr_credentials(store.as_ref())?;
+        Ok(TencentCredentialStatus {
+            state: tencent_ocr_credential_state(store.as_ref()),
+        })
+    })
+    .await
+    .map_err(|error| format!("Could not clear Tencent OCR credentials: {error}"))?
+}
+
+#[tauri::command]
+pub async fn ocr_test_tencent_cloud(
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, MaintenanceCoordinator>,
+    preferences: TencentCloudOcrPreferences,
+    credentials: Option<TencentOcrCredentials>,
+) -> Result<TencentTestResult, OcrError> {
+    validate_tencent_preferences(&preferences)?;
+    let validated_override = match credentials {
+        Some(creds) => Some(
+            validate_tencent_ocr_credentials(&creds)
+                .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?,
+        ),
+        None => None,
+    };
+
+    let resolved = match validated_override {
+        Some(creds) => creds,
+        None => {
+            let reader = maintenance
+                .admit_reader()
+                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+            let path = DatabasePath(path.0.clone());
+            tauri::async_runtime::spawn_blocking(move || {
+                let _reader = reader;
+                let store = open_credentials(&path)
+                    .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
+                read_tencent_ocr_credentials(store.as_ref())
+                    .map_err(|error| {
+                        OcrError::new(
+                            OcrErrorCode::AuthFailed,
+                            format!("Tencent Cloud OCR credentials are unreadable: {error}"),
+                        )
+                    })?
+                    .ok_or_else(|| {
+                        OcrError::new(
+                            OcrErrorCode::Unconfigured,
+                            "Tencent Cloud OCR credentials are not configured",
+                        )
+                    })
+            })
+            .await
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??
+        }
+    };
+
+    let provider = TencentCloudProvider::new(resolved);
+    provider
+        .test_connection(&preferences, CancellationToken::new())
+        .await
 }
 
 #[tauri::command]
@@ -301,10 +422,47 @@ pub async fn ocr_recognize(
             OcrErrorCode::ModelMissing,
             "Local ONNX OCR engine is not installed",
         )),
-        OcrEngineId::TencentCloud => Err(OcrError::new(
-            OcrErrorCode::Unconfigured,
-            "Tencent Cloud OCR is not configured",
-        )),
+        OcrEngineId::TencentCloud => {
+            let reader = maintenance
+                .admit_reader()
+                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+            let cred_path = DatabasePath(path.0.clone());
+            let creds = tauri::async_runtime::spawn_blocking(move || {
+                let _reader = reader;
+                let store = open_credentials(&cred_path)
+                    .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
+                read_tencent_ocr_credentials(store.as_ref())
+                    .map_err(|error| {
+                        OcrError::new(
+                            OcrErrorCode::AuthFailed,
+                            format!("Tencent Cloud OCR credentials are unreadable: {error}"),
+                        )
+                    })?
+                    .ok_or_else(|| {
+                        OcrError::new(
+                            OcrErrorCode::Unconfigured,
+                            "Tencent Cloud OCR credentials are not configured",
+                        )
+                    })
+            })
+            .await
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
+
+            let provider = TencentCloudProvider::new(creds);
+            let result = manager
+                .recognize_with_provider(
+                    &provider,
+                    request.request_id,
+                    &image,
+                    &preferences,
+                    PostprocessOptions {
+                        merge_line_breaks: preferences.merge_line_breaks,
+                        ..PostprocessOptions::default()
+                    },
+                )
+                .await?;
+            Ok(OcrRecognizeResponse::Result(result))
+        }
         OcrEngineId::AiVision => {
             let reader = maintenance
                 .admit_reader()
@@ -316,7 +474,7 @@ pub async fn ocr_recognize(
                 let _reader = reader;
                 let connection = crate::vocabulary::open(&db_path)
                     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
-                let store = credentials(&db_path)
+                let store = open_credentials(&db_path)
                     .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
                 resolve_ai_vision_target(
                     &connection,
@@ -401,7 +559,7 @@ pub async fn ocr_test_ai_vision(
         let _reader = reader;
         let connection = crate::vocabulary::open(&db_path)
             .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
-        let store = credentials(&db_path)
+        let store = open_credentials(&db_path)
             .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?;
         resolve_ai_vision_target(
             &connection,
@@ -586,4 +744,20 @@ pub async fn ocr_onnx_delete(
     })
     .await
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tencent_credential_status_never_exposes_secret_fields() {
+        let payload = serde_json::to_value(TencentCredentialStatus {
+            state: "configured",
+        })
+        .unwrap();
+        assert_eq!(payload, serde_json::json!({ "state": "configured" }));
+        assert!(payload.get("secret_id").is_none());
+        assert!(payload.get("secret_key").is_none());
+    }
 }

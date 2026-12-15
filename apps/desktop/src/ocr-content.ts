@@ -1,7 +1,7 @@
 import type { Locale } from './content';
 import type {
   AiVisionOcrPreset, OcrEngineId, OcrEngineStatus, OcrErrorCode, OcrModelProgressPhase,
-  WebWorkerLanguage, WebWorkerPsmMode,
+  TencentCloudOcrAction, WebWorkerLanguage, WebWorkerPsmMode,
 } from './platform/ocr';
 
 export const ocrEngineNames: Readonly<Record<Locale, Readonly<Record<OcrEngineId, string>>>> = {
@@ -345,5 +345,128 @@ export const onnxSettingsMessages = {
     deletedToast: 'Modèle ONNX supprimé.',
     cancelledToast: 'Téléchargement annulé.',
     failure: 'Échec de gestion des modèles ONNX : ',
+  },
+} as const;
+
+export const tencentActionLabels: Readonly<Record<Locale, Readonly<Record<TencentCloudOcrAction, string>>>> = {
+  zh: { general_basic: '通用印刷体标准版（GeneralBasicOCR）', general_accurate: '通用印刷体高精度版（GeneralAccurateOCR）' },
+  en: { general_basic: 'Standard print (GeneralBasicOCR)', general_accurate: 'High-accuracy print (GeneralAccurateOCR)' },
+  fr: { general_basic: 'Standard imprimé (GeneralBasicOCR)', general_accurate: 'Haute précision (GeneralAccurateOCR)' },
+};
+
+export const tencentRegions: Readonly<Record<Locale, readonly (readonly [string, string])[]>> = {
+  zh: [
+    ['ap-guangzhou', '华南地区（广州 · ap-guangzhou）'],
+    ['ap-shanghai', '华东地区（上海 · ap-shanghai）'],
+    ['ap-beijing', '华北地区（北京 · ap-beijing）'],
+    ['ap-hongkong', '港澳台地区（中国香港 · ap-hongkong）'],
+    ['ap-singapore', '亚太东南（新加坡 · ap-singapore）'],
+    ['na-siliconvalley', '美国西部（硅谷 · na-siliconvalley）'],
+    ['eu-frankfurt', '欧洲地区（法兰克福 · eu-frankfurt）'],
+  ],
+  en: [
+    ['ap-guangzhou', 'Guangzhou (ap-guangzhou)'],
+    ['ap-shanghai', 'Shanghai (ap-shanghai)'],
+    ['ap-beijing', 'Beijing (ap-beijing)'],
+    ['ap-hongkong', 'Hong Kong (ap-hongkong)'],
+    ['ap-singapore', 'Singapore (ap-singapore)'],
+    ['na-siliconvalley', 'Silicon Valley (na-siliconvalley)'],
+    ['eu-frankfurt', 'Frankfurt (eu-frankfurt)'],
+  ],
+  fr: [
+    ['ap-guangzhou', 'Guangzhou (ap-guangzhou)'],
+    ['ap-shanghai', 'Shanghai (ap-shanghai)'],
+    ['ap-beijing', 'Pékin (ap-beijing)'],
+    ['ap-hongkong', 'Hong Kong (ap-hongkong)'],
+    ['ap-singapore', 'Singapour (ap-singapore)'],
+    ['na-siliconvalley', 'Silicon Valley (na-siliconvalley)'],
+    ['eu-frankfurt', 'Francfort (eu-frankfurt)'],
+  ],
+};
+
+export const tencentLanguages: Readonly<Record<Locale, readonly (readonly [string, string])[]>> = {
+  zh: [
+    ['auto', '自动检测（auto）'],
+    ['fre', '法语（fre）'],
+    ['zh', '中英混合（zh）'],
+    ['en', '英语（en）'],
+    ['zh_rare', '中英混合含生僻字（zh_rare）'],
+  ],
+  en: [
+    ['auto', 'Auto detect (auto)'],
+    ['fre', 'French (fre)'],
+    ['zh', 'Chinese & English (zh)'],
+    ['en', 'English (en)'],
+    ['zh_rare', 'Chinese & English + rare (zh_rare)'],
+  ],
+  fr: [
+    ['auto', 'Détection automatique (auto)'],
+    ['fre', 'Français (fre)'],
+    ['zh', 'Chinois et anglais (zh)'],
+    ['en', 'Anglais (en)'],
+    ['zh_rare', 'Chinois et anglais + rares (zh_rare)'],
+  ],
+};
+
+export const tencentSettingsMessages = {
+  zh: {
+    title: '腾讯云 OCR（云端）',
+    privacyNotice: '隐私提示：启用腾讯云 OCR 后，截图将通过 HTTPS 加密上传至腾讯云服务器（ocr.tencentcloudapi.com）进行识别。',
+    action: '接口版本',
+    region: '服务地域',
+    language: '识别语种（标准版）',
+    timeout: '超时时长（秒）',
+    secretId: 'SecretId',
+    secretKey: 'SecretKey',
+    credState: '已保存的凭据状态',
+    configured: '已配置',
+    missing: '未配置',
+    unreadable: '无法读取',
+    clearCreds: '清除凭据',
+    cleared: '已清除腾讯云 OCR 凭据。',
+    testConnection: '测试连接',
+    testSuccess: '连接成功',
+    testFailure: '连接测试失败：',
+    partialCreds: '请同时填写 SecretId 与 SecretKey。',
+  },
+  en: {
+    title: 'Tencent Cloud OCR (cloud)',
+    privacyNotice: 'Privacy notice: When Tencent Cloud OCR is enabled, screenshots are uploaded over HTTPS to Tencent Cloud servers (ocr.tencentcloudapi.com) for recognition.',
+    action: 'API tier',
+    region: 'Region',
+    language: 'Recognition language (Standard)',
+    timeout: 'Timeout (seconds)',
+    secretId: 'SecretId',
+    secretKey: 'SecretKey',
+    credState: 'Saved credential status',
+    configured: 'Configured',
+    missing: 'Missing',
+    unreadable: 'Unreadable',
+    clearCreds: 'Clear credentials',
+    cleared: 'Tencent Cloud OCR credentials cleared.',
+    testConnection: 'Test connection',
+    testSuccess: 'Connection successful',
+    testFailure: 'Connection test failed: ',
+    partialCreds: 'Enter both SecretId and SecretKey together.',
+  },
+  fr: {
+    title: 'Tencent Cloud OCR (cloud)',
+    privacyNotice: 'Avis de confidentialité : lorsque Tencent Cloud OCR est activé, les captures sont envoyées via HTTPS aux serveurs Tencent Cloud (ocr.tencentcloudapi.com) pour la reconnaissance.',
+    action: 'Version d’API',
+    region: 'Région',
+    language: 'Langue de reconnaissance (Standard)',
+    timeout: 'Délai d’attente (secondes)',
+    secretId: 'SecretId',
+    secretKey: 'SecretKey',
+    credState: 'État des identifiants enregistrés',
+    configured: 'Configuré',
+    missing: 'Absent',
+    unreadable: 'Illisible',
+    clearCreds: 'Effacer les identifiants',
+    cleared: 'Identifiants Tencent Cloud OCR effacés.',
+    testConnection: 'Tester la connexion',
+    testSuccess: 'Connexion réussie',
+    testFailure: 'Échec du test de connexion : ',
+    partialCreds: 'Veuillez renseigner à la fois SecretId et SecretKey.',
   },
 } as const;

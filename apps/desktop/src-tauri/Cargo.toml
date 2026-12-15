@@ -22,6 +22,8 @@ lexique-storage.workspace = true
 lexique-dictionary = { path = "../../../crates/dictionary" }
 lexique-sync = { path = "../../../crates/sync" }
 sha2 = "0.10"
+hmac = "=0.12.1"
+hex = "=0.4.3"
 getrandom = "=0.3.4"
 chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 rusqlite.workspace = true

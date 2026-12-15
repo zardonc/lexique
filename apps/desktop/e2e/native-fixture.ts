@@ -63,6 +63,9 @@ class NativeFixture {
       selection_cancel: null, selection_shortcut: { shortcut: 'Ctrl+Alt+Shift+D', registered: true, error: null },
       ocr_locale: null, ocr_shortcut: { shortcut: 'Ctrl+Alt+Shift+O', registered: true, error: null },
       ocr_cancel: null, ocr_clear_cache: null, ocr_onnx_cancel_download: null,
+      ocr_tencent_credentials: { state: 'missing' },
+      ocr_tencent_clear_credentials: { state: 'missing' },
+      ocr_test_tencent_cloud: { host: 'ocr.tencentcloudapi.com', elapsed_ms: 88, detected_text: 'OK' },
       ocr_test_ai_vision: { host: 'localhost', model: 'qwen2.5-vl', text: 'OK', elapsed_ms: 120 },
       ocr_onnx_status: this.defaultOnnxStatus(),
       ocr_settings: {
@@ -160,9 +163,24 @@ class NativeFixture {
     if (engineId === 'onnx_local') throw { code: 'model_missing', message: 'Local ONNX OCR engine is not installed' };
     throw { code: 'unconfigured', message: `${engineId} is not configured` };
   }
+  private updateTencentOcr(command: string, args?: Record<string, unknown>) {
+    if (command !== 'ocr_tencent_credentials' && command !== 'ocr_tencent_clear_credentials') return;
+    const configured = command === 'ocr_tencent_credentials' && Boolean(args?.update);
+    const cleared = command === 'ocr_tencent_clear_credentials';
+    if (!configured && !cleared) return;
+    this.defaults.ocr_tencent_credentials = { state: configured ? 'configured' : 'missing' };
+    const engines = this.defaults.ocr_available_engines as readonly { engine_id: string; supported: boolean; status: string; reason: string | null }[];
+    this.defaults.ocr_available_engines = engines.map((engine) => engine.engine_id === 'tencent_cloud'
+      ? { ...engine, status: configured ? 'ready' : 'need_config', reason: configured ? null : 'Tencent Cloud OCR credentials are not configured' }
+      : engine);
+  }
   private ocrReply(command: string, args?: Record<string, unknown>) {
     if (command === 'ocr_clear_cache') { this.cachedOcrImage = undefined; return { handled: true, value: null }; }
     if (command === 'ocr_recognize') return { handled: true, value: this.ocrRecognize(args) };
+    if (command === 'ocr_tencent_credentials' || command === 'ocr_tencent_clear_credentials') {
+      this.updateTencentOcr(command, args);
+      return { handled: true, value: this.defaults.ocr_tencent_credentials };
+    }
     if (command === 'dictionary_recent_lookups') return { handled: true, value: this.recentLookups(args) };
     return { handled: false, value: undefined };
   }
