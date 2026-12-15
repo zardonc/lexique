@@ -103,9 +103,10 @@ function lookupDisabled(loading: boolean, capturing: boolean, valid: boolean) {
   return loading || capturing || !valid;
 }
 
-export function LookupInputPanel({ runtime, locale, selection, onCancel, onDictionary, onConjugation, onSettings, visible }: {
+export function LookupInputPanel({ runtime, locale, selection, onCancel, onDictionary, onConjugation, onSettings, onOcrSettings, visible }: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly selection?: SelectionEvent;
-  readonly onCancel: () => void; readonly onDictionary: (view: DictionaryView) => void; readonly onSettings: () => void; readonly visible: boolean;
+  readonly onCancel: () => void; readonly onDictionary: (view: DictionaryView) => void;
+  readonly onSettings: () => void; readonly onOcrSettings: () => void; readonly visible: boolean;
   readonly onConjugation: (key: string) => void;
 }) {
   const text = lookupInputMessages[locale];
@@ -114,7 +115,7 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
   useEffect(() => { if (!visible && translation.busy) translation.cancel(); }, [visible]);
   const query = useQuerySelection(input.raw, selection);
   function edit(value: string) { translation.cancel(); input.edit(value); }
-  const ocr = useOcrInput(runtime, selection, edit);
+  const ocr = useOcrInput(runtime, { selection, visible, edit });
   useEffect(() => { if (selection) translation.cancel(); }, [selection]);
   const raw = input.raw;
   const capturing = selection?.kind === 'pending';
@@ -129,7 +130,7 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
       <Button variant="ghost" size="icon" aria-label={text.query} title={text.query} disabled={lookupDisabled(input.loading, capturing, query.valid)} onClick={() => void input.lookup(query.selected)}><BookOpen size={18} aria-hidden="true" /></Button>
       {(input.loading || capturing) && <Button variant="outline" onClick={() => { input.cancel(); onCancel(); }}>{text.cancel}</Button>}
     </TranslationPanel>
-    <OcrInput ocr={ocr} locale={locale} />
+    <OcrInput ocr={ocr} locale={locale} onStart={translation.cancel} onOcrSettings={onOcrSettings} />
     <form className="translation-source" onSubmit={(event) => { event.preventDefault(); void input.lookup(query.selected); }}>
       <label className="sr-only" htmlFor="lookup-input-raw">{text.raw}</label>
       <textarea ref={field} id="lookup-input-raw" lang={resolvedSource} rows={4} value={raw} required

@@ -14,6 +14,7 @@ import { speechAudioSchema, speechPreferencesSchema, speechPackRuntime, speechVo
 import type { SpeechAudio, SpeechPreferences } from './speech';
 import { readSelectionEvent, selectionText, shortcutStatusSchema, shortcutText } from './selection';
 import type { SelectionEvent, ShortcutStatus } from './selection';
+import { ocrRuntime } from './ocr';
 import type { Locale } from '../content';
 import { interfaceRuntime } from './interface';
 import type { InterfacePreferences } from './interface';
@@ -121,7 +122,7 @@ const batchSchema = z.object({ operation: z.string().min(1).max(128), cancelled:
 export type BatchRequest = z.infer<typeof batchRequestSchema>;
 export type BatchStatus = z.infer<typeof batchSchema>;
 
-export interface RuntimeAdapter extends Readonly<typeof recentLookupsRuntime>, Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime> {
+export interface RuntimeAdapter extends Readonly<typeof recentLookupsRuntime>, Readonly<typeof syncRuntime>, Readonly<typeof notesRuntime>, Readonly<typeof noteImportRuntime>, Readonly<typeof noteExportRuntime>, Readonly<typeof translationRuntime>, Readonly<typeof cefrRuntime>, Readonly<typeof windowRuntime>, Readonly<typeof speechPackRuntime>, Readonly<typeof ocrRuntime> {
   readonly startRestore: (operation: string, pendingRequests?: readonly RawPendingRequest[]) => Promise<RestoreStatus>;
   readonly restoreStatus: (operation: string) => Promise<RestoreStatus>;
   readonly onRestoreProgress: (callback: (status: RestoreStatus) => void, failed: (cause: unknown) => void) => Promise<() => void>;
@@ -204,7 +205,7 @@ export const runtime: RuntimeAdapter = {
   ...translationRuntime,
   ...noteImportRuntime, ...restoreRuntime,
   ...notesRuntime,
-  ...cefrRuntime, ...speechPackRuntime,
+  ...cefrRuntime, ...speechPackRuntime, ...ocrRuntime,
   ...noteExportRuntime,
   backupAvailable: isTauri,
   async startBackup() {

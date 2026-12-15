@@ -8,7 +8,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const width of [1180
     await page.setViewportSize({ width, height: width === 360 ? 600 : 800 });
     await nativeFixture(page, { interface_preferences: [{ value: { locale: 'zh', theme } }] });
     await page.goto('/');
-    for (const group of ['interface', 'dictionaries', 'speech', 'review', 'shortcuts', 'services', 'backup']) {
+    for (const group of ['interface', 'dictionaries', 'speech', 'review', 'shortcuts', 'ocr', 'services', 'backup']) {
       await openSettings(page, group);
       const pane = page.locator('.settings-pane[data-state="active"]');
       await expect(pane).toBeVisible();

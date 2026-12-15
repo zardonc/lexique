@@ -1,0 +1,192 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { z } from 'zod';
+import { ocrImageSchema, selectionText } from './selection';
+import { errorMessage } from './vocabulary';
+
+const requestIdSchema = z.number().int().positive().safe();
+
+export const ocrEngineIdSchema = z.enum(['web_worker', 'apple_vision', 'onnx_local', 'tencent_cloud', 'ai_vision']);
+export type OcrEngineId = z.infer<typeof ocrEngineIdSchema>;
+
+export const webWorkerLanguageSchema = z.enum(['fra', 'eng', 'fra+eng']);
+export type WebWorkerLanguage = z.infer<typeof webWorkerLanguageSchema>;
+
+export const webWorkerPsmModeSchema = z.enum(['auto', 'block', 'single_line']);
+export type WebWorkerPsmMode = z.infer<typeof webWorkerPsmModeSchema>;
+
+export const webWorkerOcrPreferencesSchema = z.object({
+  languages: webWorkerLanguageSchema,
+  upscale_small_images: z.boolean(),
+  auto_invert_dark: z.boolean(),
+  adaptive_threshold: z.boolean(),
+  psm_mode: webWorkerPsmModeSchema,
+  idle_timeout_minutes: z.number().int().min(1).max(120),
+}).strict().readonly();
+
+export const appleVisionOcrPreferencesSchema = z.object({
+  recognition_level: z.enum(['accurate', 'fast']),
+  uses_language_correction: z.boolean(),
+  automatically_detects_language: z.boolean(),
+  recognition_languages: z.array(z.string().min(1).max(64)).max(32).readonly(),
+}).strict().readonly();
+
+export const onnxLocalOcrPreferencesSchema = z.object({
+  tier: z.enum(['mobile', 'server']),
+  language_pack: z.enum(['latin', 'ch']),
+  threads: z.number().int().min(0).max(64),
+  idle_timeout_minutes: z.number().int().min(1).max(120),
+  execution_provider: z.enum(['cpu']),
+  active_runtime_version: z.string().max(128).nullable(),
+  active_pack_versions: z.record(z.string().max(64), z.string().max(128)),
+}).strict().readonly();
+
+export const tencentCloudOcrPreferencesSchema = z.object({
+  action: z.enum(['general_basic', 'general_accurate']),
+  region: z.string().min(1).max(64),
+  language: z.string().min(1).max(32),
+  timeout_seconds: z.number().int().min(1).max(120),
+}).strict().readonly();
+
+export const aiVisionOcrPreferencesSchema = z.object({
+  profile_id: z.string().max(128).nullable(),
+  model_override: z.string().max(256),
+  preset: z.enum(['plain_text', 'structured_markdown', 'formula_latex', 'table_markdown', 'custom']),
+  custom_prompt: z.string().max(4000),
+  max_image_side: z.number().int().min(256).max(4096),
+  jpeg_quality: z.number().int().min(10).max(100),
+  stream: z.boolean(),
+  timeout_seconds: z.number().int().min(1).max(180),
+}).strict().readonly();
+
+export const ocrPreferencesSchema = z.object({
+  active_engine: ocrEngineIdSchema,
+  auto_fallback_to_local: z.boolean(),
+  merge_line_breaks: z.boolean(),
+  web_worker: webWorkerOcrPreferencesSchema,
+  apple_vision: appleVisionOcrPreferencesSchema,
+  onnx_local: onnxLocalOcrPreferencesSchema,
+  tencent_cloud: tencentCloudOcrPreferencesSchema,
+  ai_vision: aiVisionOcrPreferencesSchema,
+}).strict().readonly();
+export type OcrPreferences = z.infer<typeof ocrPreferencesSchema>;
+
+export const ocrErrorCodeSchema = z.enum([
+  'permission_denied', 'model_missing', 'checksum_mismatch', 'unconfigured',
+  'auth_failed', 'quota_or_rate_limited', 'timeout', 'network_error',
+  'empty_text', 'invalid_response', 'cancelled',
+]);
+export type OcrErrorCode = z.infer<typeof ocrErrorCodeSchema>;
+
+export const ocrErrorSchema = z.object({
+  code: ocrErrorCodeSchema,
+  message: z.string().max(2000),
+}).strict().readonly();
+export type OcrError = z.infer<typeof ocrErrorSchema>;
+
+export const ocrFallbackInfoSchema = z.object({
+  engine_id: ocrEngineIdSchema,
+  error_code: ocrErrorCodeSchema,
+}).strict().readonly();
+export type OcrFallbackInfo = z.infer<typeof ocrFallbackInfoSchema>;
+
+const ocrResultShape = {
+  request_id: requestIdSchema,
+  text: selectionText,
+  engine_id: ocrEngineIdSchema,
+  elapsed_ms: z.number().int().nonnegative().safe(),
+  confidence: z.number().min(0).max(100).nullable(),
+  truncated: z.boolean(),
+  fallback_from: ocrFallbackInfoSchema.nullable(),
+};
+
+export const ocrResultSchema = z.object(ocrResultShape).strict().readonly();
+export type OcrResult = z.infer<typeof ocrResultSchema>;
+
+export const ocrEngineStatusSchema = z.enum(['ready', 'need_download', 'need_config', 'permission_denied']);
+export type OcrEngineStatus = z.infer<typeof ocrEngineStatusSchema>;
+
+export const ocrEngineInfoSchema = z.object({
+  engine_id: ocrEngineIdSchema,
+  supported: z.boolean(),
+  status: ocrEngineStatusSchema,
+  reason: z.string().max(2000).nullable(),
+}).strict().readonly();
+export type OcrEngineInfo = z.infer<typeof ocrEngineInfoSchema>;
+
+export const ocrRecognizeRequestSchema = z.object({
+  request_id: requestIdSchema,
+  engine_id: ocrEngineIdSchema.nullable().optional(),
+}).strict().readonly();
+export type OcrRecognizeRequest = z.infer<typeof ocrRecognizeRequestSchema>;
+
+export const ocrRecognizeResponseSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('result'), ...ocrResultShape }).strict().readonly(),
+  z.object({ kind: z.literal('web_worker_payload'), request_id: requestIdSchema, image: ocrImageSchema }).strict().readonly(),
+]);
+export type OcrRecognizeResponse = z.infer<typeof ocrRecognizeResponseSchema>;
+
+export function parseOcrError(cause: unknown): OcrError {
+  const direct = ocrErrorSchema.safeParse(cause);
+  if (direct.success) return direct.data;
+  if (typeof cause === 'string') {
+    try {
+      const parsed = ocrErrorSchema.safeParse(JSON.parse(cause));
+      if (parsed.success) return parsed.data;
+    } catch { /* fallback below */ }
+  }
+  return { code: 'invalid_response', message: errorMessage(cause).slice(0, 2000) };
+}
+
+export function resolveWebWorkerPsm(mode: WebWorkerPsmMode, width: number, height: number): '6' | '7' {
+  if (mode === 'block') return '6';
+  if (mode === 'single_line') return '7';
+  if (height > 0 && height <= 64 && width / height >= 4) return '7';
+  return '6';
+}
+
+function mergeIsolatedLineBreaks(input: string): string {
+  const paragraphs: string[] = [];
+  let current: string[] = [];
+  for (const line of input.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (current.length) { paragraphs.push(current.join(' ')); current = []; }
+    } else current.push(trimmed);
+  }
+  if (current.length) paragraphs.push(current.join(' '));
+  return paragraphs.join('\n\n');
+}
+
+export function postprocessWebWorkerText(raw: string, mergeLineBreaks: boolean): { readonly text: string; readonly truncated: boolean } {
+  const normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
+  const processed = mergeLineBreaks ? mergeIsolatedLineBreaks(normalized) : normalized;
+  const chars = Array.from(processed);
+  return { text: chars.slice(0, 5_000).join(''), truncated: chars.length > 5_000 };
+}
+
+export const ocrRuntime = {
+  async ocrSettings(update?: OcrPreferences): Promise<OcrPreferences | null> {
+    if (!isTauri()) return null;
+    const payload = update === undefined ? null : ocrPreferencesSchema.parse(update);
+    return ocrPreferencesSchema.parse(await invoke('ocr_settings', { update: payload }));
+  },
+  async ocrAvailableEngines(): Promise<readonly OcrEngineInfo[] | null> {
+    if (!isTauri()) return null;
+    return z.array(ocrEngineInfoSchema).max(16).readonly().parse(await invoke('ocr_available_engines'));
+  },
+  async ocrRecognize(request: OcrRecognizeRequest): Promise<OcrRecognizeResponse | null> {
+    if (!isTauri()) return null;
+    const valid = ocrRecognizeRequestSchema.parse(request);
+    return ocrRecognizeResponseSchema.parse(await invoke('ocr_recognize', {
+      request: { request_id: valid.request_id, engine_id: valid.engine_id ?? null },
+    }));
+  },
+  async ocrCancel(requestId?: number): Promise<void> {
+    if (!isTauri()) return;
+    await invoke('ocr_cancel', { requestId: requestId === undefined ? null : requestIdSchema.parse(requestId) });
+  },
+  async ocrClearCache(): Promise<void> {
+    if (!isTauri()) return;
+    await invoke('ocr_clear_cache');
+  },
+};

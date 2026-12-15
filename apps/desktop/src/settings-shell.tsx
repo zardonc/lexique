@@ -8,12 +8,13 @@ import { SpeechSettings } from './speech-settings';
 import { TranslationSettingsPanel } from './translation-settings';
 import { ReviewSettingsPanel } from './review-settings';
 import { SelectionSettings } from './selection-settings';
+import { OcrSettingsPanel } from './ocr-settings';
 import { DictionarySettings } from './dictionary-settings';
 import { DictionaryResources } from './dictionary-resources';
 import { CefrSettingsPanel } from './cefr';
 import { syncMessages } from './sync-content';
 
-const groups = ['interface', 'dictionaries', 'speech', 'review', 'shortcuts', 'services', 'backup', 'sync'] as const;
+const groups = ['interface', 'dictionaries', 'speech', 'review', 'shortcuts', 'ocr', 'services', 'backup', 'sync'] as const;
 
 interface SettingsShellProps {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly text: Messages;
@@ -31,6 +32,7 @@ export function SettingsShell({ runtime, locale, text, preferences, backup, sync
     <><DictionarySettings runtime={runtime} locale={locale} /><CefrSettingsPanel runtime={runtime} locale={locale} /><DictionaryResources runtime={runtime} locale={locale} /></>,
     <SpeechSettings runtime={runtime} locale={locale} />, <ReviewSettingsPanel runtime={runtime} locale={locale} />,
     <><SelectionSettings runtime={runtime} locale={locale} /><SelectionSettings runtime={runtime} locale={locale} ocr /></>,
+    <OcrSettingsPanel runtime={runtime} locale={locale} />,
     <TranslationSettingsPanel runtime={runtime} locale={locale} />, backup, sync];
   return <Tabs className={visible ? 'settings-layout' : undefined} value={group} onValueChange={changeGroup} orientation="vertical">
     <TabsList hidden={!visible} className="settings-menu" aria-label={text.modules[7]}>{groups.map((value, index) =>

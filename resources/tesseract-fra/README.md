@@ -1,8 +1,10 @@
-# 法语离线 OCR 资源
+# 法语与英语离线 OCR 资源
 
-默认组合为 Tesseract.js 7.0.0／Tesseract.js-core 7.0.0 和 `tessdata_fast` 的 `fra.traineddata`。运行库使用固定 pnpm 依赖；法语数据和法律原文在本目录保存，完整版与 Lite 均提供。CPU／WASM 识别不调用 CDN，不依赖翻译或 AI 服务。
+默认组合为 Tesseract.js 7.0.0／Tesseract.js-core 7.0.0 和 `tessdata_fast` 的 `fra.traineddata`、`eng.traineddata`。运行库使用固定 pnpm 依赖；语言数据与法律原文在本目录保存，完整版与 Lite 均提供。CPU／WASM 识别不调用 CDN，不依赖翻译或 AI 服务。
 
-法语数据来自 [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd)，固定提交 `87416418657359cb625c412a48b6e1d6d41c29bd`；原文件 1,130,365 字节，SHA-256 `ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca`。未修改模型。
+法语与英语数据均来自 [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd)，固定提交 `87416418657359cb625c412a48b6e1d6d41c29bd`（Apache-2.0，许可原文见 [tessdata-fast.txt](licenses/tessdata-fast.txt)），未修改模型：
+- `fra.traineddata`：1,130,365 字节，SHA-256 `ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca`
+- `eng.traineddata`：4,113,088 字节，SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2`
 
 Tesseract.js 7.0.0 提交 `42eae669e4b3a66429d8516f078912cc747a89df`；core 7.0.0 提交 `acffef2b66eb44a31df297e11d905f4b39001068`。运行准备保留普通、LSTM、SIMD 和 Relaxed SIMD 共六份内嵌 WASM 的 `.wasm.js` 核心，不强制单一硬件变体；worker 按上游能力探测选择。worker、core 和语言数据均用显式本地路径，语言数据不压缩、缓存关闭。
 
