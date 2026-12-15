@@ -80,6 +80,7 @@ pub struct OcrEngineInfo {
 pub struct OcrProviderOutput {
     pub text: String,
     pub confidence: Option<f32>,
+    pub truncated: bool,
 }
 
 pub type OcrProviderFuture<'a> =
@@ -293,7 +294,7 @@ impl OcrManager {
             engine_id: provider.engine_id(),
             elapsed_ms: started.elapsed().as_millis() as u64,
             confidence: output.confidence,
-            truncated: processed.truncated,
+            truncated: output.truncated || processed.truncated,
             fallback_from: None,
         })
     }
@@ -327,6 +328,7 @@ mod tests {
                 Ok(OcrProviderOutput {
                     text,
                     confidence: Some(0.95),
+                    truncated: false,
                 })
             })
         }

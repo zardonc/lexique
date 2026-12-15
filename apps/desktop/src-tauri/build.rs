@@ -198,6 +198,7 @@ fn main() {
             "ocr_settings",
             "ocr_available_engines",
             "ocr_recognize",
+            "ocr_test_ai_vision",
             "ocr_cancel",
             "ocr_clear_cache",
             "ocr_capture",

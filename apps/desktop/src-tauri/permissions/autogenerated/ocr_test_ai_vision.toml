@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-test-ai-vision"
+description = "Enables the ocr_test_ai_vision command without any pre-configured scope."
+commands.allow = ["ocr_test_ai_vision"]
+
+[[permission]]
+identifier = "deny-ocr-test-ai-vision"
+description = "Denies the ocr_test_ai_vision command without any pre-configured scope."
+commands.deny = ["ocr_test_ai_vision"]

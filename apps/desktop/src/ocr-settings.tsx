@@ -3,12 +3,14 @@ import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { useToast } from './components/ui/toast';
 import type { Locale } from './content';
+import { AiVisionFieldset } from './ocr-ai-vision-settings';
 import {
   ocrEngineNames, ocrEngineStatuses, ocrSettingsMessages,
   webWorkerLanguageLabels, webWorkerPsmLabels,
 } from './ocr-content';
 import type { OcrEngineId, OcrEngineInfo, OcrPreferences, WebWorkerLanguage, WebWorkerPsmMode } from './platform/ocr';
 import type { RuntimeAdapter } from './platform/runtime';
+import type { AiProviderProfileView } from './platform/translation';
 import { errorMessage } from './platform/vocabulary';
 
 function EngineCapabilityList({ engines, locale }: { readonly engines: readonly OcrEngineInfo[]; readonly locale: Locale }) {
@@ -52,25 +54,25 @@ function WebWorkerFieldset({ prefs, locale, disabled, onChange }: {
   </fieldset>;
 }
 
-export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
-  const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
+function useOcrSettingsState(runtime: RuntimeAdapter, locale: Locale) {
+  const text = ocrSettingsMessages[locale];
   const notify = useToast();
   const [prefs, setPrefs] = useState<OcrPreferences | null | undefined>(undefined);
   const [engines, setEngines] = useState<readonly OcrEngineInfo[]>([]);
+  const [profiles, setProfiles] = useState<readonly AiProviderProfileView[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    void Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines()]).then(([loaded, available]) => {
-      if (!active) return;
-      setPrefs(loaded);
-      setEngines((available ?? []).filter((engine) => engine.supported));
-    }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
+    void Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines(), runtime.aiProviderSettings()])
+      .then(([loaded, available, aiSettings]) => {
+        if (!active) return;
+        setPrefs(loaded);
+        setEngines((available ?? []).filter((engine) => engine.supported));
+        setProfiles(aiSettings?.profiles ?? []);
+      }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
     return () => { active = false; };
   }, [runtime, text.failure]);
-
-  if (prefs === null) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p>{text.preview}</p></section>;
-  if (!prefs) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p role="status">{error || text.loading}</p></section>;
 
   async function save() {
     if (!prefs) return;
@@ -85,6 +87,16 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
     } catch (cause: unknown) { setError(`${text.failure}${errorMessage(cause)}`); }
     finally { setBusy(false); }
   }
+
+  return { prefs, setPrefs, engines, profiles, busy, error, save };
+}
+
+export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+  const text = ocrSettingsMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
+  const { prefs, setPrefs, engines, profiles, busy, error, save } = useOcrSettingsState(runtime, locale);
+
+  if (prefs === null) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p>{text.preview}</p></section>;
+  if (!prefs) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p role="status">{error || text.loading}</p></section>;
 
   const selectable = engines.length ? engines : [{ engine_id: prefs.active_engine, supported: true, status: 'ready' as const, reason: null }];
   return <section className="ocr-settings" aria-labelledby="ocr-panel-title">
@@ -102,6 +114,8 @@ export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: Runtim
     <p>{text.mergeHint}</p>
     <WebWorkerFieldset prefs={prefs} locale={locale} disabled={busy}
       onChange={(web_worker) => setPrefs({ ...prefs, web_worker })} />
+    <AiVisionFieldset prefs={prefs} profiles={profiles} locale={locale} disabled={busy} runtime={runtime}
+      onChange={(ai_vision) => setPrefs({ ...prefs, ai_vision })} />
     <div className="actions"><Button disabled={busy} onClick={() => void save()}>{text.save}</Button></div>
     {error && <p role="alert">{error}</p>}
   </section>;

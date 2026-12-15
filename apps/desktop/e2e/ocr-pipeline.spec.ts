@@ -102,3 +102,57 @@ test('structured OCR error recovery CTA opens OCR settings tab directly', async 
   await expect(page.locator('[data-settings-group="ocr"]')).toHaveAttribute('aria-selected', 'true');
 });
 
+const aiVisionEngines = [
+  { engine_id: 'web_worker', supported: true, status: 'ready', reason: null },
+  { engine_id: 'onnx_local', supported: true, status: 'need_download', reason: 'Install model' },
+  { engine_id: 'tencent_cloud', supported: true, status: 'need_config', reason: 'Unconfigured' },
+  { engine_id: 'ai_vision', supported: true, status: 'ready', reason: null },
+];
+
+const aiVisionStreamReplies = [
+  { gate: 'ai-stream-1', value: { kind: 'result', request_id: 1, text: '# Titre\n\n| Col |\n| --- |\n| Val |', engine_id: 'ai_vision', elapsed_ms: 410, confidence: null, truncated: false, fallback_from: null } },
+  { gate: 'ai-stream-2', value: { kind: 'result', request_id: 2, text: '$$E = mc^2$$', engine_id: 'ai_vision', elapsed_ms: 300, confidence: null, truncated: false, fallback_from: null } },
+];
+
+test('quick OCR dropdown exposes AI Vision 4 presets, streams SSE deltas, and aborts cleanly on user edit', async ({ page }) => {
+  await nativeFixture(page, { ocr_available_engines: [{ value: aiVisionEngines }], ocr_recognize: aiVisionStreamReplies });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
+
+  const switcher = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
+  for (const preset of ['plain_text', 'structured_markdown', 'formula_latex', 'table_markdown']) {
+    await expect(switcher.locator(`option[value="ai_vision:${preset}"]`)).toHaveCount(1);
+  }
+
+  await switcher.selectOption('ai_vision:structured_markdown');
+  await expect.poll(async () => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize').length)).toBe(1);
+  const firstCall = await page.evaluate(() => window.testNative.calls.find((call) => call.command === 'ocr_recognize'));
+  const firstReqId = (firstCall?.args?.request as { request_id: number }).request_id;
+  expect(firstCall?.args?.request).toMatchObject({ engine_id: 'ai_vision', ai_vision_preset: 'structured_markdown' });
+
+  const field = page.getByLabel('原文', { exact: true });
+  await page.evaluate((id) => window.testNative.emit('ocr-stream', { request_id: id, engine_id: 'ai_vision', delta: '# Titre\n\n', truncated: false }), firstReqId);
+  await expect(field).toHaveValue('# Titre\n\n');
+  await page.evaluate((id) => window.testNative.emit('ocr-stream', { request_id: id, engine_id: 'ai_vision', delta: '| Col |\n| --- |\n| Val |', truncated: false }), firstReqId);
+  await expect(field).toHaveValue('# Titre\n\n| Col |\n| --- |\n| Val |');
+  await page.evaluate(() => window.testNative.release('ai-stream-1'));
+  await expect(page.locator('.ocr-meta')).toContainText('AI 视觉识别 · 结构化 Markdown');
+
+  await switcher.selectOption('ai_vision:formula_latex');
+  await expect.poll(async () => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize').length)).toBe(2);
+  const secondCall = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize')[1]);
+  const secondReqId = (secondCall?.args?.request as { request_id: number }).request_id;
+  expect(secondCall?.args?.request).toMatchObject({ engine_id: 'ai_vision', ai_vision_preset: 'formula_latex' });
+
+  await page.evaluate((id) => window.testNative.emit('ocr-stream', { request_id: id, engine_id: 'ai_vision', delta: '$$E = ', truncated: false }), secondReqId);
+  await expect(field).toHaveValue('$$E = ');
+  await field.fill('User edited text');
+  await page.evaluate((id) => window.testNative.emit('ocr-stream', { request_id: id, engine_id: 'ai_vision', delta: 'mc^2$$', truncated: false }), secondReqId);
+  await page.evaluate(() => window.testNative.release('ai-stream-2'));
+  await expect(field).toHaveValue('User edited text');
+
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_cancel').length)).toBeGreaterThanOrEqual(3);
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_settings' && call.args?.update))).toEqual([]);
+});
+
