@@ -429,6 +429,43 @@ impl OcrManager {
         .await
     }
 
+    pub async fn recognize_with_token(
+        &self,
+        provider: &dyn OcrProvider,
+        request_id: u64,
+        token: CancellationToken,
+        image: &RgbaImage,
+        preferences: &OcrPreferences,
+        postprocess_options: PostprocessOptions,
+    ) -> Result<OcrResult, OcrError> {
+        if token.is_cancelled() || !self.is_active(request_id) {
+            return Err(OcrError::cancelled());
+        }
+        let started = Instant::now();
+        let output = provider
+            .recognize(image, preferences, token.clone())
+            .await?;
+        if token.is_cancelled() || !self.is_active(request_id) {
+            return Err(OcrError::cancelled());
+        }
+        let processed = postprocess(&output.text, postprocess_options);
+        if processed.text.is_empty() {
+            return Err(OcrError::new(
+                OcrErrorCode::EmptyText,
+                "No text detected in screenshot",
+            ));
+        }
+        Ok(OcrResult {
+            request_id,
+            text: processed.text,
+            engine_id: provider.engine_id(),
+            elapsed_ms: started.elapsed().as_millis() as u64,
+            confidence: output.confidence,
+            truncated: output.truncated || processed.truncated,
+            fallback_from: None,
+        })
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub async fn recognize_with_fallback(
         &self,

@@ -337,10 +337,10 @@ pub(crate) async fn test_vision_capability(
     let trimmed = response.text.trim();
     let normalized: String = trimmed
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_uppercase)
         .collect();
-    if !normalized.contains("OK") {
+    if normalized != "OK" {
         let preview: String = trimmed.chars().take(64).collect();
         return Err(OcrError::new(
             OcrErrorCode::InvalidResponse,
@@ -656,7 +656,14 @@ mod tests {
 
     #[tokio::test]
     async fn loopback_vision_test_sends_64x32_ok_png_and_validates_response() {
-        for (reply, expect_ok) in [("OK", true), ("I cannot view images", false)] {
+        for (reply, expect_ok) in [
+            ("OK", true),
+            ("ok.", true),
+            ("\"OK\"", true),
+            ("I cannot view images", false),
+            ("I cannot look at images.", false),
+            ("无法查看图片，OK", false),
+        ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let body_json = serde_json::json!({
@@ -694,9 +701,13 @@ mod tests {
                 let ok = outcome.unwrap();
                 assert_eq!(ok.host, "127.0.0.1");
                 assert_eq!(ok.model, "vision-model");
-                assert_eq!(ok.text, "OK");
+                assert_eq!(ok.text, reply);
             } else {
-                assert_eq!(outcome.unwrap_err().code, OcrErrorCode::InvalidResponse);
+                assert_eq!(
+                    outcome.unwrap_err().code,
+                    OcrErrorCode::InvalidResponse,
+                    "expected InvalidResponse for reply: {reply:?}"
+                );
             }
         }
     }

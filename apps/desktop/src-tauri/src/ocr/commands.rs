@@ -112,14 +112,26 @@ struct ResolvedAiVisionTarget {
     host: String,
 }
 
+fn ensure_not_cancelled(
+    manager: &OcrManager,
+    request_id: u64,
+    token: &CancellationToken,
+) -> Result<(), OcrError> {
+    if token.is_cancelled() || !manager.is_active(request_id) {
+        return Err(OcrError::cancelled());
+    }
+    Ok(())
+}
+
 async fn prepare_web_worker_payload(
     manager: &OcrManager,
     preferences: &OcrPreferences,
     request_id: u64,
+    token: &CancellationToken,
     image: RgbaImage,
     fallback_from: Option<OcrFallbackInfo>,
 ) -> Result<OcrRecognizeResponse, OcrError> {
-    let token = manager.begin_recognition(request_id);
+    ensure_not_cancelled(manager, request_id, token)?;
     let options = PreprocessOptions {
         upscale_small_images: preferences.web_worker.upscale_small_images,
         auto_invert_dark: preferences.web_worker.auto_invert_dark,
@@ -134,9 +146,7 @@ async fn prepare_web_worker_payload(
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.message))?;
 
-    if token.is_cancelled() || !manager.is_active(request_id) {
-        return Err(OcrError::cancelled());
-    }
+    ensure_not_cancelled(manager, request_id, token)?;
     Ok(OcrRecognizeResponse::WebWorkerPayload {
         request_id,
         image: preprocessed,
@@ -144,15 +154,18 @@ async fn prepare_web_worker_payload(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn try_offline_fallback(
     manager: &OcrManager,
     preferences: &OcrPreferences,
     request_id: u64,
+    token: &CancellationToken,
     failed_engine: OcrEngineId,
     primary_error: OcrError,
     image: RgbaImage,
     platform_default: OcrEngineId,
 ) -> Result<OcrRecognizeResponse, OcrError> {
+    ensure_not_cancelled(manager, request_id, token)?;
     if let Some((target, fallback_info)) = resolve_offline_fallback(
         failed_engine,
         primary_error.code,
@@ -165,6 +178,7 @@ async fn try_offline_fallback(
                     manager,
                     preferences,
                     request_id,
+                    token,
                     image,
                     Some(fallback_info),
                 )
@@ -177,9 +191,10 @@ async fn try_offline_fallback(
                     ..PostprocessOptions::default()
                 };
                 let mut result = manager
-                    .recognize_with_provider(
+                    .recognize_with_token(
                         &provider,
                         request_id,
+                        token.clone(),
                         &image,
                         preferences,
                         postprocess_options,
@@ -191,7 +206,6 @@ async fn try_offline_fallback(
             _ => {}
         }
     }
-    manager.finish_recognition(request_id);
     Err(primary_error)
 }
 
@@ -338,6 +352,7 @@ fn resolve_ai_vision_target(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_ai_vision(
     app: &tauri::AppHandle,
     path: &DatabasePath,
@@ -345,8 +360,10 @@ async fn run_ai_vision(
     manager: &OcrManager,
     preferences: &OcrPreferences,
     request: &OcrRecognizeRequest,
+    token: &CancellationToken,
     image: &RgbaImage,
 ) -> Result<OcrResult, OcrError> {
+    ensure_not_cancelled(manager, request.request_id, token)?;
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
@@ -370,6 +387,8 @@ async fn run_ai_vision(
     })
     .await
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
+
+    ensure_not_cancelled(manager, request.request_id, token)?;
 
     let timeout = Duration::from_secs(u64::from(
         preferences.ai_vision.timeout_seconds.clamp(1, 180),
@@ -405,9 +424,10 @@ async fn run_ai_vision(
         AiVisionOcrProvider::new(llm, target.model, request.ai_vision_preset, Some(on_stream));
 
     manager
-        .recognize_with_provider(
+        .recognize_with_token(
             &provider,
             request.request_id,
+            token.clone(),
             image,
             preferences,
             postprocess_options,
@@ -421,8 +441,10 @@ async fn run_tencent_cloud(
     manager: &OcrManager,
     preferences: &OcrPreferences,
     request_id: u64,
+    token: &CancellationToken,
     image: &RgbaImage,
 ) -> Result<OcrResult, OcrError> {
+    ensure_not_cancelled(manager, request_id, token)?;
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
@@ -448,11 +470,14 @@ async fn run_tencent_cloud(
     .await
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
 
+    ensure_not_cancelled(manager, request_id, token)?;
+
     let provider = TencentCloudProvider::new(creds);
     manager
-        .recognize_with_provider(
+        .recognize_with_token(
             &provider,
             request_id,
+            token.clone(),
             image,
             preferences,
             PostprocessOptions {
@@ -469,15 +494,18 @@ async fn run_onnx_local(
     onnx_runtime: &Arc<OnnxLocalRuntime>,
     preferences: &OcrPreferences,
     request: &OcrRecognizeRequest,
+    token: &CancellationToken,
     image: &RgbaImage,
 ) -> Result<OcrResult, OcrError> {
+    ensure_not_cancelled(manager, request.request_id, token)?;
     let effective_preferences =
         apply_onnx_overrides(preferences, request.onnx_tier, request.onnx_language_pack);
     let provider = OnnxLocalProvider::new(path.0.clone(), Arc::clone(onnx_runtime));
     manager
-        .recognize_with_provider(
+        .recognize_with_token(
             &provider,
             request.request_id,
+            token.clone(),
             image,
             &effective_preferences,
             PostprocessOptions {
@@ -737,6 +765,33 @@ pub async fn ocr_recognize(
     onnx_runtime: State<'_, Arc<OnnxLocalRuntime>>,
     request: OcrRecognizeRequest,
 ) -> Result<OcrRecognizeResponse, OcrError> {
+    let request_id = request.request_id;
+    let token = manager.begin_recognition(request_id);
+    let result = ocr_recognize_inner(
+        &app,
+        path.inner(),
+        maintenance.inner(),
+        manager.inner(),
+        onnx_runtime.inner(),
+        request,
+        &token,
+    )
+    .await;
+    if !matches!(result, Ok(OcrRecognizeResponse::WebWorkerPayload { .. })) {
+        manager.finish_recognition(request_id);
+    }
+    result
+}
+
+async fn ocr_recognize_inner(
+    app: &tauri::AppHandle,
+    path: &DatabasePath,
+    maintenance: &MaintenanceCoordinator,
+    manager: &OcrManager,
+    onnx_runtime: &Arc<OnnxLocalRuntime>,
+    request: OcrRecognizeRequest,
+    token: &CancellationToken,
+) -> Result<OcrRecognizeResponse, OcrError> {
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
@@ -749,6 +804,8 @@ pub async fn ocr_recognize(
     .await
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+
+    ensure_not_cancelled(manager, request.request_id, token)?;
 
     let (_, image) = manager.cached_screenshot().ok_or_else(|| {
         OcrError::new(
@@ -765,9 +822,10 @@ pub async fn ocr_recognize(
     let primary_result = match engine_id {
         OcrEngineId::WebWorker => {
             return prepare_web_worker_payload(
-                manager.inner(),
+                manager,
                 &preferences,
                 request.request_id,
+                token,
                 image,
                 None,
             )
@@ -780,9 +838,10 @@ pub async fn ocr_recognize(
                 ..PostprocessOptions::default()
             };
             return manager
-                .recognize_with_provider(
+                .recognize_with_token(
                     &provider,
                     request.request_id,
+                    token.clone(),
                     &image,
                     &preferences,
                     postprocess_options,
@@ -791,32 +850,35 @@ pub async fn ocr_recognize(
                 .map(OcrRecognizeResponse::Result);
         }
         OcrEngineId::OnnxLocal => run_onnx_local(
-            path.inner(),
-            manager.inner(),
-            onnx_runtime.inner(),
+            path,
+            manager,
+            onnx_runtime,
             &preferences,
             &request,
+            token,
             &image,
         )
         .await
         .map(OcrRecognizeResponse::Result),
         OcrEngineId::AiVision => run_ai_vision(
-            &app,
-            path.inner(),
-            maintenance.inner(),
-            manager.inner(),
+            app,
+            path,
+            maintenance,
+            manager,
             &preferences,
             &request,
+            token,
             &image,
         )
         .await
         .map(OcrRecognizeResponse::Result),
         OcrEngineId::TencentCloud => run_tencent_cloud(
-            path.inner(),
-            maintenance.inner(),
-            manager.inner(),
+            path,
+            maintenance,
+            manager,
             &preferences,
             request.request_id,
+            token,
             &image,
         )
         .await
@@ -827,9 +889,10 @@ pub async fn ocr_recognize(
         Ok(response) => Ok(response),
         Err(primary_error) => {
             try_offline_fallback(
-                manager.inner(),
+                manager,
                 &preferences,
                 request.request_id,
+                token,
                 engine_id,
                 primary_error,
                 image,
@@ -1188,10 +1251,12 @@ mod tests {
 
         // Disabled by default: returns ModelMissing directly.
         let default_prefs = OcrPreferences::default();
+        let token_1 = manager.begin_recognition(1);
         let err = try_offline_fallback(
             &manager,
             &default_prefs,
             1,
+            &token_1,
             OcrEngineId::OnnxLocal,
             OcrError::new(
                 OcrErrorCode::ModelMissing,
@@ -1203,14 +1268,17 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(err.code, OcrErrorCode::ModelMissing);
+        manager.finish_recognition(1);
 
         // Opt-in enabled: falls back one-way to WebWorker with fallback_from metadata.
         let mut opt_in_prefs = OcrPreferences::default();
         opt_in_prefs.auto_fallback_to_local = true;
+        let token_2 = manager.begin_recognition(2);
         let response = try_offline_fallback(
             &manager,
             &opt_in_prefs,
             2,
+            &token_2,
             OcrEngineId::OnnxLocal,
             OcrError::new(
                 OcrErrorCode::ModelMissing,
@@ -1255,5 +1323,56 @@ mod tests {
                 .unwrap_err();
             assert_eq!(err.code, OcrErrorCode::Unconfigured);
         }
+    }
+
+    #[tokio::test]
+    async fn early_cancellation_and_superseding_during_preparation_are_honored() {
+        let manager = OcrManager::default();
+        let prefs = OcrPreferences::default();
+        let image = RgbaImage::new(24, 12);
+
+        // Request 10 registers its token before async preparation, then is cancelled.
+        let token_10 = manager.begin_recognition(10);
+        assert!(manager.cancel(Some(10)));
+        assert!(token_10.is_cancelled());
+
+        let err = prepare_web_worker_payload(&manager, &prefs, 10, &token_10, image.clone(), None)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, OcrErrorCode::Cancelled);
+
+        // Request 11 registers its token, then request 12 supersedes it during async prep.
+        let token_11 = manager.begin_recognition(11);
+        let token_12 = manager.begin_recognition(12);
+        assert!(token_11.is_cancelled());
+        assert!(!token_12.is_cancelled());
+        assert!(manager.is_active(12));
+
+        // Request 11 must abort cleanly without interrupting or overwriting request 12.
+        let err = prepare_web_worker_payload(&manager, &prefs, 11, &token_11, image.clone(), None)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, OcrErrorCode::Cancelled);
+        manager.finish_recognition(11);
+        assert!(manager.is_active(12));
+        assert!(!token_12.is_cancelled());
+
+        // Fallback must also honor cancellation and not resurrect a cancelled request.
+        let mut opt_in_prefs = OcrPreferences::default();
+        opt_in_prefs.auto_fallback_to_local = true;
+        let err = try_offline_fallback(
+            &manager,
+            &opt_in_prefs,
+            11,
+            &token_11,
+            OcrEngineId::AiVision,
+            OcrError::new(OcrErrorCode::NetworkError, "offline"),
+            image,
+            OcrEngineId::WebWorker,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, OcrErrorCode::Cancelled);
+        assert!(manager.is_active(12));
     }
 }
