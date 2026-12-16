@@ -380,3 +380,82 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
   await expect(services.locator('[data-testid="ai-provider-profiles"] fieldset')).toHaveCount(0);
   await expect(aiGroup.getByLabel('绑定 AI 配置')).toHaveValue('');
 });
+
+test('unreadable legacy AI credential surfaces error while keeping legacy clear and new profile recovery working', async ({ page }) => {
+  await nativeFixture(page, {
+    translation_settings: [{
+      value: {
+        preferences: {
+          active_provider: 'disabled', source_language: 'auto', target_language: 'zh-CN',
+          deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' },
+        },
+        keys: { deepl: 'configured', openai_compatible: 'unreadable' },
+      },
+    }],
+    ai_provider_settings: [
+      { error: 'credential_unreadable: Unreadable credential' },
+      { error: 'credential_unreadable: Unreadable credential' },
+      { value: { profiles: [] } },
+      { value: { profiles: [{ id: 'recovered-ai', name: 'Recovered AI', protocol: 'openai_compatible', base_url: 'https://api.example.com/v1', default_model: 'gpt-4o-mini', api_key_state: 'configured' }] } },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const services = page.locator('.settings-pane[data-state="active"]');
+  const aiSection = services.locator('[data-testid="ai-provider-profiles"]');
+  await expect(aiSection.getByRole('status')).toContainText('无法读取密钥，请重新配置');
+  await expect(aiSection).not.toContainText('尚未配置共享 AI 模型提供商');
+  await expect(services.getByRole('group', { name: 'DeepL', exact: true })).toBeVisible();
+
+  // Recovery path 1: clear the unreadable legacy key slot (`default-openai` clears legacy `openai_compatible`).
+  await aiSection.getByRole('button', { name: '清除旧密钥', exact: true }).click();
+  await expect(aiSection.getByRole('button', { name: '清除旧密钥', exact: true })).toHaveCount(0);
+  await expect(aiSection).toContainText('尚未配置共享 AI 模型提供商');
+  const clearCalls = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_clear_key'));
+  expect(clearCalls).toEqual([{ command: 'ai_provider_clear_key', args: { profileId: 'default-openai' }, options: undefined }]);
+
+  // Recovery path 2: create and save a new shared AI profile with a replacement key.
+  await aiSection.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const card = aiSection.locator('fieldset').first();
+  await card.getByLabel('配置名称').fill('Recovered AI');
+  await card.getByLabel('服务地址 (Base URL)').fill('https://api.example.com/v1');
+  await card.getByLabel('默认模型').fill('gpt-4o-mini');
+  await card.getByLabel('替换 API 密钥').fill('sk-recovered');
+  await card.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(card).toContainText('已配置');
+});
+
+test('unreadable legacy AI credential allows direct profile creation and save to recover', async ({ page }) => {
+  await nativeFixture(page, {
+    translation_settings: [{
+      value: {
+        preferences: {
+          active_provider: 'disabled', source_language: 'auto', target_language: 'zh-CN',
+          deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' },
+        },
+        keys: { deepl: 'missing', openai_compatible: 'unreadable' },
+      },
+    }],
+    ai_provider_settings: [
+      { error: 'credential_unreadable: Unreadable credential' },
+      { error: 'credential_unreadable: Unreadable credential' },
+      { value: { profiles: [{ id: 'direct-recovery', name: 'Direct Recovery', protocol: 'openai_compatible', base_url: 'https://api.example.com/v1', default_model: 'gpt-4o-mini', api_key_state: 'configured' }] } },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const aiSection = page.locator('.settings-pane[data-state="active"] [data-testid="ai-provider-profiles"]');
+  await expect(aiSection.getByRole('status')).toContainText('无法读取密钥，请重新配置');
+  await aiSection.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const card = aiSection.locator('fieldset').first();
+  await card.getByLabel('配置名称').fill('Direct Recovery');
+  await card.getByLabel('服务地址 (Base URL)').fill('https://api.example.com/v1');
+  await card.getByLabel('默认模型').fill('gpt-4o-mini');
+  await card.getByLabel('替换 API 密钥').fill('sk-direct');
+  await card.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(card).toContainText('已配置');
+  await expect(aiSection.getByRole('button', { name: '清除旧密钥', exact: true })).toHaveCount(0);
+});

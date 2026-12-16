@@ -63,13 +63,18 @@ async function runWebWorker(
   params: {
     readonly requestId: number;
     readonly image: OcrImage;
+    readonly sourceDimensions: { readonly width: number; readonly height: number };
     readonly prefs?: OcrPreferences | null;
     readonly fallbackFrom?: OcrFallbackInfo;
     readonly onProgress: (p: number) => void;
   },
 ): Promise<CompletedOcr> {
   const ww = params.prefs?.web_worker;
-  const psm = resolveWebWorkerPsm(ww?.psm_mode ?? 'auto', params.image.width, params.image.height);
+  const psm = resolveWebWorkerPsm(
+    ww?.psm_mode ?? 'auto',
+    params.sourceDimensions.width,
+    params.sourceDimensions.height,
+  );
   const raw = await worker.recognize({
     requestId: params.requestId,
     image: params.image.data_url,
@@ -136,8 +141,11 @@ async function executeRecognition(
   if (response?.kind === 'result') return fromNativeResult(response);
   if (!response && effectiveEngine !== 'web_worker') throw { code: 'unconfigured', message: 'Desktop runtime required' };
   const image = response ? response.image : params.image;
+  const sourceDimensions = { width: params.image.width, height: params.image.height };
   const fallbackFrom = response?.fallback_from ?? undefined;
-  return runWebWorker(worker, { requestId: params.requestId, image, prefs: params.prefs, fallbackFrom, onProgress: params.onProgress });
+  return runWebWorker(worker, {
+    requestId: params.requestId, image, sourceDimensions, prefs: params.prefs, fallbackFrom, onProgress: params.onProgress,
+  });
 }
 
 function firstRejectedReason(results: readonly PromiseSettledResult<unknown>[]): unknown {

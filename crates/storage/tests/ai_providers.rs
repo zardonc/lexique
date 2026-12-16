@@ -1,6 +1,7 @@
 use lexique_storage::{
-    AiProviderConfig, AiProviderProfile, AiProviderProtocol, DEFAULT_MIGRATED_PROFILE_ID,
-    TranslationPreferences, ai_providers, ai_providers_with_migration, export_learning_snapshot,
+    AiProviderConfig, AiProviderMigrationCheck, AiProviderProfile, AiProviderProtocol,
+    DEFAULT_MIGRATED_PROFILE_ID, TranslationPreferences, ai_providers,
+    ai_providers_migration_check, ai_providers_with_migration, export_learning_snapshot,
     export_sync_checkpoint, import_learning_snapshot, initialize, preserve_ai_providers,
     replace_sync_checkpoint, set_ai_providers, set_translation_preferences, stage_sync_checkpoint,
     sync_outbox, translation_preferences,
@@ -330,4 +331,38 @@ fn ai_providers_migration_is_atomic_when_second_write_fails() {
         .ok();
     assert!(raw_ai.is_none());
     assert!(lexique_storage::ai_providers_needs_migration(&connection, false).unwrap());
+}
+
+#[test]
+fn ai_providers_migration_check_distinguishes_migrated_legacy_config_and_credential_probe() {
+    let connection = Connection::open_in_memory().unwrap();
+    initialize(&connection).unwrap();
+
+    assert_eq!(
+        ai_providers_migration_check(&connection).unwrap(),
+        AiProviderMigrationCheck::CheckLegacyCredential
+    );
+
+    let legacy: TranslationPreferences = serde_json::from_value(serde_json::json!({
+        "active_provider": "openai_compatible",
+        "source_language": "auto",
+        "target_language": "zh-CN",
+        "deepl": { "tier": "free" },
+        "openai_compatible": {
+            "base_url": "https://legacy.example/v1",
+            "model": ""
+        }
+    }))
+    .unwrap();
+    set_translation_preferences(&connection, &legacy).unwrap();
+    assert_eq!(
+        ai_providers_migration_check(&connection).unwrap(),
+        AiProviderMigrationCheck::NeedsMigration
+    );
+
+    ai_providers_with_migration(&connection, false).unwrap();
+    assert_eq!(
+        ai_providers_migration_check(&connection).unwrap(),
+        AiProviderMigrationCheck::AlreadyMigrated
+    );
 }

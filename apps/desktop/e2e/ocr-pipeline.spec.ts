@@ -389,3 +389,47 @@ test('screen_permission capture failure shows System Settings CTA invoking ocr_o
   expect(opened).toBe(true);
 });
 
+test('auto PSM uses original single-line screenshot dimensions rather than preprocessed dimensions', async ({ page }) => {
+  await page.addInitScript(() => {
+    const messages: unknown[] = [];
+    (window as unknown as { __ocrWorkerMessages?: unknown[] }).__ocrWorkerMessages = messages;
+    const originalPostMessage = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function patchedPostMessage(this: Worker, message: unknown, ...rest: unknown[]) {
+      messages.push(message);
+      return originalPostMessage.apply(this, [message, ...(rest as [StructuredSerializeOptions?])]);
+    };
+  });
+  const singleLineOriginal = { width: 300, height: 24, data_url: image.data_url };
+  const singleLinePreprocessed = { width: 640, height: 88, data_url: image.data_url };
+  const multiLinePreprocessed = { width: 988, height: 199, data_url: image.data_url };
+  await nativeFixture(page, {
+    ocr_recognize: [
+      { value: { kind: 'web_worker_payload', request_id: 1, image: singleLinePreprocessed } },
+      { value: { kind: 'web_worker_payload', request_id: 2, image: multiLinePreprocessed } },
+    ],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+
+  await page.evaluate(
+    (img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img, recognize: true }),
+    singleLineOriginal,
+  );
+  await expect(page.locator('.ocr-meta')).toContainText('本地 Web Worker（内置）', { timeout: 15_000 });
+  const firstMessages = await page.evaluate(() =>
+    (window as unknown as { __ocrWorkerMessages?: readonly { kind?: string; psm?: string; image?: string }[] }).__ocrWorkerMessages ?? []);
+  const singleLineMsg = firstMessages.find((msg) => msg?.kind === 'recognize');
+  expect(singleLineMsg?.psm).toBe('7');
+  expect(singleLineMsg?.image).toBe(singleLinePreprocessed.data_url);
+
+  await page.evaluate(
+    (img) => window.testNative.emit('selection-input', { kind: 'image', request: 2, image: img, recognize: true }),
+    image,
+  );
+  await expect(page.getByLabel('原文', { exact: true })).toHaveValue(/Où est le café \?/, { timeout: 15_000 });
+  const allMessages = await page.evaluate(() =>
+    (window as unknown as { __ocrWorkerMessages?: readonly { kind?: string; psm?: string }[] }).__ocrWorkerMessages ?? []);
+  const recognizeMsgs = allMessages.filter((msg) => msg?.kind === 'recognize');
+  expect(recognizeMsgs).toHaveLength(2);
+  expect(recognizeMsgs[1]?.psm).toBe('6');
+});

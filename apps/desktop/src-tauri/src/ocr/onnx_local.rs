@@ -44,12 +44,206 @@ pub fn default_thread_count(detected_cores: usize) -> usize {
     (detected_cores / 2).clamp(1, 4)
 }
 
+#[cfg(any(windows, test))]
+fn count_matching_physical_cores<I>(core_groups: I, process_affinity: Option<(u16, usize)>) -> usize
+where
+    I: IntoIterator<Item = Vec<(u16, usize)>>,
+{
+    core_groups
+        .into_iter()
+        .filter(|groups| match process_affinity {
+            Some((proc_group, proc_mask)) => groups
+                .iter()
+                .any(|&(group, mask)| group == proc_group && (mask & proc_mask) != 0),
+            None => !groups.is_empty(),
+        })
+        .count()
+}
+
+#[cfg(windows)]
+fn detect_os_physical_cores() -> Option<usize> {
+    use std::mem::{offset_of, size_of};
+    use windows::Win32::System::{
+        SystemInformation::{
+            GROUP_AFFINITY, GetLogicalProcessorInformationEx, PROCESSOR_RELATIONSHIP,
+            RelationProcessorCore, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+        },
+        Threading::{GetCurrentProcess, GetProcessAffinityMask, GetProcessGroupAffinity},
+    };
+
+    let mut returned_len: u32 = 0;
+    let _ =
+        unsafe { GetLogicalProcessorInformationEx(RelationProcessorCore, None, &mut returned_len) };
+    let byte_len = returned_len as usize;
+    if byte_len == 0 {
+        return None;
+    }
+
+    let elem_size = size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>();
+    let mut buffer =
+        vec![SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX::default(); byte_len.div_ceil(elem_size)];
+    let mut actual_len = (buffer.len() * elem_size) as u32;
+    unsafe {
+        GetLogicalProcessorInformationEx(
+            RelationProcessorCore,
+            Some(buffer.as_mut_ptr()),
+            &mut actual_len,
+        )
+    }
+    .ok()?;
+    let actual_bytes = (actual_len as usize).min(buffer.len() * elem_size);
+
+    let rel_offset = offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Relationship);
+    let size_offset = offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Size);
+    let anon_offset = offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Anonymous);
+    let group_count_offset = offset_of!(PROCESSOR_RELATIONSHIP, GroupCount);
+    let group_mask_offset = offset_of!(PROCESSOR_RELATIONSHIP, GroupMask);
+    let header_min = anon_offset + size_of::<PROCESSOR_RELATIONSHIP>();
+
+    let raw = buffer.as_ptr().cast::<u8>();
+    let mut cores: Vec<Vec<(u16, usize)>> = Vec::new();
+    let mut offset = 0usize;
+    while offset + size_offset + size_of::<u32>() <= actual_bytes {
+        let entry_size =
+            unsafe { raw.add(offset + size_offset).cast::<u32>().read_unaligned() } as usize;
+        if entry_size == 0 || offset + entry_size > actual_bytes {
+            break;
+        }
+        let relationship = unsafe {
+            raw.add(offset + rel_offset)
+                .cast::<windows::Win32::System::SystemInformation::LOGICAL_PROCESSOR_RELATIONSHIP>()
+                .read_unaligned()
+        };
+        if relationship == RelationProcessorCore && entry_size >= header_min {
+            let group_count = unsafe {
+                raw.add(offset + anon_offset + group_count_offset)
+                    .cast::<u16>()
+                    .read_unaligned()
+            } as usize;
+            let masks_start = offset + anon_offset + group_mask_offset;
+            let masks_bytes = group_count.saturating_mul(size_of::<GROUP_AFFINITY>());
+            if masks_start.saturating_add(masks_bytes) <= offset + entry_size {
+                let mut groups = Vec::with_capacity(group_count);
+                for i in 0..group_count {
+                    let ga = unsafe {
+                        raw.add(masks_start + i * size_of::<GROUP_AFFINITY>())
+                            .cast::<GROUP_AFFINITY>()
+                            .read_unaligned()
+                    };
+                    if ga.Mask != 0 {
+                        groups.push((ga.Group, ga.Mask));
+                    }
+                }
+                cores.push(groups);
+            }
+        }
+        offset += entry_size;
+    }
+
+    let process = unsafe { GetCurrentProcess() };
+    let mut proc_group_count: u16 = 1;
+    let mut proc_group: u16 = 0;
+    let single_group =
+        unsafe { GetProcessGroupAffinity(process, &mut proc_group_count, &mut proc_group) };
+    let process_affinity = if single_group.as_bool() && proc_group_count == 1 {
+        let mut process_mask: usize = 0;
+        let mut system_mask: usize = 0;
+        if unsafe { GetProcessAffinityMask(process, &mut process_mask, &mut system_mask) }.is_ok()
+            && process_mask != 0
+        {
+            Some((proc_group, process_mask))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let matched = count_matching_physical_cores(cores, process_affinity);
+    (matched > 0).then_some(matched)
+}
+
+#[cfg(target_os = "macos")]
+fn detect_os_physical_cores() -> Option<usize> {
+    use std::ffi::{c_char, c_int, c_void};
+
+    unsafe extern "C" {
+        fn sysctlbyname(
+            name: *const c_char,
+            oldp: *mut c_void,
+            oldlenp: *mut usize,
+            newp: *mut c_void,
+            newlen: usize,
+        ) -> c_int;
+    }
+
+    let mut cores: i32 = 0;
+    let mut size = std::mem::size_of::<i32>();
+    let rc = unsafe {
+        sysctlbyname(
+            c"hw.physicalcpu".as_ptr(),
+            (&mut cores as *mut i32).cast::<c_void>(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc == 0 && cores > 0 {
+        Some(cores as usize)
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn detect_os_physical_cores() -> Option<usize> {
+    use std::collections::HashSet;
+
+    let mut pairs = HashSet::new();
+    let entries = std::fs::read_dir("/sys/devices/system/cpu").ok()?;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let Some(suffix) = name.strip_prefix("cpu") else {
+            continue;
+        };
+        if suffix.is_empty() || !suffix.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let topology = entry.path().join("topology");
+        let Ok(pkg) = std::fs::read_to_string(topology.join("physical_package_id")) else {
+            continue;
+        };
+        let Ok(core) = std::fs::read_to_string(topology.join("core_id")) else {
+            continue;
+        };
+        if let (Ok(pkg_id), Ok(core_id)) = (pkg.trim().parse::<u32>(), core.trim().parse::<u32>()) {
+            pairs.insert((pkg_id, core_id));
+        }
+    }
+    (!pairs.is_empty()).then_some(pairs.len())
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+fn detect_os_physical_cores() -> Option<usize> {
+    None
+}
+
+pub fn detect_physical_cores() -> usize {
+    detect_os_physical_cores()
+        .filter(|&cores| cores > 0)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(usize::from)
+                .unwrap_or(2)
+        })
+}
+
 pub fn resolve_thread_count(configured: u32) -> usize {
     if configured == 0 {
-        let detected = std::thread::available_parallelism()
-            .map(usize::from)
-            .unwrap_or(2);
-        default_thread_count(detected)
+        default_thread_count(detect_physical_cores())
     } else {
         (configured as usize).clamp(1, 64)
     }
@@ -828,6 +1022,61 @@ mod tests {
         assert_eq!(resolve_thread_count(3), 3);
         assert_eq!(resolve_thread_count(8), 8);
         assert_eq!(resolve_thread_count(128), 64);
+
+        let physical = detect_physical_cores();
+        let logical = std::thread::available_parallelism()
+            .map(usize::from)
+            .unwrap_or(1);
+        assert!(physical >= 1 && physical <= logical);
+        assert_eq!(resolve_thread_count(0), default_thread_count(physical));
+    }
+
+    #[test]
+    fn physical_core_topology_counting_uses_physical_cores_not_logical_threads() {
+        // 4 physical cores / 8 logical SMT threads -> 4 physical cores -> default 2 threads (not 4).
+        let four_core_eight_thread = vec![
+            vec![(0, 0x03)],
+            vec![(0, 0x0c)],
+            vec![(0, 0x30)],
+            vec![(0, 0xc0)],
+        ];
+        let detected_4c8t =
+            count_matching_physical_cores(four_core_eight_thread, Some((0, 0x00ff)));
+        assert_eq!(detected_4c8t, 4);
+        assert_eq!(default_thread_count(detected_4c8t), 2);
+
+        // 8 physical cores / 16 logical threads restricted to 4 physical cores (0x00ff) -> 4 -> 2 threads.
+        let eight_core_sixteen_thread = vec![
+            vec![(0, 0x0003)],
+            vec![(0, 0x000c)],
+            vec![(0, 0x0030)],
+            vec![(0, 0x00c0)],
+            vec![(0, 0x0300)],
+            vec![(0, 0x0c00)],
+            vec![(0, 0x3000)],
+            vec![(0, 0xc000)],
+        ];
+        assert_eq!(
+            count_matching_physical_cores(eight_core_sixteen_thread.clone(), Some((0, 0x00ff))),
+            4
+        );
+        assert_eq!(
+            count_matching_physical_cores(eight_core_sixteen_thread.clone(), Some((0, 0xffff))),
+            8
+        );
+        assert_eq!(
+            count_matching_physical_cores(eight_core_sixteen_thread, Some((0, 0x0001))),
+            1
+        );
+
+        // Multi-group process affinity fallback counts all non-empty physical core records once each.
+        let multi_group = vec![
+            vec![(0, 0x03), (1, 0x03)],
+            vec![(0, 0x0c)],
+            vec![(1, 0x0c)],
+            vec![],
+        ];
+        assert_eq!(count_matching_physical_cores(multi_group, None), 3);
     }
 
     #[tokio::test]

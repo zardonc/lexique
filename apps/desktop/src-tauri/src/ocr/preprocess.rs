@@ -187,6 +187,14 @@ mod tests {
     }
 
     #[test]
+    fn single_line_capture_preprocesses_beyond_raw_psm_height_threshold() {
+        let source = RgbaImage::from_pixel(300, 24, Rgba([245, 245, 245, 255]));
+        let processed = preprocess_for_web_worker(&source, &PreprocessOptions::default());
+        // 300x24 -> 2x upscale = 600x48 -> +20px padding each side = 640x88 (> 64px raw PSM 7 cutoff)
+        assert_eq!((processed.width(), processed.height()), (640, 88));
+    }
+
+    #[test]
     fn respects_max_side_limit_during_upscale_and_padding() {
         let source = RgbaImage::from_pixel(3000, 50, Rgba([250, 250, 250, 255]));
         let processed = preprocess_for_web_worker(&source, &PreprocessOptions::default());

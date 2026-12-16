@@ -44,12 +44,19 @@ pub fn ai_providers(connection: &Connection) -> Result<AiProviderConfig, Storage
     }
 }
 
-/// Returns true when `ai-providers` is absent and legacy OpenAI-compatible settings
-/// (or a legacy credential slot) exist and require one-time migration.
-pub fn ai_providers_needs_migration(
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiProviderMigrationCheck {
+    AlreadyMigrated,
+    NeedsMigration,
+    CheckLegacyCredential,
+}
+
+/// Inspects SQLite metadata to decide whether legacy OpenAI migration is needed
+/// without reading the legacy credential store unless `ai-providers` is absent
+/// and legacy URL/model are both empty.
+pub fn ai_providers_migration_check(
     connection: &Connection,
-    has_legacy_key: bool,
-) -> Result<bool, StorageError> {
+) -> Result<AiProviderMigrationCheck, StorageError> {
     let existing: Option<String> = connection
         .query_row(
             "SELECT value FROM app_metadata WHERE key = ?1",
@@ -58,11 +65,28 @@ pub fn ai_providers_needs_migration(
         )
         .optional()?;
     if existing.is_some() {
-        return Ok(false);
+        return Ok(AiProviderMigrationCheck::AlreadyMigrated);
     }
     let prefs = translation_preferences(connection, "en")?;
     let legacy = &prefs.openai_compatible;
-    Ok(!legacy.base_url.trim().is_empty() || !legacy.model.trim().is_empty() || has_legacy_key)
+    if !legacy.base_url.trim().is_empty() || !legacy.model.trim().is_empty() {
+        Ok(AiProviderMigrationCheck::NeedsMigration)
+    } else {
+        Ok(AiProviderMigrationCheck::CheckLegacyCredential)
+    }
+}
+
+/// Returns true when `ai-providers` is absent and legacy OpenAI-compatible settings
+/// (or a legacy credential slot) exist and require one-time migration.
+pub fn ai_providers_needs_migration(
+    connection: &Connection,
+    has_legacy_key: bool,
+) -> Result<bool, StorageError> {
+    Ok(match ai_providers_migration_check(connection)? {
+        AiProviderMigrationCheck::AlreadyMigrated => false,
+        AiProviderMigrationCheck::NeedsMigration => true,
+        AiProviderMigrationCheck::CheckLegacyCredential => has_legacy_key,
+    })
 }
 
 /// Reads `ai-providers`, and if absent on first read, losslessly migrates legacy

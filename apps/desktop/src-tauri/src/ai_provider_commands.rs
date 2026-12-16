@@ -25,19 +25,38 @@ pub(crate) fn load_ai_providers_with_maintenance(
     maintenance: &MaintenanceCoordinator,
     already_admitted_writer: bool,
 ) -> Result<lexique_storage::AiProviderConfig, String> {
-    let has_legacy_key = matches!(store.read("openai_compatible"), Ok(Some(_)));
-    if lexique_storage::ai_providers_needs_migration(connection, has_legacy_key)
+    match lexique_storage::ai_providers_migration_check(connection)
         .map_err(|error| error.to_string())?
     {
-        let _write = if already_admitted_writer {
-            None
-        } else {
-            Some(maintenance.admit()?)
-        };
-        return lexique_storage::ai_providers_with_migration(connection, has_legacy_key)
-            .map_err(|error| error.to_string());
+        lexique_storage::AiProviderMigrationCheck::AlreadyMigrated => {
+            lexique_storage::ai_providers(connection).map_err(|error| error.to_string())
+        }
+        lexique_storage::AiProviderMigrationCheck::NeedsMigration => {
+            let _write = if already_admitted_writer {
+                None
+            } else {
+                Some(maintenance.admit()?)
+            };
+            lexique_storage::ai_providers_with_migration(connection, false)
+                .map_err(|error| error.to_string())
+        }
+        lexique_storage::AiProviderMigrationCheck::CheckLegacyCredential => {
+            let has_legacy_key = store
+                .read("openai_compatible")
+                .map_err(|error| format!("credential_unreadable: {error}"))?
+                .is_some();
+            if !has_legacy_key {
+                return Ok(lexique_storage::AiProviderConfig::default());
+            }
+            let _write = if already_admitted_writer {
+                None
+            } else {
+                Some(maintenance.admit()?)
+            };
+            lexique_storage::ai_providers_with_migration(connection, true)
+                .map_err(|error| error.to_string())
+        }
     }
-    lexique_storage::ai_providers(connection).map_err(|error| error.to_string())
 }
 
 #[derive(Serialize)]
@@ -312,5 +331,137 @@ mod tests {
                 .unwrap();
         assert_eq!(loaded, migrated);
         drop(guard);
+    }
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingUnreadableLegacyStore(AtomicUsize);
+    impl CredentialStore for CountingUnreadableLegacyStore {
+        fn read(&self, slot: &str) -> Result<Option<String>, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            if slot == "openai_compatible" {
+                Err("Unreadable credential".into())
+            } else {
+                Ok(None)
+            }
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    struct LegacyKeyOnlyStore;
+    impl CredentialStore for LegacyKeyOnlyStore {
+        fn read(&self, slot: &str) -> Result<Option<String>, String> {
+            if slot == "openai_compatible" {
+                Ok(Some("legacy-only-secret".into()))
+            } else {
+                Ok(None)
+            }
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn legacy_key_only_unreadable_credential_surfaces_error() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let maintenance = MaintenanceCoordinator::default();
+        let store = CountingUnreadableLegacyStore(AtomicUsize::new(0));
+
+        let err = load_ai_providers_with_maintenance(&connection, &store, &maintenance, false)
+            .unwrap_err();
+        assert!(
+            err.starts_with("credential_unreadable:") && err.contains("Unreadable credential"),
+            "expected visible credential_unreadable error, got: {err}"
+        );
+        assert_eq!(store.0.load(Ordering::SeqCst), 1);
+        assert!(
+            lexique_storage::ai_providers(&connection)
+                .unwrap()
+                .profiles
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn migrated_and_url_configured_profiles_skip_legacy_credential_probe() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let legacy: lexique_storage::TranslationPreferences =
+            serde_json::from_value(serde_json::json!({
+                "active_provider": "openai_compatible",
+                "source_language": "auto",
+                "target_language": "zh-CN",
+                "deepl": { "tier": "free" },
+                "openai_compatible": {
+                    "base_url": "https://legacy.example/v1",
+                    "model": "gpt-4o-mini"
+                }
+            }))
+            .unwrap();
+        lexique_storage::set_translation_preferences(&connection, &legacy).unwrap();
+
+        let maintenance = MaintenanceCoordinator::default();
+        let store = CountingUnreadableLegacyStore(AtomicUsize::new(0));
+
+        // URL/model migration does not read the legacy credential slot.
+        let migrated =
+            load_ai_providers_with_maintenance(&connection, &store, &maintenance, false).unwrap();
+        assert_eq!(migrated.profiles.len(), 1);
+        assert_eq!(store.0.load(Ordering::SeqCst), 0);
+
+        // Already-migrated reads also skip the legacy credential slot.
+        let loaded =
+            load_ai_providers_with_maintenance(&connection, &store, &maintenance, false).unwrap();
+        assert_eq!(loaded, migrated);
+        assert_eq!(store.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn legacy_key_only_readable_migrates_while_missing_key_stays_read_only() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let maintenance = MaintenanceCoordinator::default();
+        let cancelled = AtomicBool::new(false);
+
+        // Missing legacy key needs no write admission even during maintenance.
+        let guard = maintenance.begin(&cancelled).unwrap();
+        let empty =
+            load_ai_providers_with_maintenance(&connection, &EmptyStore, &maintenance, false)
+                .unwrap();
+        assert!(empty.profiles.is_empty());
+
+        // Present legacy key requires write admission and fails with maintenance_busy while paused.
+        let err = load_ai_providers_with_maintenance(
+            &connection,
+            &LegacyKeyOnlyStore,
+            &maintenance,
+            false,
+        )
+        .unwrap_err();
+        assert!(err.contains("maintenance_busy"), "unexpected error: {err}");
+        drop(guard);
+
+        let migrated = load_ai_providers_with_maintenance(
+            &connection,
+            &LegacyKeyOnlyStore,
+            &maintenance,
+            false,
+        )
+        .unwrap();
+        assert_eq!(migrated.profiles.len(), 1);
+        assert_eq!(
+            migrated.profiles[0].id,
+            lexique_storage::DEFAULT_MIGRATED_PROFILE_ID
+        );
     }
 }

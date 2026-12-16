@@ -114,12 +114,18 @@ fn read_or_update_translation_settings(
     } else {
         // Ensure any legacy OpenAI-compatible translation config is migrated into `ai-providers`
         // BEFORE reading `translation_preferences`, so first-time Settings visits see the bound `profile_id`.
-        crate::ai_provider_commands::load_ai_providers_with_maintenance(
+        match crate::ai_provider_commands::load_ai_providers_with_maintenance(
             connection,
             store,
             maintenance,
             has_write_admission,
-        )?;
+        ) {
+            Ok(_) => {}
+            // TranslationSettings reports per-slot credential states (`unreadable`) directly
+            // so damaged-store recovery controls remain reachable.
+            Err(error) if error.starts_with("credential_unreadable:") => {}
+            Err(error) => return Err(error),
+        }
     }
     Ok(TranslationSettings {
         preferences: lexique_storage::translation_preferences(connection, locale)
@@ -658,5 +664,31 @@ mod tests {
         );
         assert_eq!(migrated.profiles[0].base_url, "https://legacy.example/v1");
         assert_eq!(migrated.profiles[0].default_model, "gpt-4o-mini");
+    }
+
+    #[test]
+    fn translation_settings_surfaces_unreadable_legacy_key_state_without_blocking_recovery() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let maintenance = crate::maintenance::MaintenanceCoordinator::default();
+
+        let response = read_or_update_translation_settings(
+            &connection,
+            &Fixture,
+            &maintenance,
+            "zh",
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(response.keys.deepl, "configured");
+        assert_eq!(response.keys.openai_compatible, "unreadable");
+        assert!(
+            lexique_storage::ai_providers(&connection)
+                .unwrap()
+                .profiles
+                .is_empty()
+        );
     }
 }
