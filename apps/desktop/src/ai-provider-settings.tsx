@@ -69,7 +69,7 @@ function useAiProviderActions(opts: {
   readonly draftKeys: Readonly<Record<string, string>>;
   readonly setProfiles: React.Dispatch<React.SetStateAction<readonly AiProviderProfileView[] | null>>;
   readonly setDraftKeys: React.Dispatch<React.SetStateAction<Readonly<Record<string, string>>>>;
-  readonly onProfilesChange: (profiles: readonly AiProviderProfileView[]) => void;
+  readonly onProfilesChange: (profiles: readonly AiProviderProfileView[], mutated?: boolean) => void;
 }) {
   const { runtime, locale, text, profiles, draftKeys, setProfiles, setDraftKeys, onProfilesChange } = opts;
   const notify = useToast();
@@ -83,18 +83,23 @@ function useAiProviderActions(opts: {
     if (!profiles) return;
     const key = draftKeys[id];
     const next = await runtime.aiProviderSettings({ profiles: toStoredProfiles(profiles) }, key ? { profile_id: id, key } : undefined);
-    if (next) { setProfiles(next.profiles); onProfilesChange(next.profiles); setDraftKeys((c) => ({ ...c, [id]: '' })); notify(text.saved); }
+    if (next) { setProfiles(next.profiles); onProfilesChange(next.profiles, true); setDraftKeys((c) => ({ ...c, [id]: '' })); notify(text.saved); }
   });
   const remove = (id: string) => void run(async () => {
     if (!profiles) return;
+    await runtime.aiProviderClearKey(id);
     const next = await runtime.aiProviderSettings({ profiles: toStoredProfiles(profiles.filter((p) => p.id !== id)) });
-    await runtime.aiProviderClearKey(id).catch(() => undefined);
-    if (next) { setProfiles(next.profiles); onProfilesChange(next.profiles); notify(text.saved); }
+    if (next) {
+      setProfiles(next.profiles);
+      setDraftKeys((c) => Object.fromEntries(Object.entries(c).filter(([key]) => key !== id)));
+      onProfilesChange(next.profiles, true);
+      notify(text.saved);
+    }
   });
   const clear = (id: string) => void run(async () => {
     await runtime.aiProviderClearKey(id);
     const next = await runtime.aiProviderSettings();
-    if (next) { setProfiles(next.profiles); onProfilesChange(next.profiles); }
+    if (next) { setProfiles(next.profiles); onProfilesChange(next.profiles, true); }
     setDraftKeys((c) => ({ ...c, [id]: '' })); notify(text.cleared);
   });
   const test = (profile: AiProviderProfileView) => void run(async () => {
@@ -105,21 +110,25 @@ function useAiProviderActions(opts: {
   return { busy, message, setMessage, save, remove, clear, test };
 }
 
-export function AiProviderSettingsSection({ runtime, locale, onProfilesChange }: {
-  readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly onProfilesChange: (profiles: readonly AiProviderProfileView[]) => void;
+export function AiProviderSettingsSection({ runtime, locale, active = true, onProfilesChange }: {
+  readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly active?: boolean;
+  readonly onProfilesChange: (profiles: readonly AiProviderProfileView[], mutated?: boolean) => void;
 }) {
   const text = labels[locale];
   const [profiles, setProfiles] = useState<readonly AiProviderProfileView[] | null>(null);
   const [draftKeys, setDraftKeys] = useState<Readonly<Record<string, string>>>({});
   const actions = useAiProviderActions({ runtime, locale, text, profiles, draftKeys, setProfiles, setDraftKeys, onProfilesChange });
   useEffect(() => {
-    let active = true;
+    if (!active) setDraftKeys({});
+  }, [active]);
+  useEffect(() => {
+    let mounted = true;
     void runtime.aiProviderSettings().then((value) => {
-      if (!active) return;
+      if (!mounted) return;
       const list = value?.profiles ?? [];
-      setProfiles(list); onProfilesChange(list);
-    }).catch((error: unknown) => { if (active) actions.setMessage(`${text.failure}: ${translationError(locale, error)}`); });
-    return () => { active = false; setDraftKeys({}); };
+      setProfiles(list); onProfilesChange(list, false);
+    }).catch((error: unknown) => { if (mounted) actions.setMessage(`${text.failure}: ${translationError(locale, error)}`); });
+    return () => { mounted = false; setDraftKeys({}); };
   }, [runtime, locale, text.failure, onProfilesChange]);
   if (!profiles) return actions.message ? <p role="status">{actions.message}</p> : null;
   const add = () => setProfiles((c) => [...(c ?? []), { id: `ai-${Date.now().toString(36)}`, name: text.defaultName, protocol: 'openai_compatible', base_url: '', default_model: '', api_key_state: 'missing' }]);

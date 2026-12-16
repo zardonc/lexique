@@ -10,6 +10,8 @@
       "upstream_commit": "a83fc4d58cb48eb68890dd689f94f28288cf2278",
       "archive_name": "onnxruntime-win-x64-1.23.2.zip",
       "library_name": "onnxruntime.dll",
+      "library_member": "onnxruntime-win-x64-1.23.2/lib/onnxruntime.dll",
+      "license_member": "onnxruntime-win-x64-1.23.2/LICENSE",
       "size": 78127794,
       "sha256": "0b38df9af21834e41e73d602d90db5cb06dbd1ca618948b8f1d66d607ac9f3cd",
       "urls": [
@@ -31,6 +33,8 @@
       "upstream_commit": "a83fc4d58cb48eb68890dd689f94f28288cf2278",
       "archive_name": "onnxruntime-osx-arm64-1.23.2.tgz",
       "library_name": "libonnxruntime.dylib",
+      "library_member": "onnxruntime-osx-arm64-1.23.2/lib/libonnxruntime.1.23.2.dylib",
+      "license_member": "onnxruntime-osx-arm64-1.23.2/LICENSE",
       "size": 9999931,
       "sha256": "b4d513ab2b26f088c66891dbbc1408166708773d7cc4163de7bdca0e9bbb7856",
       "urls": [
@@ -52,6 +56,8 @@
       "upstream_commit": "a83fc4d58cb48eb68890dd689f94f28288cf2278",
       "archive_name": "onnxruntime-osx-x86_64-1.23.2.tgz",
       "library_name": "libonnxruntime.dylib",
+      "library_member": "onnxruntime-osx-x86_64-1.23.2/lib/libonnxruntime.1.23.2.dylib",
+      "license_member": "onnxruntime-osx-x86_64-1.23.2/LICENSE",
       "size": 11676322,
       "sha256": "d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6",
       "urls": [

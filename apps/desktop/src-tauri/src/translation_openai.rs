@@ -12,6 +12,7 @@ pub(crate) fn endpoint(base: &str, model: &str, key: &str) -> Result<reqwest::Ur
 struct ContentParser {
     pending: String,
     stage: u8,
+    skipping_ws: bool,
     source: String,
     target: String,
     output_chars: usize,
@@ -123,6 +124,7 @@ impl ContentParser {
         Self {
             pending: String::new(),
             stage: 0,
+            skipping_ws: false,
             source: source.into(),
             target: target.into(),
             output_chars: 0,
@@ -139,32 +141,17 @@ impl ContentParser {
     }
 
     fn drain(&mut self, finished: bool) -> Result<String, &'static str> {
-        while matches!(self.stage, 0 | 4) {
-            if self.stage == 0 {
-                let trimmed = self.pending.trim_start();
-                if trimmed.starts_with("<think>") {
-                    if let Some(end) = self.pending.find("</think>") {
-                        self.pending.drain(..end + "</think>".len());
-                        self.stage = 4;
-                    } else if finished {
-                        return Err("invalid_response");
-                    } else {
-                        return Ok(String::new());
-                    }
-                } else if "<think>".starts_with(trimmed) && !finished {
-                    return Ok(String::new());
-                } else {
-                    self.stage = 1;
-                }
+        if self.stage == 0 {
+            if !crate::llm::openai_compatible::strip_leading_think_blocks(
+                &mut self.pending,
+                &mut self.skipping_ws,
+                finished,
+            )
+            .map_err(|err| err.code())?
+            {
+                return Ok(String::new());
             }
-            if self.stage == 4 {
-                let start = self.pending.len() - self.pending.trim_start().len();
-                self.pending.drain(..start);
-                if self.pending.is_empty() && !finished {
-                    return Ok(String::new());
-                }
-                self.stage = 0;
-            }
+            self.stage = 1;
         }
         if self.stage == 1 {
             let trimmed = self.pending.trim_start();
@@ -202,32 +189,17 @@ impl ContentParser {
                 return Ok(String::new());
             }
         }
-        while matches!(self.stage, 2 | 5) {
-            if self.stage == 2 {
-                let trimmed = self.pending.trim_start();
-                if trimmed.starts_with("<think>") {
-                    if let Some(end) = self.pending.find("</think>") {
-                        self.pending.drain(..end + "</think>".len());
-                        self.stage = 5;
-                    } else if finished {
-                        return Err("invalid_response");
-                    } else {
-                        return Ok(String::new());
-                    }
-                } else if "<think>".starts_with(trimmed) && !finished {
-                    return Ok(String::new());
-                } else {
-                    self.stage = 3;
-                }
+        if self.stage == 2 {
+            if !crate::llm::openai_compatible::strip_leading_think_blocks(
+                &mut self.pending,
+                &mut self.skipping_ws,
+                finished,
+            )
+            .map_err(|err| err.code())?
+            {
+                return Ok(String::new());
             }
-            if self.stage == 5 {
-                let start = self.pending.len() - self.pending.trim_start().len();
-                self.pending.drain(..start);
-                if self.pending.is_empty() && !finished {
-                    return Ok(String::new());
-                }
-                self.stage = 2;
-            }
+            self.stage = 3;
         }
         let output = std::mem::take(&mut self.pending);
         self.output_chars += output.chars().count();

@@ -7,6 +7,7 @@ export const lookupInputMessages = {
     read_failed: '无法读取选择，请重试、主动粘贴或使用截图查词。',
     image_invalid: '图片损坏或格式不支持。请使用 PNG／JPEG。', image_limit: '图片超过 16 MiB 或 4096×4096 像素。请缩小图片／区域。',
     capture_failed: '屏幕采集失败。请重试或粘贴原文。', screen_permission: '需要屏幕录制权限。请在系统设置允许 Lexique，然后重试。',
+    openScreenRecording: '前往系统设置开启屏幕录制权限',
     busy: '上次选择读取尚未结束，请稍后重试。', invalid_response: '选择返回的数据无效。请重试。' },
   en: { raw: 'Source text', query: 'Look up input', full: 'Full entry ↗', close: 'Close lookup card', clear: 'Clear source text', cancel: 'Cancel', capturing: 'Reading selected text…',
     hint: 'Limited to the first 5,000 characters.',
@@ -16,6 +17,7 @@ export const lookupInputMessages = {
     read_failed: 'Could not read the selection. Retry, paste text or use screen lookup.',
     image_invalid: 'Damaged or unsupported image. Use PNG/JPEG.', image_limit: 'The image exceeds 16 MiB or 4096×4096 pixels. Use a smaller image or region.',
     capture_failed: 'Screen capture failed. Retry or paste the source text.', screen_permission: 'Screen recording permission is required. Allow Lexique in system settings and retry.',
+    openScreenRecording: 'Open System Settings to enable Screen Recording',
     busy: 'The previous selection read is still running. Retry shortly.', invalid_response: 'The selection response is invalid. Retry.' },
   fr: { raw: 'Texte source', query: 'Rechercher le texte', full: 'Entrée complète ↗', close: 'Fermer la fiche', clear: 'Effacer le texte source', cancel: 'Annuler', capturing: 'Lecture du texte sélectionné…',
     hint: 'Limité aux 5 000 premiers caractères.',
@@ -25,5 +27,6 @@ export const lookupInputMessages = {
     read_failed: 'Lecture impossible. Réessayez, collez le texte ou utilisez la capture d’écran.',
     image_invalid: 'Image endommagée ou non prise en charge. Utilisez un PNG/JPEG.', image_limit: 'L’image dépasse 16 Mio ou 4096×4096 pixels. Réduisez l’image ou la zone.',
     capture_failed: 'Échec de la capture d’écran. Réessayez ou collez le texte source.', screen_permission: 'L’autorisation d’enregistrement d’écran est requise. Autorisez Lexique dans les réglages système, puis réessayez.',
+    openScreenRecording: 'Ouvrir les Réglages Système pour activer l’enregistrement d’écran',
     busy: 'La lecture précédente est encore en cours. Réessayez dans un instant.', invalid_response: 'La réponse de sélection est invalide. Réessayez.' },
 } as const;

@@ -200,7 +200,7 @@ function useOcrSettingsActions(ctx: ActionContext) {
   return { save, clearTencent, testTencent };
 }
 
-function useOcrSettingsData(runtime: RuntimeAdapter, locale: Locale) {
+function useOcrSettingsData(runtime: RuntimeAdapter, locale: Locale, active: boolean) {
   const text = ocrSettingsMessages[locale];
   const [prefs, setPrefs] = useState<OcrPreferences | null | undefined>(undefined);
   const [engines, setEngines] = useState<readonly OcrEngineInfo[]>([]);
@@ -211,17 +211,21 @@ function useOcrSettingsData(runtime: RuntimeAdapter, locale: Locale) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
 
   useEffect(() => {
-    let active = true;
+    if (!active) {
+      setDraft(emptyDraft);
+      return;
+    }
+    let mounted = true;
     void Promise.all([runtime.ocrSettings(), runtime.ocrAvailableEngines(), runtime.aiProviderSettings(), runtime.ocrTencentCredentials()])
       .then(([loaded, available, aiSettings, creds]) => {
-        if (!active) return;
+        if (!mounted) return;
         setPrefs(loaded);
         setEngines((available ?? []).filter((engine) => engine.supported));
         setProfiles(aiSettings?.profiles ?? []);
         if (creds) setTencentState(creds.state);
-      }).catch((cause: unknown) => { if (active) setError(`${text.failure}${errorMessage(cause)}`); });
-    return () => { active = false; setDraft(emptyDraft); };
-  }, [runtime, text.failure]);
+      }).catch((cause: unknown) => { if (mounted) setError(`${text.failure}${errorMessage(cause)}`); });
+    return () => { mounted = false; setDraft(emptyDraft); };
+  }, [runtime, text.failure, active]);
 
   const refresh = async () => {
     const [loaded, available, aiSettings] = await Promise.all([
@@ -243,9 +247,11 @@ function useOcrSettingsData(runtime: RuntimeAdapter, locale: Locale) {
   return { prefs, setPrefs, engines, profiles, tencentState, draft, setDraft, tencentStatus, busy, error, actions, refresh, openScreenRecording };
 }
 
-export function OcrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+export function OcrSettingsPanel({ runtime, locale, active = true }: {
+  readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly active?: boolean;
+}) {
   const text = ocrSettingsMessages[locale];
-  const data = useOcrSettingsData(runtime, locale);
+  const data = useOcrSettingsData(runtime, locale, active);
   const { prefs, setPrefs, engines, profiles, tencentState, draft, setDraft, tencentStatus, busy, error, actions, refresh, openScreenRecording } = data;
 
   if (prefs === null) return <section className="ocr-settings" aria-labelledby="ocr-panel-title"><h3 id="ocr-panel-title">{text.title}</h3><p>{text.preview}</p></section>;

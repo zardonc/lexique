@@ -98,8 +98,8 @@
 .ocr-engine-select { max-width: clamp(110px, 24cqi, 210px); border: var(--lx-border-width) solid var(--lx-border); background: var(--lx-surface-low); color: var(--lx-text); }
 .ocr-meta { margin: 0; font-size: 13px; color: var(--lx-muted); font-variant-numeric: tabular-nums; flex-basis: 100%; overflow-wrap: anywhere; }
 .ocr-fallback-badge { color: var(--lx-primary); font-weight: 500; }
-.ocr-error-alert { flex-basis: 100%; padding: 12px 14px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); }
-.ocr-error-alert p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.ocr-error-alert, .ocr-unready-hint { flex-basis: 100%; padding: 12px 14px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface-low); }
+.ocr-error-alert p, .ocr-unready-hint p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .ocr-error-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lookup-input { container: translation-page / inline-size; }
 .translation-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; margin-bottom: 20px; }

@@ -1,13 +1,9 @@
-use std::io::Cursor;
 use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::DateTime;
 use hmac::{Hmac, Mac};
-use image::{
-    DynamicImage, ImageEncoder, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage,
-    codecs::jpeg::JpegEncoder, imageops::FilterType,
-};
+use image::{ImageEncoder, RgbImage, RgbaImage, codecs::jpeg::JpegEncoder, imageops::FilterType};
 use lexique_storage::{
     OcrEngineId, OcrPreferences, TencentCloudOcrAction, TencentCloudOcrPreferences,
 };
@@ -17,7 +13,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::translation_store::TencentOcrCredentials;
 
-use super::manager::{OcrError, OcrErrorCode, OcrProvider, OcrProviderFuture, OcrProviderOutput};
+use super::{
+    built_in_ok_png as shared_built_in_ok_png,
+    manager::{OcrError, OcrErrorCode, OcrProvider, OcrProviderFuture, OcrProviderOutput},
+    rgba_to_rgb_white_bg,
+};
 
 pub(crate) const TENCENT_OCR_ENDPOINT: &str = "https://ocr.tencentcloudapi.com";
 pub(crate) const TENCENT_OCR_HOST: &str = "ocr.tencentcloudapi.com";
@@ -154,21 +154,6 @@ pub fn validate_tencent_preferences(
     ))
 }
 
-fn rgba_to_rgb_white_bg(image: &RgbaImage) -> RgbImage {
-    let (width, height) = image.dimensions();
-    let mut rgb = RgbImage::new(width, height);
-    for (x, y, pixel) in image.enumerate_pixels() {
-        let [r, g, b, a] = pixel.0;
-        let alpha = u16::from(a);
-        let inv = 255 - alpha;
-        let out_r = ((u16::from(r) * alpha + 255 * inv) / 255) as u8;
-        let out_g = ((u16::from(g) * alpha + 255 * inv) / 255) as u8;
-        let out_b = ((u16::from(b) * alpha + 255 * inv) / 255) as u8;
-        rgb.put_pixel(x, y, Rgb([out_r, out_g, out_b]));
-    }
-    rgb
-}
-
 fn resize_to_max_side(rgb: &RgbImage, max_side: u32) -> RgbImage {
     let (w, h) = rgb.dimensions();
     if w <= max_side && h <= max_side {
@@ -235,56 +220,7 @@ pub fn encode_jpeg_base64(image: &RgbaImage) -> Result<String, OcrError> {
 
 /// Generates a deterministic 64x32 high-contrast white-background PNG containing bold "OK".
 pub fn built_in_ok_png() -> Result<Vec<u8>, OcrError> {
-    let mut img = RgbaImage::from_pixel(64, 32, Rgba([255, 255, 255, 255]));
-    let black = Rgba([0, 0, 0, 255]);
-
-    // Draw bold 'O': outer [10..28) x [6..26), inner hole [14..24) x [10..22)
-    for y in 6..26 {
-        for x in 10..28 {
-            let in_hole = (14..24).contains(&x) && (10..22).contains(&y);
-            if !in_hole {
-                img.put_pixel(x, y, black);
-            }
-        }
-    }
-
-    // Draw bold 'K': vertical stem [36..40) x [6..26) + upper and lower diagonals
-    for y in 6..26 {
-        for x in 36..40 {
-            img.put_pixel(x, y, black);
-        }
-    }
-    for step in 0..10u32 {
-        let x_base = 40 + step;
-        let y_upper = 15 - step;
-        let y_lower = 16 + step;
-        for dx in 0..4u32 {
-            let x = x_base + dx;
-            if x < 54 {
-                img.put_pixel(x, y_upper, black);
-                if y_upper + 1 < 26 {
-                    img.put_pixel(x, y_upper + 1, black);
-                }
-                if y_lower < 26 {
-                    img.put_pixel(x, y_lower, black);
-                }
-                if y_lower > 6 {
-                    img.put_pixel(x, y_lower - 1, black);
-                }
-            }
-        }
-    }
-
-    let mut out = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(img)
-        .write_to(&mut out, ImageFormat::Png)
-        .map_err(|error| {
-            OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                format!("Failed to build test PNG: {error}"),
-            )
-        })?;
-    Ok(out.into_inner())
+    shared_built_in_ok_png()
 }
 
 #[derive(Deserialize)]
@@ -659,6 +595,7 @@ impl OcrProvider for TencentCloudProvider {
 mod tests {
     use super::*;
     use crate::translation_keyless::test_http::{Reply, Server};
+    use image::{ImageFormat, Rgba};
 
     fn test_credentials() -> TencentOcrCredentials {
         TencentOcrCredentials {

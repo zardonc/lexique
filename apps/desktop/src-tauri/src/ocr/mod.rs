@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use image::{DynamicImage, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, ImageFormat, ImageReader, Limits, Rgb, RgbImage, Rgba, RgbaImage};
 use serde::Serialize;
 
 use crate::selection::{self, SelectionError, SelectionEvent};
@@ -19,6 +19,75 @@ pub mod tencent_cloud;
 
 pub(crate) const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SIDE: u32 = 4096;
+
+/// Composites an RGBA image onto a solid white background, producing RGB8 pixels.
+pub fn rgba_to_rgb_white_bg(image: &RgbaImage) -> RgbImage {
+    let (width, height) = image.dimensions();
+    let mut rgb = RgbImage::new(width, height);
+    for (x, y, pixel) in image.enumerate_pixels() {
+        let [r, g, b, a] = pixel.0;
+        if a == 255 {
+            rgb.put_pixel(x, y, Rgb([r, g, b]));
+        } else {
+            let alpha = u16::from(a);
+            let inv = 255 - alpha;
+            let out_r = ((u16::from(r) * alpha + 255 * inv + 127) / 255) as u8;
+            let out_g = ((u16::from(g) * alpha + 255 * inv + 127) / 255) as u8;
+            let out_b = ((u16::from(b) * alpha + 255 * inv + 127) / 255) as u8;
+            rgb.put_pixel(x, y, Rgb([out_r, out_g, out_b]));
+        }
+    }
+    rgb
+}
+
+const GLYPH_O: [&str; 9] = [
+    ".#####.", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##",
+    ".#####.",
+];
+
+const GLYPH_K: [&str; 9] = [
+    "##...##", "##..##.", "##.##..", "####...", "###....", "####...", "##.##..", "##..##.",
+    "##...##",
+];
+
+fn paint_glyph(image: &mut RgbaImage, glyph: &[&str; 9], origin_x: u32, origin_y: u32, scale: u32) {
+    let ink = Rgba([0, 0, 0, 255]);
+    for (row, line) in glyph.iter().enumerate() {
+        for (col, ch) in line.bytes().enumerate() {
+            if ch != b'#' {
+                continue;
+            }
+            for dy in 0..scale {
+                for dx in 0..scale {
+                    let px = origin_x + (col as u32) * scale + dx;
+                    let py = origin_y + (row as u32) * scale + dy;
+                    if px < image.width() && py < image.height() {
+                        image.put_pixel(px, py, ink);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Generates a deterministic 64x32 high-contrast white-background PNG containing bold `OK`
+/// for end-to-end cloud OCR and AI vision connectivity tests.
+pub fn built_in_ok_png() -> Result<Vec<u8>, manager::OcrError> {
+    let mut image = RgbaImage::from_pixel(64, 32, Rgba([255, 255, 255, 255]));
+    paint_glyph(&mut image, &GLYPH_O, 14, 7, 2);
+    paint_glyph(&mut image, &GLYPH_K, 36, 7, 2);
+
+    let mut bytes = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(image)
+        .write_to(&mut bytes, ImageFormat::Png)
+        .map_err(|error| {
+            manager::OcrError::new(
+                manager::OcrErrorCode::InvalidResponse,
+                format!("Failed to encode 64x32 OK test PNG: {error}"),
+            )
+        })?;
+    Ok(bytes.into_inner())
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct OcrImage {

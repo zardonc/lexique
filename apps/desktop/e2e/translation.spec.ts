@@ -340,3 +340,43 @@ test('French speech respects the length limit and ignores a preview after editin
   await expect(page.getByRole('button', { name: /播放例句:/ })).toBeDisabled();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'speech_preview').map((call) => call.args))).toEqual([{ text: 'Bonjour' }]);
 });
+
+test('AI profile deletion surfaces credential clear failure and synchronizes translation binding on successful delete', async ({ page }) => {
+  await nativeFixture(page, {
+    ai_provider_clear_key: [
+      { error: 'Keychain locked' },
+      { value: null },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const services = page.locator('.settings-pane[data-state="active"]');
+  await services.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const profileCard = services.locator('[data-testid="ai-provider-profiles"] fieldset').first();
+  await profileCard.getByLabel('配置名称').fill('Bound AI');
+  await profileCard.getByLabel('服务地址 (Base URL)').fill('https://api.example.com/v1');
+  await profileCard.getByLabel('默认模型').fill('gpt-4o-mini');
+  await profileCard.getByRole('button', { name: '保存配置', exact: true }).click();
+
+  const aiGroup = services.getByRole('group', { name: 'AI 模型翻译', exact: true });
+  await aiGroup.getByLabel('绑定 AI 配置').selectOption({ label: 'Bound AI' });
+  await aiGroup.getByRole('button', { name: '保存服务设置', exact: true }).click();
+  await expect(aiGroup.getByLabel('绑定 AI 配置')).not.toHaveValue('');
+
+  const writesBeforeFailedDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
+
+  // 1. Failed credential clear must abort deletion, keep profile visible, and surface error (not success toast).
+  await profileCard.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(services.locator('[data-testid="ai-provider-profiles"] [role="status"]')).toContainText('Keychain locked');
+  await expect(profileCard).toBeVisible();
+  const writesAfterFailedDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
+  expect(writesAfterFailedDelete).toBe(writesBeforeFailedDelete);
+
+  // 2. Subsequent successful clear + delete must remove profile and clear dangling translation binding.
+  await profileCard.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(services.locator('[data-testid="ai-provider-profiles"] fieldset')).toHaveCount(0);
+  await expect(aiGroup.getByLabel('绑定 AI 配置')).toHaveValue('');
+});

@@ -1,46 +1,7 @@
 pub(crate) mod openai_compatible;
 
 use std::{fmt, future::Future, pin::Pin};
-use tokio::sync::watch;
-
-#[derive(Clone, Debug)]
-pub(crate) struct CancellationToken {
-    tx: watch::Sender<bool>,
-    rx: watch::Receiver<bool>,
-}
-
-impl CancellationToken {
-    pub(crate) fn new() -> Self {
-        let (tx, rx) = watch::channel(false);
-        Self { tx, rx }
-    }
-
-    pub(crate) fn cancel(&self) {
-        let _ = self.tx.send(true);
-    }
-
-    pub(crate) fn is_cancelled(&self) -> bool {
-        *self.rx.borrow()
-    }
-
-    pub(crate) async fn cancelled(&self) {
-        let mut rx = self.rx.clone();
-        if *rx.borrow() {
-            return;
-        }
-        while rx.changed().await.is_ok() {
-            if *rx.borrow() {
-                return;
-            }
-        }
-    }
-}
-
-impl Default for CancellationToken {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub(crate) use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LlmRole {
