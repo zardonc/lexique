@@ -2355,13 +2355,6 @@ pub fn delete_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        net::TcpListener,
-        sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        },
-    };
 
     fn test_temp_dir(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -2411,6 +2404,10 @@ mod tests {
         path
     }
 
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
     fn valid_latin_pack_zip(det_payload: &[u8]) -> Vec<u8> {
         build_zip_bytes(&[
             ("det.onnx", det_payload, None),
@@ -2422,6 +2419,10 @@ mod tests {
         ])
     }
 
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
     fn valid_runtime_zip(platform: &str, payload: &[u8]) -> Vec<u8> {
         let lib = runtime_library_name(platform).unwrap();
         build_zip_bytes(&[
@@ -2431,12 +2432,20 @@ mod tests {
         ])
     }
 
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
     fn sha256_bytes(bytes: &[u8]) -> String {
         let mut h = Sha256::new();
         h.update(bytes);
         format!("{:x}", h.finalize())
     }
 
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
     struct BinaryReply {
         status: &'static str,
         headers: String,
@@ -2445,14 +2454,22 @@ mod tests {
         release: Option<std::sync::mpsc::Receiver<()>>,
     }
 
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
     struct BinaryServer {
         base_url: String,
         worker: tokio::task::JoinHandle<Vec<String>>,
     }
 
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
     impl BinaryServer {
         fn start(replies: Vec<BinaryReply>) -> Self {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
             let base_url = format!("http://{}", listener.local_addr().unwrap());
             let worker = tokio::task::spawn_blocking(move || {
@@ -2521,6 +2538,10 @@ mod tests {
         }
     }
 
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
     fn make_manifest(
         platform: &str,
         rt_ver: &str,
@@ -2714,877 +2735,909 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    #[tokio::test]
-    async fn manifest_fetch_uses_mirror_fallback_and_etag_304_cache() {
-        let root = test_temp_dir("manifest-etag");
-        let db = test_database(&root);
-        let platform = current_platform().unwrap();
-        let rt_zip = valid_runtime_zip(platform, b"rt-v1");
-        let pack_zip = valid_latin_pack_zip(b"det-v1");
-        let manifest = make_manifest(
-            platform,
-            "1.23.2",
-            &rt_zip,
-            vec!["https://example.invalid/rt.zip".into()],
-            "1.0.0",
-            &pack_zip,
-            vec!["https://example.invalid/pack.zip".into()],
-        );
-        let body = serde_json::to_vec(&manifest).unwrap();
-
-        let server = BinaryServer::start(vec![
-            BinaryReply {
-                status: "503 Service Unavailable",
-                headers: String::new(),
-                body: b"down".to_vec(),
-                chunk_delay: None,
-                release: None,
-            },
-            BinaryReply {
-                status: "200 OK",
-                headers: "ETag: \"v1-etag\"\r\nContent-Type: application/json\r\n".into(),
-                body,
-                chunk_delay: None,
-                release: None,
-            },
-            BinaryReply {
-                status: "304 Not Modified",
-                headers: "ETag: \"v1-etag\"\r\n".into(),
-                body: Vec::new(),
-                chunk_delay: None,
-                release: None,
-            },
-        ]);
-
-        let urls = vec![
-            format!("{}/primary/manifest.json", server.base_url),
-            format!("{}/mirror/manifest.json", server.base_url),
-        ];
-        let first = fetch_manifest(&db, &urls, CancellationToken::new(), true)
-            .await
-            .unwrap();
-        assert_eq!(first.version, "1.0.0");
-
-        let second = fetch_manifest(
-            &db,
-            &[format!("{}/primary/manifest.json", server.base_url)],
-            CancellationToken::new(),
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(second.version, "1.0.0");
-
-        let headers = server.worker.await.unwrap();
-        assert_eq!(headers.len(), 3);
-        assert!(headers[0].starts_with("GET /primary/manifest.json "));
-        assert!(headers[1].starts_with("GET /mirror/manifest.json "));
-        assert!(
-            headers[2]
-                .to_ascii_lowercase()
-                .contains("if-none-match: \"v1-etag\"")
-        );
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn download_supports_range_resume_mirror_fallback_and_progress() {
-        let root = test_temp_dir("range-mirror");
-        let db = test_database(&root);
-        let platform = current_platform().unwrap();
-        let rt_zip = valid_runtime_zip(platform, b"rt-v1");
-        let pack_zip = valid_latin_pack_zip(&vec![b'D'; 4096]);
-        let split = pack_zip.len() / 2;
-        let first_half = pack_zip[..split].to_vec();
-        let second_half = pack_zip[split..].to_vec();
-
-        // Pre-seed partial .part file to verify HTTP Range resume
-        let ocr_dir = open_ocr_resources_dir(&db).unwrap();
-        let tmp = speech_cache::create_child(&ocr_dir, ".tmp").unwrap();
-        {
-            let mut opts = OpenOptions::new();
-            opts.write(true).create(true).follow(FollowSymlinks::No);
-            let mut part = tmp
-                .open_with("rapidocr-latin-mobile-1.0.0.zip.part", &opts)
-                .unwrap();
-            part.write_all(&first_half).unwrap();
-            part.flush().unwrap();
-        }
-
-        let server = BinaryServer::start(vec![
-            BinaryReply {
-                status: "502 Bad Gateway",
-                headers: String::new(),
-                body: b"primary failed".to_vec(),
-                chunk_delay: None,
-                release: None,
-            },
-            BinaryReply {
-                status: "206 Partial Content",
-                headers: format!(
-                    "Content-Range: bytes {}-{}/{}\r\n",
-                    split,
-                    pack_zip.len() - 1,
-                    pack_zip.len()
-                ),
-                body: second_half,
-                chunk_delay: None,
-                release: None,
-            },
-        ]);
-
-        let manifest = make_manifest(
-            platform,
-            "1.23.2",
-            &rt_zip,
-            vec![format!("{}/rt.zip", server.base_url)],
-            "1.0.0",
-            &pack_zip,
-            vec![
-                format!("{}/primary/pack.zip", server.base_url),
-                format!("{}/mirror/pack.zip", server.base_url),
-            ],
-        );
-        write_manifest_cache(
-            &ocr_dir,
-            &ManifestCache {
-                etag: None,
-                manifest,
-            },
-        )
-        .unwrap();
-
-        let manager = OcrManager::default();
-        let downloads = OcrModelDownloads::default();
-        let mut events = Vec::new();
-        let status = download_and_install(
-            &db,
-            &manager,
-            &downloads,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            true,
-            &mut |ev| events.push(ev),
-        )
-        .await
-        .unwrap();
-
-        let pack_status = status
-            .packs
-            .iter()
-            .find(|p| p.id == "rapidocr-latin-mobile")
-            .unwrap();
-        assert_eq!(pack_status.installed_version.as_deref(), Some("1.0.0"));
-        assert!(!pack_status.update_available);
-        assert!(
-            events
-                .iter()
-                .any(|e| e.phase == OcrModelProgressPhase::Downloading)
-        );
-        assert!(
-            events
-                .iter()
-                .any(|e| e.phase == OcrModelProgressPhase::Verifying)
-        );
-        assert!(
-            events
-                .iter()
-                .any(|e| e.phase == OcrModelProgressPhase::Extracting)
-        );
-        assert!(
-            events
-                .iter()
-                .any(|e| e.phase == OcrModelProgressPhase::Switching)
-        );
-        assert_eq!(
-            events.last().unwrap().phase,
-            OcrModelProgressPhase::Completed
-        );
-
-        let headers = server.worker.await.unwrap();
-        assert_eq!(headers.len(), 2);
-        assert!(
-            headers[0]
-                .to_ascii_lowercase()
-                .contains(&format!("range: bytes={split}-"))
-        );
-        assert!(
-            headers[1]
-                .to_ascii_lowercase()
-                .contains(&format!("range: bytes={split}-"))
-        );
-        drop(tmp);
-        drop(ocr_dir);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn cancellation_aborts_download_preserves_part_and_existing_version() {
-        let root = test_temp_dir("cancel");
-        let db = test_database(&root);
-        let platform = current_platform().unwrap();
-        let rt_zip = valid_runtime_zip(platform, b"rt-v1");
-        let pack_v1 = valid_latin_pack_zip(b"v1-working");
-        let pack_v2 = valid_latin_pack_zip(&vec![b'Z'; 2048]);
-
-        let manager = OcrManager::default();
-        let downloads = OcrModelDownloads::default();
-
-        // Install v1 first via local ZIP import with explicit hash
-        let v1_path = root.join("v1.zip");
-        std::fs::write(&v1_path, &pack_v1).unwrap();
-        let v1_hash = sha256_bytes(&pack_v1);
-        import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            &v1_path,
-            Some(&v1_hash),
-            &mut |_| {},
-        )
-        .unwrap();
-
-        // Prepare slow v2 download and cancel mid-flight
-        let (tx, rx) = std::sync::mpsc::channel();
-        let server = BinaryServer::start(vec![BinaryReply {
-            status: "200 OK",
-            headers: String::new(),
-            body: pack_v2.clone(),
-            chunk_delay: Some(Duration::from_millis(50)),
-            release: Some(rx),
-        }]);
-        let ocr_dir = open_ocr_resources_dir(&db).unwrap();
-        let manifest = make_manifest(
-            platform,
-            "1.23.2",
-            &rt_zip,
-            vec![format!("{}/rt.zip", server.base_url)],
-            "2.0.0",
-            &pack_v2,
-            vec![format!("{}/pack-v2.zip", server.base_url)],
-        );
-        write_manifest_cache(
-            &ocr_dir,
-            &ManifestCache {
-                etag: None,
-                manifest,
-            },
-        )
-        .unwrap();
-
-        let downloads = Arc::new(downloads);
-        let dl_for_cancel = Arc::clone(&downloads);
-        let cancel_task = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(80)).await;
-            assert!(dl_for_cancel.cancel(Some("rapidocr-latin-mobile")));
-            let _ = tx.send(());
-        });
-
-        let err = download_and_install(
-            &db,
-            &manager,
-            &downloads,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            true,
-            &mut |_| {},
-        )
-        .await
-        .unwrap_err();
-        cancel_task.await.unwrap();
-        assert_eq!(err.code, OcrErrorCode::Cancelled);
-
-        // Existing v1 must be completely preserved!
-        let db_path = crate::vocabulary::DatabasePath(db.clone());
-        let conn = crate::vocabulary::open(&db_path).unwrap();
-        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
-        assert_eq!(
-            prefs
-                .onnx_local
-                .active_pack_versions
-                .get("rapidocr-latin-mobile")
-                .map(String::as_str),
-            Some("1.0.0")
-        );
-        let active_dir = resolve_active_pack(&db, &prefs).unwrap();
-        assert_eq!(
-            std::fs::read(active_dir.join("det.onnx")).unwrap(),
-            b"v1-working"
-        );
-        drop(conn);
-        drop(ocr_dir);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[tokio::test]
-    async fn atomic_update_preserves_v1_on_checksum_mismatch_and_cleans_up_after_session_release() {
-        let root = test_temp_dir("atomic-update");
-        let db = test_database(&root);
-        let platform = current_platform().unwrap();
-        let rt_zip = valid_runtime_zip(platform, b"rt-v1");
-        let pack_v1 = valid_latin_pack_zip(b"v1-model");
-        let pack_v2 = valid_latin_pack_zip(b"v2-model");
-        let corrupted_v2 = valid_latin_pack_zip(b"tampered-v2");
-
-        let manager = OcrManager::default();
-        let downloads = OcrModelDownloads::default();
-
-        // Install v1
-        let v1_path = root.join("v1.zip");
-        std::fs::write(&v1_path, &pack_v1).unwrap();
-        let v1_hash = sha256_bytes(&pack_v1);
-        import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            &v1_path,
-            Some(&v1_hash),
-            &mut |_| {},
-        )
-        .unwrap();
-
-        let ocr_dir = open_ocr_resources_dir(&db).unwrap();
-        let v1_dir = ocr_resources_path(&db)
-            .unwrap()
-            .join("packs/rapidocr-latin-mobile/1.0.0");
-        assert!(v1_dir.is_dir());
-
-        // Attempt update to v2 where server serves corrupted payload (checksum mismatch)
-        let bad_server = BinaryServer::start(vec![BinaryReply {
-            status: "200 OK",
-            headers: String::new(),
-            body: corrupted_v2,
-            chunk_delay: None,
-            release: None,
-        }]);
-        let manifest_v2 = make_manifest(
-            platform,
-            "1.23.2",
-            &rt_zip,
-            vec![format!("{}/rt.zip", bad_server.base_url)],
-            "2.0.0",
-            &pack_v2,
-            vec![format!("{}/pack-v2.zip", bad_server.base_url)],
-        );
-        write_manifest_cache(
-            &ocr_dir,
-            &ManifestCache {
-                etag: None,
-                manifest: manifest_v2,
-            },
-        )
-        .unwrap();
-
-        let err = download_and_install(
-            &db,
-            &manager,
-            &downloads,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            true,
-            &mut |_| {},
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
-
-        // v1 still active and intact, v2 does not exist
-        assert!(v1_dir.is_dir());
-        assert!(
-            !ocr_resources_path(&db)
-                .unwrap()
-                .join("packs/rapidocr-latin-mobile/2.0.0")
-                .exists()
-        );
-
-        // Now serve valid v2 and verify session release hook fires BEFORE v1 directory is deleted!
-        let v1_exists_during_release = Arc::new(AtomicUsize::new(0));
-        let flag = Arc::clone(&v1_exists_during_release);
-        let v1_dir_check = v1_dir.clone();
-        manager.set_onnx_release_hook(move || {
-            if v1_dir_check.exists() {
-                flag.fetch_add(1, Ordering::SeqCst);
-            }
-        });
-
-        let good_server = BinaryServer::start(vec![BinaryReply {
-            status: "200 OK",
-            headers: String::new(),
-            body: pack_v2.clone(),
-            chunk_delay: None,
-            release: None,
-        }]);
-        let manifest_v2_good = make_manifest(
-            platform,
-            "1.23.2",
-            &rt_zip,
-            vec![format!("{}/rt.zip", good_server.base_url)],
-            "2.0.0",
-            &pack_v2,
-            vec![format!("{}/pack-v2.zip", good_server.base_url)],
-        );
-        write_manifest_cache(
-            &ocr_dir,
-            &ManifestCache {
-                etag: None,
-                manifest: manifest_v2_good,
-            },
-        )
-        .unwrap();
-
-        let updated = download_and_install(
-            &db,
-            &manager,
-            &downloads,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            true,
-            &mut |_| {},
-        )
-        .await
-        .unwrap();
-
-        assert_eq!(
-            updated
-                .packs
-                .iter()
-                .find(|p| p.id == "rapidocr-latin-mobile")
-                .unwrap()
-                .installed_version
-                .as_deref(),
-            Some("2.0.0")
-        );
-        // Hook saw v1 still present when releasing session, and v1 is removed afterward!
-        assert_eq!(v1_exists_during_release.load(Ordering::SeqCst), 1);
-        assert!(!v1_dir.exists());
-
-        let db_path = crate::vocabulary::DatabasePath(db.clone());
-        let conn = crate::vocabulary::open(&db_path).unwrap();
-        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
-        let active_dir = resolve_active_pack(&db, &prefs).unwrap();
-        assert_eq!(
-            std::fs::read(active_dir.join("det.onnx")).unwrap(),
-            b"v2-model"
-        );
-
-        // Test safe deletion
-        let deleted = delete_item(
-            &db,
-            &manager,
-            &downloads,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-        )
-        .unwrap();
-        assert_eq!(
-            deleted
-                .packs
-                .iter()
-                .find(|p| p.id == "rapidocr-latin-mobile")
-                .unwrap()
-                .installed_version,
-            None
-        );
-        assert!(!active_dir.exists());
-        drop(conn);
-        drop(ocr_dir);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
+    #[cfg(not(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    )))]
     #[test]
-    fn local_zip_import_verifies_checksum_and_rejects_tampered_or_traversal_archives() {
-        let root = test_temp_dir("local-import");
-        let db = test_database(&root);
-        let platform = current_platform().unwrap();
-        let rt_zip = valid_runtime_zip(platform, b"rt-local-v1");
-        let pack_zip = valid_latin_pack_zip(b"local-pack-v1");
-        let ocr_dir = open_ocr_resources_dir(&db).unwrap();
-
-        let manifest = make_manifest(
-            platform,
-            "1.23.2",
-            &rt_zip,
-            vec!["https://example.invalid/rt.zip".into()],
-            "1.0.0",
-            &pack_zip,
-            vec!["https://example.invalid/pack.zip".into()],
-        );
-        write_manifest_cache(
-            &ocr_dir,
-            &ManifestCache {
-                etag: None,
-                manifest,
-            },
-        )
-        .unwrap();
-
-        let manager = OcrManager::default();
-        let rt_path = root.join("rt.zip");
-        std::fs::write(&rt_path, &rt_zip).unwrap();
-        let status = import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Runtime,
-            &runtime_id_for_platform(platform).unwrap(),
-            &rt_path,
-            None,
-            &mut |_| {},
-        )
-        .unwrap();
-        assert_eq!(status.runtime.installed_version.as_deref(), Some("1.23.2"));
-
-        // Tampered pack ZIP rejected with ChecksumMismatch
-        let tampered_path = root.join("tampered.zip");
-        std::fs::write(&tampered_path, valid_latin_pack_zip(b"tampered")).unwrap();
-        let err = import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            &tampered_path,
-            None,
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
-
-        // Path-traversal ZIP rejected even with matching override hash
-        let evil_zip = build_zip_bytes(&[("../escape.txt", b"bad", None)]);
-        let evil_hash = sha256_bytes(&evil_zip);
-        let evil_path = root.join("evil.zip");
-        std::fs::write(&evil_path, &evil_zip).unwrap();
-        let err = import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            &evil_path,
-            Some(&evil_hash),
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert_eq!(err.code, OcrErrorCode::InvalidResponse);
-
-        // Valid pack ZIP imports cleanly and marks active ONNX ready on disk
-        let ok_path = root.join("pack.zip");
-        std::fs::write(&ok_path, &pack_zip).unwrap();
-        let status = import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            &ok_path,
-            None,
-            &mut |_| {},
-        )
-        .unwrap();
-        assert_eq!(
-            status
-                .packs
-                .iter()
-                .find(|p| p.id == "rapidocr-latin-mobile")
-                .unwrap()
-                .installed_version
-                .as_deref(),
-            Some("1.0.0")
-        );
-
-        let db_path = crate::vocabulary::DatabasePath(db.clone());
-        let conn = crate::vocabulary::open(&db_path).unwrap();
-        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
-        assert!(is_active_onnx_ready_on_disk(&db, &prefs));
-        assert!(resolve_active_runtime(&db, &prefs).unwrap().is_file());
-        assert!(resolve_active_pack(&db, &prefs).unwrap().is_dir());
-
-        drop(conn);
-        drop(ocr_dir);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn local_status_works_offline_and_airgapped_zip_rejects_unverified_files() {
-        let root = test_temp_dir("offline-status");
+    fn unsupported_platform_reports_clean_error() {
+        let root = test_temp_dir("unsupported-platform");
         let db = test_database(&root);
         let prefs = OcrPreferences::default();
-
-        // Zero network requests: local_status returns platform runtime + 4 canonical packs
-        let status = local_status(&db, &prefs).unwrap();
-        assert!(!status.manifest_cached);
-        assert_eq!(status.manifest_version, None);
-        assert_eq!(status.runtime.installed_version, None);
-        assert!(!status.runtime.download_available);
-        assert_eq!(status.packs.len(), 4);
+        assert!(current_platform().is_err());
+        let err = local_status(&db, &prefs).unwrap_err();
         assert!(
-            status
-                .packs
-                .iter()
-                .all(|p| !p.download_available && p.installed_version.is_none())
+            err.contains("not supported on this platform"),
+            "unexpected error: {err}"
         );
-
-        // Air-gapped pack import without cached manifest validates per-file lockfile SHA-256
-        let manager = OcrManager::default();
-        let fake_pack = root.join("fake-pack.zip");
-        std::fs::write(&fake_pack, valid_latin_pack_zip(b"not-real-weights")).unwrap();
-        let err = import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            &fake_pack,
-            None,
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
-
-        // Air-gapped runtime import without cached manifest or pinned env hash is rejected safely
-        let platform = current_platform().unwrap();
-        let fake_rt = root.join("fake-rt.zip");
-        std::fs::write(&fake_rt, valid_runtime_zip(platform, b"fake-dll")).unwrap();
-        let err = import_local_zip(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Runtime,
-            &runtime_id_for_platform(platform).unwrap(),
-            &fake_rt,
-            None,
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
-
+        assert!(!is_active_onnx_ready_on_disk(&db, &prefs));
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    #[test]
-    fn portable_directory_move_preserves_installed_onnx_runtime_and_packs() {
-        let root_a = test_temp_dir("portable-move-a");
-        let root_b = test_temp_dir("portable-move-b");
-        std::fs::remove_dir_all(&root_b).unwrap();
-
-        let db_a = test_database(&root_a);
-        let platform = current_platform().unwrap();
-        let rt_zip = valid_runtime_zip(platform, b"rt-portable-v1");
-        let pack_zip = valid_latin_pack_zip(b"pack-portable-v1");
-        let ocr_dir_a = open_ocr_resources_dir(&db_a).unwrap();
-
-        let manifest = make_manifest(
-            platform,
-            "1.23.2",
-            &rt_zip,
-            vec!["https://example.invalid/rt.zip".into()],
-            "1.0.0",
-            &pack_zip,
-            vec!["https://example.invalid/pack.zip".into()],
-        );
-        write_manifest_cache(
-            &ocr_dir_a,
-            &ManifestCache {
-                etag: None,
-                manifest,
-            },
-        )
-        .unwrap();
-
-        let manager = OcrManager::default();
-        let rt_path = root_a.join("rt.zip");
-        std::fs::write(&rt_path, &rt_zip).unwrap();
-        import_local_zip(
-            &db_a,
-            &manager,
-            OcrOnnxItemKind::Runtime,
-            &runtime_id_for_platform(platform).unwrap(),
-            &rt_path,
-            None,
-            &mut |_| {},
-        )
-        .unwrap();
-
-        let pack_path = root_a.join("pack.zip");
-        std::fs::write(&pack_path, &pack_zip).unwrap();
-        import_local_zip(
-            &db_a,
-            &manager,
-            OcrOnnxItemKind::Pack,
-            "rapidocr-latin-mobile",
-            &pack_path,
-            None,
-            &mut |_| {},
-        )
-        .unwrap();
-        drop(ocr_dir_a);
-
-        // Move the entire portable directory to a brand-new location.
-        std::fs::rename(&root_a, &root_b).unwrap();
-        let db_b = if cfg!(windows) {
-            root_b.join("Lexique-data/data/lexique.sqlite3")
-        } else {
-            root_b.join("app-data/lexique.sqlite3")
+    #[cfg(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        target_os = "macos"
+    ))]
+    mod supported_platform_tests {
+        use super::*;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
         };
 
-        let db_path_b = crate::vocabulary::DatabasePath(db_b.clone());
-        let conn_b = crate::vocabulary::open(&db_path_b).unwrap();
-        let prefs_b = lexique_storage::ocr_preferences(&conn_b).unwrap();
-        let status_b = local_status(&db_b, &prefs_b).unwrap();
-        assert_eq!(
-            status_b.runtime.installed_version.as_deref(),
-            Some("1.23.2")
-        );
-        assert_eq!(
-            status_b
+        #[tokio::test]
+        async fn manifest_fetch_uses_mirror_fallback_and_etag_304_cache() {
+            let root = test_temp_dir("manifest-etag");
+            let db = test_database(&root);
+            let platform = current_platform().unwrap();
+            let rt_zip = valid_runtime_zip(platform, b"rt-v1");
+            let pack_zip = valid_latin_pack_zip(b"det-v1");
+            let manifest = make_manifest(
+                platform,
+                "1.23.2",
+                &rt_zip,
+                vec!["https://example.invalid/rt.zip".into()],
+                "1.0.0",
+                &pack_zip,
+                vec!["https://example.invalid/pack.zip".into()],
+            );
+            let body = serde_json::to_vec(&manifest).unwrap();
+
+            let server = BinaryServer::start(vec![
+                BinaryReply {
+                    status: "503 Service Unavailable",
+                    headers: String::new(),
+                    body: b"down".to_vec(),
+                    chunk_delay: None,
+                    release: None,
+                },
+                BinaryReply {
+                    status: "200 OK",
+                    headers: "ETag: \"v1-etag\"\r\nContent-Type: application/json\r\n".into(),
+                    body,
+                    chunk_delay: None,
+                    release: None,
+                },
+                BinaryReply {
+                    status: "304 Not Modified",
+                    headers: "ETag: \"v1-etag\"\r\n".into(),
+                    body: Vec::new(),
+                    chunk_delay: None,
+                    release: None,
+                },
+            ]);
+
+            let urls = vec![
+                format!("{}/primary/manifest.json", server.base_url),
+                format!("{}/mirror/manifest.json", server.base_url),
+            ];
+            let first = fetch_manifest(&db, &urls, CancellationToken::new(), true)
+                .await
+                .unwrap();
+            assert_eq!(first.version, "1.0.0");
+
+            let second = fetch_manifest(
+                &db,
+                &[format!("{}/primary/manifest.json", server.base_url)],
+                CancellationToken::new(),
+                true,
+            )
+            .await
+            .unwrap();
+            assert_eq!(second.version, "1.0.0");
+
+            let headers = server.worker.await.unwrap();
+            assert_eq!(headers.len(), 3);
+            assert!(headers[0].starts_with("GET /primary/manifest.json "));
+            assert!(headers[1].starts_with("GET /mirror/manifest.json "));
+            assert!(
+                headers[2]
+                    .to_ascii_lowercase()
+                    .contains("if-none-match: \"v1-etag\"")
+            );
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[tokio::test]
+        async fn download_supports_range_resume_mirror_fallback_and_progress() {
+            let root = test_temp_dir("range-mirror");
+            let db = test_database(&root);
+            let platform = current_platform().unwrap();
+            let rt_zip = valid_runtime_zip(platform, b"rt-v1");
+            let pack_zip = valid_latin_pack_zip(&vec![b'D'; 4096]);
+            let split = pack_zip.len() / 2;
+            let first_half = pack_zip[..split].to_vec();
+            let second_half = pack_zip[split..].to_vec();
+
+            // Pre-seed partial .part file to verify HTTP Range resume
+            let ocr_dir = open_ocr_resources_dir(&db).unwrap();
+            let tmp = speech_cache::create_child(&ocr_dir, ".tmp").unwrap();
+            {
+                let mut opts = OpenOptions::new();
+                opts.write(true).create(true).follow(FollowSymlinks::No);
+                let mut part = tmp
+                    .open_with("rapidocr-latin-mobile-1.0.0.zip.part", &opts)
+                    .unwrap();
+                part.write_all(&first_half).unwrap();
+                part.flush().unwrap();
+            }
+
+            let server = BinaryServer::start(vec![
+                BinaryReply {
+                    status: "502 Bad Gateway",
+                    headers: String::new(),
+                    body: b"primary failed".to_vec(),
+                    chunk_delay: None,
+                    release: None,
+                },
+                BinaryReply {
+                    status: "206 Partial Content",
+                    headers: format!(
+                        "Content-Range: bytes {}-{}/{}\r\n",
+                        split,
+                        pack_zip.len() - 1,
+                        pack_zip.len()
+                    ),
+                    body: second_half,
+                    chunk_delay: None,
+                    release: None,
+                },
+            ]);
+
+            let manifest = make_manifest(
+                platform,
+                "1.23.2",
+                &rt_zip,
+                vec![format!("{}/rt.zip", server.base_url)],
+                "1.0.0",
+                &pack_zip,
+                vec![
+                    format!("{}/primary/pack.zip", server.base_url),
+                    format!("{}/mirror/pack.zip", server.base_url),
+                ],
+            );
+            write_manifest_cache(
+                &ocr_dir,
+                &ManifestCache {
+                    etag: None,
+                    manifest,
+                },
+            )
+            .unwrap();
+
+            let manager = OcrManager::default();
+            let downloads = OcrModelDownloads::default();
+            let mut events = Vec::new();
+            let status = download_and_install(
+                &db,
+                &manager,
+                &downloads,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                true,
+                &mut |ev| events.push(ev),
+            )
+            .await
+            .unwrap();
+
+            let pack_status = status
                 .packs
                 .iter()
                 .find(|p| p.id == "rapidocr-latin-mobile")
-                .unwrap()
-                .installed_version
-                .as_deref(),
-            Some("1.0.0")
-        );
-        assert!(is_active_onnx_ready_on_disk(&db_b, &prefs_b));
-        let resolved_rt = resolve_active_runtime(&db_b, &prefs_b).unwrap();
-        let resolved_pack = resolve_active_pack(&db_b, &prefs_b).unwrap();
-        assert!(resolved_rt.starts_with(&root_b));
-        assert!(resolved_pack.starts_with(&root_b));
-        assert!(resolved_rt.is_file());
-        assert!(resolved_pack.is_dir());
+                .unwrap();
+            assert_eq!(pack_status.installed_version.as_deref(), Some("1.0.0"));
+            assert!(!pack_status.update_available);
+            assert!(
+                events
+                    .iter()
+                    .any(|e| e.phase == OcrModelProgressPhase::Downloading)
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| e.phase == OcrModelProgressPhase::Verifying)
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| e.phase == OcrModelProgressPhase::Extracting)
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| e.phase == OcrModelProgressPhase::Switching)
+            );
+            assert_eq!(
+                events.last().unwrap().phase,
+                OcrModelProgressPhase::Completed
+            );
 
-        drop(conn_b);
-        std::fs::remove_dir_all(root_b).unwrap();
-    }
-
-    #[test]
-    fn air_gapped_upstream_runtime_zip_verifies_against_lockfile_and_extracts_pinned_members() {
-        // Verify embedded repo lockfile pins sha256 + library_member + license_member for every platform.
-        let real_lock: Lockfile = serde_json::from_str(LOCKFILE_JSON).unwrap();
-        for plat in ["windows-x64", "macos-arm64", "macos-x64"] {
-            let rt = real_lock.runtimes.get(plat).unwrap();
-            assert_eq!(rt.sha256.len(), 64);
-            assert!(rt.library_member.as_deref().is_some_and(|s| !s.is_empty()));
-            assert!(rt.license_member.as_deref().is_some_and(|s| !s.is_empty()));
+            let headers = server.worker.await.unwrap();
+            assert_eq!(headers.len(), 2);
+            assert!(
+                headers[0]
+                    .to_ascii_lowercase()
+                    .contains(&format!("range: bytes={split}-"))
+            );
+            assert!(
+                headers[1]
+                    .to_ascii_lowercase()
+                    .contains(&format!("range: bytes={split}-"))
+            );
+            drop(tmp);
+            drop(ocr_dir);
+            std::fs::remove_dir_all(root).unwrap();
         }
 
-        let root = test_temp_dir("airgap-upstream-runtime");
-        let db = test_database(&root);
-        let platform = current_platform().unwrap();
-        let rt_id = runtime_id_for_platform(platform).unwrap();
-        let lib_name = runtime_library_name(platform).unwrap();
-        let lib_member = format!("onnxruntime-upstream-1.23.2/lib/{lib_name}");
-        let lic_member = "onnxruntime-upstream-1.23.2/LICENSE";
+        #[tokio::test]
+        async fn cancellation_aborts_download_preserves_part_and_existing_version() {
+            let root = test_temp_dir("cancel");
+            let db = test_database(&root);
+            let platform = current_platform().unwrap();
+            let rt_zip = valid_runtime_zip(platform, b"rt-v1");
+            let pack_v1 = valid_latin_pack_zip(b"v1-working");
+            let pack_v2 = valid_latin_pack_zip(&vec![b'Z'; 2048]);
 
-        let upstream_bytes = build_zip_bytes(&[
-            (&lib_member, b"official-ort-binary-payload", None),
-            (lic_member, b"MIT License - Microsoft Corporation", None),
-            (
-                "onnxruntime-upstream-1.23.2/README.md",
-                b"ignored extra file",
+            let manager = OcrManager::default();
+            let downloads = OcrModelDownloads::default();
+
+            // Install v1 first via local ZIP import with explicit hash
+            let v1_path = root.join("v1.zip");
+            std::fs::write(&v1_path, &pack_v1).unwrap();
+            let v1_hash = sha256_bytes(&pack_v1);
+            import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                &v1_path,
+                Some(&v1_hash),
+                &mut |_| {},
+            )
+            .unwrap();
+
+            // Prepare slow v2 download and cancel mid-flight
+            let (tx, rx) = std::sync::mpsc::channel();
+            let server = BinaryServer::start(vec![BinaryReply {
+                status: "200 OK",
+                headers: String::new(),
+                body: pack_v2.clone(),
+                chunk_delay: Some(Duration::from_millis(50)),
+                release: Some(rx),
+            }]);
+            let ocr_dir = open_ocr_resources_dir(&db).unwrap();
+            let manifest = make_manifest(
+                platform,
+                "1.23.2",
+                &rt_zip,
+                vec![format!("{}/rt.zip", server.base_url)],
+                "2.0.0",
+                &pack_v2,
+                vec![format!("{}/pack-v2.zip", server.base_url)],
+            );
+            write_manifest_cache(
+                &ocr_dir,
+                &ManifestCache {
+                    etag: None,
+                    manifest,
+                },
+            )
+            .unwrap();
+
+            let downloads = Arc::new(downloads);
+            let dl_for_cancel = Arc::clone(&downloads);
+            let cancel_task = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(80)).await;
+                assert!(dl_for_cancel.cancel(Some("rapidocr-latin-mobile")));
+                let _ = tx.send(());
+            });
+
+            let err = download_and_install(
+                &db,
+                &manager,
+                &downloads,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                true,
+                &mut |_| {},
+            )
+            .await
+            .unwrap_err();
+            cancel_task.await.unwrap();
+            assert_eq!(err.code, OcrErrorCode::Cancelled);
+
+            // Existing v1 must be completely preserved!
+            let db_path = crate::vocabulary::DatabasePath(db.clone());
+            let conn = crate::vocabulary::open(&db_path).unwrap();
+            let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+            assert_eq!(
+                prefs
+                    .onnx_local
+                    .active_pack_versions
+                    .get("rapidocr-latin-mobile")
+                    .map(String::as_str),
+                Some("1.0.0")
+            );
+            let active_dir = resolve_active_pack(&db, &prefs).unwrap();
+            assert_eq!(
+                std::fs::read(active_dir.join("det.onnx")).unwrap(),
+                b"v1-working"
+            );
+            drop(conn);
+            drop(ocr_dir);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[tokio::test]
+        async fn atomic_update_preserves_v1_on_checksum_mismatch_and_cleans_up_after_session_release()
+         {
+            let root = test_temp_dir("atomic-update");
+            let db = test_database(&root);
+            let platform = current_platform().unwrap();
+            let rt_zip = valid_runtime_zip(platform, b"rt-v1");
+            let pack_v1 = valid_latin_pack_zip(b"v1-model");
+            let pack_v2 = valid_latin_pack_zip(b"v2-model");
+            let corrupted_v2 = valid_latin_pack_zip(b"tampered-v2");
+
+            let manager = OcrManager::default();
+            let downloads = OcrModelDownloads::default();
+
+            // Install v1
+            let v1_path = root.join("v1.zip");
+            std::fs::write(&v1_path, &pack_v1).unwrap();
+            let v1_hash = sha256_bytes(&pack_v1);
+            import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                &v1_path,
+                Some(&v1_hash),
+                &mut |_| {},
+            )
+            .unwrap();
+
+            let ocr_dir = open_ocr_resources_dir(&db).unwrap();
+            let v1_dir = ocr_resources_path(&db)
+                .unwrap()
+                .join("packs/rapidocr-latin-mobile/1.0.0");
+            assert!(v1_dir.is_dir());
+
+            // Attempt update to v2 where server serves corrupted payload (checksum mismatch)
+            let bad_server = BinaryServer::start(vec![BinaryReply {
+                status: "200 OK",
+                headers: String::new(),
+                body: corrupted_v2,
+                chunk_delay: None,
+                release: None,
+            }]);
+            let manifest_v2 = make_manifest(
+                platform,
+                "1.23.2",
+                &rt_zip,
+                vec![format!("{}/rt.zip", bad_server.base_url)],
+                "2.0.0",
+                &pack_v2,
+                vec![format!("{}/pack-v2.zip", bad_server.base_url)],
+            );
+            write_manifest_cache(
+                &ocr_dir,
+                &ManifestCache {
+                    etag: None,
+                    manifest: manifest_v2,
+                },
+            )
+            .unwrap();
+
+            let err = download_and_install(
+                &db,
+                &manager,
+                &downloads,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                true,
+                &mut |_| {},
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
+
+            // v1 still active and intact, v2 does not exist
+            assert!(v1_dir.is_dir());
+            assert!(
+                !ocr_resources_path(&db)
+                    .unwrap()
+                    .join("packs/rapidocr-latin-mobile/2.0.0")
+                    .exists()
+            );
+
+            // Now serve valid v2 and verify session release hook fires BEFORE v1 directory is deleted!
+            let v1_exists_during_release = Arc::new(AtomicUsize::new(0));
+            let flag = Arc::clone(&v1_exists_during_release);
+            let v1_dir_check = v1_dir.clone();
+            manager.set_onnx_release_hook(move || {
+                if v1_dir_check.exists() {
+                    flag.fetch_add(1, Ordering::SeqCst);
+                }
+            });
+
+            let good_server = BinaryServer::start(vec![BinaryReply {
+                status: "200 OK",
+                headers: String::new(),
+                body: pack_v2.clone(),
+                chunk_delay: None,
+                release: None,
+            }]);
+            let manifest_v2_good = make_manifest(
+                platform,
+                "1.23.2",
+                &rt_zip,
+                vec![format!("{}/rt.zip", good_server.base_url)],
+                "2.0.0",
+                &pack_v2,
+                vec![format!("{}/pack-v2.zip", good_server.base_url)],
+            );
+            write_manifest_cache(
+                &ocr_dir,
+                &ManifestCache {
+                    etag: None,
+                    manifest: manifest_v2_good,
+                },
+            )
+            .unwrap();
+
+            let updated = download_and_install(
+                &db,
+                &manager,
+                &downloads,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                true,
+                &mut |_| {},
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(
+                updated
+                    .packs
+                    .iter()
+                    .find(|p| p.id == "rapidocr-latin-mobile")
+                    .unwrap()
+                    .installed_version
+                    .as_deref(),
+                Some("2.0.0")
+            );
+            // Hook saw v1 still present when releasing session, and v1 is removed afterward!
+            assert_eq!(v1_exists_during_release.load(Ordering::SeqCst), 1);
+            assert!(!v1_dir.exists());
+
+            let db_path = crate::vocabulary::DatabasePath(db.clone());
+            let conn = crate::vocabulary::open(&db_path).unwrap();
+            let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+            let active_dir = resolve_active_pack(&db, &prefs).unwrap();
+            assert_eq!(
+                std::fs::read(active_dir.join("det.onnx")).unwrap(),
+                b"v2-model"
+            );
+
+            // Test safe deletion
+            let deleted = delete_item(
+                &db,
+                &manager,
+                &downloads,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+            )
+            .unwrap();
+            assert_eq!(
+                deleted
+                    .packs
+                    .iter()
+                    .find(|p| p.id == "rapidocr-latin-mobile")
+                    .unwrap()
+                    .installed_version,
+                None
+            );
+            assert!(!active_dir.exists());
+            drop(conn);
+            drop(ocr_dir);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn local_zip_import_verifies_checksum_and_rejects_tampered_or_traversal_archives() {
+            let root = test_temp_dir("local-import");
+            let db = test_database(&root);
+            let platform = current_platform().unwrap();
+            let rt_zip = valid_runtime_zip(platform, b"rt-local-v1");
+            let pack_zip = valid_latin_pack_zip(b"local-pack-v1");
+            let ocr_dir = open_ocr_resources_dir(&db).unwrap();
+
+            let manifest = make_manifest(
+                platform,
+                "1.23.2",
+                &rt_zip,
+                vec!["https://example.invalid/rt.zip".into()],
+                "1.0.0",
+                &pack_zip,
+                vec!["https://example.invalid/pack.zip".into()],
+            );
+            write_manifest_cache(
+                &ocr_dir,
+                &ManifestCache {
+                    etag: None,
+                    manifest,
+                },
+            )
+            .unwrap();
+
+            let manager = OcrManager::default();
+            let rt_path = root.join("rt.zip");
+            std::fs::write(&rt_path, &rt_zip).unwrap();
+            let status = import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Runtime,
+                &runtime_id_for_platform(platform).unwrap(),
+                &rt_path,
                 None,
-            ),
-        ]);
-        let upstream_sha = sha256_bytes(&upstream_bytes);
-        let zip_path = root.join("onnxruntime-upstream-1.23.2.zip");
-        std::fs::write(&zip_path, &upstream_bytes).unwrap();
+                &mut |_| {},
+            )
+            .unwrap();
+            assert_eq!(status.runtime.installed_version.as_deref(), Some("1.23.2"));
 
-        let mut runtimes = BTreeMap::new();
-        runtimes.insert(
-            platform.to_string(),
-            LockfileRuntime {
-                version: "1.23.2".into(),
-                sha256: upstream_sha,
-                library_member: Some(lib_member),
-                license_member: Some(lic_member.into()),
-            },
-        );
-        let synthetic_lock = Lockfile {
-            runtimes,
-            packs: BTreeMap::new(),
-        };
-
-        let manager = OcrManager::default();
-        // No cached manifest, no expected_sha256_override, purely air-gapped via lockfile.
-        let status = import_local_zip_with_lockfile(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Runtime,
-            &rt_id,
-            &zip_path,
-            None,
-            &synthetic_lock,
-            &mut |_| {},
-        )
-        .unwrap();
-        assert_eq!(status.runtime.installed_version.as_deref(), Some("1.23.2"));
-
-        let runtime_dir = ocr_resources_path(&db).unwrap().join("runtime/1.23.2");
-        assert_eq!(
-            std::fs::read(runtime_dir.join(lib_name)).unwrap(),
-            b"official-ort-binary-payload"
-        );
-        assert_eq!(
-            std::fs::read(runtime_dir.join("licenses/onnxruntime-LICENSE.txt")).unwrap(),
-            b"MIT License - Microsoft Corporation"
-        );
-        assert!(runtime_dir.join("licenses/ATTRIBUTION.md").is_file());
-        // Extra unrelated upstream files must not be unpacked into runtime/<ver>/.
-        assert!(!runtime_dir.join("README.md").exists());
-
-        // Tampered upstream ZIP must fail SHA-256 verification cleanly.
-        let tampered_path = root.join("tampered-upstream.zip");
-        let tampered_bytes = build_zip_bytes(&[
-            (
-                &format!("onnxruntime-upstream-1.23.2/lib/{lib_name}"),
-                b"tampered",
+            // Tampered pack ZIP rejected with ChecksumMismatch
+            let tampered_path = root.join("tampered.zip");
+            std::fs::write(&tampered_path, valid_latin_pack_zip(b"tampered")).unwrap();
+            let err = import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                &tampered_path,
                 None,
-            ),
-            (lic_member, b"MIT", None),
-        ]);
-        std::fs::write(&tampered_path, &tampered_bytes).unwrap();
-        let err = import_local_zip_with_lockfile(
-            &db,
-            &manager,
-            OcrOnnxItemKind::Runtime,
-            &rt_id,
-            &tampered_path,
-            None,
-            &synthetic_lock,
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
 
-        std::fs::remove_dir_all(root).unwrap();
-    }
+            // Path-traversal ZIP rejected even with matching override hash
+            let evil_zip = build_zip_bytes(&[("../escape.txt", b"bad", None)]);
+            let evil_hash = sha256_bytes(&evil_zip);
+            let evil_path = root.join("evil.zip");
+            std::fs::write(&evil_path, &evil_zip).unwrap();
+            let err = import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                &evil_path,
+                Some(&evil_hash),
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err.code, OcrErrorCode::InvalidResponse);
 
-    #[tokio::test]
-    async fn download_and_install_rejects_when_maintenance_coordinator_is_busy() {
-        let root = test_temp_dir("maintenance-busy-download");
-        let db = test_database(&root);
-        let platform = current_platform().unwrap();
-        let coordinator = crate::maintenance::MaintenanceCoordinator::default();
-        let cancelled = std::sync::atomic::AtomicBool::new(false);
-        let _guard = coordinator.begin(&cancelled).unwrap();
+            // Valid pack ZIP imports cleanly and marks active ONNX ready on disk
+            let ok_path = root.join("pack.zip");
+            std::fs::write(&ok_path, &pack_zip).unwrap();
+            let status = import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                &ok_path,
+                None,
+                &mut |_| {},
+            )
+            .unwrap();
+            assert_eq!(
+                status
+                    .packs
+                    .iter()
+                    .find(|p| p.id == "rapidocr-latin-mobile")
+                    .unwrap()
+                    .installed_version
+                    .as_deref(),
+                Some("1.0.0")
+            );
 
-        let manager = OcrManager::default();
-        let downloads = OcrModelDownloads::default();
-        let err = download_and_install_with_maintenance(
-            &db,
-            &manager,
-            &downloads,
-            Some(&coordinator),
-            OcrOnnxItemKind::Runtime,
-            &runtime_id_for_platform(platform).unwrap(),
-            true,
-            &mut |_| {},
-        )
-        .await
-        .unwrap_err();
-        assert!(
-            err.message.contains("maintenance_busy"),
-            "unexpected error: {}",
-            err.message
-        );
-        drop(_guard);
-        std::fs::remove_dir_all(root).unwrap();
+            let db_path = crate::vocabulary::DatabasePath(db.clone());
+            let conn = crate::vocabulary::open(&db_path).unwrap();
+            let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+            assert!(is_active_onnx_ready_on_disk(&db, &prefs));
+            assert!(resolve_active_runtime(&db, &prefs).unwrap().is_file());
+            assert!(resolve_active_pack(&db, &prefs).unwrap().is_dir());
+
+            drop(conn);
+            drop(ocr_dir);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn local_status_works_offline_and_airgapped_zip_rejects_unverified_files() {
+            let root = test_temp_dir("offline-status");
+            let db = test_database(&root);
+            let prefs = OcrPreferences::default();
+
+            // Zero network requests: local_status returns platform runtime + 4 canonical packs
+            let status = local_status(&db, &prefs).unwrap();
+            assert!(!status.manifest_cached);
+            assert_eq!(status.manifest_version, None);
+            assert_eq!(status.runtime.installed_version, None);
+            assert!(!status.runtime.download_available);
+            assert_eq!(status.packs.len(), 4);
+            assert!(
+                status
+                    .packs
+                    .iter()
+                    .all(|p| !p.download_available && p.installed_version.is_none())
+            );
+
+            // Air-gapped pack import without cached manifest validates per-file lockfile SHA-256
+            let manager = OcrManager::default();
+            let fake_pack = root.join("fake-pack.zip");
+            std::fs::write(&fake_pack, valid_latin_pack_zip(b"not-real-weights")).unwrap();
+            let err = import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                &fake_pack,
+                None,
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
+
+            // Air-gapped runtime import without cached manifest or pinned env hash is rejected safely
+            let platform = current_platform().unwrap();
+            let fake_rt = root.join("fake-rt.zip");
+            std::fs::write(&fake_rt, valid_runtime_zip(platform, b"fake-dll")).unwrap();
+            let err = import_local_zip(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Runtime,
+                &runtime_id_for_platform(platform).unwrap(),
+                &fake_rt,
+                None,
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
+
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn portable_directory_move_preserves_installed_onnx_runtime_and_packs() {
+            let root_a = test_temp_dir("portable-move-a");
+            let root_b = test_temp_dir("portable-move-b");
+            std::fs::remove_dir_all(&root_b).unwrap();
+
+            let db_a = test_database(&root_a);
+            let platform = current_platform().unwrap();
+            let rt_zip = valid_runtime_zip(platform, b"rt-portable-v1");
+            let pack_zip = valid_latin_pack_zip(b"pack-portable-v1");
+            let ocr_dir_a = open_ocr_resources_dir(&db_a).unwrap();
+
+            let manifest = make_manifest(
+                platform,
+                "1.23.2",
+                &rt_zip,
+                vec!["https://example.invalid/rt.zip".into()],
+                "1.0.0",
+                &pack_zip,
+                vec!["https://example.invalid/pack.zip".into()],
+            );
+            write_manifest_cache(
+                &ocr_dir_a,
+                &ManifestCache {
+                    etag: None,
+                    manifest,
+                },
+            )
+            .unwrap();
+
+            let manager = OcrManager::default();
+            let rt_path = root_a.join("rt.zip");
+            std::fs::write(&rt_path, &rt_zip).unwrap();
+            import_local_zip(
+                &db_a,
+                &manager,
+                OcrOnnxItemKind::Runtime,
+                &runtime_id_for_platform(platform).unwrap(),
+                &rt_path,
+                None,
+                &mut |_| {},
+            )
+            .unwrap();
+
+            let pack_path = root_a.join("pack.zip");
+            std::fs::write(&pack_path, &pack_zip).unwrap();
+            import_local_zip(
+                &db_a,
+                &manager,
+                OcrOnnxItemKind::Pack,
+                "rapidocr-latin-mobile",
+                &pack_path,
+                None,
+                &mut |_| {},
+            )
+            .unwrap();
+            drop(ocr_dir_a);
+
+            // Move the entire portable directory to a brand-new location.
+            std::fs::rename(&root_a, &root_b).unwrap();
+            let db_b = if cfg!(windows) {
+                root_b.join("Lexique-data/data/lexique.sqlite3")
+            } else {
+                root_b.join("app-data/lexique.sqlite3")
+            };
+
+            let db_path_b = crate::vocabulary::DatabasePath(db_b.clone());
+            let conn_b = crate::vocabulary::open(&db_path_b).unwrap();
+            let prefs_b = lexique_storage::ocr_preferences(&conn_b).unwrap();
+            let status_b = local_status(&db_b, &prefs_b).unwrap();
+            assert_eq!(
+                status_b.runtime.installed_version.as_deref(),
+                Some("1.23.2")
+            );
+            assert_eq!(
+                status_b
+                    .packs
+                    .iter()
+                    .find(|p| p.id == "rapidocr-latin-mobile")
+                    .unwrap()
+                    .installed_version
+                    .as_deref(),
+                Some("1.0.0")
+            );
+            assert!(is_active_onnx_ready_on_disk(&db_b, &prefs_b));
+            let resolved_rt = resolve_active_runtime(&db_b, &prefs_b).unwrap();
+            let resolved_pack = resolve_active_pack(&db_b, &prefs_b).unwrap();
+            assert!(resolved_rt.starts_with(&root_b));
+            assert!(resolved_pack.starts_with(&root_b));
+            assert!(resolved_rt.is_file());
+            assert!(resolved_pack.is_dir());
+
+            drop(conn_b);
+            std::fs::remove_dir_all(root_b).unwrap();
+        }
+
+        #[test]
+        fn air_gapped_upstream_runtime_zip_verifies_against_lockfile_and_extracts_pinned_members() {
+            // Verify embedded repo lockfile pins sha256 + library_member + license_member for every platform.
+            let real_lock: Lockfile = serde_json::from_str(LOCKFILE_JSON).unwrap();
+            for plat in ["windows-x64", "macos-arm64", "macos-x64"] {
+                let rt = real_lock.runtimes.get(plat).unwrap();
+                assert_eq!(rt.sha256.len(), 64);
+                assert!(rt.library_member.as_deref().is_some_and(|s| !s.is_empty()));
+                assert!(rt.license_member.as_deref().is_some_and(|s| !s.is_empty()));
+            }
+
+            let root = test_temp_dir("airgap-upstream-runtime");
+            let db = test_database(&root);
+            let platform = current_platform().unwrap();
+            let rt_id = runtime_id_for_platform(platform).unwrap();
+            let lib_name = runtime_library_name(platform).unwrap();
+            let lib_member = format!("onnxruntime-upstream-1.23.2/lib/{lib_name}");
+            let lic_member = "onnxruntime-upstream-1.23.2/LICENSE";
+
+            let upstream_bytes = build_zip_bytes(&[
+                (&lib_member, b"official-ort-binary-payload", None),
+                (lic_member, b"MIT License - Microsoft Corporation", None),
+                (
+                    "onnxruntime-upstream-1.23.2/README.md",
+                    b"ignored extra file",
+                    None,
+                ),
+            ]);
+            let upstream_sha = sha256_bytes(&upstream_bytes);
+            let zip_path = root.join("onnxruntime-upstream-1.23.2.zip");
+            std::fs::write(&zip_path, &upstream_bytes).unwrap();
+
+            let mut runtimes = BTreeMap::new();
+            runtimes.insert(
+                platform.to_string(),
+                LockfileRuntime {
+                    version: "1.23.2".into(),
+                    sha256: upstream_sha,
+                    library_member: Some(lib_member),
+                    license_member: Some(lic_member.into()),
+                },
+            );
+            let synthetic_lock = Lockfile {
+                runtimes,
+                packs: BTreeMap::new(),
+            };
+
+            let manager = OcrManager::default();
+            // No cached manifest, no expected_sha256_override, purely air-gapped via lockfile.
+            let status = import_local_zip_with_lockfile(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Runtime,
+                &rt_id,
+                &zip_path,
+                None,
+                &synthetic_lock,
+                &mut |_| {},
+            )
+            .unwrap();
+            assert_eq!(status.runtime.installed_version.as_deref(), Some("1.23.2"));
+
+            let runtime_dir = ocr_resources_path(&db).unwrap().join("runtime/1.23.2");
+            assert_eq!(
+                std::fs::read(runtime_dir.join(lib_name)).unwrap(),
+                b"official-ort-binary-payload"
+            );
+            assert_eq!(
+                std::fs::read(runtime_dir.join("licenses/onnxruntime-LICENSE.txt")).unwrap(),
+                b"MIT License - Microsoft Corporation"
+            );
+            assert!(runtime_dir.join("licenses/ATTRIBUTION.md").is_file());
+            // Extra unrelated upstream files must not be unpacked into runtime/<ver>/.
+            assert!(!runtime_dir.join("README.md").exists());
+
+            // Tampered upstream ZIP must fail SHA-256 verification cleanly.
+            let tampered_path = root.join("tampered-upstream.zip");
+            let tampered_bytes = build_zip_bytes(&[
+                (
+                    &format!("onnxruntime-upstream-1.23.2/lib/{lib_name}"),
+                    b"tampered",
+                    None,
+                ),
+                (lic_member, b"MIT", None),
+            ]);
+            std::fs::write(&tampered_path, &tampered_bytes).unwrap();
+            let err = import_local_zip_with_lockfile(
+                &db,
+                &manager,
+                OcrOnnxItemKind::Runtime,
+                &rt_id,
+                &tampered_path,
+                None,
+                &synthetic_lock,
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
+
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        #[tokio::test]
+        async fn download_and_install_rejects_when_maintenance_coordinator_is_busy() {
+            let root = test_temp_dir("maintenance-busy-download");
+            let db = test_database(&root);
+            let platform = current_platform().unwrap();
+            let coordinator = crate::maintenance::MaintenanceCoordinator::default();
+            let cancelled = std::sync::atomic::AtomicBool::new(false);
+            let _guard = coordinator.begin(&cancelled).unwrap();
+
+            let manager = OcrManager::default();
+            let downloads = OcrModelDownloads::default();
+            let err = download_and_install_with_maintenance(
+                &db,
+                &manager,
+                &downloads,
+                Some(&coordinator),
+                OcrOnnxItemKind::Runtime,
+                &runtime_id_for_platform(platform).unwrap(),
+                true,
+                &mut |_| {},
+            )
+            .await
+            .unwrap_err();
+            assert!(
+                err.message.contains("maintenance_busy"),
+                "unexpected error: {}",
+                err.message
+            );
+            drop(_guard);
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 }

@@ -44,10 +44,12 @@ fn ocr_preferences_round_trip_and_stay_excluded_from_snapshots_and_preserved_on_
     initialize(&source).unwrap();
     initialize(&destination).unwrap();
 
-    let mut prefs = OcrPreferences::default();
-    prefs.active_engine = OcrEngineId::OnnxLocal;
-    prefs.auto_fallback_to_local = true;
-    prefs.merge_line_breaks = true;
+    let mut prefs = OcrPreferences {
+        active_engine: OcrEngineId::OnnxLocal,
+        auto_fallback_to_local: true,
+        merge_line_breaks: true,
+        ..Default::default()
+    };
     prefs.web_worker.languages = "fra".into();
     prefs.web_worker.adaptive_threshold = true;
     prefs.web_worker.idle_timeout_minutes = 15;
@@ -88,9 +90,11 @@ fn ocr_preferences_round_trip_and_stay_excluded_from_snapshots_and_preserved_on_
 fn checkpoint_replacement_keeps_ocr_preferences_outside_cloud_records() {
     let mut source = Connection::open_in_memory().unwrap();
     initialize(&source).unwrap();
-    let mut source_prefs = OcrPreferences::default();
-    source_prefs.active_engine = OcrEngineId::TencentCloud;
-    source_prefs.auto_fallback_to_local = true;
+    let source_prefs = OcrPreferences {
+        active_engine: OcrEngineId::TencentCloud,
+        auto_fallback_to_local: true,
+        ..Default::default()
+    };
     set_ocr_preferences(&source, &source_prefs).unwrap();
 
     let records = export_sync_checkpoint(&mut source, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
@@ -128,9 +132,11 @@ fn checkpoint_replacement_keeps_ocr_preferences_outside_cloud_records() {
 
     let mut destination = Connection::open_in_memory().unwrap();
     initialize(&destination).unwrap();
-    let mut dest_prefs = OcrPreferences::default();
-    dest_prefs.active_engine = OcrEngineId::OnnxLocal;
-    dest_prefs.merge_line_breaks = true;
+    let mut dest_prefs = OcrPreferences {
+        active_engine: OcrEngineId::OnnxLocal,
+        merge_line_breaks: true,
+        ..Default::default()
+    };
     dest_prefs.onnx_local.active_runtime_version = Some("1.23.2".into());
     set_ocr_preferences(&destination, &dest_prefs).unwrap();
 
