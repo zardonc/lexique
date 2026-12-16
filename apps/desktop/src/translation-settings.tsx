@@ -18,44 +18,97 @@ const labels = {
 const openaiNames = { zh: 'AI 模型翻译', en: 'AI model translation', fr: 'Traduction par modèle IA' } as const;
 const damagedStore = { zh: '若凭据文件整体损坏，清除或替换密钥将保留加密备份，另一服务可能也需重新配置。', en: 'If the credential file is damaged, clearing or replacing a key preserves an encrypted backup; the other service may also need reconfiguration.', fr: 'Si le fichier des clés est endommagé, son remplacement conserve une sauvegarde chiffrée ; l’autre service peut aussi devoir être reconfiguré.' } as const;
 
-export function TranslationSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
-  const text = labels[locale], notify = useToast();
-  const [settings, setSettings] = useState<TranslationSettings | null>(), [aiProfiles, setAiProfiles] = useState<readonly AiProviderProfileView[]>([]);
-  const [keys, setKeys] = useState({ deepl: '', openai_compatible: '' }), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
-  const handleProfilesChange = useCallback((next: readonly AiProviderProfileView[]) => { setAiProfiles(next); }, []);
-  useEffect(() => { let active = true; void runtime.translationSettings(locale).then((value) => { if (active) setSettings(value); }).catch((error: unknown) => { if (active) setMessage(`${text.failure}: ${translationError(locale, error)}`); }); return () => { active = false; }; }, [runtime, locale, text.failure]);
+const emptyKeys = { deepl: '', openai_compatible: '' } as const;
+
+function sanitizeBinding(current: TranslationSettings | null | undefined, profiles: readonly AiProviderProfileView[]) {
+  const boundId = current?.preferences.openai_compatible.profile_id;
+  if (!current || !boundId || profiles.some((p) => p.id === boundId)) return current;
+  return {
+    ...current,
+    preferences: { ...current.preferences, openai_compatible: { ...current.preferences.openai_compatible, profile_id: undefined } },
+  };
+}
+
+type Slot = 'deepl' | 'openai_compatible';
+type DraftKeys = { readonly deepl: string; readonly openai_compatible: string };
+
+function useTranslationSettingsState(opts: {
+  readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly active: boolean; readonly text: (typeof labels)[Locale];
+}) {
+  const { runtime, locale, active, text } = opts;
+  const notify = useToast();
+  const [settings, setSettings] = useState<TranslationSettings | null>();
+  const [aiProfiles, setAiProfiles] = useState<readonly AiProviderProfileView[]>([]);
+  const [keys, setKeys] = useState<DraftKeys>(emptyKeys);
+  const [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
+  const refreshSettings = useCallback((profiles: readonly AiProviderProfileView[]) => {
+    void runtime.translationSettings(locale).then((value) => {
+      setSettings((current) => sanitizeBinding(value ?? current, profiles));
+    }).catch((error: unknown) => { setMessage(`${text.failure}: ${translationError(locale, error)}`); });
+  }, [runtime, locale, text.failure]);
+  const handleProfilesChange = useCallback((next: readonly AiProviderProfileView[], mutated?: boolean) => {
+    setAiProfiles(next);
+    setSettings((current) => sanitizeBinding(current, next));
+    if (mutated) refreshSettings(next);
+  }, [refreshSettings]);
+  useEffect(() => { if (!active) setKeys(emptyKeys); }, [active]);
+  useEffect(() => {
+    let mounted = true;
+    void runtime.translationSettings(locale).then((value) => { if (mounted) setSettings(value); })
+      .catch((error: unknown) => { if (mounted) setMessage(`${text.failure}: ${translationError(locale, error)}`); });
+    return () => { mounted = false; setKeys(emptyKeys); };
+  }, [runtime, locale, text.failure]);
+  async function runAction(task: () => Promise<void>) {
+    setBusy(true); setMessage('');
+    try { await task(); } catch (error: unknown) { setMessage(`${text.failure}: ${translationError(locale, error)}`); } finally { setBusy(false); }
+  }
+  const save = (slot?: Slot) => runAction(async () => {
+    if (!settings) return;
+    const replacement = slot && keys[slot] ? { provider: slot, key: keys[slot] } : undefined;
+    const next = await runtime.translationSettings(locale, settings.preferences, replacement);
+    if (!next) throw new Error(text.preview);
+    setSettings(next); if (slot) setKeys({ ...keys, [slot]: '' }); notify(text.saved);
+  });
+  const clear = (slot: Slot) => runAction(async () => {
+    if (!settings) return;
+    await runtime.translationClearKey(slot);
+    const next = await runtime.translationSettings(locale);
+    if (next) setSettings({ ...next, preferences: settings.preferences }); setKeys({ ...keys, [slot]: '' });
+  });
+  const test = (slot: Slot) => runAction(async () => {
+    if (!settings) return;
+    const result = await runtime.testTranslationConnection({ ...settings.preferences, active_provider: slot }, keys[slot] ? { provider: slot, key: keys[slot] } : undefined);
+    setMessage(`${text.success}: ${result.host} · ${result.elapsed_ms} ms`);
+  });
+  return { settings, setSettings, aiProfiles, keys, setKeys, message, busy, handleProfilesChange, save, clear, test };
+}
+
+function activeProviderButtonLabel(locale: Locale) {
+  return locale === 'zh' ? '保存当前翻译服务' : locale === 'fr' ? 'Enregistrer le service actif' : 'Save active service';
+}
+
+export function TranslationSettingsPanel({ runtime, locale, active = true }: {
+  readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly active?: boolean;
+}) {
+  const text = labels[locale];
+  const { settings, setSettings, aiProfiles, keys, setKeys, message, busy, handleProfilesChange, save, clear, test } =
+    useTranslationSettingsState({ runtime, locale, active, text });
   if (settings === null) return <section><h3>{text.title}</h3><p>{text.preview}</p></section>;
   if (!settings) return <section><h3>{text.title}</h3><p role="status">{message}</p></section>;
   const preferences = settings.preferences;
-  type Slot = 'deepl' | 'openai_compatible';
-  async function save(slot?: Slot) {
-    setBusy(true); setMessage('');
-    const replacement = slot && keys[slot] ? { provider: slot, key: keys[slot] } : undefined;
-    try { const next = await runtime.translationSettings(locale, preferences, replacement); if (!next) throw new Error(text.preview); setSettings(next); if (slot) setKeys({ ...keys, [slot]: '' }); notify(text.saved); }
-    catch (error: unknown) { setMessage(`${text.failure}: ${translationError(locale, error)}`); } finally { setBusy(false); }
-  }
-  async function clear(slot: Slot) {
-    setBusy(true); setMessage('');
-    try { await runtime.translationClearKey(slot); const next = await runtime.translationSettings(locale); if (next) setSettings({ ...next, preferences }); setKeys({ ...keys, [slot]: '' }); }
-    catch (error: unknown) { setMessage(`${text.failure}: ${translationError(locale, error)}`); } finally { setBusy(false); }
-  }
-  async function test(slot: Slot) {
-    setBusy(true); setMessage('');
-    try { const result = await runtime.testTranslationConnection({ ...preferences, active_provider: slot }, keys[slot] ? { provider: slot, key: keys[slot] } : undefined); setMessage(`${text.success}: ${result.host} · ${result.elapsed_ms} ms`); }
-    catch (error: unknown) { setMessage(`${text.failure}: ${translationError(locale, error)}`); } finally { setBusy(false); }
-  }
+  const showDamagedStore = settings.keys.deepl === 'unreadable' && settings.keys.openai_compatible === 'unreadable';
   return <section className="speech-settings"><h3>{text.title}</h3>
-    <AiProviderSettingsSection runtime={runtime} locale={locale} onProfilesChange={handleProfilesChange} />
+    <AiProviderSettingsSection runtime={runtime} locale={locale} active={active} onProfilesChange={handleProfilesChange} />
     <h4>{text.translationHeading}</h4>
     <label>{text.provider}<select value={preferences.active_provider} disabled={busy} onChange={(e) => {
       const v = e.target.value; if (v === 'disabled' || v === 'google' || v === 'microsoft' || v === 'deepl' || v === 'openai_compatible') setSettings({ ...settings, preferences: { ...preferences, active_provider: v } });
     }}><option value="disabled">{text.disabled}</option><option value="microsoft">{microsoftTranslation.names[locale]}</option><option value="google">{googleTranslation.names[locale]}</option><option value="deepl">DeepL</option><option value="openai_compatible">{openaiNames[locale]}</option></select></label>
-    <Button disabled={busy} onClick={() => void save()}>{locale === 'zh' ? '保存当前翻译服务' : locale === 'fr' ? 'Enregistrer le service actif' : 'Save active service'}</Button>
+    <Button disabled={busy} onClick={() => void save()}>{activeProviderButtonLabel(locale)}</Button>
     {(['microsoft', 'google'] as const).map((provider) => <KeylessTranslationSettings key={provider} provider={provider} runtime={runtime} locale={locale} preferences={preferences} />)}
     <fieldset><legend>DeepL</legend>
       <label>{text.tier}<select value={preferences.deepl.tier} disabled={busy} onChange={(e) => { if (e.target.value === 'free' || e.target.value === 'pro') setSettings({ ...settings, preferences: { ...preferences, deepl: { tier: e.target.value } } }); }}><option value="free">Free</option><option value="pro">Pro</option></select></label>
       <label>{text.key}<Input type="password" value={keys.deepl} autoComplete="off" disabled={busy} onChange={(e) => { setKeys({ ...keys, deepl: e.target.value }); if (e.target.value.endsWith(':fx')) setSettings({ ...settings, preferences: { ...preferences, deepl: { tier: 'free' } } }); }} /></label>
-      <p>{text.state}: {text[settings.keys.deepl]}</p>{settings.keys.deepl === 'unreadable' && settings.keys.openai_compatible === 'unreadable' && <p role="status">{damagedStore[locale]}</p>}
+      <p>{text.state}: {text[settings.keys.deepl]}</p>{showDamagedStore && <p role="status">{damagedStore[locale]}</p>}
       <div className="actions"><Button disabled={busy} onClick={() => void save('deepl')}>{text.save}</Button><Button disabled={busy} onClick={() => void clear('deepl')}>{text.clear}</Button><Button disabled={busy} onClick={() => void test('deepl')}>{text.test}</Button></div>
     </fieldset>
     <fieldset><legend>{openaiNames[locale]}</legend>

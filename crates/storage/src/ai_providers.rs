@@ -44,9 +44,30 @@ pub fn ai_providers(connection: &Connection) -> Result<AiProviderConfig, Storage
     }
 }
 
+/// Returns true when `ai-providers` is absent and legacy OpenAI-compatible settings
+/// (or a legacy credential slot) exist and require one-time migration.
+pub fn ai_providers_needs_migration(
+    connection: &Connection,
+    has_legacy_key: bool,
+) -> Result<bool, StorageError> {
+    let existing: Option<String> = connection
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key = ?1",
+            [METADATA_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if existing.is_some() {
+        return Ok(false);
+    }
+    let prefs = translation_preferences(connection, "en")?;
+    let legacy = &prefs.openai_compatible;
+    Ok(!legacy.base_url.trim().is_empty() || !legacy.model.trim().is_empty() || has_legacy_key)
+}
+
 /// Reads `ai-providers`, and if absent on first read, losslessly migrates legacy
 /// `translation-preferences.openai_compatible` (or an existing legacy credential slot)
-/// into a default AI Profile and binds online translation to it.
+/// into a default AI Profile and binds online translation to it inside one SQLite transaction.
 pub fn ai_providers_with_migration(
     connection: &Connection,
     has_legacy_key: bool,
@@ -64,7 +85,7 @@ pub fn ai_providers_with_migration(
         });
     }
 
-    let mut prefs = translation_preferences(connection, "en")?;
+    let prefs = translation_preferences(connection, "en")?;
     let legacy = &prefs.openai_compatible;
     let has_legacy_config =
         !legacy.base_url.trim().is_empty() || !legacy.model.trim().is_empty() || has_legacy_key;
@@ -73,6 +94,22 @@ pub fn ai_providers_with_migration(
         return Ok(AiProviderConfig::default());
     }
 
+    let tx = connection.unchecked_transaction()?;
+    let existing_in_tx: Option<String> = tx
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key = ?1",
+            [METADATA_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(value) = existing_in_tx {
+        return serde_json::from_str(&value).map_err(|error| {
+            StorageError::Invalid(format!("Invalid saved AI provider profiles: {error}"))
+        });
+    }
+
+    let mut prefs = translation_preferences(&tx, "en")?;
+    let legacy = &prefs.openai_compatible;
     let migrated = AiProviderConfig {
         profiles: vec![AiProviderProfile {
             id: DEFAULT_MIGRATED_PROFILE_ID.to_string(),
@@ -82,13 +119,14 @@ pub fn ai_providers_with_migration(
             default_model: legacy.model.clone(),
         }],
     };
-    set_ai_providers(connection, &migrated)?;
+    set_ai_providers(&tx, &migrated)?;
 
     if prefs.openai_compatible.profile_id.is_none() {
         prefs.openai_compatible.profile_id = Some(DEFAULT_MIGRATED_PROFILE_ID.to_string());
-        set_translation_preferences(connection, &prefs)?;
+        set_translation_preferences(&tx, &prefs)?;
     }
 
+    tx.commit()?;
     Ok(migrated)
 }
 

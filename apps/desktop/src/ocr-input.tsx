@@ -19,6 +19,7 @@ export const ocrMessages = {
     retry: '重试', openSettings: '前往 OCR 设置', useLocal: '使用本地引擎重识别',
     openScreenRecording: '打开系统屏幕录制设置',
     fallbackPrefix: '已回退至', fallbackCause: '失败',
+    unreadyPrefix: '当前所选 OCR 引擎暂未就绪：',
   },
   en: {
     preview: 'Screenshot preview', recognize: 'Recognize text', cancel: 'Cancel image', screen: 'Screen lookup',
@@ -29,6 +30,7 @@ export const ocrMessages = {
     retry: 'Retry', openSettings: 'Open OCR settings', useLocal: 'Re-run with local engine',
     openScreenRecording: 'Open Screen Recording settings',
     fallbackPrefix: 'Fell back to', fallbackCause: 'failed',
+    unreadyPrefix: 'Selected OCR engine is not ready: ',
   },
   fr: {
     preview: 'Aperçu de la capture', recognize: 'Reconnaître le texte', cancel: 'Annuler l’image', screen: 'Rechercher par capture',
@@ -39,6 +41,7 @@ export const ocrMessages = {
     retry: 'Réessayer', openSettings: 'Ouvrir les réglages OCR', useLocal: 'Relancer en local',
     openScreenRecording: 'Ouvrir les réglages d’enregistrement d’écran',
     fallbackPrefix: 'Repli vers', fallbackCause: 'en échec',
+    unreadyPrefix: 'Le moteur OCR sélectionné n’est pas prêt : ',
   },
 } as const;
 
@@ -130,22 +133,51 @@ function resolveLocalFallbackEngine(ocr: ReturnType<typeof useOcrInput>): OcrEng
   return apple?.supported && apple.status === 'ready' ? 'apple_vision' : 'web_worker';
 }
 
+function describeErrorActions(ocr: ReturnType<typeof useOcrInput>, code: OcrErrorCode) {
+  const isPermission = code === 'permission_denied';
+  const localEngine = resolveLocalFallbackEngine(ocr);
+  const hasRunError = Boolean(ocr.error);
+  return {
+    isPermission,
+    localEngine,
+    canRetry: Boolean(ocr.image) && hasRunError,
+    needsSettings: settingsErrorCodes.has(code) || !hasRunError,
+    canFallbackLocal: Boolean(ocr.image) && hasRunError && !isPermission && ocr.selectedEngine !== localEngine,
+  };
+}
+
 function OcrErrorAlert({ ocr, locale, onStart, onOcrSettings }: {
   readonly ocr: ReturnType<typeof useOcrInput>; readonly locale: Locale; readonly onStart: () => void; readonly onOcrSettings: () => void;
 }) {
-  if (!ocr.error) return null;
-  const text = ocrMessages[locale], label = ocrErrorLabels[locale][ocr.error.code];
-  const needsSettings = settingsErrorCodes.has(ocr.error.code);
-  const isPermission = ocr.error.code === 'permission_denied';
-  const localEngine = resolveLocalFallbackEngine(ocr);
-  const canFallbackLocal = Boolean(ocr.image) && !isPermission && ocr.selectedEngine !== localEngine;
+  const activeError = ocr.error ?? ocr.capabilityError;
+  if (!activeError) return null;
+  const text = ocrMessages[locale], label = ocrErrorLabels[locale][activeError.code];
+  const flags = describeErrorActions(ocr, activeError.code);
+  const detail = activeError.message ? ` (${activeError.message})` : '';
   return <div className="ocr-error-alert" role="alert">
-    <p>{text.failed}{label}{ocr.error.message ? ` (${ocr.error.message})` : ''}</p>
+    <p>{text.failed}{label}{detail}</p>
     <div className="ocr-error-actions">
-      {isPermission && <Button variant="outline" onClick={ocr.openScreenRecordingSettings}>{text.openScreenRecording}</Button>}
-      {ocr.image && <Button variant="outline" onClick={() => { onStart(); ocr.recognize(); }}>{text.retry}</Button>}
-      {needsSettings && <Button variant="outline" onClick={onOcrSettings}>{text.openSettings}</Button>}
-      {canFallbackLocal && <Button variant="outline" onClick={() => { onStart(); ocr.switchEngine(localEngine); }}>{text.useLocal}</Button>}
+      {flags.isPermission && <Button variant="outline" onClick={ocr.openScreenRecordingSettings}>{text.openScreenRecording}</Button>}
+      {flags.canRetry && <Button variant="outline" onClick={() => { onStart(); ocr.recognize(); }}>{text.retry}</Button>}
+      {flags.needsSettings && <Button variant="outline" onClick={onOcrSettings}>{text.openSettings}</Button>}
+      {flags.canFallbackLocal && <Button variant="outline" onClick={() => { onStart(); ocr.switchEngine(flags.localEngine); }}>{text.useLocal}</Button>}
+    </div>
+  </div>;
+}
+
+function OcrUnreadyHint({ ocr, locale, onOcrSettings }: {
+  readonly ocr: ReturnType<typeof useOcrInput>; readonly locale: Locale; readonly onOcrSettings: () => void;
+}) {
+  if (ocr.busy || ocr.error || ocr.capabilityError) return null;
+  const selected = (ocr.availableEngines ?? []).find((engine) => engine.engine_id === ocr.selectedEngine);
+  if (!selected || selected.status === 'ready') return null;
+  const text = ocrMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
+  const reason = selected.reason ? ` — ${selected.reason}` : '';
+  return <div className="ocr-unready-hint" role="status">
+    <p>{text.unreadyPrefix}{names[selected.engine_id]} ({statuses[selected.status]}){reason}</p>
+    <div className="ocr-error-actions">
+      {selected.status === 'permission_denied' && <Button variant="outline" onClick={ocr.openScreenRecordingSettings}>{text.openScreenRecording}</Button>}
+      <Button variant="outline" onClick={onOcrSettings}>{text.openSettings}</Button>
     </div>
   </div>;
 }
@@ -178,6 +210,7 @@ export function OcrInput({ ocr, locale, onStart, onOcrSettings }: {
     {ocr.image && <img className="ocr-preview" src={ocr.image.data_url} alt={text.preview} />}
     {ocr.busy && <p role="status">{text.working} {Math.round(ocr.progress * 100)}%</p>}
     <OcrErrorAlert ocr={ocr} locale={locale} onStart={onStart} onOcrSettings={onOcrSettings} />
+    <OcrUnreadyHint ocr={ocr} locale={locale} onOcrSettings={onOcrSettings} />
     {ocr.empty && <p role="alert">{text.empty}</p>}
     <OcrMetaBadge ocr={ocr} locale={locale} />
     {ocr.confidence !== undefined && ocr.confidence < 60 && <p role="alert">{text.uncertain}</p>}

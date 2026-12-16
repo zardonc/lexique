@@ -195,63 +195,38 @@ async fn try_offline_fallback(
     Err(primary_error)
 }
 
-async fn recognize_non_ai_engine(
-    manager: &OcrManager,
-    preferences: &OcrPreferences,
-    request_id: u64,
-    engine_id: OcrEngineId,
-    image: RgbaImage,
-    platform_default: OcrEngineId,
-) -> Result<OcrRecognizeResponse, OcrError> {
-    let postprocess_options = PostprocessOptions {
-        merge_line_breaks: preferences.merge_line_breaks,
-        ..PostprocessOptions::default()
-    };
-
-    let primary_error = match engine_id {
-        OcrEngineId::WebWorker => {
-            return prepare_web_worker_payload(manager, preferences, request_id, image, None).await;
-        }
-        OcrEngineId::AppleVision => {
-            let provider = apple_vision::AppleVisionProvider;
-            let result = manager
-                .recognize_with_provider(
-                    &provider,
-                    request_id,
-                    &image,
-                    preferences,
-                    postprocess_options,
-                )
-                .await?;
-            return Ok(OcrRecognizeResponse::Result(result));
-        }
-        OcrEngineId::OnnxLocal => OcrError::new(
-            OcrErrorCode::ModelMissing,
-            "Local ONNX OCR engine is not installed",
-        ),
-        OcrEngineId::TencentCloud => OcrError::new(
-            OcrErrorCode::Unconfigured,
-            "Tencent Cloud OCR is not configured",
-        ),
-        OcrEngineId::AiVision => OcrError::new(
-            OcrErrorCode::Unconfigured,
-            "AI Vision OCR is not configured",
-        ),
-    };
-
-    try_offline_fallback(
-        manager,
-        preferences,
-        request_id,
-        engine_id,
-        primary_error,
-        image,
-        platform_default,
-    )
-    .await
+fn is_valid_bcp47_tag(tag: &str) -> bool {
+    if tag.is_empty() || tag.len() > 64 {
+        return false;
+    }
+    let bytes = tag.as_bytes();
+    if !bytes[0].is_ascii_alphabetic() || bytes[bytes.len() - 1] == b'-' {
+        return false;
+    }
+    !tag.contains("--")
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
 }
 
 fn validate_ocr_preferences(preferences: &OcrPreferences) -> Result<(), String> {
+    if !matches!(
+        preferences.web_worker.languages.as_str(),
+        "fra" | "eng" | "fra+eng"
+    ) {
+        return Err("Invalid Web Worker OCR languages".into());
+    }
+    if !(1..=120).contains(&preferences.web_worker.idle_timeout_minutes) {
+        return Err("Web Worker idle timeout must be between 1 and 120 minutes".into());
+    }
+    if preferences.apple_vision.recognition_languages.len() > 32 {
+        return Err("Apple Vision recognition languages cannot exceed 32 entries".into());
+    }
+    for tag in &preferences.apple_vision.recognition_languages {
+        if !is_valid_bcp47_tag(tag) {
+            return Err(format!("Invalid Apple Vision language tag: {tag}"));
+        }
+    }
     validate_tencent_preferences(&preferences.tencent_cloud).map_err(|error| error.message)?;
     let ai = &preferences.ai_vision;
     if let Some(profile_id) = ai.profile_id.as_deref().filter(|id| !id.is_empty()) {
@@ -278,12 +253,30 @@ fn validate_ocr_preferences(preferences: &OcrPreferences) -> Result<(), String> 
     if !(1..=120).contains(&preferences.onnx_local.idle_timeout_minutes) {
         return Err("ONNX idle timeout must be between 1 and 120 minutes".into());
     }
+    if let Some(ver) = preferences.onnx_local.active_runtime_version.as_deref() {
+        model_manager::validate_safe_segment(ver, "ONNX runtime version")
+            .map_err(|error| error.message)?;
+    }
+    if preferences.onnx_local.active_pack_versions.len() > 16 {
+        return Err("Too many ONNX pack versions".into());
+    }
+    for (pack_id, ver) in &preferences.onnx_local.active_pack_versions {
+        if !model_manager::canonical_packs()
+            .iter()
+            .any(|(id, _, _)| id == pack_id)
+        {
+            return Err(format!("Unknown ONNX model pack ID: {pack_id}"));
+        }
+        model_manager::validate_safe_segment(ver, "ONNX pack version")
+            .map_err(|error| error.message)?;
+    }
     Ok(())
 }
 
 fn resolve_ai_vision_target(
     connection: &rusqlite::Connection,
     store: &dyn CredentialStore,
+    maintenance: &MaintenanceCoordinator,
     profile_id: Option<&str>,
     model_override: &str,
 ) -> Result<ResolvedAiVisionTarget, OcrError> {
@@ -305,9 +298,13 @@ fn resolve_ai_vision_target(
         ));
     }
 
-    let has_legacy_key = matches!(store.read("openai_compatible"), Ok(Some(_)));
-    let config = lexique_storage::ai_providers_with_migration(connection, has_legacy_key)
-        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?;
+    let config = crate::ai_provider_commands::load_ai_providers_with_maintenance(
+        connection,
+        store,
+        maintenance,
+        false,
+    )
+    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
     let profile = config
         .profiles
         .into_iter()
@@ -353,6 +350,7 @@ async fn run_ai_vision(
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let maintenance = maintenance.clone();
     let db_path = DatabasePath(path.0.clone());
     let profile_id = preferences.ai_vision.profile_id.clone();
     let model_override = preferences.ai_vision.model_override.clone();
@@ -365,6 +363,7 @@ async fn run_ai_vision(
         resolve_ai_vision_target(
             &connection,
             store.as_ref(),
+            &maintenance,
             profile_id.as_deref(),
             &model_override,
         )
@@ -489,6 +488,30 @@ async fn run_onnx_local(
         .await
 }
 
+fn probe_credential_dependent_engines(
+    connection: &rusqlite::Connection,
+    credentials_result: Result<Box<dyn CredentialStore>, String>,
+    maintenance: &MaintenanceCoordinator,
+    preferences: &OcrPreferences,
+) -> (&'static str, Option<String>, Result<(), String>) {
+    match credentials_result {
+        Ok(store) => (
+            tencent_ocr_credential_state(store.as_ref()),
+            None,
+            resolve_ai_vision_target(
+                connection,
+                store.as_ref(),
+                maintenance,
+                preferences.ai_vision.profile_id.as_deref(),
+                &preferences.ai_vision.model_override,
+            )
+            .map(|_| ())
+            .map_err(|err| err.message),
+        ),
+        Err(error) => ("unreadable", Some(error.clone()), Err(error)),
+    }
+}
+
 #[tauri::command]
 pub async fn ocr_settings(
     path: State<'_, DatabasePath>,
@@ -502,10 +525,19 @@ pub async fn ocr_settings(
             onnx_runtime.schedule_switch_unload(SWITCH_UNLOAD_DELAY);
         }
     }
-    let reader = maintenance.admit_reader()?;
+    let admission = if update.is_some() {
+        Some(maintenance.admit()?)
+    } else {
+        None
+    };
+    let reader = if admission.is_none() {
+        Some(maintenance.admit_reader()?)
+    } else {
+        None
+    };
     let path = DatabasePath(path.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
-        let _reader = reader;
+        let (_admission, _reader) = (admission, reader);
         let connection = crate::vocabulary::open(&path)?;
         if let Some(preferences) = update {
             lexique_storage::set_ocr_preferences(&connection, &preferences)
@@ -524,34 +556,42 @@ pub async fn ocr_available_engines(
     manager: State<'_, OcrManager>,
 ) -> Result<Vec<OcrEngineInfo>, String> {
     let reader = maintenance.admit_reader()?;
+    let maintenance = maintenance.inner().clone();
     let db_path = DatabasePath(path.0.clone());
-    let (preferences, tencent_state, ai_vision_probe, onnx_disk_ready) =
+    let (preferences, tencent_state, tencent_error_detail, ai_vision_probe, onnx_disk_ready) =
         tauri::async_runtime::spawn_blocking(move || {
             let _reader = reader;
             let connection = crate::vocabulary::open(&db_path)?;
             let preferences =
                 lexique_storage::ocr_preferences(&connection).map_err(|error| error.to_string())?;
-            let (tencent_state, ai_probe) = match open_credentials(&db_path) {
-                Ok(store) => (
-                    tencent_ocr_credential_state(store.as_ref()),
-                    resolve_ai_vision_target(
-                        &connection,
-                        store.as_ref(),
-                        preferences.ai_vision.profile_id.as_deref(),
-                        &preferences.ai_vision.model_override,
-                    )
-                    .map(|_| ())
-                    .map_err(|err| err.message),
-                ),
-                Err(error) => ("missing", Err(error)),
-            };
+            let (tencent_state, tencent_detail, ai_probe) = probe_credential_dependent_engines(
+                &connection,
+                open_credentials(&db_path),
+                &maintenance,
+                &preferences,
+            );
             let onnx_ready = model_manager::is_active_onnx_ready_on_disk(&db_path.0, &preferences);
-            Ok::<_, String>((preferences, tencent_state, ai_probe, onnx_ready))
+            Ok::<_, String>((
+                preferences,
+                tencent_state,
+                tencent_detail,
+                ai_probe,
+                onnx_ready,
+            ))
         })
         .await
         .map_err(|error| format!("OCR capability probe failed: {error}"))??;
 
     let mut engines = manager.available_engines_with_tencent(&preferences, tencent_state);
+    if let Some(detail) = tencent_error_detail
+        && let Some(tencent) = engines
+            .iter_mut()
+            .find(|item| item.engine_id == OcrEngineId::TencentCloud)
+    {
+        tencent.reason = Some(format!(
+            "Tencent Cloud OCR credentials are unreadable: {detail}"
+        ));
+    }
     if let Some(ai_engine) = engines
         .iter_mut()
         .find(|item| item.engine_id == OcrEngineId::AiVision)
@@ -722,8 +762,35 @@ pub async fn ocr_recognize(
         onnx_runtime.schedule_switch_unload(SWITCH_UNLOAD_DELAY);
     }
 
-    if engine_id == OcrEngineId::OnnxLocal {
-        return match run_onnx_local(
+    let primary_result = match engine_id {
+        OcrEngineId::WebWorker => {
+            return prepare_web_worker_payload(
+                manager.inner(),
+                &preferences,
+                request.request_id,
+                image,
+                None,
+            )
+            .await;
+        }
+        OcrEngineId::AppleVision => {
+            let provider = apple_vision::AppleVisionProvider;
+            let postprocess_options = PostprocessOptions {
+                merge_line_breaks: preferences.merge_line_breaks,
+                ..PostprocessOptions::default()
+            };
+            return manager
+                .recognize_with_provider(
+                    &provider,
+                    request.request_id,
+                    &image,
+                    &preferences,
+                    postprocess_options,
+                )
+                .await
+                .map(OcrRecognizeResponse::Result);
+        }
+        OcrEngineId::OnnxLocal => run_onnx_local(
             path.inner(),
             manager.inner(),
             onnx_runtime.inner(),
@@ -732,25 +799,8 @@ pub async fn ocr_recognize(
             &image,
         )
         .await
-        {
-            Ok(result) => Ok(OcrRecognizeResponse::Result(result)),
-            Err(primary_error) => {
-                try_offline_fallback(
-                    manager.inner(),
-                    &preferences,
-                    request.request_id,
-                    OcrEngineId::OnnxLocal,
-                    primary_error,
-                    image,
-                    OcrEngineId::platform_default(),
-                )
-                .await
-            }
-        };
-    }
-
-    if engine_id == OcrEngineId::AiVision {
-        return match run_ai_vision(
+        .map(OcrRecognizeResponse::Result),
+        OcrEngineId::AiVision => run_ai_vision(
             &app,
             path.inner(),
             maintenance.inner(),
@@ -760,25 +810,8 @@ pub async fn ocr_recognize(
             &image,
         )
         .await
-        {
-            Ok(result) => Ok(OcrRecognizeResponse::Result(result)),
-            Err(primary_error) => {
-                try_offline_fallback(
-                    manager.inner(),
-                    &preferences,
-                    request.request_id,
-                    OcrEngineId::AiVision,
-                    primary_error,
-                    image,
-                    OcrEngineId::platform_default(),
-                )
-                .await
-            }
-        };
-    }
-
-    if engine_id == OcrEngineId::TencentCloud {
-        return match run_tencent_cloud(
+        .map(OcrRecognizeResponse::Result),
+        OcrEngineId::TencentCloud => run_tencent_cloud(
             path.inner(),
             maintenance.inner(),
             manager.inner(),
@@ -787,32 +820,24 @@ pub async fn ocr_recognize(
             &image,
         )
         .await
-        {
-            Ok(result) => Ok(OcrRecognizeResponse::Result(result)),
-            Err(primary_error) => {
-                try_offline_fallback(
-                    manager.inner(),
-                    &preferences,
-                    request.request_id,
-                    OcrEngineId::TencentCloud,
-                    primary_error,
-                    image,
-                    OcrEngineId::platform_default(),
-                )
-                .await
-            }
-        };
-    }
+        .map(OcrRecognizeResponse::Result),
+    };
 
-    recognize_non_ai_engine(
-        manager.inner(),
-        &preferences,
-        request.request_id,
-        engine_id,
-        image,
-        OcrEngineId::platform_default(),
-    )
-    .await
+    match primary_result {
+        Ok(response) => Ok(response),
+        Err(primary_error) => {
+            try_offline_fallback(
+                manager.inner(),
+                &preferences,
+                request.request_id,
+                engine_id,
+                primary_error,
+                image,
+                OcrEngineId::platform_default(),
+            )
+            .await
+        }
+    }
 }
 
 #[tauri::command]
@@ -831,6 +856,7 @@ pub async fn ocr_test_ai_vision(
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let maintenance = maintenance.inner().clone();
     let db_path = DatabasePath(path.0.clone());
     let target = tauri::async_runtime::spawn_blocking(move || {
         let _reader = reader;
@@ -841,6 +867,7 @@ pub async fn ocr_test_ai_vision(
         resolve_ai_vision_target(
             &connection,
             store.as_ref(),
+            &maintenance,
             Some(&request.profile_id),
             &request.model_override,
         )
@@ -896,13 +923,11 @@ pub async fn ocr_onnx_check_updates(
     maintenance: State<'_, MaintenanceCoordinator>,
     downloads: State<'_, OcrModelDownloads>,
 ) -> Result<OcrOnnxStatus, OcrError> {
-    let _reader = maintenance
-        .admit_reader()
-        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
     let token = downloads.begin("__manifest__")?;
-    let fetch_result = model_manager::fetch_manifest(
+    let fetch_result = model_manager::fetch_manifest_with_maintenance(
         &path.0,
         &model_manager::default_manifest_urls(),
+        Some(maintenance.inner()),
         token,
         false,
     )
@@ -910,8 +935,12 @@ pub async fn ocr_onnx_check_updates(
     downloads.finish("__manifest__");
     fetch_result?;
 
+    let reader = maintenance
+        .admit_reader()
+        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
     let db = path.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _reader = reader;
         let connection = crate::vocabulary::open(&DatabasePath(db.clone()))
             .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
         let preferences = lexique_storage::ocr_preferences(&connection)
@@ -933,14 +962,12 @@ pub async fn ocr_onnx_download(
     kind: OcrOnnxItemKind,
     id: String,
 ) -> Result<OcrOnnxStatus, OcrError> {
-    let _reader = maintenance
-        .admit_reader()
-        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
     let emit_app = app.clone();
-    model_manager::download_and_install(
+    model_manager::download_and_install_with_maintenance(
         &path.0,
         &manager,
         &downloads,
+        Some(maintenance.inner()),
         kind,
         &id,
         false,
@@ -968,18 +995,18 @@ pub async fn ocr_onnx_import_zip(
     kind: OcrOnnxItemKind,
     id: String,
 ) -> Result<OcrOnnxStatus, OcrError> {
-    let reader = maintenance
-        .admit_reader()
-        .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
+    let maintenance = maintenance.inner().clone();
     let db = path.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let _reader = reader;
         let selected = app
             .dialog()
             .file()
             .add_filter("OCR Model ZIP", &["zip"])
             .blocking_pick_file();
         let Some(file_path) = selected else {
+            let _reader = maintenance
+                .admit_reader()
+                .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
             let connection = crate::vocabulary::open(&DatabasePath(db.clone()))
                 .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
             let preferences = lexique_storage::ocr_preferences(&connection)
@@ -987,6 +1014,9 @@ pub async fn ocr_onnx_import_zip(
             return model_manager::local_status(&db, &preferences)
                 .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error));
         };
+        let _admission = maintenance
+            .admit()
+            .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
         let zip_path = file_path
             .into_path()
             .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?;
@@ -1016,12 +1046,12 @@ pub async fn ocr_onnx_delete(
     kind: OcrOnnxItemKind,
     id: String,
 ) -> Result<OcrOnnxStatus, OcrError> {
-    let reader = maintenance
-        .admit_reader()
+    let admission = maintenance
+        .admit()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
     let db = path.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let _reader = reader;
+        let _admission = admission;
         let ocr_manager = app.state::<OcrManager>();
         let downloads = app.state::<OcrModelDownloads>();
         model_manager::delete_item(&db, &ocr_manager, &downloads, kind, &id)
@@ -1069,33 +1099,104 @@ mod tests {
     }
 
     #[test]
-    fn validate_ocr_preferences_rejects_out_of_range_onnx_threads_and_idle_timeout() {
+    fn validate_ocr_preferences_rejects_unvalidated_web_worker_apple_vision_and_onnx_fields() {
         let mut prefs = OcrPreferences::default();
         assert!(validate_ocr_preferences(&prefs).is_ok());
 
+        // Web Worker languages & idle timeout
+        prefs.web_worker.languages = "fra+deu".into();
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.web_worker.languages = "fra+eng".into();
+
+        prefs.web_worker.idle_timeout_minutes = 0;
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.web_worker.idle_timeout_minutes = 121;
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.web_worker.idle_timeout_minutes = 10;
+
+        // Apple Vision recognition_languages count and BCP-47 tags
+        prefs.apple_vision.recognition_languages = vec!["fr-FR".into(), "../bad".into()];
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.apple_vision.recognition_languages = vec!["fr--FR".into()];
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.apple_vision.recognition_languages = vec!["-fr".into()];
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.apple_vision.recognition_languages = (0..33).map(|i| format!("fr-{i}")).collect();
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.apple_vision.recognition_languages = vec!["fr-FR".into(), "zh-Hans".into()];
+        assert!(validate_ocr_preferences(&prefs).is_ok());
+
+        // ONNX threads, idle timeout, active_runtime_version, active_pack_versions
         prefs.onnx_local.threads = 65;
         assert!(validate_ocr_preferences(&prefs).is_err());
-
         prefs.onnx_local.threads = 4;
+
         prefs.onnx_local.idle_timeout_minutes = 0;
         assert!(validate_ocr_preferences(&prefs).is_err());
-
         prefs.onnx_local.idle_timeout_minutes = 121;
         assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.onnx_local.idle_timeout_minutes = 10;
+
+        prefs.onnx_local.active_runtime_version = Some("../1.23.2".into());
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.onnx_local.active_runtime_version = Some("1.23.2".into());
+        assert!(validate_ocr_preferences(&prefs).is_ok());
+
+        prefs
+            .onnx_local
+            .active_pack_versions
+            .insert("unknown-pack".into(), "1.0.0".into());
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs.onnx_local.active_pack_versions.clear();
+        prefs
+            .onnx_local
+            .active_pack_versions
+            .insert("rapidocr-latin-mobile".into(), "../../evil".into());
+        assert!(validate_ocr_preferences(&prefs).is_err());
+        prefs
+            .onnx_local
+            .active_pack_versions
+            .insert("rapidocr-latin-mobile".into(), "1.0.0".into());
+        assert!(validate_ocr_preferences(&prefs).is_ok());
+    }
+
+    #[test]
+    fn credential_store_open_failure_surfaces_unreadable_instead_of_missing() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let maintenance = MaintenanceCoordinator::default();
+        let prefs = OcrPreferences::default();
+
+        let (tencent_state, tencent_detail, ai_probe) = probe_credential_dependent_engines(
+            &connection,
+            Err("DPAPI credential store locked".into()),
+            &maintenance,
+            &prefs,
+        );
+        assert_eq!(tencent_state, "unreadable");
+        assert_eq!(
+            tencent_detail.as_deref(),
+            Some("DPAPI credential store locked")
+        );
+        assert_eq!(ai_probe.unwrap_err(), "DPAPI credential store locked");
     }
 
     #[tokio::test]
-    async fn recognize_with_manager_falls_back_to_web_worker_only_when_opt_in_enabled() {
+    async fn offline_fallback_falls_back_to_web_worker_only_when_opt_in_enabled() {
         let manager = OcrManager::default();
         let image = RgbaImage::new(24, 12);
 
         // Disabled by default: returns ModelMissing directly.
         let default_prefs = OcrPreferences::default();
-        let err = recognize_non_ai_engine(
+        let err = try_offline_fallback(
             &manager,
             &default_prefs,
             1,
             OcrEngineId::OnnxLocal,
+            OcrError::new(
+                OcrErrorCode::ModelMissing,
+                "Local ONNX OCR engine is not installed",
+            ),
             image.clone(),
             OcrEngineId::WebWorker,
         )
@@ -1106,11 +1207,15 @@ mod tests {
         // Opt-in enabled: falls back one-way to WebWorker with fallback_from metadata.
         let mut opt_in_prefs = OcrPreferences::default();
         opt_in_prefs.auto_fallback_to_local = true;
-        let response = recognize_non_ai_engine(
+        let response = try_offline_fallback(
             &manager,
             &opt_in_prefs,
             2,
             OcrEngineId::OnnxLocal,
+            OcrError::new(
+                OcrErrorCode::ModelMissing,
+                "Local ONNX OCR engine is not installed",
+            ),
             image.clone(),
             OcrEngineId::WebWorker,
         )
@@ -1137,16 +1242,17 @@ mod tests {
         // AppleVision on non-macOS fails with Unconfigured and NEVER falls back.
         #[cfg(not(target_os = "macos"))]
         {
-            let err = recognize_non_ai_engine(
-                &manager,
-                &opt_in_prefs,
-                3,
-                OcrEngineId::AppleVision,
-                image,
-                OcrEngineId::WebWorker,
-            )
-            .await
-            .unwrap_err();
+            let provider = apple_vision::AppleVisionProvider;
+            let err = manager
+                .recognize_with_provider(
+                    &provider,
+                    3,
+                    &image,
+                    &opt_in_prefs,
+                    PostprocessOptions::default(),
+                )
+                .await
+                .unwrap_err();
             assert_eq!(err.code, OcrErrorCode::Unconfigured);
         }
     }

@@ -47,6 +47,7 @@ interface RecognizeRunParams {
   readonly presetOverride?: AiVisionOcrPreset | null;
   readonly onnxPackOverride?: OnnxPackSelection | null;
   readonly explicitId?: number;
+  readonly refreshPrefs?: boolean;
 }
 
 const initialState: OcrState = { busy: false, progress: 0, empty: false };
@@ -139,37 +140,53 @@ async function executeRecognition(
   return runWebWorker(worker, { requestId: params.requestId, image, prefs: params.prefs, fallbackFrom, onProgress: params.onProgress });
 }
 
+function firstRejectedReason(results: readonly PromiseSettledResult<unknown>[]): unknown {
+  for (const item of results) {
+    if (item.status === 'rejected') return item.reason;
+  }
+  return undefined;
+}
+
 function useOcrCapabilities(runtime: RuntimeAdapter, visible: boolean) {
   const [preferences, setPreferences] = useState<OcrPreferences | null | undefined>(undefined);
   const [availableEngines, setAvailableEngines] = useState<readonly OcrEngineInfo[] | null | undefined>(undefined);
   const [onnxStatus, setOnnxStatus] = useState<OcrOnnxStatus | null | undefined>(undefined);
+  const [capabilityError, setCapabilityError] = useState<OcrError | undefined>(undefined);
   const prefsRef = useRef<OcrPreferences | null | undefined>(undefined);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      prefsRef.current = undefined;
+      return;
+    }
     let active = true;
-    void Promise.all([
+    void Promise.allSettled([
       runtime.ocrSettings(),
       runtime.ocrAvailableEngines(),
-      runtime.ocrOnnxStatus().catch(() => null),
-    ]).then(([prefs, engines, onnx]) => {
+      runtime.ocrOnnxStatus(),
+    ]).then(([prefsRes, enginesRes, onnxRes]) => {
       if (!active) return;
-      prefsRef.current = prefs;
-      setPreferences(prefs);
-      setAvailableEngines(engines);
-      setOnnxStatus(onnx);
-    }).catch(() => {});
+      if (prefsRes.status === 'fulfilled') {
+        prefsRef.current = prefsRes.value;
+        setPreferences(prefsRes.value);
+      }
+      if (enginesRes.status === 'fulfilled') setAvailableEngines(enginesRes.value);
+      if (onnxRes.status === 'fulfilled') setOnnxStatus(onnxRes.value);
+      const failure = firstRejectedReason([prefsRes, enginesRes, onnxRes]);
+      setCapabilityError(failure === undefined ? undefined : parseOcrError(failure));
+    });
     return () => { active = false; };
   }, [runtime, visible]);
 
-  async function resolvePrefs(): Promise<OcrPreferences | null> {
-    if (prefsRef.current !== undefined) return prefsRef.current;
+  async function resolvePrefs(forceRefresh = false): Promise<OcrPreferences | null> {
+    if (!forceRefresh && prefsRef.current !== undefined) return prefsRef.current;
     const loaded = await runtime.ocrSettings();
     prefsRef.current = loaded;
+    setPreferences(loaded);
     return loaded;
   }
 
-  return { preferences, availableEngines, onnxStatus, resolvePrefs };
+  return { preferences, availableEngines, onnxStatus, capabilityError, resolvePrefs };
 }
 
 function appendStreamed(current: string, delta: string): string {
@@ -248,20 +265,25 @@ function useOcrOverrides() {
   return { engine, preset, onnxPack, clear, select };
 }
 
-function useOcrRunner(runtime: RuntimeAdapter, edit: (value: string) => void, resolvePrefs: () => Promise<OcrPreferences | null>) {
+function useOcrRunner(
+  runtime: RuntimeAdapter,
+  edit: (value: string) => void,
+  resolvePrefs: (forceRefresh?: boolean) => Promise<OcrPreferences | null>,
+) {
   const [state, setState] = useState<OcrState>(initialState);
   const overrides = useOcrOverrides();
-  const requestRef = useRef(0), workerRef = useRef<ResidentOcrWorker | undefined>(undefined);
+  const requestRef = useRef(0), activeNativeRequestRef = useRef<number | undefined>(undefined), workerRef = useRef<ResidentOcrWorker | undefined>(undefined);
 
   function stop() {
-    requestRef.current++; workerRef.current?.abortInFlight(); void runtime.ocrCancel();
+    const previousId = activeNativeRequestRef.current; activeNativeRequestRef.current = undefined;
+    requestRef.current++; workerRef.current?.abortInFlight();
+    if (previousId !== undefined) void runtime.ocrCancel(previousId);
     setState((current) => ({ ...current, busy: false }));
   }
-
   function reset() { overrides.clear(); setState(initialState); }
 
   async function executeForRequest(identity: number, params: RecognizeRunParams) {
-    const prefs = await resolvePrefs();
+    const prefs = await resolvePrefs(params.refreshPrefs);
     if (identity !== requestRef.current) return;
     const requestedEngine = params.engineOverride ?? overrides.engine;
     const requestedPreset = resolveOverride(params.presetOverride, overrides.preset);
@@ -280,8 +302,9 @@ function useOcrRunner(runtime: RuntimeAdapter, edit: (value: string) => void, re
   }
 
   async function runRecognize(params: RecognizeRunParams) {
-    const identity = nextRequestId(requestRef.current, params.explicitId);
-    requestRef.current = identity; workerRef.current?.abortInFlight(); void runtime.ocrCancel();
+    const previousId = activeNativeRequestRef.current, identity = nextRequestId(requestRef.current, params.explicitId);
+    requestRef.current = identity; activeNativeRequestRef.current = identity; workerRef.current?.abortInFlight();
+    if (previousId !== undefined && previousId !== identity) void runtime.ocrCancel(previousId);
     setState({ ...initialState, image: params.targetImage, busy: true });
     let unlisten: (() => void) | undefined;
     try {
@@ -289,14 +312,14 @@ function useOcrRunner(runtime: RuntimeAdapter, edit: (value: string) => void, re
       if (identity === requestRef.current) await executeForRequest(identity, params);
     } catch (cause: unknown) {
       if (identity === requestRef.current) setState((current) => applyErrorState(current, cause));
-    } finally { unlisten?.(); }
+    } finally { if (activeNativeRequestRef.current === identity) activeNativeRequestRef.current = undefined; unlisten?.(); }
   }
 
   return { state, setState, overrides, requestRef, workerRef, stop, reset, runRecognize };
 }
 
 export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit }: UseOcrOptions) {
-  const { preferences, availableEngines, onnxStatus, resolvePrefs } = useOcrCapabilities(runtime, visible);
+  const { preferences, availableEngines, onnxStatus, capabilityError, resolvePrefs } = useOcrCapabilities(runtime, visible);
   const runner = useOcrRunner(runtime, edit, resolvePrefs);
   const wasVisibleRef = useRef(visible);
   function cancel() { runner.stop(); void runtime.ocrClearCache(); runner.reset(); }
@@ -308,7 +331,9 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
     if (selection.kind === 'image') {
       runner.overrides.clear();
       runner.setState({ ...initialState, image: selection.image });
-      if (selection.recognize) void runner.runRecognize({ targetImage: selection.image, explicitId: selection.request });
+      if (selection.recognize) {
+        void runner.runRecognize({ targetImage: selection.image, explicitId: selection.request, refreshPrefs: true });
+      }
       return;
     }
     if (selection.kind === 'captured' || selection.kind === 'cancelled') void runtime.ocrClearCache();
@@ -337,7 +362,7 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
   }
 
   return {
-    ...runner.state, preferences, availableEngines, onnxStatus,
+    ...runner.state, preferences, availableEngines, onnxStatus, capabilityError,
     overrideEngine: runner.overrides.engine, overridePreset: runner.overrides.preset, overrideOnnxPack: runner.overrides.onnxPack,
     selectedEngine: runner.overrides.engine ?? preferences?.active_engine ?? 'web_worker',
     recognize: (engineOverride?: OcrEngineId, presetOverride?: AiVisionOcrPreset) => {

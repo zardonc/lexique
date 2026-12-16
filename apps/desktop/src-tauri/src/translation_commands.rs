@@ -62,13 +62,18 @@ fn state(store: &dyn CredentialStore, slot: &str) -> &'static str {
 fn resolve_openai_target(
     connection: &rusqlite::Connection,
     store: &dyn CredentialStore,
+    maintenance: &crate::maintenance::MaintenanceCoordinator,
     openai: &lexique_storage::OpenaiCompatiblePreferences,
 ) -> Result<(String, String, String), String> {
     if let Some(profile_id) = openai.profile_id.as_deref().filter(|id| !id.is_empty()) {
         crate::translation_store::valid_profile_id(profile_id)?;
-        let has_legacy_key = matches!(store.read("openai_compatible"), Ok(Some(_)));
-        let config = lexique_storage::ai_providers_with_migration(connection, has_legacy_key)
-            .map_err(|error| format!("Could not read AI provider profiles: {error}"))?;
+        let config = crate::ai_provider_commands::load_ai_providers_with_maintenance(
+            connection,
+            store,
+            maintenance,
+            false,
+        )
+        .map_err(|error| format!("Could not read AI provider profiles: {error}"))?;
         let profile = config
             .profiles
             .into_iter()
@@ -89,6 +94,41 @@ fn resolve_openai_target(
         .map_err(|error| format!("credential_unreadable: {error}"))?
         .unwrap_or_default();
     Ok((openai.base_url.clone(), openai.model.clone(), key))
+}
+
+fn read_or_update_translation_settings(
+    connection: &rusqlite::Connection,
+    store: &dyn CredentialStore,
+    maintenance: &crate::maintenance::MaintenanceCoordinator,
+    locale: &str,
+    preferences: Option<lexique_storage::TranslationPreferences>,
+    replacement: Option<ReplacementKey>,
+    has_write_admission: bool,
+) -> Result<TranslationSettings, String> {
+    if let Some(replacement) = replacement {
+        store.write(&replacement.provider, &replacement.key)?;
+    }
+    if let Some(preferences) = preferences {
+        lexique_storage::set_translation_preferences(connection, &preferences)
+            .map_err(|error| error.to_string())?;
+    } else {
+        // Ensure any legacy OpenAI-compatible translation config is migrated into `ai-providers`
+        // BEFORE reading `translation_preferences`, so first-time Settings visits see the bound `profile_id`.
+        crate::ai_provider_commands::load_ai_providers_with_maintenance(
+            connection,
+            store,
+            maintenance,
+            has_write_admission,
+        )?;
+    }
+    Ok(TranslationSettings {
+        preferences: lexique_storage::translation_preferences(connection, locale)
+            .map_err(|error| error.to_string())?,
+        keys: CredentialStates {
+            deepl: state(store, "deepl"),
+            openai_compatible: state(store, "openai_compatible"),
+        },
+    })
 }
 
 fn valid_operation_id(id: &str) -> bool {
@@ -149,26 +189,22 @@ pub(crate) async fn translation_settings(
     } else {
         None
     };
+    let has_write_admission = admission.is_some();
+    let maintenance = maintenance.inner().clone();
     let path = DatabasePath(path.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let (_admission, _reader) = (admission, reader);
         let connection = open(&path)?;
         let store = credentials(&path)?;
-        if let Some(replacement) = replacement {
-            store.write(&replacement.provider, &replacement.key)?;
-        }
-        if let Some(preferences) = preferences {
-            lexique_storage::set_translation_preferences(&connection, &preferences)
-                .map_err(|error| error.to_string())?;
-        }
-        Ok(TranslationSettings {
-            preferences: lexique_storage::translation_preferences(&connection, &locale)
-                .map_err(|error| error.to_string())?,
-            keys: CredentialStates {
-                deepl: state(store.as_ref(), "deepl"),
-                openai_compatible: state(store.as_ref(), "openai_compatible"),
-            },
-        })
+        read_or_update_translation_settings(
+            &connection,
+            store.as_ref(),
+            &maintenance,
+            &locale,
+            preferences,
+            replacement,
+            has_write_admission,
+        )
     })
     .await
     .map_err(|error| format!("Could not access translation settings: {error}"))?
@@ -229,6 +265,7 @@ pub(crate) async fn translation_execute(
             previous.abort();
         }
         let reader = maintenance.admit_reader()?;
+        let maintenance = maintenance.inner().clone();
         let path = DatabasePath(path.0.clone());
         let event_id = id.clone();
         let task = tokio::spawn(async move {
@@ -262,6 +299,7 @@ pub(crate) async fn translation_execute(
                             let (base, model, key) = resolve_openai_target(
                                 &connection,
                                 store.as_ref(),
+                                &maintenance,
                                 &preferences.openai_compatible,
                             )?;
                             (key, base, model)
@@ -406,6 +444,7 @@ pub(crate) async fn translation_test_connection(
         return Err("invalid_request".into());
     }
     let reader = maintenance.admit_reader()?;
+    let maintenance = maintenance.inner().clone();
     let path = DatabasePath(path.0.clone());
     let openai_prefs = lexique_storage::OpenaiCompatiblePreferences {
         base_url: preferences.openai_compatible.base_url.clone(),
@@ -426,8 +465,12 @@ pub(crate) async fn translation_test_connection(
             if is_openai {
                 let connection = open(&path)?;
                 let store = credentials(&path)?;
-                let (base, model, stored_key) =
-                    resolve_openai_target(&connection, store.as_ref(), &openai_prefs)?;
+                let (base, model, stored_key) = resolve_openai_target(
+                    &connection,
+                    store.as_ref(),
+                    &maintenance,
+                    &openai_prefs,
+                )?;
                 let key = match replacement {
                     Some(value) if value.provider == slot && !value.key.is_empty() => value.key,
                     Some(_) => return Err("invalid_request".into()),
@@ -571,5 +614,49 @@ mod tests {
                 .contains("secret-that-must-not-be-returned")
         );
         assert_eq!(state(&Fixture, "missing"), "missing");
+    }
+
+    #[test]
+    fn first_translation_settings_read_migrates_legacy_openai_and_returns_bound_profile_id() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let legacy: lexique_storage::TranslationPreferences =
+            serde_json::from_value(serde_json::json!({
+                "active_provider": "openai_compatible",
+                "source_language": "fr",
+                "target_language": "zh-CN",
+                "deepl": { "tier": "free" },
+                "openai_compatible": {
+                    "base_url": "https://legacy.example/v1",
+                    "model": "gpt-4o-mini"
+                }
+            }))
+            .unwrap();
+        lexique_storage::set_translation_preferences(&connection, &legacy).unwrap();
+
+        let maintenance = crate::maintenance::MaintenanceCoordinator::default();
+        let response = read_or_update_translation_settings(
+            &connection,
+            &Fixture,
+            &maintenance,
+            "zh",
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(
+            response.preferences.openai_compatible.profile_id.as_deref(),
+            Some(lexique_storage::DEFAULT_MIGRATED_PROFILE_ID)
+        );
+        let migrated = lexique_storage::ai_providers(&connection).unwrap();
+        assert_eq!(migrated.profiles.len(), 1);
+        assert_eq!(
+            migrated.profiles[0].id,
+            lexique_storage::DEFAULT_MIGRATED_PROFILE_ID
+        );
+        assert_eq!(migrated.profiles[0].base_url, "https://legacy.example/v1");
+        assert_eq!(migrated.profiles[0].default_model, "gpt-4o-mini");
     }
 }

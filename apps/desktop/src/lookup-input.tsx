@@ -54,18 +54,33 @@ function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
     close: () => { cancel(); setResult(undefined); setError(undefined); setFailure(undefined); } };
 }
 
-function InputResults({ input, locale, runtime, onDictionary, onConjugation }: {
+function SelectionFailureNotice({ failure, text, onOpenScreenRecording }: {
+  readonly failure?: Extract<SelectionEvent, { kind: 'failed' }>;
+  readonly text: (typeof lookupInputMessages)[Locale];
+  readonly onOpenScreenRecording: () => void;
+}) {
+  if (!failure) return null;
+  return <>
+    <p role="alert">{text[failure.code]} {failure.message}</p>
+    {failure.code === 'screen_permission' && <div className="translation-lookup-actions">
+      <Button variant="outline" onClick={onOpenScreenRecording}>{text.openScreenRecording}</Button>
+    </div>}
+  </>;
+}
+
+function InputResults({ input, locale, runtime, onDictionary, onConjugation, onOpenScreenRecording }: {
   readonly input: ReturnType<typeof useInputLookup>; readonly locale: Locale;
   readonly runtime: RuntimeAdapter;
   readonly onDictionary: (view: DictionaryView) => void;
   readonly onConjugation: (key: string) => void;
+  readonly onOpenScreenRecording: () => void;
 }) {
   const text = lookupInputMessages[locale], dictionaryText = messages[locale].dictionary;
   const { result, error, failure } = input;
   return <aside className="translation-lookup-card dictionary-original" aria-label={text.query}>
     <Button className="translation-card-close" variant="ghost" size="icon" aria-label={text.close} title={text.close} onClick={input.close}><X size={18} aria-hidden="true" /></Button>
     {input.loading && <p role="status">{dictionaryText.loading}</p>}
-    {failure && <p role="alert">{text[failure.code]} {failure.message}</p>}
+    <SelectionFailureNotice failure={failure} text={text} onOpenScreenRecording={onOpenScreenRecording} />
     {error && <p role="alert">{dictionaryText[error.code]} {error.message}</p>}
     {result === null && <p role="status">{dictionaryText.preview}</p>}
     {result && <>{result.entries[0] && <SpeechButton word={result.entries[0].key} runtime={runtime} text={notebookMessages[locale]} />}
@@ -145,6 +160,6 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
     </form>
     {capturing && <p role="status">{text.capturing}</p>}
     <TranslationOutput translation={translation} locale={locale} runtime={runtime} onSelection={query.target} visible={visible} /></div>
-    {input.open && <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} onConjugation={onConjugation} />}</div>
+    {input.open && <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} onConjugation={onConjugation} onOpenScreenRecording={ocr.openScreenRecordingSettings} />}</div>
   </div>;
 }

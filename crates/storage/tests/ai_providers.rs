@@ -284,3 +284,50 @@ fn downgrade_boundary_keeps_schema_24_and_legacy_translation_reader_compatible()
     let snapshot = export_learning_snapshot(&mut connection, 1).unwrap();
     assert_eq!(snapshot.snapshot_version, 6);
 }
+
+#[test]
+fn ai_providers_migration_is_atomic_when_second_write_fails() {
+    let connection = Connection::open_in_memory().unwrap();
+    initialize(&connection).unwrap();
+
+    let legacy_json = serde_json::json!({
+        "active_provider": "openai_compatible",
+        "source_language": "fr",
+        "target_language": "zh-CN",
+        "deepl": { "tier": "free" },
+        "openai_compatible": {
+            "base_url": "https://legacy.example/v1",
+            "model": "gpt-4o-mini"
+        }
+    });
+    let prefs: TranslationPreferences = serde_json::from_value(legacy_json).unwrap();
+    set_translation_preferences(&connection, &prefs).unwrap();
+
+    assert!(lexique_storage::ai_providers_needs_migration(&connection, false).unwrap());
+
+    // Fail the second write (`translation-preferences` update) inside the migration transaction.
+    connection
+        .execute_batch(
+            "CREATE TRIGGER fail_translation_pref_update
+             BEFORE UPDATE ON app_metadata
+             WHEN NEW.key = 'translation-preferences'
+             BEGIN
+                 SELECT RAISE(ABORT, 'simulated translation-preferences failure');
+             END;",
+        )
+        .unwrap();
+
+    assert!(ai_providers_with_migration(&connection, false).is_err());
+
+    // Both writes must have rolled back: `ai-providers` stays absent and `needs_migration` remains true.
+    assert!(ai_providers(&connection).unwrap().profiles.is_empty());
+    let raw_ai: Option<String> = connection
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key = 'ai-providers'",
+            [],
+            |row| row.get(0),
+        )
+        .ok();
+    assert!(raw_ai.is_none());
+    assert!(lexique_storage::ai_providers_needs_migration(&connection, false).unwrap());
+}

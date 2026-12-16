@@ -26,6 +26,8 @@ pub const MAX_ARCHIVE_ENTRIES: usize = 1_000;
 
 const MANIFEST_CACHE_FILE: &str = "manifest-cache.json";
 const LOCKFILE_JSON: &str = include_str!("../../../../../resources/ocr-onnx/ocr-onnx-lock.json");
+const RUNTIME_ATTRIBUTION_MD: &str =
+    include_str!("../../../../../resources/ocr-onnx/licenses/ATTRIBUTION.md");
 const REQUIRED_FRENCH_CHARS: &[&str] = &["é", "è", "ê", "ç", "œ", "’"];
 const RUNTIME_LICENSE_FILES: &[&str] = &[
     "licenses/onnxruntime-LICENSE.txt",
@@ -150,6 +152,11 @@ struct Lockfile {
 #[derive(Deserialize)]
 struct LockfileRuntime {
     version: String,
+    sha256: String,
+    #[serde(default)]
+    library_member: Option<String>,
+    #[serde(default)]
+    license_member: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -307,7 +314,7 @@ pub fn default_manifest_urls() -> Vec<String> {
     ]
 }
 
-fn validate_safe_segment(value: &str, label: &str) -> Result<(), OcrError> {
+pub(crate) fn validate_safe_segment(value: &str, label: &str) -> Result<(), OcrError> {
     if value.is_empty()
         || value.len() > 128
         || value.starts_with('.')
@@ -758,6 +765,22 @@ pub async fn fetch_manifest(
     cancel: CancellationToken,
     allow_http_loopback: bool,
 ) -> Result<OcrManifest, OcrError> {
+    fetch_manifest_with_maintenance(database, manifest_urls, None, cancel, allow_http_loopback)
+        .await
+}
+
+pub async fn fetch_manifest_with_maintenance(
+    database: &Path,
+    manifest_urls: &[String],
+    maintenance: Option<&crate::maintenance::MaintenanceCoordinator>,
+    cancel: CancellationToken,
+    allow_http_loopback: bool,
+) -> Result<OcrManifest, OcrError> {
+    if let Some(coordinator) = maintenance {
+        let _check = coordinator
+            .admit()
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
+    }
     if manifest_urls.is_empty() {
         return Err(OcrError::new(
             OcrErrorCode::InvalidResponse,
@@ -857,6 +880,14 @@ pub async fn fetch_manifest(
             last_error = err.message;
             continue;
         }
+        let _write_admission = match maintenance {
+            Some(coordinator) => Some(
+                coordinator
+                    .admit()
+                    .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?,
+            ),
+            None => None,
+        };
         let _lock = speech_cache::lock(&ocr_dir)
             .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
         write_manifest_cache(
@@ -1227,6 +1258,156 @@ fn verify_staged_lockfile_hashes(
     Ok(())
 }
 
+fn extract_upstream_runtime_archive(
+    archive_file: &std::fs::File,
+    staged: &Dir,
+    platform: &str,
+    library_member: &str,
+    license_member: &str,
+    max_expanded: u64,
+) -> Result<(), OcrError> {
+    let lib_name = runtime_library_name(platform)
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
+    let expected_lib = validate_member_path(library_member)?;
+    let expected_lic = validate_member_path(license_member)?;
+
+    let mut reader = archive_file
+        .try_clone()
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    reader
+        .seek(SeekFrom::Start(0))
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    let mut archive = zip::ZipArchive::new(reader).map_err(|e| {
+        OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            format!("Invalid upstream ONNX runtime ZIP: {e}"),
+        )
+    })?;
+    if archive.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            "Too many entries in OCR archive",
+        ));
+    }
+
+    let licenses_dir = speech_cache::create_child(staged, "licenses")
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
+    let mut total = 0u64;
+    let mut found_lib = false;
+    let mut found_lic = false;
+
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+        let raw_name = entry
+            .name()
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?
+            .into_owned();
+        let trimmed = raw_name.trim_end_matches('/');
+        if entry.is_dir() {
+            continue;
+        }
+        let Ok(relative) = validate_member_path(trimmed) else {
+            continue;
+        };
+        let target = if relative == expected_lib && !found_lib {
+            found_lib = true;
+            Some((staged, lib_name, true))
+        } else if relative == expected_lic && !found_lic {
+            found_lic = true;
+            Some((&licenses_dir, "onnxruntime-LICENSE.txt", false))
+        } else {
+            None
+        };
+        let Some((dest_dir, dest_name, executable)) = target else {
+            continue;
+        };
+        if entry.is_symlink()
+            || entry.unix_mode().is_some_and(|mode| {
+                let file_type = mode & 0o170000;
+                file_type != 0 && file_type != 0o100000
+            })
+        {
+            return Err(OcrError::new(
+                OcrErrorCode::InvalidResponse,
+                format!("Archive links and special files are forbidden: {trimmed}"),
+            ));
+        }
+        total = total.checked_add(entry.size()).ok_or_else(|| {
+            OcrError::new(OcrErrorCode::InvalidResponse, "OCR archive size overflow")
+        })?;
+        if total > max_expanded {
+            return Err(OcrError::new(
+                OcrErrorCode::InvalidResponse,
+                "Expanded OCR archive exceeds size limit",
+            ));
+        }
+        let mut options = OpenOptions::new();
+        options
+            .write(true)
+            .create_new(true)
+            .follow(FollowSymlinks::No);
+        let mut out = dest_dir
+            .open_with(dest_name, &options)
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+        let expected_size = entry.size();
+        let copied = std::io::copy(&mut entry.by_ref().take(expected_size + 1), &mut out)
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+        if copied != expected_size {
+            return Err(OcrError::new(
+                OcrErrorCode::InvalidResponse,
+                "OCR archive entry size mismatch",
+            ));
+        }
+        out.flush()
+            .and_then(|_| out.sync_all())
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+        #[cfg(unix)]
+        {
+            use cap_std::fs::PermissionsExt;
+            let mode = if executable { 0o755 } else { 0o644 };
+            out.set_permissions(cap_std::fs::Permissions::from_mode(mode))
+                .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+        }
+        #[cfg(not(unix))]
+        let _ = executable;
+    }
+
+    if !found_lib || !found_lic {
+        return Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            format!(
+                "Upstream ONNX runtime ZIP missing required members ({library_member}, {license_member})"
+            ),
+        ));
+    }
+
+    let mut attr_opts = OpenOptions::new();
+    attr_opts
+        .write(true)
+        .create_new(true)
+        .follow(FollowSymlinks::No);
+    let mut attr_file = licenses_dir
+        .open_with("ATTRIBUTION.md", &attr_opts)
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    attr_file
+        .write_all(RUNTIME_ATTRIBUTION_MD.as_bytes())
+        .and_then(|_| attr_file.flush())
+        .and_then(|_| attr_file.sync_all())
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+
+    check_required_staged_files(staged, OcrOnnxItemKind::Runtime, platform, None)
+}
+
+enum RuntimeExtractionMode<'a> {
+    Packaged,
+    Upstream {
+        library_member: &'a str,
+        license_member: &'a str,
+    },
+}
+
 #[allow(clippy::too_many_arguments)]
 fn stage_publish_and_switch(
     database: &Path,
@@ -1238,6 +1419,7 @@ fn stage_publish_and_switch(
     language: Option<OnnxLanguagePack>,
     archive_file: &std::fs::File,
     lockfile_files: Option<&BTreeMap<String, LockfileFile>>,
+    extraction_mode: RuntimeExtractionMode<'_>,
     cancel: Option<&CancellationToken>,
     emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
 ) -> Result<(), OcrError> {
@@ -1274,14 +1456,27 @@ fn stage_publish_and_switch(
     let staged = speech_cache::create_child(&tmp, &staging_name)
         .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
 
-    let extract_result = extract_verified_archive(
-        archive_file,
-        &staged,
-        kind,
-        platform,
-        language,
-        MAX_EXPANDED_BYTES,
-    )
+    let extract_result = match extraction_mode {
+        RuntimeExtractionMode::Packaged => extract_verified_archive(
+            archive_file,
+            &staged,
+            kind,
+            platform,
+            language,
+            MAX_EXPANDED_BYTES,
+        ),
+        RuntimeExtractionMode::Upstream {
+            library_member,
+            license_member,
+        } => extract_upstream_runtime_archive(
+            archive_file,
+            &staged,
+            platform,
+            library_member,
+            license_member,
+            MAX_EXPANDED_BYTES,
+        ),
+    }
     .and_then(|_| {
         if let Some(files) = lockfile_files {
             verify_staged_lockfile_hashes(&staged, files)
@@ -1663,6 +1858,36 @@ pub async fn download_and_install(
     allow_http_loopback: bool,
     emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
 ) -> Result<OcrOnnxStatus, OcrError> {
+    download_and_install_with_maintenance(
+        database,
+        ocr_manager,
+        downloads,
+        None,
+        kind,
+        item_id,
+        allow_http_loopback,
+        emit,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn download_and_install_with_maintenance(
+    database: &Path,
+    ocr_manager: &OcrManager,
+    downloads: &OcrModelDownloads,
+    maintenance: Option<&crate::maintenance::MaintenanceCoordinator>,
+    kind: OcrOnnxItemKind,
+    item_id: &str,
+    allow_http_loopback: bool,
+    emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
+) -> Result<OcrOnnxStatus, OcrError> {
+    if let Some(coordinator) = maintenance {
+        // Reject immediately if backup/restore is already active without blocking across the HTTP transfer.
+        let _check = coordinator
+            .admit()
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
+    }
     let platform =
         current_platform().map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
     let ocr_dir = open_ocr_resources_dir(database)
@@ -1738,6 +1963,17 @@ pub async fn download_and_install(
     )
     .await?;
 
+    // Acquire write admission for staging, atomic publish, and DB preference commit
+    // so backup/restore drains cleanly without holding write admission across long HTTP downloads.
+    let _write_admission = match maintenance {
+        Some(coordinator) => Some(
+            coordinator
+                .admit()
+                .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?,
+        ),
+        None => None,
+    };
+
     let install_result = stage_publish_and_switch(
         database,
         ocr_manager,
@@ -1748,6 +1984,7 @@ pub async fn download_and_install(
         language,
         &part_file,
         None,
+        RuntimeExtractionMode::Packaged,
         Some(&token),
         emit,
     );
@@ -1791,6 +2028,31 @@ pub fn import_local_zip(
     item_id: &str,
     zip_path: &Path,
     expected_sha256_override: Option<&str>,
+    emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
+) -> Result<OcrOnnxStatus, OcrError> {
+    let lockfile: Lockfile = serde_json::from_str(LOCKFILE_JSON)
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    import_local_zip_with_lockfile(
+        database,
+        ocr_manager,
+        kind,
+        item_id,
+        zip_path,
+        expected_sha256_override,
+        &lockfile,
+        emit,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn import_local_zip_with_lockfile(
+    database: &Path,
+    ocr_manager: &OcrManager,
+    kind: OcrOnnxItemKind,
+    item_id: &str,
+    zip_path: &Path,
+    expected_sha256_override: Option<&str>,
+    lockfile: &Lockfile,
     emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
 ) -> Result<OcrOnnxStatus, OcrError> {
     let platform =
@@ -1841,39 +2103,98 @@ pub fn import_local_zip(
     let ocr_dir = open_ocr_resources_dir(database)
         .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
     let cached_manifest = read_manifest_cache(&ocr_dir).map(|c| c.manifest);
-    let lockfile: Lockfile = serde_json::from_str(LOCKFILE_JSON)
-        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
 
-    let (version, expected_archive_hash, lockfile_files) = match kind {
+    let (version, lockfile_files, extraction_mode) = match kind {
         OcrOnnxItemKind::Runtime => {
             let manifest_entry = cached_manifest.as_ref().and_then(|m| {
                 m.runtimes
                     .iter()
                     .find(|r| r.id == item_id && r.platform == platform)
             });
-            let ver = manifest_entry
+            let lock_runtime = lockfile.runtimes.get(platform);
+            let default_ver = manifest_entry
                 .map(|r| r.version.clone())
-                .or_else(|| lockfile.runtimes.get(platform).map(|r| r.version.clone()))
+                .or_else(|| lock_runtime.map(|r| r.version.clone()))
                 .ok_or_else(|| {
                     OcrError::new(OcrErrorCode::InvalidResponse, "Unknown runtime version")
                 })?;
-            let hash: String = expected_sha256_override
+
+            emit(make_progress(
+                item_id,
+                kind,
+                &default_ver,
+                OcrModelProgressPhase::Verifying,
+                path_meta.len(),
+                Some(path_meta.len()),
+                None,
+            ));
+
+            let actual = sha256_file(&mut file)?;
+
+            let packaged_hash = expected_sha256_override
                 .map(ToOwned::to_owned)
                 .or_else(|| manifest_entry.map(|r| r.sha256.clone()))
-                .or_else(|| option_env!("LEXIQUE_OCR_RUNTIME_SHA256").map(ToOwned::to_owned))
-                .ok_or_else(|| {
-                    OcrError::new(
-                        OcrErrorCode::ChecksumMismatch,
-                        "No verified runtime SHA-256 available; check model updates once or use a build with a pinned runtime checksum",
+                .or_else(|| option_env!("LEXIQUE_OCR_RUNTIME_SHA256").map(ToOwned::to_owned));
+
+            if let Some(expected_raw) = packaged_hash {
+                let expected = validate_sha256_hex(&expected_raw, item_id)?;
+                if actual == expected {
+                    (default_ver, None, RuntimeExtractionMode::Packaged)
+                } else if expected_sha256_override.is_none()
+                    && let Some(rt) = lock_runtime
+                    && let (Some(lib_member), Some(lic_member)) =
+                        (rt.library_member.as_deref(), rt.license_member.as_deref())
+                    && validate_sha256_hex(&rt.sha256, item_id)? == actual
+                {
+                    (
+                        rt.version.clone(),
+                        None,
+                        RuntimeExtractionMode::Upstream {
+                            library_member: lib_member,
+                            license_member: lic_member,
+                        },
                     )
-                })?;
-            (ver, Some(hash), None)
+                } else {
+                    return Err(OcrError::new(
+                        OcrErrorCode::ChecksumMismatch,
+                        format!(
+                            "Local ZIP SHA-256 mismatch for {item_id}: expected {expected}, got {actual}"
+                        ),
+                    ));
+                }
+            } else if let Some(rt) = lock_runtime
+                && let (Some(lib_member), Some(lic_member)) =
+                    (rt.library_member.as_deref(), rt.license_member.as_deref())
+            {
+                let expected = validate_sha256_hex(&rt.sha256, item_id)?;
+                if actual != expected {
+                    return Err(OcrError::new(
+                        OcrErrorCode::ChecksumMismatch,
+                        format!(
+                            "Local ZIP SHA-256 mismatch for {item_id}: expected {expected}, got {actual}"
+                        ),
+                    ));
+                }
+                (
+                    rt.version.clone(),
+                    None,
+                    RuntimeExtractionMode::Upstream {
+                        library_member: lib_member,
+                        license_member: lic_member,
+                    },
+                )
+            } else {
+                return Err(OcrError::new(
+                    OcrErrorCode::ChecksumMismatch,
+                    "No verified runtime SHA-256 available; check model updates once or use a pinned runtime archive",
+                ));
+            }
         }
         OcrOnnxItemKind::Pack => {
             let manifest_entry = cached_manifest
                 .as_ref()
                 .and_then(|m| m.packs.iter().find(|p| p.id == item_id));
-            if let Some(hash) = expected_sha256_override {
+            let (ver, expected_archive_hash, files) = if let Some(hash) = expected_sha256_override {
                 let ver = manifest_entry
                     .map(|p| p.version.clone())
                     .or_else(|| lockfile.packs.get(item_id).map(|p| p.version.clone()))
@@ -1893,32 +2214,34 @@ pub fn import_local_zip(
                     None,
                     Some(pack_lock.files.clone()),
                 )
+            };
+
+            emit(make_progress(
+                item_id,
+                kind,
+                &ver,
+                OcrModelProgressPhase::Verifying,
+                path_meta.len(),
+                Some(path_meta.len()),
+                None,
+            ));
+
+            if let Some(expected) = expected_archive_hash {
+                let expected = validate_sha256_hex(&expected, item_id)?;
+                let actual = sha256_file(&mut file)?;
+                if actual != expected {
+                    return Err(OcrError::new(
+                        OcrErrorCode::ChecksumMismatch,
+                        format!(
+                            "Local ZIP SHA-256 mismatch for {item_id}: expected {expected}, got {actual}"
+                        ),
+                    ));
+                }
             }
+
+            (ver, files, RuntimeExtractionMode::Packaged)
         }
     };
-
-    emit(make_progress(
-        item_id,
-        kind,
-        &version,
-        OcrModelProgressPhase::Verifying,
-        path_meta.len(),
-        Some(path_meta.len()),
-        None,
-    ));
-
-    if let Some(expected) = expected_archive_hash {
-        let expected = validate_sha256_hex(&expected, item_id)?;
-        let actual = sha256_file(&mut file)?;
-        if actual != expected {
-            return Err(OcrError::new(
-                OcrErrorCode::ChecksumMismatch,
-                format!(
-                    "Local ZIP SHA-256 mismatch for {item_id}: expected {expected}, got {actual}"
-                ),
-            ));
-        }
-    }
 
     stage_publish_and_switch(
         database,
@@ -1930,6 +2253,7 @@ pub fn import_local_zip(
         language,
         &file,
         lockfile_files.as_ref(),
+        extraction_mode,
         None,
         emit,
     )?;
@@ -3128,5 +3452,139 @@ mod tests {
 
         drop(conn_b);
         std::fs::remove_dir_all(root_b).unwrap();
+    }
+
+    #[test]
+    fn air_gapped_upstream_runtime_zip_verifies_against_lockfile_and_extracts_pinned_members() {
+        // Verify embedded repo lockfile pins sha256 + library_member + license_member for every platform.
+        let real_lock: Lockfile = serde_json::from_str(LOCKFILE_JSON).unwrap();
+        for plat in ["windows-x64", "macos-arm64", "macos-x64"] {
+            let rt = real_lock.runtimes.get(plat).unwrap();
+            assert_eq!(rt.sha256.len(), 64);
+            assert!(rt.library_member.as_deref().is_some_and(|s| !s.is_empty()));
+            assert!(rt.license_member.as_deref().is_some_and(|s| !s.is_empty()));
+        }
+
+        let root = test_temp_dir("airgap-upstream-runtime");
+        let db = test_database(&root);
+        let platform = current_platform().unwrap();
+        let rt_id = runtime_id_for_platform(platform).unwrap();
+        let lib_name = runtime_library_name(platform).unwrap();
+        let lib_member = format!("onnxruntime-upstream-1.23.2/lib/{lib_name}");
+        let lic_member = "onnxruntime-upstream-1.23.2/LICENSE";
+
+        let upstream_bytes = build_zip_bytes(&[
+            (&lib_member, b"official-ort-binary-payload", None),
+            (lic_member, b"MIT License - Microsoft Corporation", None),
+            (
+                "onnxruntime-upstream-1.23.2/README.md",
+                b"ignored extra file",
+                None,
+            ),
+        ]);
+        let upstream_sha = sha256_bytes(&upstream_bytes);
+        let zip_path = root.join("onnxruntime-upstream-1.23.2.zip");
+        std::fs::write(&zip_path, &upstream_bytes).unwrap();
+
+        let mut runtimes = BTreeMap::new();
+        runtimes.insert(
+            platform.to_string(),
+            LockfileRuntime {
+                version: "1.23.2".into(),
+                sha256: upstream_sha,
+                library_member: Some(lib_member),
+                license_member: Some(lic_member.into()),
+            },
+        );
+        let synthetic_lock = Lockfile {
+            runtimes,
+            packs: BTreeMap::new(),
+        };
+
+        let manager = OcrManager::default();
+        // No cached manifest, no expected_sha256_override, purely air-gapped via lockfile.
+        let status = import_local_zip_with_lockfile(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            &zip_path,
+            None,
+            &synthetic_lock,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(status.runtime.installed_version.as_deref(), Some("1.23.2"));
+
+        let runtime_dir = ocr_resources_path(&db).unwrap().join("runtime/1.23.2");
+        assert_eq!(
+            std::fs::read(runtime_dir.join(lib_name)).unwrap(),
+            b"official-ort-binary-payload"
+        );
+        assert_eq!(
+            std::fs::read(runtime_dir.join("licenses/onnxruntime-LICENSE.txt")).unwrap(),
+            b"MIT License - Microsoft Corporation"
+        );
+        assert!(runtime_dir.join("licenses/ATTRIBUTION.md").is_file());
+        // Extra unrelated upstream files must not be unpacked into runtime/<ver>/.
+        assert!(!runtime_dir.join("README.md").exists());
+
+        // Tampered upstream ZIP must fail SHA-256 verification cleanly.
+        let tampered_path = root.join("tampered-upstream.zip");
+        let tampered_bytes = build_zip_bytes(&[
+            (
+                &format!("onnxruntime-upstream-1.23.2/lib/{lib_name}"),
+                b"tampered",
+                None,
+            ),
+            (lic_member, b"MIT", None),
+        ]);
+        std::fs::write(&tampered_path, &tampered_bytes).unwrap();
+        let err = import_local_zip_with_lockfile(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            &tampered_path,
+            None,
+            &synthetic_lock,
+            &mut |_| {},
+        )
+        .unwrap_err();
+        assert_eq!(err.code, OcrErrorCode::ChecksumMismatch);
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn download_and_install_rejects_when_maintenance_coordinator_is_busy() {
+        let root = test_temp_dir("maintenance-busy-download");
+        let db = test_database(&root);
+        let platform = current_platform().unwrap();
+        let coordinator = crate::maintenance::MaintenanceCoordinator::default();
+        let cancelled = std::sync::atomic::AtomicBool::new(false);
+        let _guard = coordinator.begin(&cancelled).unwrap();
+
+        let manager = OcrManager::default();
+        let downloads = OcrModelDownloads::default();
+        let err = download_and_install_with_maintenance(
+            &db,
+            &manager,
+            &downloads,
+            Some(&coordinator),
+            OcrOnnxItemKind::Runtime,
+            &runtime_id_for_platform(platform).unwrap(),
+            true,
+            &mut |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            err.message.contains("maintenance_busy"),
+            "unexpected error: {}",
+            err.message
+        );
+        drop(_guard);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

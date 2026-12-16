@@ -229,7 +229,9 @@ test('quick OCR dropdown exposes AI Vision 4 presets, streams SSE deltas, and ab
   await page.evaluate(() => window.testNative.release('ai-stream-2'));
   await expect(field).toHaveValue('User edited text');
 
-  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_cancel').length)).toBeGreaterThanOrEqual(3);
+  const cancelCalls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_cancel'));
+  expect(cancelCalls.some((call) => call.args?.requestId === secondReqId)).toBe(true);
+  expect(cancelCalls.every((call) => call.args?.requestId !== null)).toBe(true);
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_settings' && call.args?.update))).toEqual([]);
 });
 
@@ -291,5 +293,99 @@ test('quick OCR switcher lists installed ONNX latin/ch packs and re-recognizes c
   expect(recognizeCalls[0]?.args?.request).toMatchObject({ engine_id: 'onnx_local', onnx_tier: 'mobile', onnx_language_pack: 'ch' });
   expect(recognizeCalls[1]?.args?.request).toMatchObject({ engine_id: 'onnx_local', onnx_tier: 'server', onnx_language_pack: 'latin' });
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_settings' && call.args?.update))).toEqual([]);
+});
+
+test('quick switcher shows unready-engine guidance with one-click OCR settings CTA even without a cached screenshot', async ({ page }) => {
+  await nativeFixture(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+
+  const switcher = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
+  await expect(page.locator('.ocr-unready-hint')).toHaveCount(0);
+
+  await switcher.selectOption('onnx_local');
+  const hint = page.locator('.ocr-unready-hint');
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText('本地 ONNX（Rapid / Paddle）');
+  await expect(hint).toContainText('需下载模型');
+
+  await hint.getByRole('button', { name: '前往 OCR 设置', exact: true }).click();
+  await expect(page.locator('[data-settings-group="ocr"]')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('OCR capability probe failures are surfaced visibly instead of being silently swallowed', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_onnx_status: [{ error: 'Corrupt ONNX metadata on disk' }],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+
+  const alert = page.locator('.ocr-error-alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText('Corrupt ONNX metadata on disk');
+});
+
+test('superseding an in-flight OCR request cancels only the prior request_id and hotkey capture refreshes stale preferences', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_available_engines: [{
+      value: [
+        { engine_id: 'web_worker', supported: true, status: 'ready', reason: null },
+        { engine_id: 'tencent_cloud', supported: true, status: 'ready', reason: null },
+        { engine_id: 'ai_vision', supported: true, status: 'ready', reason: null },
+      ],
+    }],
+    ocr_recognize: [
+      { gate: 'req-1', value: { kind: 'result', request_id: 2, text: 'Stale first', engine_id: 'tencent_cloud', elapsed_ms: 50, confidence: 90, truncated: false, fallback_from: null } },
+      { value: { kind: 'result', request_id: 3, text: 'Fresh second', engine_id: 'ai_vision', elapsed_ms: 80, confidence: 95, truncated: false, fallback_from: null } },
+      { value: { kind: 'result', request_id: 4, text: 'After settings update', engine_id: 'tencent_cloud', elapsed_ms: 60, confidence: 99, truncated: false, fallback_from: null } },
+    ],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
+
+  const switcher = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
+  await switcher.selectOption('tencent_cloud');
+  await expect.poll(async () => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize').length)).toBe(1);
+  const firstReqId = await page.evaluate(() => (window.testNative.calls.find((call) => call.command === 'ocr_recognize')?.args?.request as { request_id: number }).request_id);
+
+  // Switch engine while first request is still in-flight: must cancel exact prior request_id, never null.
+  await switcher.selectOption('ai_vision');
+  await expect(page.getByLabel('原文', { exact: true })).toHaveValue('Fresh second');
+  const cancelCalls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_cancel'));
+  expect(cancelCalls.some((call) => call.args?.requestId === firstReqId)).toBe(true);
+  expect(cancelCalls.every((call) => call.args?.requestId !== null)).toBe(true);
+  await page.evaluate(() => window.testNative.release('req-1'));
+
+  // Edit OCR default engine in Settings, then trigger a hotkey capture directly without stale prefsRef.
+  await page.locator('.sidebar [data-page="7"]').click();
+  await page.locator('[data-settings-group="ocr"]').click();
+  const pane = page.locator('.settings-pane[data-state="active"]');
+  await pane.getByRole('combobox', { name: '默认 OCR 引擎', exact: true }).selectOption('tencent_cloud');
+  await pane.getByRole('button', { name: '保存 OCR 设置', exact: true }).click();
+
+  const settingsReadsBeforeCapture = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ocr_settings' && !call.args?.update).length);
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 4, image: img, recognize: true }), image);
+  await expect(page.getByLabel('原文', { exact: true })).toHaveValue('After settings update');
+  const settingsReadsAfterCapture = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ocr_settings' && !call.args?.update).length);
+  expect(settingsReadsAfterCapture).toBeGreaterThan(settingsReadsBeforeCapture);
+});
+
+test('screen_permission capture failure shows System Settings CTA invoking ocr_open_screen_recording_settings', async ({ page }) => {
+  await nativeFixture(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate(() => window.testNative.emit('selection-input', {
+    kind: 'failed', request: 1, code: 'screen_permission', message: 'Screen Recording permission denied',
+  }));
+
+  const card = page.locator('.translation-lookup-card');
+  await expect(card).toContainText('需要屏幕录制权限');
+  await card.getByRole('button', { name: '前往系统设置开启屏幕录制权限', exact: true }).click();
+  const opened = await page.evaluate(() =>
+    window.testNative.calls.some((call) => call.command === 'ocr_open_screen_recording_settings'));
+  expect(opened).toBe(true);
 });
 

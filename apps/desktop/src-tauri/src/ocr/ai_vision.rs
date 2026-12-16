@@ -1,8 +1,8 @@
-use std::{io::Cursor, sync::Arc, time::Instant};
+use std::{sync::Arc, time::Instant};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use image::{
-    DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage,
+    RgbaImage,
     codecs::jpeg::JpegEncoder,
     imageops::{self, FilterType},
 };
@@ -11,14 +11,15 @@ use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    llm::{
-        CancellationToken as LlmCancellationToken, LlmContentPart, LlmError, LlmMessage,
-        LlmProvider, LlmRequest, LlmResponseFormat,
-    },
+    llm::{LlmContentPart, LlmError, LlmMessage, LlmProvider, LlmRequest, LlmResponseFormat},
     selection::MAX_TEXT,
 };
 
-use super::manager::{OcrError, OcrErrorCode, OcrProvider, OcrProviderFuture, OcrProviderOutput};
+use super::{
+    built_in_ok_png,
+    manager::{OcrError, OcrErrorCode, OcrProvider, OcrProviderFuture, OcrProviderOutput},
+    rgba_to_rgb_white_bg,
+};
 
 pub const MIN_IMAGE_SIDE: u32 = 256;
 pub const MAX_IMAGE_SIDE: u32 = 4096;
@@ -121,7 +122,7 @@ pub fn encode_jpeg_data_url(
         None
     };
     let working = resized.as_ref().unwrap_or(source);
-    let rgb = rgba_to_white_backed_rgb(working);
+    let rgb = rgba_to_rgb_white_bg(working);
 
     let mut encoded = Vec::new();
     let mut encoder = JpegEncoder::new_with_quality(&mut encoded, quality);
@@ -137,70 +138,9 @@ pub fn encode_jpeg_data_url(
     ))
 }
 
-fn rgba_to_white_backed_rgb(image: &RgbaImage) -> RgbImage {
-    let (width, height) = image.dimensions();
-    let mut rgb = RgbImage::new(width, height);
-    for (x, y, pixel) in image.enumerate_pixels() {
-        let a = u16::from(pixel[3]);
-        if a == 255 {
-            rgb.put_pixel(x, y, Rgb([pixel[0], pixel[1], pixel[2]]));
-        } else {
-            let inv = 255 - a;
-            let r = ((u16::from(pixel[0]) * a + 255 * inv + 127) / 255) as u8;
-            let g = ((u16::from(pixel[1]) * a + 255 * inv + 127) / 255) as u8;
-            let b = ((u16::from(pixel[2]) * a + 255 * inv + 127) / 255) as u8;
-            rgb.put_pixel(x, y, Rgb([r, g, b]));
-        }
-    }
-    rgb
-}
-
-const GLYPH_O: [&str; 9] = [
-    ".#####.", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##", "##...##",
-    ".#####.",
-];
-
-const GLYPH_K: [&str; 9] = [
-    "##...##", "##..##.", "##.##..", "####...", "###....", "####...", "##.##..", "##..##.",
-    "##...##",
-];
-
-fn paint_glyph(image: &mut RgbaImage, glyph: &[&str; 9], origin_x: u32, origin_y: u32, scale: u32) {
-    let ink = Rgba([0, 0, 0, 255]);
-    for (row, line) in glyph.iter().enumerate() {
-        for (col, ch) in line.bytes().enumerate() {
-            if ch != b'#' {
-                continue;
-            }
-            for dy in 0..scale {
-                for dx in 0..scale {
-                    let px = origin_x + (col as u32) * scale + dx;
-                    let py = origin_y + (row as u32) * scale + dy;
-                    if px < image.width() && py < image.height() {
-                        image.put_pixel(px, py, ink);
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Generates a deterministic 64x32 PNG containing crisp bold `OK` text for end-to-end vision tests.
 pub fn vision_test_png_bytes() -> Result<Vec<u8>, OcrError> {
-    let mut image = RgbaImage::from_pixel(64, 32, Rgba([255, 255, 255, 255]));
-    paint_glyph(&mut image, &GLYPH_O, 14, 7, 2);
-    paint_glyph(&mut image, &GLYPH_K, 36, 7, 2);
-
-    let mut bytes = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(image)
-        .write_to(&mut bytes, ImageFormat::Png)
-        .map_err(|error| {
-            OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                format!("Failed to encode 64x32 OK test PNG: {error}"),
-            )
-        })?;
-    Ok(bytes.into_inner())
+    built_in_ok_png()
 }
 
 pub fn vision_test_png_data_url() -> Result<String, OcrError> {
@@ -298,14 +238,7 @@ impl OcrProvider for AiVisionOcrProvider {
                 response_format: LlmResponseFormat::Text,
             };
 
-            let llm_cancel = LlmCancellationToken::new();
-            let cancel_for_bridge = cancel.clone();
-            let llm_cancel_for_bridge = llm_cancel.clone();
-            let bridge = tokio::spawn(async move {
-                cancel_for_bridge.cancelled().await;
-                llm_cancel_for_bridge.cancel();
-            });
-
+            let llm_cancel = cancel.child_token();
             let llm_cancel_for_cb = llm_cancel.clone();
             let stream_enabled = ai_prefs.stream;
             let on_stream = self.on_stream.clone();
@@ -345,8 +278,6 @@ impl OcrProvider for AiVisionOcrProvider {
                     }
                 })
                 .await;
-
-            bridge.abort();
 
             if cancel.is_cancelled() {
                 return Err(OcrError::cancelled());
@@ -399,7 +330,7 @@ pub(crate) async fn test_vision_capability(
 
     let started = Instant::now();
     let response = provider
-        .complete(request, LlmCancellationToken::new(), &mut |_| {})
+        .complete(request, CancellationToken::new(), &mut |_| {})
         .await
         .map_err(map_llm_error)?;
 
@@ -430,6 +361,7 @@ pub(crate) async fn test_vision_capability(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::{ImageFormat, Rgba};
     use std::sync::Mutex;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

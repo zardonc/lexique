@@ -8,12 +8,37 @@ use crate::{
         CancellationToken, LlmMessage, LlmProvider, LlmRequest, LlmResponseFormat,
         openai_compatible::OpenAiCompatibleProvider,
     },
+    maintenance::MaintenanceCoordinator,
     translation_commands::{ConnectionResult, credentials},
     translation_store::{
-        ai_provider_key_state, ai_provider_slot, read_ai_provider_key, valid_profile_id,
+        CredentialStore, ai_provider_key_state, ai_provider_slot, read_ai_provider_key,
+        valid_profile_id,
     },
     vocabulary::{DatabasePath, open},
 };
+
+/// Loads `ai-providers`, acquiring a `MaintenanceCoordinator` write admission before running
+/// the one-time legacy OpenAI migration so read-only callers never mutate SQLite under `admit_reader()`.
+pub(crate) fn load_ai_providers_with_maintenance(
+    connection: &rusqlite::Connection,
+    store: &dyn CredentialStore,
+    maintenance: &MaintenanceCoordinator,
+    already_admitted_writer: bool,
+) -> Result<lexique_storage::AiProviderConfig, String> {
+    let has_legacy_key = matches!(store.read("openai_compatible"), Ok(Some(_)));
+    if lexique_storage::ai_providers_needs_migration(connection, has_legacy_key)
+        .map_err(|error| error.to_string())?
+    {
+        let _write = if already_admitted_writer {
+            None
+        } else {
+            Some(maintenance.admit()?)
+        };
+        return lexique_storage::ai_providers_with_migration(connection, has_legacy_key)
+            .map_err(|error| error.to_string());
+    }
+    lexique_storage::ai_providers(connection).map_err(|error| error.to_string())
+}
 
 #[derive(Serialize)]
 pub(crate) struct AiProviderProfileView {
@@ -101,6 +126,8 @@ pub(crate) async fn ai_provider_settings(
     } else {
         None
     };
+    let has_write_admission = admission.is_some();
+    let maintenance = maintenance.inner().clone();
     let path = DatabasePath(path.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let (_admission, _reader) = (admission, reader);
@@ -115,9 +142,12 @@ pub(crate) async fn ai_provider_settings(
                 .map_err(|error| error.to_string())?;
             config
         } else {
-            let has_legacy_key = matches!(store.read("openai_compatible"), Ok(Some(_)));
-            lexique_storage::ai_providers_with_migration(&connection, has_legacy_key)
-                .map_err(|error| error.to_string())?
+            load_ai_providers_with_maintenance(
+                &connection,
+                store.as_ref(),
+                &maintenance,
+                has_write_admission,
+            )?
         };
         let profiles = loaded
             .profiles
@@ -154,7 +184,7 @@ pub(crate) async fn ai_provider_clear_key(
         let store = credentials(&path)?;
         store.clear(&slot)?;
         if profile_id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID {
-            let _ = store.clear("openai_compatible");
+            store.clear("openai_compatible")?;
         }
         Ok(())
     })
@@ -217,4 +247,70 @@ pub(crate) async fn ai_provider_test_text(
         host,
         elapsed_ms: started.elapsed().as_millis() as u64,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+
+    struct EmptyStore;
+    impl CredentialStore for EmptyStore {
+        fn read(&self, _: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn migration_requires_write_admission_while_already_migrated_reads_stay_read_only() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let legacy: lexique_storage::TranslationPreferences =
+            serde_json::from_value(serde_json::json!({
+                "active_provider": "openai_compatible",
+                "source_language": "auto",
+                "target_language": "zh-CN",
+                "deepl": { "tier": "free" },
+                "openai_compatible": {
+                    "base_url": "https://legacy.example/v1",
+                    "model": "gpt-4o-mini"
+                }
+            }))
+            .unwrap();
+        lexique_storage::set_translation_preferences(&connection, &legacy).unwrap();
+
+        let maintenance = MaintenanceCoordinator::default();
+        let cancelled = AtomicBool::new(false);
+        let guard = maintenance.begin(&cancelled).unwrap();
+
+        // While maintenance is active, migration must refuse with maintenance_busy instead of writing under admit_reader.
+        let err = load_ai_providers_with_maintenance(&connection, &EmptyStore, &maintenance, false)
+            .unwrap_err();
+        assert!(err.contains("maintenance_busy"), "unexpected error: {err}");
+        drop(guard);
+
+        // Once maintenance finishes, migration acquires write admission and succeeds.
+        let migrated =
+            load_ai_providers_with_maintenance(&connection, &EmptyStore, &maintenance, false)
+                .unwrap();
+        assert_eq!(migrated.profiles.len(), 1);
+        assert_eq!(
+            migrated.profiles[0].id,
+            lexique_storage::DEFAULT_MIGRATED_PROFILE_ID
+        );
+
+        // Subsequent reads no longer need write admission and succeed even while maintenance writers are paused.
+        let guard = maintenance.begin(&cancelled).unwrap();
+        let loaded =
+            load_ai_providers_with_maintenance(&connection, &EmptyStore, &maintenance, false)
+                .unwrap();
+        assert_eq!(loaded, migrated);
+        drop(guard);
+    }
 }

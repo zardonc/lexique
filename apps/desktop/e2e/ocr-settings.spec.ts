@@ -245,3 +245,41 @@ test('Settings AI Vision section distinguishes local vs remote privacy, saves op
     },
   });
 });
+
+test('Settings tab switch refreshes AI profiles in OCR and clears secret drafts on both OCR and Services tabs', async ({ page }) => {
+  await nativeFixture(page);
+  await page.goto('/');
+
+  // 1. Visit OCR tab first (no AI profiles yet), and type unsaved Tencent secrets.
+  await openSettings(page, 'ocr');
+  const ocrPane = page.locator('.settings-pane[data-state="active"]');
+  const aiSelect = ocrPane.locator('.ocr-ai-vision-settings').getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true });
+  await expect(aiSelect.locator('option')).toHaveCount(1);
+  await ocrPane.locator('.ocr-tencent-settings').getByLabel('SecretId', { exact: true }).fill('unsaved-secret-id');
+  await ocrPane.locator('.ocr-tencent-settings').getByLabel('SecretKey', { exact: true }).fill('unsaved-secret-key');
+
+  // 2. Switch to AI & Services, create and save a new AI profile, and leave an unsaved draft API key.
+  await openSettings(page, 'services');
+  const servicesPane = page.locator('.settings-pane[data-state="active"]');
+  await servicesPane.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const profileCard = servicesPane.locator('[data-testid="ai-provider-profiles"] fieldset').first();
+  await profileCard.getByLabel('配置名称').fill('Fresh VLM');
+  await profileCard.getByLabel('服务地址 (Base URL)').fill('http://localhost:11434/v1');
+  await profileCard.getByLabel('默认模型').fill('qwen2.5-vl');
+  await profileCard.getByRole('button', { name: '保存配置', exact: true }).click();
+  await profileCard.getByLabel('替换 API 密钥').fill('unsaved-ai-draft-key');
+  await servicesPane.getByRole('group', { name: 'DeepL', exact: true }).getByLabel('替换 API 密钥').fill('unsaved-deepl-draft-key');
+
+  // 3. Switch back to OCR: AI profile list must refresh with "Fresh VLM" and Tencent secret drafts must be cleared.
+  await openSettings(page, 'ocr');
+  const activeOcrPane = page.locator('.settings-pane[data-state="active"]');
+  await expect(activeOcrPane.locator('.ocr-ai-vision-settings').getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true }).locator('option', { hasText: 'Fresh VLM' })).toHaveCount(1);
+  await expect(activeOcrPane.locator('.ocr-tencent-settings').getByLabel('SecretId', { exact: true })).toHaveValue('');
+  await expect(activeOcrPane.locator('.ocr-tencent-settings').getByLabel('SecretKey', { exact: true })).toHaveValue('');
+
+  // 4. Switch back to Services: both AI Profile and DeepL secret draft inputs must be cleared.
+  await openSettings(page, 'services');
+  const activeServicesPane = page.locator('.settings-pane[data-state="active"]');
+  await expect(activeServicesPane.locator('[data-testid="ai-provider-profiles"] fieldset').first().getByLabel('替换 API 密钥')).toHaveValue('');
+  await expect(activeServicesPane.getByRole('group', { name: 'DeepL', exact: true }).getByLabel('替换 API 密钥')).toHaveValue('');
+});

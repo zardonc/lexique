@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 
-use image::{Rgb, RgbImage, RgbaImage, imageops::FilterType};
+pub use super::rgba_to_rgb_white_bg;
+use image::{Rgb, RgbImage, imageops::FilterType};
 
 const DET_MEAN_BGR: [f32; 3] = [0.485, 0.456, 0.406];
 const DET_STD_BGR: [f32; 3] = [0.229, 0.224, 0.225];
@@ -103,21 +104,6 @@ impl CtcCharset {
     pub fn get(&self, index: usize) -> Option<&str> {
         self.tokens.get(index).map(String::as_str)
     }
-}
-
-pub fn rgba_to_rgb_white_bg(image: &RgbaImage) -> RgbImage {
-    let (width, height) = image.dimensions();
-    let mut rgb = RgbImage::new(width, height);
-    for (x, y, pixel) in image.enumerate_pixels() {
-        let [r, g, b, a] = pixel.0;
-        let alpha = u16::from(a);
-        let inv = 255 - alpha;
-        let out_r = ((u16::from(r) * alpha + 255 * inv) / 255) as u8;
-        let out_g = ((u16::from(g) * alpha + 255 * inv) / 255) as u8;
-        let out_b = ((u16::from(b) * alpha + 255 * inv) / 255) as u8;
-        rgb.put_pixel(x, y, Rgb([out_r, out_g, out_b]));
-    }
-    rgb
 }
 
 fn edge_median_rgb(image: &RgbImage) -> Rgb<u8> {

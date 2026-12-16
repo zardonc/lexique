@@ -32,8 +32,8 @@ export function SettingsShell({ runtime, locale, text, preferences, backup, sync
     <><DictionarySettings runtime={runtime} locale={locale} /><CefrSettingsPanel runtime={runtime} locale={locale} /><DictionaryResources runtime={runtime} locale={locale} /></>,
     <SpeechSettings runtime={runtime} locale={locale} />, <ReviewSettingsPanel runtime={runtime} locale={locale} />,
     <><SelectionSettings runtime={runtime} locale={locale} /><SelectionSettings runtime={runtime} locale={locale} ocr /></>,
-    <OcrSettingsPanel runtime={runtime} locale={locale} />,
-    <TranslationSettingsPanel runtime={runtime} locale={locale} />, backup, sync];
+    <OcrSettingsPanel runtime={runtime} locale={locale} active={visible && group === 'ocr'} />,
+    <TranslationSettingsPanel runtime={runtime} locale={locale} active={visible && group === 'services'} />, backup, sync];
   return <Tabs className={visible ? 'settings-layout' : undefined} value={group} onValueChange={changeGroup} orientation="vertical">
     <TabsList hidden={!visible} className="settings-menu" aria-label={text.modules[7]}>{groups.map((value, index) =>
       <TabsTrigger key={value} value={value} disabled={disabled} data-settings-group={value}>{value === 'sync' ? syncMessages[locale].title : text.settingsGroups[index]}</TabsTrigger>)}</TabsList>

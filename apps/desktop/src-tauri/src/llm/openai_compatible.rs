@@ -122,9 +122,48 @@ fn serialize_message(message: &LlmMessage) -> serde_json::Value {
     serde_json::json!({ "role": role, "content": parts })
 }
 
+/// Strips zero or more leading `<think>...</think>` blocks (and any whitespace between/after them)
+/// from a streaming buffer.
+///
+/// Returns `Ok(true)` once `pending` is ready to advance past leading thinking blocks,
+/// `Ok(false)` when more streamed bytes are needed before deciding, or
+/// `Err(LlmError::InvalidResponse)` if the stream finishes with an unclosed `<think>` tag.
+pub(crate) fn strip_leading_think_blocks(
+    pending: &mut String,
+    skipping_ws: &mut bool,
+    finished: bool,
+) -> Result<bool, LlmError> {
+    loop {
+        if *skipping_ws {
+            let start = pending.len() - pending.trim_start().len();
+            pending.drain(..start);
+            if pending.is_empty() && !finished {
+                return Ok(false);
+            }
+            *skipping_ws = false;
+        }
+        let trimmed = pending.trim_start();
+        if trimmed.starts_with("<think>") {
+            if let Some(end) = pending.find("</think>") {
+                pending.drain(..end + "</think>".len());
+                *skipping_ws = true;
+            } else if finished {
+                return Err(LlmError::InvalidResponse);
+            } else {
+                return Ok(false);
+            }
+        } else if "<think>".starts_with(trimmed) && !finished {
+            return Ok(false);
+        } else {
+            return Ok(true);
+        }
+    }
+}
+
 struct ThinkStripper {
     pending: String,
-    stage: u8,
+    skipping_ws: bool,
+    done_prefix: bool,
     output_chars: usize,
 }
 
@@ -132,7 +171,8 @@ impl ThinkStripper {
     fn new() -> Self {
         Self {
             pending: String::new(),
-            stage: 0,
+            skipping_ws: false,
+            done_prefix: false,
             output_chars: 0,
         }
     }
@@ -147,32 +187,11 @@ impl ThinkStripper {
     }
 
     fn drain(&mut self, finished: bool) -> Result<String, LlmError> {
-        while matches!(self.stage, 0 | 1) {
-            if self.stage == 0 {
-                let trimmed = self.pending.trim_start();
-                if trimmed.starts_with("<think>") {
-                    if let Some(end) = self.pending.find("</think>") {
-                        self.pending.drain(..end + "</think>".len());
-                        self.stage = 1;
-                    } else if finished {
-                        return Err(LlmError::InvalidResponse);
-                    } else {
-                        return Ok(String::new());
-                    }
-                } else if "<think>".starts_with(trimmed) && !finished {
-                    return Ok(String::new());
-                } else {
-                    self.stage = 2;
-                }
+        if !self.done_prefix {
+            if !strip_leading_think_blocks(&mut self.pending, &mut self.skipping_ws, finished)? {
+                return Ok(String::new());
             }
-            if self.stage == 1 {
-                let start = self.pending.len() - self.pending.trim_start().len();
-                self.pending.drain(..start);
-                if self.pending.is_empty() && !finished {
-                    return Ok(String::new());
-                }
-                self.stage = 0;
-            }
+            self.done_prefix = true;
         }
         let emitted = std::mem::take(&mut self.pending);
         self.output_chars += emitted.chars().count();
