@@ -164,8 +164,12 @@ function useOnnxModelState(runtime: RuntimeAdapter, failurePrefix: string) {
     });
     void runtime.onOcrModelProgress((event) => {
       if (active) setProgressMap((prev) => ({ ...prev, [event.item_id]: event }));
+    }, (cause) => {
+      if (active) setError(`${failurePrefix}${parseOcrError(cause).message}`);
     }).then((dispose) => {
       if (active) unlisten = dispose; else dispose();
+    }).catch((cause: unknown) => {
+      if (active) setError(`${failurePrefix}${parseOcrError(cause).message}`);
     });
     return () => { active = false; unlisten?.(); };
   }, [runtime, failurePrefix]);

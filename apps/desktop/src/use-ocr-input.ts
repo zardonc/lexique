@@ -247,14 +247,14 @@ function applyCompletedState(
 
 function subscribeOcrStream(
   runtime: RuntimeAdapter,
-  options: { readonly identity: number; readonly requestRef: { readonly current: number }; readonly edit: (value: string) => void },
+  options: { readonly identity: number; readonly requestRef: { readonly current: number }; readonly edit: (value: string) => void; readonly failed: (cause: unknown) => void },
 ) {
   let streamed = '';
   return runtime.listenOcrStream((event) => {
     if (options.identity !== options.requestRef.current || event.request_id !== options.identity) return;
     streamed = appendStreamed(streamed, event.delta);
     if (streamed) options.edit(streamed);
-  });
+  }, options.failed);
 }
 
 function useOcrOverrides() {
@@ -316,7 +316,9 @@ function useOcrRunner(
     setState({ ...initialState, image: params.targetImage, busy: true });
     let unlisten: (() => void) | undefined;
     try {
-      unlisten = await subscribeOcrStream(runtime, { identity, requestRef, edit });
+      unlisten = await subscribeOcrStream(runtime, { identity, requestRef, edit, failed: (cause) => {
+        if (identity === requestRef.current) { stop(); setState((current) => applyErrorState(current, cause)); }
+      } });
       if (identity === requestRef.current) await executeForRequest(identity, params);
     } catch (cause: unknown) {
       if (identity === requestRef.current) setState((current) => applyErrorState(current, cause));

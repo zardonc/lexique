@@ -41,4 +41,4 @@
 ## 当前验证状态与边界
 
 - 已完成：上游版本/提交固定、SHA-256 与体积登记、`ppocrv5_latin_dict.txt` 法语重音核验、MIT / Apache-2.0 完整许可文本归档，以及确定性 ZIP 打包与 `manifest.json` 校验脚本单测。
-- 待后续工单完成：应用内下载/断点续传/本地 ZIP 导入管理器（#269）、`ort` 动态加载纯 Rust 推理引擎（#270）及 Windows/macOS 原生实机推理验收（#271）。
+- 应用内下载、断点续传和本地 ZIP 导入管理器（#269）及 `ort` 动态加载纯 Rust 推理引擎（#270）已实现；Windows/macOS 原生实机推理验收状态见 [#271 验证记录](../../docs/evidence/issue-271/README.md)。

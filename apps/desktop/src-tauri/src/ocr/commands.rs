@@ -112,32 +112,35 @@ struct ResolvedAiVisionTarget {
     host: String,
 }
 
-fn ensure_not_cancelled(
-    manager: &OcrManager,
-    request_id: u64,
-    token: &CancellationToken,
-) -> Result<(), OcrError> {
-    if token.is_cancelled() || !manager.is_active(request_id) {
-        return Err(OcrError::cancelled());
+struct RecognitionContext<'a> {
+    manager: &'a OcrManager,
+    preferences: &'a OcrPreferences,
+    request: &'a OcrRecognizeRequest,
+    token: &'a CancellationToken,
+    image: &'a RgbaImage,
+}
+
+impl RecognitionContext<'_> {
+    fn ensure_active(&self) -> Result<(), OcrError> {
+        if self.token.is_cancelled() || !self.manager.is_active(self.request.request_id) {
+            return Err(OcrError::cancelled());
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 async fn prepare_web_worker_payload(
-    manager: &OcrManager,
-    preferences: &OcrPreferences,
-    request_id: u64,
-    token: &CancellationToken,
-    image: RgbaImage,
+    context: &RecognitionContext<'_>,
     fallback_from: Option<OcrFallbackInfo>,
 ) -> Result<OcrRecognizeResponse, OcrError> {
-    ensure_not_cancelled(manager, request_id, token)?;
+    context.ensure_active()?;
     let options = PreprocessOptions {
-        upscale_small_images: preferences.web_worker.upscale_small_images,
-        auto_invert_dark: preferences.web_worker.auto_invert_dark,
-        adaptive_threshold: preferences.web_worker.adaptive_threshold,
+        upscale_small_images: context.preferences.web_worker.upscale_small_images,
+        auto_invert_dark: context.preferences.web_worker.auto_invert_dark,
+        adaptive_threshold: context.preferences.web_worker.adaptive_threshold,
         ..PreprocessOptions::default()
     };
+    let image = context.image.clone();
     let preprocessed = tauri::async_runtime::spawn_blocking(move || {
         let processed = preprocess_for_web_worker(&image, &options);
         encode(processed, MAX_SIDE, MAX_BYTES)
@@ -146,57 +149,45 @@ async fn prepare_web_worker_payload(
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.message))?;
 
-    ensure_not_cancelled(manager, request_id, token)?;
+    context.ensure_active()?;
     Ok(OcrRecognizeResponse::WebWorkerPayload {
-        request_id,
+        request_id: context.request.request_id,
         image: preprocessed,
         fallback_from,
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn try_offline_fallback(
-    manager: &OcrManager,
-    preferences: &OcrPreferences,
-    request_id: u64,
-    token: &CancellationToken,
+    context: &RecognitionContext<'_>,
     failed_engine: OcrEngineId,
     primary_error: OcrError,
-    image: RgbaImage,
     platform_default: OcrEngineId,
 ) -> Result<OcrRecognizeResponse, OcrError> {
-    ensure_not_cancelled(manager, request_id, token)?;
+    context.ensure_active()?;
     if let Some((target, fallback_info)) = resolve_offline_fallback(
         failed_engine,
         primary_error.code,
-        preferences.auto_fallback_to_local,
+        context.preferences.auto_fallback_to_local,
         platform_default,
     ) {
         match target {
             OcrEngineId::WebWorker => {
-                return prepare_web_worker_payload(
-                    manager,
-                    preferences,
-                    request_id,
-                    token,
-                    image,
-                    Some(fallback_info),
-                )
-                .await;
+                return prepare_web_worker_payload(context, Some(fallback_info)).await;
             }
             OcrEngineId::AppleVision => {
                 let provider = apple_vision::AppleVisionProvider;
                 let postprocess_options = PostprocessOptions {
-                    merge_line_breaks: preferences.merge_line_breaks,
+                    merge_line_breaks: context.preferences.merge_line_breaks,
                     ..PostprocessOptions::default()
                 };
-                let mut result = manager
+                let mut result = context
+                    .manager
                     .recognize_with_token(
                         &provider,
-                        request_id,
-                        token.clone(),
-                        &image,
-                        preferences,
+                        context.request.request_id,
+                        context.token.clone(),
+                        context.image,
+                        context.preferences,
                         postprocess_options,
                     )
                     .await?;
@@ -352,25 +343,20 @@ fn resolve_ai_vision_target(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn run_ai_vision(
     app: &tauri::AppHandle,
     path: &DatabasePath,
     maintenance: &MaintenanceCoordinator,
-    manager: &OcrManager,
-    preferences: &OcrPreferences,
-    request: &OcrRecognizeRequest,
-    token: &CancellationToken,
-    image: &RgbaImage,
+    context: &RecognitionContext<'_>,
 ) -> Result<OcrResult, OcrError> {
-    ensure_not_cancelled(manager, request.request_id, token)?;
+    context.ensure_active()?;
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
     let maintenance = maintenance.clone();
     let db_path = DatabasePath(path.0.clone());
-    let profile_id = preferences.ai_vision.profile_id.clone();
-    let model_override = preferences.ai_vision.model_override.clone();
+    let profile_id = context.preferences.ai_vision.profile_id.clone();
+    let model_override = context.preferences.ai_vision.model_override.clone();
     let target = tauri::async_runtime::spawn_blocking(move || {
         let _reader = reader;
         let connection = crate::vocabulary::open(&db_path)
@@ -388,15 +374,15 @@ async fn run_ai_vision(
     .await
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
 
-    ensure_not_cancelled(manager, request.request_id, token)?;
+    context.ensure_active()?;
 
     let timeout = Duration::from_secs(u64::from(
-        preferences.ai_vision.timeout_seconds.clamp(1, 180),
+        context.preferences.ai_vision.timeout_seconds.clamp(1, 180),
     ));
     let llm = Arc::new(
         OpenAiCompatibleProvider::new(target.base_url, target.api_key).with_timeout(timeout),
     );
-    let req_id = request.request_id;
+    let req_id = context.request.request_id;
     let app_for_stream = app.clone();
     let on_stream = Arc::new(move |delta: &str, truncated: bool| {
         if app_for_stream.state::<OcrManager>().is_active(req_id) {
@@ -412,24 +398,30 @@ async fn run_ai_vision(
         }
     });
 
-    let effective_preset = request
+    let effective_preset = context
+        .request
         .ai_vision_preset
-        .unwrap_or(preferences.ai_vision.preset);
+        .unwrap_or(context.preferences.ai_vision.preset);
     let postprocess_options = PostprocessOptions {
-        merge_line_breaks: preferences.merge_line_breaks
+        merge_line_breaks: context.preferences.merge_line_breaks
             && !preserves_markdown_layout(effective_preset),
         ..PostprocessOptions::default()
     };
-    let provider =
-        AiVisionOcrProvider::new(llm, target.model, request.ai_vision_preset, Some(on_stream));
+    let provider = AiVisionOcrProvider::new(
+        llm,
+        target.model,
+        context.request.ai_vision_preset,
+        Some(on_stream),
+    );
 
-    manager
+    context
+        .manager
         .recognize_with_token(
             &provider,
-            request.request_id,
-            token.clone(),
-            image,
-            preferences,
+            context.request.request_id,
+            context.token.clone(),
+            context.image,
+            context.preferences,
             postprocess_options,
         )
         .await
@@ -438,13 +430,9 @@ async fn run_ai_vision(
 async fn run_tencent_cloud(
     path: &DatabasePath,
     maintenance: &MaintenanceCoordinator,
-    manager: &OcrManager,
-    preferences: &OcrPreferences,
-    request_id: u64,
-    token: &CancellationToken,
-    image: &RgbaImage,
+    context: &RecognitionContext<'_>,
 ) -> Result<OcrResult, OcrError> {
-    ensure_not_cancelled(manager, request_id, token)?;
+    context.ensure_active()?;
     let reader = maintenance
         .admit_reader()
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
@@ -470,18 +458,19 @@ async fn run_tencent_cloud(
     .await
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))??;
 
-    ensure_not_cancelled(manager, request_id, token)?;
+    context.ensure_active()?;
 
     let provider = TencentCloudProvider::new(creds);
-    manager
+    context
+        .manager
         .recognize_with_token(
             &provider,
-            request_id,
-            token.clone(),
-            image,
-            preferences,
+            context.request.request_id,
+            context.token.clone(),
+            context.image,
+            context.preferences,
             PostprocessOptions {
-                merge_line_breaks: preferences.merge_line_breaks,
+                merge_line_breaks: context.preferences.merge_line_breaks,
                 ..PostprocessOptions::default()
             },
         )
@@ -490,23 +479,23 @@ async fn run_tencent_cloud(
 
 async fn run_onnx_local(
     path: &DatabasePath,
-    manager: &OcrManager,
     onnx_runtime: &Arc<OnnxLocalRuntime>,
-    preferences: &OcrPreferences,
-    request: &OcrRecognizeRequest,
-    token: &CancellationToken,
-    image: &RgbaImage,
+    context: &RecognitionContext<'_>,
 ) -> Result<OcrResult, OcrError> {
-    ensure_not_cancelled(manager, request.request_id, token)?;
-    let effective_preferences =
-        apply_onnx_overrides(preferences, request.onnx_tier, request.onnx_language_pack);
+    context.ensure_active()?;
+    let effective_preferences = apply_onnx_overrides(
+        context.preferences,
+        context.request.onnx_tier,
+        context.request.onnx_language_pack,
+    );
     let provider = OnnxLocalProvider::new(path.0.clone(), Arc::clone(onnx_runtime));
-    manager
+    context
+        .manager
         .recognize_with_token(
             &provider,
-            request.request_id,
-            token.clone(),
-            image,
+            context.request.request_id,
+            context.token.clone(),
+            context.image,
             &effective_preferences,
             PostprocessOptions {
                 merge_line_breaks: effective_preferences.merge_line_breaks,
@@ -805,7 +794,9 @@ async fn ocr_recognize_inner(
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?
     .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
 
-    ensure_not_cancelled(manager, request.request_id, token)?;
+    if token.is_cancelled() || !manager.is_active(request.request_id) {
+        return Err(OcrError::cancelled());
+    }
 
     let (_, image) = manager.cached_screenshot().ok_or_else(|| {
         OcrError::new(
@@ -814,6 +805,13 @@ async fn ocr_recognize_inner(
         )
     })?;
 
+    let context = RecognitionContext {
+        manager,
+        preferences: &preferences,
+        request: &request,
+        token,
+        image: &image,
+    };
     let engine_id = request.engine_id.unwrap_or(preferences.active_engine);
     if engine_id != OcrEngineId::OnnxLocal {
         onnx_runtime.schedule_switch_unload(SWITCH_UNLOAD_DELAY);
@@ -821,15 +819,7 @@ async fn ocr_recognize_inner(
 
     let primary_result = match engine_id {
         OcrEngineId::WebWorker => {
-            return prepare_web_worker_payload(
-                manager,
-                &preferences,
-                request.request_id,
-                token,
-                image,
-                None,
-            )
-            .await;
+            return prepare_web_worker_payload(&context, None).await;
         }
         OcrEngineId::AppleVision => {
             let provider = apple_vision::AppleVisionProvider;
@@ -849,53 +839,24 @@ async fn ocr_recognize_inner(
                 .await
                 .map(OcrRecognizeResponse::Result);
         }
-        OcrEngineId::OnnxLocal => run_onnx_local(
-            path,
-            manager,
-            onnx_runtime,
-            &preferences,
-            &request,
-            token,
-            &image,
-        )
-        .await
-        .map(OcrRecognizeResponse::Result),
-        OcrEngineId::AiVision => run_ai_vision(
-            app,
-            path,
-            maintenance,
-            manager,
-            &preferences,
-            &request,
-            token,
-            &image,
-        )
-        .await
-        .map(OcrRecognizeResponse::Result),
-        OcrEngineId::TencentCloud => run_tencent_cloud(
-            path,
-            maintenance,
-            manager,
-            &preferences,
-            request.request_id,
-            token,
-            &image,
-        )
-        .await
-        .map(OcrRecognizeResponse::Result),
+        OcrEngineId::OnnxLocal => run_onnx_local(path, onnx_runtime, &context)
+            .await
+            .map(OcrRecognizeResponse::Result),
+        OcrEngineId::AiVision => run_ai_vision(app, path, maintenance, &context)
+            .await
+            .map(OcrRecognizeResponse::Result),
+        OcrEngineId::TencentCloud => run_tencent_cloud(path, maintenance, &context)
+            .await
+            .map(OcrRecognizeResponse::Result),
     };
 
     match primary_result {
         Ok(response) => Ok(response),
         Err(primary_error) => {
             try_offline_fallback(
-                manager,
-                &preferences,
-                request.request_id,
-                token,
+                &context,
                 engine_id,
                 primary_error,
-                image,
                 OcrEngineId::platform_default(),
             )
             .await
@@ -1253,16 +1214,18 @@ mod tests {
         let default_prefs = OcrPreferences::default();
         let token_1 = manager.begin_recognition(1);
         let err = try_offline_fallback(
-            &manager,
-            &default_prefs,
-            1,
-            &token_1,
+            &RecognitionContext {
+                manager: &manager,
+                preferences: &default_prefs,
+                request: &test_request(1),
+                token: &token_1,
+                image: &image,
+            },
             OcrEngineId::OnnxLocal,
             OcrError::new(
                 OcrErrorCode::ModelMissing,
                 "Local ONNX OCR engine is not installed",
             ),
-            image.clone(),
             OcrEngineId::WebWorker,
         )
         .await
@@ -1275,16 +1238,18 @@ mod tests {
         opt_in_prefs.auto_fallback_to_local = true;
         let token_2 = manager.begin_recognition(2);
         let response = try_offline_fallback(
-            &manager,
-            &opt_in_prefs,
-            2,
-            &token_2,
+            &RecognitionContext {
+                manager: &manager,
+                preferences: &opt_in_prefs,
+                request: &test_request(2),
+                token: &token_2,
+                image: &image,
+            },
             OcrEngineId::OnnxLocal,
             OcrError::new(
                 OcrErrorCode::ModelMissing,
                 "Local ONNX OCR engine is not installed",
             ),
-            image.clone(),
             OcrEngineId::WebWorker,
         )
         .await
@@ -1336,9 +1301,18 @@ mod tests {
         assert!(manager.cancel(Some(10)));
         assert!(token_10.is_cancelled());
 
-        let err = prepare_web_worker_payload(&manager, &prefs, 10, &token_10, image.clone(), None)
-            .await
-            .unwrap_err();
+        let err = prepare_web_worker_payload(
+            &RecognitionContext {
+                manager: &manager,
+                preferences: &prefs,
+                request: &test_request(10),
+                token: &token_10,
+                image: &image,
+            },
+            None,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(err.code, OcrErrorCode::Cancelled);
 
         // Request 11 registers its token, then request 12 supersedes it during async prep.
@@ -1349,9 +1323,18 @@ mod tests {
         assert!(manager.is_active(12));
 
         // Request 11 must abort cleanly without interrupting or overwriting request 12.
-        let err = prepare_web_worker_payload(&manager, &prefs, 11, &token_11, image.clone(), None)
-            .await
-            .unwrap_err();
+        let err = prepare_web_worker_payload(
+            &RecognitionContext {
+                manager: &manager,
+                preferences: &prefs,
+                request: &test_request(11),
+                token: &token_11,
+                image: &image,
+            },
+            None,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(err.code, OcrErrorCode::Cancelled);
         manager.finish_recognition(11);
         assert!(manager.is_active(12));
@@ -1361,18 +1344,30 @@ mod tests {
         let mut opt_in_prefs = OcrPreferences::default();
         opt_in_prefs.auto_fallback_to_local = true;
         let err = try_offline_fallback(
-            &manager,
-            &opt_in_prefs,
-            11,
-            &token_11,
+            &RecognitionContext {
+                manager: &manager,
+                preferences: &opt_in_prefs,
+                request: &test_request(11),
+                token: &token_11,
+                image: &image,
+            },
             OcrEngineId::AiVision,
             OcrError::new(OcrErrorCode::NetworkError, "offline"),
-            image,
             OcrEngineId::WebWorker,
         )
         .await
         .unwrap_err();
         assert_eq!(err.code, OcrErrorCode::Cancelled);
         assert!(manager.is_active(12));
+    }
+
+    fn test_request(request_id: u64) -> OcrRecognizeRequest {
+        OcrRecognizeRequest {
+            request_id,
+            engine_id: None,
+            ai_vision_preset: None,
+            onnx_tier: None,
+            onnx_language_pack: None,
+        }
     }
 }

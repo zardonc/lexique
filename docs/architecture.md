@@ -10,7 +10,7 @@
 - **统一 OCR 管线（`ocr/`）**：沿用既有 `selection-input` 通道与单调递增 `request_id`，绑定独立
   `tokio_util::sync::CancellationToken` 防止过期响应覆写；在 Rust 内存中缓存最多 1 份最近框选的
   原始物理像素 `RgbaImage`（沿用 `4096×4096`／`16 MiB` 上限，不落盘、不写库或日志，在新截屏、
-  取消、清空、离开翻译页、系统取词覆盖或退出时立即释放），支撑翻译页轻量引擎／预设快捷下拉一键
+  取消、清空、离开翻译页、系统取词覆盖或应用请求关闭时立即释放），支撑翻译页轻量引擎／预设快捷下拉一键
   重识别而不改写全局默认引擎。提供 5 种引擎：
   1. `web_worker`（Windows 默认／macOS 离线兜底）：Rust 预处理（小图 2× 放大、20 px 留白、
      暗色自动反色、灰度／可选二值化）+ 常驻懒加载 Tesseract.js 7.0.0 Worker + 随包 `fra`／`eng`
@@ -21,9 +21,13 @@
   3. `onnx_local`（双平台可选离线）：`ort`（`load-dynamic`）从 `Lexique-data/resources/ocr/runtime/<ver>/`
      动态加载 CPU `onnxruntime`（默认物理核数一半上限 4，预留 `execution_provider` 位），以纯 Rust
      DBNet／可选 `cls`／CRNN CTC 管线支持 RapidOCR（mobile）与 PaddleOCR（server）的 `latin`／`ch`
-     模型包；`model_manager.rs` 复用 `cap-std`（`FollowSymlinks::No`）与资源锁管理版本化目录、
+     模型包；`model_manager.rs` 保持共享类型与公开入口，`model_manager/` 内的 `manifest`、`download`、
+     `archive`、`state` 分别负责清单与版本准入、传输、归档校验和本机安装状态，复用 `cap-std`（`FollowSymlinks::No`）与资源锁管理版本化目录、
      显式触发 `manifest.json`（ETag 缓存、零启动静默联网）、主／镜像源回退、HTTP `Range` 断点续传、
-     SHA-256／路径穿越／符号链接校验、`active_version` 原子切换与原生本地 ZIP 导入；
+     SHA-256／路径穿越／符号链接校验、`active_version` 原子切换与原生本地 ZIP 导入。清单与条目的
+     `min_app_version` 按 SemVer 校验；不兼容条目不显示可用更新或下载，下载与导入在安装前拒绝不兼容版本；
+     安装目录保存有效最低应用版本，离线就绪探测和加载同样校验。ZIP 导入按校验通过的清单或固定资源元数据
+     判断版本，缓存中的较新条目不阻止导入兼容的固定版资源；
   4. `tencent_cloud`：纯 Rust TC3-HMAC-SHA256 v3 签名调用 `GeneralBasicOCR`／`GeneralAccurateOCR`，
      JPEG 有界压缩（`< 2 MiB` Base64）与内置 64×32 `OK` PNG 测试；
   5. `ai_vision`：通过共享 `LlmProvider` 发送多模态请求，支持 4 项预设（纯文本／结构化 Markdown／

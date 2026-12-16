@@ -195,6 +195,12 @@ pub fn run() {
                     window.app_handle(),
                     "[native-lifecycle] Window CloseRequested",
                 );
+                let app = window.app_handle();
+                cancel_ocr_work(
+                    app.try_state::<ocr::manager::OcrManager>().as_deref(),
+                    app.try_state::<ocr::model_manager::OcrModelDownloads>()
+                        .as_deref(),
+                );
                 api.prevent_close();
                 startup::coordinate_close(window.app_handle().clone(), "window close");
             }
@@ -316,14 +322,17 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Lexique could not start; check native initialization errors")
         .run(|app, event| {
+            if matches!(
+                event,
+                tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
+            ) {
+                cancel_ocr_work(
+                    app.try_state::<ocr::manager::OcrManager>().as_deref(),
+                    app.try_state::<ocr::model_manager::OcrModelDownloads>()
+                        .as_deref(),
+                );
+            }
             if matches!(event, tauri::RunEvent::Exit) {
-                if let Some(downloads) = app.try_state::<ocr::model_manager::OcrModelDownloads>() {
-                    downloads.cancel(None);
-                }
-                if let Some(manager) = app.try_state::<ocr::manager::OcrManager>() {
-                    manager.release_onnx_session();
-                    manager.clear_cache();
-                }
                 sync_runtime::stop_app(app);
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
@@ -335,6 +344,50 @@ pub fn run() {
                 }
             }
         });
+}
+
+fn cancel_ocr_work(
+    manager: Option<&ocr::manager::OcrManager>,
+    downloads: Option<&ocr::model_manager::OcrModelDownloads>,
+) {
+    if let Some(downloads) = downloads {
+        downloads.cancel(None);
+    }
+    if let Some(manager) = manager {
+        manager.release_onnx_session();
+        manager.clear_cache();
+    }
+}
+
+#[cfg(test)]
+mod ocr_shutdown_tests {
+    use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    #[test]
+    fn close_cancels_tokens_before_releasing_resources() {
+        let manager = ocr::manager::OcrManager::default();
+        let downloads = ocr::model_manager::OcrModelDownloads::default();
+        manager.cache_screenshot(1, image::RgbaImage::new(24, 12));
+        let recognition = manager.begin_recognition(1);
+        let download = downloads.begin("rapidocr-latin-mobile").unwrap();
+        let released = Arc::new(AtomicBool::new(false));
+        let observed = Arc::clone(&released);
+        let token = recognition.clone();
+        manager.set_onnx_release_hook(move || {
+            assert!(token.is_cancelled());
+            observed.store(true, Ordering::SeqCst);
+        });
+        cancel_ocr_work(Some(&manager), Some(&downloads));
+        assert!(recognition.is_cancelled());
+        assert!(download.is_cancelled());
+        assert!(released.load(Ordering::SeqCst));
+        assert!(!manager.has_cached_screenshot());
+        cancel_ocr_work(None, None);
+    }
 }
 
 fn initialize_learning(app: &tauri::AppHandle, database: &DatabasePath) -> Result<(), String> {

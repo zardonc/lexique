@@ -10,8 +10,6 @@ type RecognizeMessage = {
   readonly psm: '6' | '7';
 };
 
-type WorkerMessage = RecognizeMessage | { readonly kind: 'terminate' };
-
 let engine: Awaited<ReturnType<typeof createWorker>> | undefined;
 let loadedLanguages = '';
 let loadedBase = '';
@@ -31,12 +29,6 @@ async function disposeEngine() {
   engine = undefined;
   loadedLanguages = '';
   if (current) await current.terminate();
-}
-
-async function disposeAll() {
-  await disposeEngine();
-  loadedBase = '';
-  if (workerUrl) { URL.revokeObjectURL(workerUrl); workerUrl = undefined; }
 }
 
 async function ensureWorkerUrl(base: string): Promise<string> {
@@ -89,7 +81,6 @@ async function handleRecognize(message: RecognizeMessage) {
   }
 }
 
-self.onmessage = (event: MessageEvent<WorkerMessage>) => {
-  if (event.data.kind === 'terminate') { void disposeAll(); return; }
+self.onmessage = (event: MessageEvent<RecognizeMessage>) => {
   void handleRecognize(event.data);
 };

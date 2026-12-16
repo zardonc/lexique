@@ -191,6 +191,23 @@ const aiVisionStreamReplies = [
   { gate: 'ai-stream-2', value: { kind: 'result', request_id: 2, text: '$$E = mc^2$$', engine_id: 'ai_vision', elapsed_ms: 300, confidence: null, truncated: false, fallback_from: null } },
 ];
 
+test('invalid OCR stream payload is visible and cancels the request without overwriting later edits', async ({ page }) => {
+  await nativeFixture(page, { ocr_available_engines: [{ value: aiVisionEngines }], ocr_recognize: aiVisionStreamReplies });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
+  await page.getByRole('combobox', { name: 'OCR 引擎', exact: true }).selectOption('ai_vision:plain_text');
+  await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize').length)).toBe(1);
+  const requestId = await page.evaluate(() => (window.testNative.calls.find((call) => call.command === 'ocr_recognize')?.args?.request as { request_id: number }).request_id);
+  await page.evaluate((id) => window.testNative.emit('ocr-stream', { request_id: id, engine_id: 'ai_vision', delta: 42, truncated: false }), requestId);
+  await expect(page.locator('.ocr-error-alert')).toContainText('delta');
+  await expect.poll(() => page.evaluate((id) => window.testNative.calls.some((call) => call.command === 'ocr_cancel' && call.args?.requestId === id), requestId)).toBe(true);
+  const field = page.getByLabel('原文', { exact: true });
+  await field.fill('Texte corrigé');
+  await page.evaluate(() => window.testNative.release('ai-stream-1'));
+  await expect(field).toHaveValue('Texte corrigé');
+});
+
 test('quick OCR dropdown exposes AI Vision 4 presets, streams SSE deltas, and aborts cleanly on user edit', async ({ page }) => {
   await nativeFixture(page, { ocr_available_engines: [{ value: aiVisionEngines }], ocr_recognize: aiVisionStreamReplies });
   await page.goto('/');
@@ -262,36 +279,29 @@ const onnxQuickFixture = {
     },
   }],
   ocr_recognize: [
-    { value: { kind: 'result', request_id: 2, text: '你好，世界！', engine_id: 'onnx_local', elapsed_ms: 118, confidence: 97.2, truncated: false, fallback_from: null } },
-    { value: { kind: 'result', request_id: 3, text: 'Où est l’œuvre d’été ?', engine_id: 'onnx_local', elapsed_ms: 210, confidence: 99.1, truncated: false, fallback_from: null } },
+    { value: { kind: 'result', request_id: 2, text: 'Où est l’œuvre d’été ?', engine_id: 'onnx_local', elapsed_ms: 118, confidence: 97.2, truncated: false, fallback_from: null } },
   ],
 };
 
-test('quick OCR switcher lists installed ONNX latin/ch packs and re-recognizes cached screenshot without overwriting defaults', async ({ page }) => {
+test('quick OCR switcher uses the configured ONNX pack without adding model sub-items or overwriting defaults', async ({ page }) => {
   await nativeFixture(page, onnxQuickFixture);
   await page.goto('/');
   await page.getByRole('button', { name: '翻译', exact: true }).click();
   await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
 
   const switcher = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
-  await expect(switcher.locator('option[value="onnx_local:mobile:latin"]')).toHaveCount(1);
-  await expect(switcher.locator('option[value="onnx_local:mobile:ch"]')).toHaveCount(1);
-  await expect(switcher.locator('option[value="onnx_local:server:latin"]')).toHaveCount(1);
-  await expect(switcher.locator('option[value="onnx_local:server:ch"]')).toHaveCount(0);
+  await expect(switcher.locator('option[value="onnx_local"]')).toHaveCount(1);
+  await expect(switcher.locator('option[value^="onnx_local:"]')).toHaveCount(0);
 
-  await switcher.selectOption('onnx_local:mobile:ch');
+  await switcher.selectOption('onnx_local');
   const field = page.getByLabel('原文', { exact: true });
-  await expect(field).toHaveValue('你好，世界！');
-  await expect(page.locator('.ocr-meta')).toContainText('本地 ONNX（Rapid / Paddle） · 轻量 · 中英');
+  await expect(field).toHaveValue('Où est l’œuvre d’été ?');
+  await expect(page.locator('.ocr-meta')).toContainText('本地 ONNX（Rapid / Paddle） · 轻量 · 法语 / 拉丁');
   await expect(page.locator('.ocr-meta')).toContainText('118 ms');
 
-  await switcher.selectOption('onnx_local:server:latin');
-  await expect(field).toHaveValue('Où est l’œuvre d’été ?');
-  await expect(page.locator('.ocr-meta')).toContainText('本地 ONNX（Rapid / Paddle） · 高精度 · 法语 / 拉丁');
-
   const recognizeCalls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize'));
-  expect(recognizeCalls[0]?.args?.request).toMatchObject({ engine_id: 'onnx_local', onnx_tier: 'mobile', onnx_language_pack: 'ch' });
-  expect(recognizeCalls[1]?.args?.request).toMatchObject({ engine_id: 'onnx_local', onnx_tier: 'server', onnx_language_pack: 'latin' });
+  expect(recognizeCalls).toHaveLength(1);
+  expect(recognizeCalls[0]?.args?.request).toMatchObject({ engine_id: 'onnx_local', onnx_tier: null, onnx_language_pack: null });
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_settings' && call.args?.update))).toEqual([]);
 });
 

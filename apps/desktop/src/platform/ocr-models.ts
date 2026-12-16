@@ -80,11 +80,11 @@ export const ocrModelRuntime = {
       id: itemIdSchema.parse(id),
     }));
   },
-  async onOcrModelProgress(callback: (event: OcrModelProgressEvent) => void): Promise<() => void> {
+  async onOcrModelProgress(callback: (event: OcrModelProgressEvent) => void, failed: (cause: unknown) => void): Promise<() => void> {
     if (!isTauri()) return () => {};
     return listen('ocr-model-progress', (event) => {
       const parsed = ocrModelProgressEventSchema.safeParse(event.payload);
-      if (parsed.success) callback(parsed.data);
+      if (parsed.success) callback(parsed.data); else failed(parsed.error);
     });
   },
 };

@@ -40,6 +40,22 @@ function makeOnnxStatus(overrides: {
   };
 }
 
+test('invalid ONNX model progress payload is visible and valid progress still updates', async ({ page }) => {
+  await nativeFixture(page, { ocr_onnx_status: [{ value: makeOnnxStatus() }] });
+  await page.goto('/');
+  await openSettings(page, 'ocr');
+  await page.evaluate(() => window.testNative.emit('ocr-model-progress', {
+    item_id: 'rapidocr-latin-mobile', kind: 'pack', version: '1.0.0', phase: 'downloading',
+    downloaded_bytes: 1, total_bytes: 10, percent: 'broken', message: null,
+  }));
+  await expect(page.locator('.onnx-model-settings [role="alert"]')).toContainText('percent');
+  await page.evaluate(() => window.testNative.emit('ocr-model-progress', {
+    item_id: 'rapidocr-latin-mobile', kind: 'pack', version: '1.0.0', phase: 'downloading',
+    downloaded_bytes: 5, total_bytes: 10, percent: 50, message: null,
+  }));
+  await expect(page.locator('.onnx-model-settings')).toContainText('50%');
+});
+
 test('ONNX settings never check updates on startup, switches tiers, and shows update badge on explicit check', async ({ page }) => {
   await nativeFixture(page, {
     ocr_onnx_status: [{ value: makeOnnxStatus({ latinInstalled: '1.0.0' }) }],

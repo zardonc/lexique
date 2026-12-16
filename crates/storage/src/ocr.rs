@@ -266,23 +266,5 @@ pub fn preserve_ocr_preferences(
     source: &Connection,
     destination: &Connection,
 ) -> Result<(), StorageError> {
-    let value: Option<String> = source
-        .query_row(
-            "SELECT value FROM app_metadata WHERE key = ?1",
-            [OCR_METADATA_KEY],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if let Some(value) = value {
-        destination.execute(
-            "INSERT INTO app_metadata (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            [OCR_METADATA_KEY, &value],
-        )?;
-    } else {
-        destination.execute(
-            "DELETE FROM app_metadata WHERE key = ?1",
-            [OCR_METADATA_KEY],
-        )?;
-    }
-    Ok(())
+    crate::metadata::preserve_metadata_key(source, destination, OCR_METADATA_KEY)
 }

@@ -43,6 +43,7 @@ mod translation;
 pub use translation::*;
 mod ai_providers;
 pub use ai_providers::*;
+mod metadata;
 mod ocr;
 pub use ocr::*;
 mod review;

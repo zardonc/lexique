@@ -270,11 +270,11 @@ export const ocrRuntime = {
       },
     }));
   },
-  async listenOcrStream(callback: (event: OcrStreamEvent) => void): Promise<() => void> {
+  async listenOcrStream(callback: (event: OcrStreamEvent) => void, failed: (cause: unknown) => void): Promise<() => void> {
     if (!isTauri()) return () => {};
     return listen('ocr-stream', (event) => {
       const parsed = ocrStreamEventSchema.safeParse(event.payload);
-      if (parsed.success) callback(parsed.data);
+      if (parsed.success) callback(parsed.data); else failed(parsed.error);
     });
   },
   async ocrTestAiVision(request: OcrTestAiVisionRequest): Promise<OcrTestAiVisionResult> {
