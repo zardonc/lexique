@@ -1,4 +1,51 @@
-use super::*;
+use std::{
+    collections::BTreeMap,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use cap_fs_ext::OpenOptionsFollowExt;
+use cap_primitives::fs::FollowSymlinks;
+use cap_std::fs::{Dir, OpenOptions};
+use lexique_storage::OcrPreferences;
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    ocr::manager::{OcrError, OcrErrorCode, OcrManager},
+    speech_cache,
+};
+
+use super::{
+    LOCKFILE_JSON, Lockfile, LockfileFile, MAX_ARCHIVE_BYTES, MAX_EXPANDED_BYTES,
+    MAX_MANIFEST_BYTES, OcrItemMetadata, OcrModelDownloads, OcrModelProgressEvent,
+    OcrModelProgressPhase, OcrOnnxItemKind, OcrOnnxItemStatus, OcrOnnxStatus,
+    archive::{
+        RuntimeExtractionMode, extract_upstream_runtime_archive, extract_verified_archive,
+        verify_staged_lockfile_hashes,
+    },
+    canonical_packs, current_platform,
+    download::{make_progress, sha256_file},
+    manifest::{
+        effective_min_app_version, ensure_app_compatible, read_manifest_cache, validate_manifest,
+        validate_sha256_hex,
+    },
+    pack_id_for, runtime_id_for_platform, runtime_library_name, validate_safe_segment,
+};
+
+pub(super) struct ArchiveInstall<'a> {
+    pub(super) item: OcrItemMetadata<'a>,
+    pub(super) archive_file: &'a std::fs::File,
+    pub(super) lockfile_files: Option<&'a BTreeMap<String, LockfileFile>>,
+    pub(super) extraction_mode: RuntimeExtractionMode<'a>,
+}
+
+pub(super) struct LocalZipImport<'a> {
+    pub(super) kind: OcrOnnxItemKind,
+    pub(super) item_id: &'a str,
+    pub(super) zip_path: &'a Path,
+    pub(super) expected_sha256_override: Option<&'a str>,
+}
 
 const INSTALLED_MIN_APP_VERSION_FILE: &str = "min-app-version.txt";
 
@@ -30,22 +77,27 @@ pub(super) fn open_ocr_subdir_if_present(ocr_dir: &Dir, name: &str) -> Result<Op
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn stage_publish_and_switch(
     database: &Path,
     ocr_manager: &OcrManager,
-    kind: OcrOnnxItemKind,
-    item_id: &str,
-    version: &str,
-    min_app_version: &str,
-    platform: &str,
-    language: Option<OnnxLanguagePack>,
-    archive_file: &std::fs::File,
-    lockfile_files: Option<&BTreeMap<String, LockfileFile>>,
-    extraction_mode: RuntimeExtractionMode<'_>,
+    install: ArchiveInstall<'_>,
     cancel: Option<&CancellationToken>,
     emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
 ) -> Result<(), OcrError> {
+    let ArchiveInstall {
+        item:
+            OcrItemMetadata {
+                kind,
+                item_id,
+                version,
+                min_app_version,
+                platform,
+                language,
+            },
+        archive_file,
+        lockfile_files,
+        extraction_mode,
+    } = install;
     validate_safe_segment(item_id, "item id")?;
     validate_safe_segment(version, "version")?;
     ensure_app_compatible(min_app_version, item_id)?;
@@ -533,7 +585,6 @@ pub fn resolve_active_pack(
     Ok(root.join("packs").join(pack_id).join(version))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn import_local_zip(
     database: &Path,
     ocr_manager: &OcrManager,
@@ -548,26 +599,30 @@ pub fn import_local_zip(
     import_local_zip_with_lockfile(
         database,
         ocr_manager,
-        kind,
-        item_id,
-        zip_path,
-        expected_sha256_override,
+        LocalZipImport {
+            kind,
+            item_id,
+            zip_path,
+            expected_sha256_override,
+        },
         &lockfile,
         emit,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn import_local_zip_with_lockfile(
     database: &Path,
     ocr_manager: &OcrManager,
-    kind: OcrOnnxItemKind,
-    item_id: &str,
-    zip_path: &Path,
-    expected_sha256_override: Option<&str>,
+    request: LocalZipImport<'_>,
     lockfile: &Lockfile,
     emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
 ) -> Result<OcrOnnxStatus, OcrError> {
+    let LocalZipImport {
+        kind,
+        item_id,
+        zip_path,
+        expected_sha256_override,
+    } = request;
     ensure_app_compatible(&lockfile.min_app_version, "bundled resources")?;
     let platform =
         current_platform().map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
@@ -783,15 +838,19 @@ pub(super) fn import_local_zip_with_lockfile(
     stage_publish_and_switch(
         database,
         ocr_manager,
-        kind,
-        item_id,
-        &version,
-        &min_app_version,
-        platform,
-        language,
-        &file,
-        lockfile_files.as_ref(),
-        extraction_mode,
+        ArchiveInstall {
+            item: OcrItemMetadata {
+                kind,
+                item_id,
+                version: &version,
+                min_app_version: &min_app_version,
+                platform,
+                language,
+            },
+            archive_file: &file,
+            lockfile_files: lockfile_files.as_ref(),
+            extraction_mode,
+        },
         None,
         emit,
     )?;

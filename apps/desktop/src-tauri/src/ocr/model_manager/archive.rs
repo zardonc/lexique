@@ -1,4 +1,24 @@
-use super::*;
+use std::{
+    collections::{BTreeMap, HashSet},
+    io::{Read, Seek, SeekFrom, Write},
+    path::{Component, Path, PathBuf},
+};
+
+use cap_fs_ext::OpenOptionsFollowExt;
+use cap_primitives::fs::FollowSymlinks;
+use cap_std::fs::{Dir, OpenOptions};
+use lexique_storage::OnnxLanguagePack;
+
+use crate::{
+    ocr::manager::{OcrError, OcrErrorCode},
+    speech_cache,
+};
+
+use super::{
+    LockfileFile, MAX_ARCHIVE_ENTRIES, MODEL_LICENSE_FILES, OcrOnnxItemKind, REQUIRED_FRENCH_CHARS,
+    RUNTIME_ATTRIBUTION_MD, RUNTIME_LICENSE_FILES, download::sha256_file,
+    manifest::validate_sha256_hex, runtime_library_name,
+};
 
 pub fn validate_member_path(name: &str) -> Result<PathBuf, OcrError> {
     if name.is_empty()

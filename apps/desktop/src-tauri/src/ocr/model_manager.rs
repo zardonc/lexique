@@ -1,22 +1,13 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    io::{Read, Seek, SeekFrom, Write},
-    path::{Component, Path, PathBuf},
+    collections::{BTreeMap, HashMap},
     sync::Mutex,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use cap_fs_ext::OpenOptionsFollowExt;
-use cap_primitives::fs::FollowSymlinks;
-use cap_std::fs::{Dir, OpenOptions};
-use lexique_storage::{OcrPreferences, OnnxLanguagePack, OnnxModelTier};
+use lexique_storage::{OnnxLanguagePack, OnnxModelTier};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-use crate::speech_cache;
-
-use super::manager::{OcrError, OcrErrorCode, OcrManager};
+use super::manager::{OcrError, OcrErrorCode};
 
 pub const OCR_MODEL_PROGRESS_EVENT: &str = "ocr-model-progress";
 pub const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
@@ -44,6 +35,16 @@ const MODEL_LICENSE_FILES: &[&str] = &[
 pub enum OcrOnnxItemKind {
     Runtime,
     Pack,
+}
+
+#[derive(Clone, Copy)]
+struct OcrItemMetadata<'a> {
+    kind: OcrOnnxItemKind,
+    item_id: &'a str,
+    version: &'a str,
+    min_app_version: &'a str,
+    platform: &'a str,
+    language: Option<OnnxLanguagePack>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -332,28 +333,18 @@ pub(crate) fn validate_safe_segment(value: &str, label: &str) -> Result<(), OcrE
 }
 
 mod manifest;
-use manifest::{
-    effective_min_app_version, ensure_app_compatible, http_client, read_manifest_cache,
-    validate_sha256_hex,
-};
-pub use manifest::{fetch_manifest_with_maintenance, validate_manifest};
+pub use manifest::fetch_manifest_with_maintenance;
 
 mod archive;
-pub use archive::extract_verified_archive;
-use archive::{
-    RuntimeExtractionMode, extract_upstream_runtime_archive, verify_staged_lockfile_hashes,
-};
 
 mod download;
 pub use download::download_and_install_with_maintenance;
-use download::{make_progress, sha256_file};
 
 mod state;
 pub use state::{
     delete_item, import_local_zip, is_active_onnx_ready_on_disk, local_status, resolve_active_pack,
     resolve_active_runtime,
 };
-use state::{open_ocr_resources_dir, open_ocr_subdir_if_present, stage_publish_and_switch};
 
 #[cfg(test)]
 mod tests;

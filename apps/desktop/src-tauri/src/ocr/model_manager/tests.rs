@@ -1,9 +1,36 @@
-use super::*;
+use std::{
+    collections::BTreeMap,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use cap_fs_ext::OpenOptionsFollowExt;
+use cap_primitives::fs::FollowSymlinks;
+use cap_std::fs::{Dir, OpenOptions};
+use lexique_storage::{OcrPreferences, OnnxLanguagePack, OnnxModelTier};
+use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    ocr::manager::{OcrErrorCode, OcrManager},
+    speech_cache,
+};
+
 use super::{
-    archive::validate_member_path,
-    download::download_and_install,
-    manifest::{fetch_manifest, write_manifest_cache},
-    state::{import_local_zip_with_lockfile, ocr_resources_path},
+    LOCKFILE_JSON, Lockfile, LockfileRuntime, MAX_EXPANDED_BYTES, MODEL_LICENSE_FILES,
+    ManifestCache, OcrManifest, OcrManifestLicense, OcrManifestPackEntry, OcrManifestRuntimeEntry,
+    OcrModelDownloads, OcrModelProgressPhase, OcrOnnxItemKind, RUNTIME_LICENSE_FILES,
+    archive::{extract_verified_archive, validate_member_path},
+    current_platform,
+    download::{download_and_install, download_and_install_with_maintenance},
+    manifest::{ensure_app_compatible, fetch_manifest, validate_manifest, write_manifest_cache},
+    runtime_id_for_platform, runtime_library_name,
+    state::{
+        LocalZipImport, delete_item, import_local_zip, import_local_zip_with_lockfile,
+        is_active_onnx_ready_on_disk, local_status, ocr_resources_path, open_ocr_resources_dir,
+        resolve_active_pack, resolve_active_runtime,
+    },
 };
 
 fn test_temp_dir(label: &str) -> PathBuf {
@@ -1435,10 +1462,12 @@ mod supported_platform_tests {
         let status = import_local_zip_with_lockfile(
             &db,
             &manager,
-            OcrOnnxItemKind::Runtime,
-            &rt_id,
-            &zip_path,
-            None,
+            LocalZipImport {
+                kind: OcrOnnxItemKind::Runtime,
+                item_id: &rt_id,
+                zip_path: &zip_path,
+                expected_sha256_override: None,
+            },
             &synthetic_lock,
             &mut |_| {},
         )
@@ -1469,10 +1498,12 @@ mod supported_platform_tests {
         let status = import_local_zip_with_lockfile(
             &db,
             &manager,
-            OcrOnnxItemKind::Runtime,
-            &rt_id,
-            &zip_path,
-            None,
+            LocalZipImport {
+                kind: OcrOnnxItemKind::Runtime,
+                item_id: &rt_id,
+                zip_path: &zip_path,
+                expected_sha256_override: None,
+            },
             &synthetic_lock,
             &mut |_| {},
         )
@@ -1510,10 +1541,12 @@ mod supported_platform_tests {
         let err = import_local_zip_with_lockfile(
             &db,
             &manager,
-            OcrOnnxItemKind::Runtime,
-            &rt_id,
-            &tampered_path,
-            None,
+            LocalZipImport {
+                kind: OcrOnnxItemKind::Runtime,
+                item_id: &rt_id,
+                zip_path: &tampered_path,
+                expected_sha256_override: None,
+            },
             &synthetic_lock,
             &mut |_| {},
         )

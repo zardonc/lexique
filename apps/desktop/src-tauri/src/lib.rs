@@ -195,12 +195,6 @@ pub fn run() {
                     window.app_handle(),
                     "[native-lifecycle] Window CloseRequested",
                 );
-                let app = window.app_handle();
-                cancel_ocr_work(
-                    app.try_state::<ocr::manager::OcrManager>().as_deref(),
-                    app.try_state::<ocr::model_manager::OcrModelDownloads>()
-                        .as_deref(),
-                );
                 api.prevent_close();
                 startup::coordinate_close(window.app_handle().clone(), "window close");
             }
@@ -322,20 +316,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Lexique could not start; check native initialization errors")
         .run(|app, event| {
-            if matches!(
-                event,
-                tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
-            ) {
-                cancel_ocr_work(
+            if matches!(event, tauri::RunEvent::Exit) {
+                release_ocr_resources(
                     app.try_state::<ocr::manager::OcrManager>().as_deref(),
                     app.try_state::<ocr::model_manager::OcrModelDownloads>()
                         .as_deref(),
                 );
-            }
-            if matches!(event, tauri::RunEvent::Exit) {
                 sync_runtime::stop_app(app);
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                cancel_ocr_recognition(app.try_state::<ocr::manager::OcrManager>().as_deref());
                 if app.get_webview_window("main").is_some()
                     && !app.state::<vocabulary::CloseAuthorization>().permits_exit()
                 {
@@ -346,7 +336,13 @@ pub fn run() {
         });
 }
 
-fn cancel_ocr_work(
+pub(crate) fn cancel_ocr_recognition(manager: Option<&ocr::manager::OcrManager>) {
+    if let Some(manager) = manager {
+        manager.cancel(None);
+    }
+}
+
+fn release_ocr_resources(
     manager: Option<&ocr::manager::OcrManager>,
     downloads: Option<&ocr::model_manager::OcrModelDownloads>,
 ) {
@@ -368,7 +364,32 @@ mod ocr_shutdown_tests {
     };
 
     #[test]
-    fn close_cancels_tokens_before_releasing_resources() {
+    fn close_request_preserves_resources_for_staying_in_app() {
+        let manager = ocr::manager::OcrManager::default();
+        let downloads = ocr::model_manager::OcrModelDownloads::default();
+        manager.cache_screenshot(1, image::RgbaImage::new(24, 12));
+        let recognition = manager.begin_recognition(1);
+        let download = downloads.begin("rapidocr-latin-mobile").unwrap();
+        let released = Arc::new(AtomicBool::new(false));
+        let observed = Arc::clone(&released);
+        manager.set_onnx_release_hook(move || observed.store(true, Ordering::SeqCst));
+
+        cancel_ocr_recognition(Some(&manager));
+
+        assert!(recognition.is_cancelled());
+        assert!(!download.is_cancelled(), "closing can be declined");
+        assert!(!released.load(Ordering::SeqCst));
+        let (request_id, image) = manager.cached_screenshot().unwrap();
+        assert_eq!(request_id, 1);
+        assert_eq!(image.dimensions(), (24, 12));
+        let retry = manager.begin_recognition(request_id);
+        assert!(!retry.is_cancelled());
+        assert!(manager.is_active(request_id));
+        cancel_ocr_recognition(None);
+    }
+
+    #[test]
+    fn exit_cancels_tokens_before_releasing_resources() {
         let manager = ocr::manager::OcrManager::default();
         let downloads = ocr::model_manager::OcrModelDownloads::default();
         manager.cache_screenshot(1, image::RgbaImage::new(24, 12));
@@ -381,12 +402,12 @@ mod ocr_shutdown_tests {
             assert!(token.is_cancelled());
             observed.store(true, Ordering::SeqCst);
         });
-        cancel_ocr_work(Some(&manager), Some(&downloads));
+        release_ocr_resources(Some(&manager), Some(&downloads));
         assert!(recognition.is_cancelled());
         assert!(download.is_cancelled());
         assert!(released.load(Ordering::SeqCst));
         assert!(!manager.has_cached_screenshot());
-        cancel_ocr_work(None, None);
+        release_ocr_resources(None, None);
     }
 }
 

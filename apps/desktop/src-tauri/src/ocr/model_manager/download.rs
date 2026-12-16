@@ -1,4 +1,41 @@
-use super::*;
+use std::{
+    io::{Read, Seek, SeekFrom, Write},
+    path::Path,
+    time::{Duration, Instant},
+};
+
+use cap_fs_ext::OpenOptionsFollowExt;
+use cap_primitives::fs::FollowSymlinks;
+use cap_std::fs::{Dir, OpenOptions};
+use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    ocr::manager::{OcrError, OcrErrorCode, OcrManager},
+    speech_cache,
+};
+
+use super::{
+    DownloadGuard, MAX_ARCHIVE_BYTES, OcrItemMetadata, OcrModelDownloads, OcrModelProgressEvent,
+    OcrModelProgressPhase, OcrOnnxItemKind, OcrOnnxStatus,
+    archive::RuntimeExtractionMode,
+    current_platform,
+    manifest::{
+        effective_min_app_version, ensure_app_compatible, http_client, read_manifest_cache,
+        validate_manifest, validate_sha256_hex,
+    },
+    state::{
+        ArchiveInstall, local_status, open_ocr_resources_dir, open_ocr_subdir_if_present,
+        stage_publish_and_switch,
+    },
+};
+
+struct ArchiveDownload<'a> {
+    item: OcrItemMetadata<'a>,
+    urls: &'a [String],
+    expected_size: u64,
+    expected_sha256: &'a str,
+}
 
 pub(super) fn sha256_file(file: &mut std::fs::File) -> Result<String, OcrError> {
     file.seek(SeekFrom::Start(0))
@@ -52,19 +89,25 @@ pub(super) fn make_progress(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) async fn download_archive_to_part(
+async fn download_archive_to_part(
     ocr_dir: &Dir,
-    kind: OcrOnnxItemKind,
-    item_id: &str,
-    version: &str,
-    urls: &[String],
-    expected_size: u64,
-    expected_sha256: &str,
+    archive: ArchiveDownload<'_>,
     cancel: CancellationToken,
     allow_http_loopback: bool,
     emit: &mut (dyn FnMut(OcrModelProgressEvent) + Send),
 ) -> Result<(String, std::fs::File), OcrError> {
+    let ArchiveDownload {
+        item:
+            OcrItemMetadata {
+                kind,
+                item_id,
+                version,
+                ..
+            },
+        urls,
+        expected_size,
+        expected_sha256,
+    } = archive;
     if expected_size == 0 || expected_size > MAX_ARCHIVE_BYTES {
         return Err(OcrError::new(
             OcrErrorCode::InvalidResponse,
@@ -427,14 +470,22 @@ pub async fn download_and_install_with_maintenance(
         id: item_id.to_string(),
     };
 
-    let (part_name, part_file) = download_archive_to_part(
-        &ocr_dir,
+    let item = OcrItemMetadata {
         kind,
         item_id,
-        &version,
-        &urls,
-        size,
-        &sha256,
+        version: &version,
+        min_app_version: &min_app_version,
+        platform,
+        language,
+    };
+    let (part_name, part_file) = download_archive_to_part(
+        &ocr_dir,
+        ArchiveDownload {
+            item,
+            urls: &urls,
+            expected_size: size,
+            expected_sha256: &sha256,
+        },
         token.clone(),
         allow_http_loopback,
         emit,
@@ -455,15 +506,12 @@ pub async fn download_and_install_with_maintenance(
     let install_result = stage_publish_and_switch(
         database,
         ocr_manager,
-        kind,
-        item_id,
-        &version,
-        &min_app_version,
-        platform,
-        language,
-        &part_file,
-        None,
-        RuntimeExtractionMode::Packaged,
+        ArchiveInstall {
+            item,
+            archive_file: &part_file,
+            lockfile_files: None,
+            extraction_mode: RuntimeExtractionMode::Packaged,
+        },
         Some(&token),
         emit,
     );

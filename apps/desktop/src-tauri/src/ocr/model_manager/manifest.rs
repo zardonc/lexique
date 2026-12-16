@@ -1,4 +1,25 @@
-use super::*;
+use std::{
+    io::{Read, Write},
+    path::Path,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use cap_fs_ext::OpenOptionsFollowExt;
+use cap_primitives::fs::FollowSymlinks;
+use cap_std::fs::{Dir, OpenOptions};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    ocr::manager::{OcrError, OcrErrorCode},
+    speech_cache,
+};
+
+use super::{
+    MANIFEST_CACHE_FILE, MAX_ARCHIVE_BYTES, MAX_MANIFEST_BYTES, ManifestCache, OcrManifest,
+    runtime_library_name,
+    state::{open_ocr_resources_dir, open_ocr_subdir_if_present},
+    validate_safe_segment,
+};
 
 pub(super) fn validate_sha256_hex(value: &str, label: &str) -> Result<String, OcrError> {
     if value.len() != 64 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
