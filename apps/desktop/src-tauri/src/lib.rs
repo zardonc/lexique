@@ -254,6 +254,7 @@ pub fn run() {
             translation_commands::translation_cancel,
             translation_commands::translation_test_connection,
             ai_provider_commands::ai_provider_settings,
+            ai_provider_commands::ai_provider_delete_profile,
             ai_provider_commands::ai_provider_clear_key,
             ai_provider_commands::ai_provider_test_text,
             conjugation_block_order,

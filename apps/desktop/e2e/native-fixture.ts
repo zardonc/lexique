@@ -175,6 +175,13 @@ class NativeFixture {
       : engine);
   }
   private ocrReply(command: string, args?: Record<string, unknown>) {
+    if (command === 'ai_provider_delete_profile') {
+      const id = String(args?.profileId ?? '');
+      const prev = (this.defaults.ai_provider_settings as { profiles: readonly { id: string }[] }).profiles;
+      const next = { profiles: prev.filter((item) => item.id !== id) };
+      this.defaults.ai_provider_settings = next;
+      return { handled: true, value: next };
+    }
     if (command === 'ocr_clear_cache') { this.cachedOcrImage = undefined; return { handled: true, value: null }; }
     if (command === 'ocr_recognize') return { handled: true, value: this.ocrRecognize(args) };
     if (command === 'ocr_tencent_credentials' || command === 'ocr_tencent_clear_credentials') {

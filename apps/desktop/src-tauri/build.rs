@@ -177,6 +177,7 @@ fn main() {
             "translation_cancel",
             "translation_test_connection",
             "ai_provider_settings",
+            "ai_provider_delete_profile",
             "ai_provider_clear_key",
             "ai_provider_test_text",
             "runtime_status",

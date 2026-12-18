@@ -75,6 +75,12 @@ export const translationRuntime = {
       replacement: replacement ? parseRequest(aiKeyReplacementSchema, replacement) : null,
     }));
   },
+  async aiProviderDeleteProfile(profileId: string): Promise<AiProviderSettings | null> {
+    if (!isTauri()) return null;
+    return aiProviderSettingsSchema.parse(await invoke('ai_provider_delete_profile', {
+      profileId: parseRequest(aiProfileIdSchema, profileId),
+    }));
+  },
   async aiProviderClearKey(profileId: string) {
     if (!isTauri()) throw new Error('AI provider settings are available in the desktop app only');
     await invoke('ai_provider_clear_key', { profileId: parseRequest(aiProfileIdSchema, profileId) });

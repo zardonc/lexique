@@ -102,7 +102,7 @@ pub(crate) fn resolve_ai_provider_target(
     })
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(crate) struct AiProviderProfileView {
     pub id: String,
     pub name: String,
@@ -112,7 +112,7 @@ pub(crate) struct AiProviderProfileView {
     pub api_key_state: &'static str,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(crate) struct AiProviderSettingsResponse {
     pub profiles: Vec<AiProviderProfileView>,
 }
@@ -153,6 +153,106 @@ fn validate_key(key: &str) -> Result<(), String> {
         return Err("Invalid credential".into());
     }
     Ok(())
+}
+
+fn build_profile_views(
+    store: &dyn CredentialStore,
+    config: lexique_storage::AiProviderConfig,
+) -> AiProviderSettingsResponse {
+    let profiles = config
+        .profiles
+        .into_iter()
+        .map(|profile| {
+            let api_key_state = ai_provider_key_state(store, &profile.id);
+            AiProviderProfileView {
+                id: profile.id,
+                name: profile.name,
+                protocol: profile.protocol,
+                base_url: profile.base_url,
+                default_model: profile.default_model,
+                api_key_state,
+            }
+        })
+        .collect();
+    AiProviderSettingsResponse { profiles }
+}
+
+fn restore_slot(store: &dyn CredentialStore, slot: &str, previous: Option<&str>) -> Option<String> {
+    previous.and_then(|secret| store.write(slot, secret).err())
+}
+
+fn delete_ai_provider_profile_impl(
+    connection: &rusqlite::Connection,
+    store: &dyn CredentialStore,
+    maintenance: &MaintenanceCoordinator,
+    profile_id: &str,
+) -> Result<AiProviderSettingsResponse, String> {
+    let slot = ai_provider_slot(profile_id)?;
+    let _admission = maintenance.admit()?;
+    let tx = connection
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
+    let current = load_ai_providers_with_maintenance(&tx, store, maintenance, true)?;
+    let existed = current.profiles.iter().any(|item| item.id == profile_id);
+    if !existed {
+        tx.commit().map_err(|error| error.to_string())?;
+        return Ok(build_profile_views(store, current));
+    }
+
+    let updated = lexique_storage::AiProviderConfig {
+        profiles: current
+            .profiles
+            .into_iter()
+            .filter(|item| item.id != profile_id)
+            .collect(),
+    };
+    lexique_storage::set_ai_providers(&tx, &updated).map_err(|error| error.to_string())?;
+
+    let is_default_migrated = profile_id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID;
+    let primary_backup = store.read(&slot)?.map(zeroize::Zeroizing::new);
+    let legacy_backup = if is_default_migrated {
+        store
+            .read("openai_compatible")?
+            .map(zeroize::Zeroizing::new)
+    } else {
+        None
+    };
+
+    store.clear(&slot)?;
+    if is_default_migrated && let Err(error) = store.clear("openai_compatible") {
+        let restore_err = restore_slot(store, &slot, primary_backup.as_deref().map(String::as_str));
+        return match restore_err {
+            Some(restore_err) => Err(format!("{error}; restore failed: {restore_err}")),
+            None => Err(error),
+        };
+    }
+
+    if let Err(error) = tx.commit() {
+        let mut restore_errors = Vec::new();
+        if let Some(err) = restore_slot(store, &slot, primary_backup.as_deref().map(String::as_str))
+        {
+            restore_errors.push(err);
+        }
+        if is_default_migrated
+            && let Some(err) = restore_slot(
+                store,
+                "openai_compatible",
+                legacy_backup.as_deref().map(String::as_str),
+            )
+        {
+            restore_errors.push(err);
+        }
+        return if restore_errors.is_empty() {
+            Err(error.to_string())
+        } else {
+            Err(format!(
+                "{error}; restore failed: {}",
+                restore_errors.join(", ")
+            ))
+        };
+    }
+
+    Ok(build_profile_views(store, updated))
 }
 
 #[tauri::command]
@@ -211,25 +311,28 @@ pub(crate) async fn ai_provider_settings(
                 has_write_admission,
             )?
         };
-        let profiles = loaded
-            .profiles
-            .into_iter()
-            .map(|profile| {
-                let api_key_state = ai_provider_key_state(store.as_ref(), &profile.id);
-                AiProviderProfileView {
-                    id: profile.id,
-                    name: profile.name,
-                    protocol: profile.protocol,
-                    base_url: profile.base_url,
-                    default_model: profile.default_model,
-                    api_key_state,
-                }
-            })
-            .collect();
-        Ok(AiProviderSettingsResponse { profiles })
+        Ok(build_profile_views(store.as_ref(), loaded))
     })
     .await
     .map_err(|error| format!("Could not access AI provider settings: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn ai_provider_delete_profile(
+    path: State<'_, DatabasePath>,
+    maintenance: State<'_, crate::maintenance::MaintenanceCoordinator>,
+    profile_id: String,
+) -> Result<AiProviderSettingsResponse, String> {
+    valid_profile_id(&profile_id)?;
+    let maintenance = maintenance.inner().clone();
+    let path = DatabasePath(path.0.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = open(&path)?;
+        let store = credentials(&path)?;
+        delete_ai_provider_profile_impl(&connection, store.as_ref(), &maintenance, &profile_id)
+    })
+    .await
+    .map_err(|error| format!("Could not delete AI provider profile: {error}"))?
 }
 
 #[tauri::command]
@@ -505,6 +608,199 @@ mod tests {
         assert_eq!(
             migrated.profiles[0].id,
             lexique_storage::DEFAULT_MIGRATED_PROFILE_ID
+        );
+    }
+
+    struct MapStore {
+        entries: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
+        fail_clear_slot: Option<&'static str>,
+        clear_calls: AtomicUsize,
+    }
+
+    impl MapStore {
+        fn with_entries(entries: &[(&str, &str)], fail_clear_slot: Option<&'static str>) -> Self {
+            Self {
+                entries: std::sync::Mutex::new(
+                    entries
+                        .iter()
+                        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                        .collect(),
+                ),
+                fail_clear_slot,
+                clear_calls: AtomicUsize::new(0),
+            }
+        }
+
+        fn get(&self, slot: &str) -> Option<String> {
+            self.entries.lock().unwrap().get(slot).cloned()
+        }
+    }
+
+    impl CredentialStore for MapStore {
+        fn read(&self, slot: &str) -> Result<Option<String>, String> {
+            Ok(self.entries.lock().unwrap().get(slot).cloned())
+        }
+        fn write(&self, slot: &str, secret: &str) -> Result<(), String> {
+            self.entries
+                .lock()
+                .unwrap()
+                .insert(slot.to_string(), secret.to_string());
+            Ok(())
+        }
+        fn clear(&self, slot: &str) -> Result<(), String> {
+            self.clear_calls.fetch_add(1, Ordering::SeqCst);
+            if self.fail_clear_slot == Some(slot) {
+                return Err("Keychain locked".into());
+            }
+            self.entries.lock().unwrap().remove(slot);
+            Ok(())
+        }
+    }
+
+    fn seed_two_profiles(connection: &rusqlite::Connection) {
+        lexique_storage::initialize(connection).unwrap();
+        lexique_storage::set_ai_providers(
+            connection,
+            &lexique_storage::AiProviderConfig {
+                profiles: vec![
+                    lexique_storage::AiProviderProfile {
+                        id: "default-openai".into(),
+                        name: "Default".into(),
+                        protocol: lexique_storage::AiProviderProtocol::OpenaiCompatible,
+                        base_url: "https://a.example/v1".into(),
+                        default_model: "model-a".into(),
+                    },
+                    lexique_storage::AiProviderProfile {
+                        id: "second".into(),
+                        name: "Second".into(),
+                        protocol: lexique_storage::AiProviderProtocol::OpenaiCompatible,
+                        base_url: "https://b.example/v1".into(),
+                        default_model: "model-b".into(),
+                    },
+                ],
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn delete_profile_preserves_key_when_maintenance_or_sqlite_fails() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        seed_two_profiles(&connection);
+        let store = MapStore::with_entries(&[("ai_provider:second", "secret-b")], None);
+        let maintenance = MaintenanceCoordinator::default();
+        let cancelled = AtomicBool::new(false);
+
+        let guard = maintenance.begin(&cancelled).unwrap();
+        let err = delete_ai_provider_profile_impl(&connection, &store, &maintenance, "second")
+            .unwrap_err();
+        assert!(err.contains("maintenance_busy"));
+        assert_eq!(store.get("ai_provider:second").as_deref(), Some("secret-b"));
+        assert_eq!(store.clear_calls.load(Ordering::SeqCst), 0);
+        drop(guard);
+
+        connection
+            .execute_batch(
+                "CREATE TRIGGER fail_ai_provider_update
+                 BEFORE UPDATE ON app_metadata
+                 WHEN NEW.key = 'ai-providers'
+                 BEGIN
+                     SELECT RAISE(ABORT, 'simulated db write failure');
+                 END;",
+            )
+            .unwrap();
+        let err = delete_ai_provider_profile_impl(&connection, &store, &maintenance, "second")
+            .unwrap_err();
+        assert!(err.contains("simulated db write failure"));
+        assert_eq!(store.get("ai_provider:second").as_deref(), Some("secret-b"));
+        assert_eq!(store.clear_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            lexique_storage::ai_providers(&connection)
+                .unwrap()
+                .profiles
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn delete_profile_rolls_back_sqlite_and_restores_primary_key_when_clear_fails() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        seed_two_profiles(&connection);
+        let maintenance = MaintenanceCoordinator::default();
+
+        // Failing primary slot clear rolls back SQLite transaction.
+        let primary_fail = MapStore::with_entries(
+            &[("ai_provider:second", "secret-b")],
+            Some("ai_provider:second"),
+        );
+        let err =
+            delete_ai_provider_profile_impl(&connection, &primary_fail, &maintenance, "second")
+                .unwrap_err();
+        assert!(err.contains("Keychain locked"));
+        assert_eq!(
+            primary_fail.get("ai_provider:second").as_deref(),
+            Some("secret-b")
+        );
+        assert_eq!(
+            lexique_storage::ai_providers(&connection)
+                .unwrap()
+                .profiles
+                .len(),
+            2
+        );
+
+        // Failing legacy slot clear restores primary slot and rolls back SQLite transaction.
+        let legacy_fail = MapStore::with_entries(
+            &[
+                ("ai_provider:default-openai", "primary-secret"),
+                ("openai_compatible", "legacy-secret"),
+            ],
+            Some("openai_compatible"),
+        );
+        let err = delete_ai_provider_profile_impl(
+            &connection,
+            &legacy_fail,
+            &maintenance,
+            "default-openai",
+        )
+        .unwrap_err();
+        assert!(err.contains("Keychain locked"));
+        assert_eq!(
+            legacy_fail.get("ai_provider:default-openai").as_deref(),
+            Some("primary-secret")
+        );
+        assert_eq!(
+            legacy_fail.get("openai_compatible").as_deref(),
+            Some("legacy-secret")
+        );
+        assert_eq!(
+            lexique_storage::ai_providers(&connection)
+                .unwrap()
+                .profiles
+                .len(),
+            2
+        );
+
+        // Successful delete clears both slots and removes only the targeted profile.
+        let ok_store = MapStore::with_entries(
+            &[
+                ("ai_provider:default-openai", "primary-secret"),
+                ("openai_compatible", "legacy-secret"),
+                ("ai_provider:second", "secret-b"),
+            ],
+            None,
+        );
+        let res =
+            delete_ai_provider_profile_impl(&connection, &ok_store, &maintenance, "default-openai")
+                .unwrap();
+        assert_eq!(res.profiles.len(), 1);
+        assert_eq!(res.profiles[0].id, "second");
+        assert!(ok_store.get("ai_provider:default-openai").is_none());
+        assert!(ok_store.get("openai_compatible").is_none());
+        assert_eq!(
+            ok_store.get("ai_provider:second").as_deref(),
+            Some("secret-b")
         );
     }
 }

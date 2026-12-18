@@ -349,9 +349,9 @@ test('French speech respects the length limit and ignores a preview after editin
 
 test('AI profile deletion surfaces credential clear failure and synchronizes translation binding on successful delete', async ({ page }) => {
   await nativeFixture(page, {
-    ai_provider_clear_key: [
+    ai_provider_delete_profile: [
       { error: 'Keychain locked' },
-      { value: null },
+      { value: { profiles: [] } },
     ],
   });
   await page.goto('/');
@@ -375,7 +375,7 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
   const writesBeforeFailedDelete = await page.evaluate(() =>
     window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
 
-  // 1. Failed credential clear must abort deletion, keep profile visible, and surface error (not success toast).
+  // 1. Failed atomic delete must abort deletion, keep profile visible, and surface error (not success toast).
   await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await profileCard.getByRole('button', { name: '删除', exact: true }).click();
   await expect(services.locator('[data-testid="ai-provider-profiles"] [role="status"]')).toContainText('Keychain locked');
@@ -384,7 +384,7 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
     window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
   expect(writesAfterFailedDelete).toBe(writesBeforeFailedDelete);
 
-  // 2. Subsequent successful clear + delete must remove profile and clear dangling translation binding.
+  // 2. Subsequent successful atomic delete must remove profile and clear dangling translation binding.
   await profileCard.getByRole('button', { name: '删除', exact: true }).click();
   await expect(services.locator('[data-testid="ai-provider-profiles"] fieldset')).toHaveCount(0);
   await services.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
@@ -420,19 +420,20 @@ test('deleting a saved AI profile ignores another profile\'s invalid unsaved dra
   const idB = await cardB.getAttribute('data-profile-id');
   await cardB.getByLabel('配置名称').fill('');
 
+  const savesBeforeDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
   await cardA.getByRole('button', { name: '删除', exact: true }).click();
   await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idA}"]`)).toHaveCount(0);
   await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idB}"]`)).toBeVisible();
   await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idB}"]`).getByLabel('配置名称')).toHaveValue('');
   await expect(services.locator('[data-testid="ai-provider-profiles"] [role="status"]')).toHaveCount(0);
-  const saveCalls = await page.evaluate(() =>
-    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).map((call) => call.args?.config));
-  expect(saveCalls.at(-1)).toEqual({
-    profiles: [{ id: idB, name: 'Profile B', protocol: 'openai_compatible', base_url: 'https://b.example.com/v1', default_model: 'model-b' }],
-  });
-  const clearCalls = await page.evaluate(() =>
-    window.testNative.calls.filter((call) => call.command === 'ai_provider_clear_key').map((call) => call.args));
-  expect(clearCalls).toEqual([{ profileId: idA }]);
+  const savesAfterDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
+  expect(savesAfterDelete).toBe(savesBeforeDelete);
+  const deleteCalls = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_delete_profile').map((call) => call.args));
+  expect(deleteCalls).toEqual([{ profileId: idA }]);
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ai_provider_clear_key'))).toEqual([]);
 });
 
 test('unreadable legacy AI credential surfaces error while keeping legacy clear and new profile recovery working', async ({ page }) => {
