@@ -51,6 +51,21 @@
   --lx-conjugation-stem: #dfe2dc; --lx-conjugation-on-stem: #202421;
 }
 
+.app { --lx-scrollbar-track: var(--lx-surface-low); --lx-scrollbar-thumb: var(--lx-subtle); --lx-scrollbar-hover: var(--lx-muted); --lx-scrollbar-active: var(--lx-primary); }
+.app, .app * { scrollbar-width: auto; scrollbar-color: auto; }
+.app::-webkit-scrollbar, .app *::-webkit-scrollbar { width: 12px; height: 12px; }
+.app::-webkit-scrollbar-track, .app *::-webkit-scrollbar-track { background: var(--lx-scrollbar-track); }
+.app::-webkit-scrollbar-thumb, .app *::-webkit-scrollbar-thumb { min-height: 32px; border: 3px solid var(--lx-scrollbar-track); border-radius: var(--lx-radius-pill); background: var(--lx-scrollbar-thumb); }
+.app::-webkit-scrollbar-thumb:hover, .app *::-webkit-scrollbar-thumb:hover { background: var(--lx-scrollbar-hover); }
+.app::-webkit-scrollbar-thumb:active, .app *::-webkit-scrollbar-thumb:active { background: var(--lx-scrollbar-active); }
+.app::-webkit-scrollbar-corner, .app *::-webkit-scrollbar-corner { background: var(--lx-scrollbar-track); }
+@supports not selector(::-webkit-scrollbar) {
+  .app, .app * { scrollbar-color: var(--lx-scrollbar-thumb) var(--lx-scrollbar-track); scrollbar-width: thin; }
+}
+@media (forced-colors: active) {
+  .app { --lx-scrollbar-track: Canvas; --lx-scrollbar-thumb: ButtonText; --lx-scrollbar-hover: Highlight; --lx-scrollbar-active: Highlight; }
+}
+
 .app h2, .app .dictionary-entry h3, .app .conjugation-table h3 { font-family: var(--lx-font-serif); }
 .app #main-page-heading { line-height: 1.25; }
 .app[data-theme='neo_ink'] :is(#main-page-heading, .titlebar-brand strong, .sidebar .nav-label, .nav-group-title, .settings-menu button, .interface-settings h3) { font-family: 'Ma Shan Zheng', 'Quintessential', 'PingFang SC', 'Microsoft YaHei', serif; font-weight: 400; }

@@ -83,6 +83,7 @@ for (const item of [
     await expect(card).toBeVisible();
     await expect(page.locator('.settings-pane').getByRole('combobox', { name: '当前翻译服务', exact: true })).toHaveValue(item.provider);
     if (item.provider === 'openai_compatible') {
+      await page.getByRole('tab', { name: 'AI 配置', exact: true }).click();
       await page.locator('.settings-pane').getByRole('button', { name: '新增 AI 配置', exact: true }).click();
       const aiCard = page.locator('[data-testid="ai-provider-profiles"] fieldset').first();
       await aiCard.getByLabel('服务地址 (Base URL)', { exact: true }).fill('https://example.com/v1');
@@ -90,6 +91,7 @@ for (const item of [
       await aiCard.getByLabel('替换 API 密钥', { exact: true }).fill('fixture-key');
       await aiCard.getByRole('button', { name: '保存配置', exact: true }).click();
       await expect(aiCard.getByText('密钥状态: 已配置', { exact: true })).toBeVisible();
+      await page.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
       await card.getByRole('button', { name: '保存服务设置', exact: true }).click();
     } else {
       await card.getByLabel('替换 API 密钥', { exact: true }).fill('fixture-key');

@@ -10,6 +10,28 @@ const catalog = [{ id: 'mdx-1', title: 'first.mdx', content_hash: 'a'.repeat(64)
 const first = { ...dictionary, dictionary_id: 'mdx-1', source: { ...dictionary.source, title: 'first.mdx', attribution: null, license: null, source_url: null, license_url: null },
   entries: [{ ordinal: 1, key: 'double', pronunciations: [], grammar: [], senses: [], html: '<p>first sense</p>' }] };
 
+test('sandboxed dictionary scrollbars follow live theme changes', async ({ page }) => {
+  const scrollable = { ...first, entries: [{ ...first.entries[0], html: '<p>first sense</p>'.repeat(40) }] };
+  await nativeFixture(page, { dictionary_settings: [{ value: catalog }], dictionary_lookup: [{ value: scrollable }] });
+  await page.goto('/');
+  await page.getByLabel('法语词或词组', { exact: true }).fill('double');
+  await page.getByRole('button', { name: '查词', exact: true }).click();
+  const iframe = page.locator('iframe[title="first.mdx"]');
+  const body = iframe.contentFrame().locator('body');
+  const root = iframe.contentFrame().locator('html');
+  await expect(body.locator('p')).toHaveCount(40);
+  for (const item of [
+    { theme: 'neo_ink', color: 'rgb(124, 113, 98)' },
+    { theme: 'e_ink', color: 'rgb(102, 102, 96)' },
+    { theme: 'gray_eink', color: 'rgb(108, 112, 106)' },
+  ]) {
+    await page.locator('.app').evaluate((node, theme) => node.setAttribute('data-theme', theme), item.theme);
+    await expect.poll(() => root.evaluate((node) => getComputedStyle(node, '::-webkit-scrollbar-thumb').backgroundColor)).toBe(item.color);
+    await expect(iframe).toHaveAttribute('sandbox', '');
+    await expect(body.locator('p').first()).toHaveText('first sense');
+  }
+});
+
 test('dictionary tabs load one body first and keep a failed dictionary isolated', async ({ page }) => {
   await nativeFixture(page, { dictionary_settings: [{ value: catalog }], dictionary_lookup: [{ value: first }, { error: { code: 'corrupt', message: 'second dictionary is damaged' } }] });
   await page.goto('/');

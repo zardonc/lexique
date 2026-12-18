@@ -87,6 +87,7 @@ test('save and leave notifies only after the saved record is accepted', async ({
 
 test('an unavailable translation save retains the replacement key and reports no success', async ({ page }) => {
   await nativeFixture(page); await page.goto('/'); await openSettings(page, 'services');
+  await page.getByRole('tab', { name: 'DeepL', exact: true }).click();
   const service = page.getByRole('group', { name: 'DeepL', exact: true });
   const key = service.getByLabel('替换 API 密钥', { exact: true });
   await key.fill('synthetic-replacement');

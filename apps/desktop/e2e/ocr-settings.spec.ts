@@ -24,6 +24,7 @@ test('Settings splits shortcuts and adds OCR tab with platform-filtered engines 
   await fallbackToggle.check();
 
   await pane.getByLabel('合并孤立断行', { exact: true }).check();
+  await pane.getByRole('tab', { name: '内置识别', exact: true }).click();
   await pane.getByRole('combobox', { name: '识别语种', exact: true }).selectOption('fra');
   await pane.getByLabel('小图 2× 放大', { exact: true }).uncheck();
   await pane.getByLabel('暗色自动反色', { exact: true }).uncheck();
@@ -65,6 +66,7 @@ test('Settings OCR tab shows Apple Vision controls on macOS 13+ and invokes Scre
   await openSettings(page, 'ocr');
   const pane = page.locator('.settings-pane[data-state="active"]');
   const appleSection = pane.locator('.ocr-apple-vision-settings');
+  await pane.getByRole('tab', { name: '内置识别', exact: true }).click();
   await expect(appleSection).toBeVisible();
   await expect(appleSection).toContainText('未授权');
   await expect(appleSection.getByLabel('自动检测语种（macOS 13+）', { exact: true })).toBeChecked();
@@ -104,6 +106,7 @@ test('Settings OCR tab hides macOS 13+ auto language detection toggle on macOS 1
   await page.goto('/');
   await openSettings(page, 'ocr');
   const appleSection = page.locator('.settings-pane[data-state="active"] .ocr-apple-vision-settings');
+  await page.getByRole('tab', { name: '内置识别', exact: true }).click();
   await expect(appleSection).toBeVisible();
   await expect(appleSection.getByLabel('自动检测语种（macOS 13+）', { exact: true })).toHaveCount(0);
   await expect(appleSection.getByLabel('优先语种列表（逗号分隔）', { exact: true })).toHaveValue('fr-FR, en-US, zh-Hans');
@@ -158,6 +161,7 @@ test('Settings OCR Tencent Cloud section renders privacy notice, masked credenti
   await openSettings(page, 'ocr');
   const pane = page.locator('.settings-pane[data-state="active"]');
   const tencent = pane.locator('.ocr-tencent-settings');
+  await pane.getByRole('tab', { name: '腾讯云 OCR', exact: true }).click();
   await expect(tencent).toBeVisible();
   await expect(tencent.locator('.ocr-privacy-notice')).toContainText('上传至腾讯云服务器');
 
@@ -182,7 +186,7 @@ test('Settings OCR Tencent Cloud section renders privacy notice, masked credenti
   await expect(secretId).toHaveValue('');
   await expect(secretKey).toHaveValue('');
 
-  const engineSelect = pane.getByRole('combobox', { name: '默认 OCR 引擎', exact: true });
+  const engineSelect = pane.locator('.settings-tab-panel').first().locator('select').first();
   await expect(engineSelect.locator('option[value="tencent_cloud"]')).toHaveText('腾讯云 OCR (就绪)');
 
   const savedCredCall = await page.evaluate(() =>
@@ -214,6 +218,7 @@ test('Settings AI Vision section distinguishes local vs remote privacy, saves op
   await openSettings(page, 'ocr');
 
   const section = page.locator('.ocr-ai-vision-settings'), privacy = section.locator('.ocr-privacy-notice');
+  await page.getByRole('tab', { name: 'AI 视觉', exact: true }).click();
   await expect(privacy).toHaveAttribute('data-privacy', 'remote');
 
   await section.getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true }).selectOption('local-ollama');
@@ -254,13 +259,16 @@ test('Settings tab switch refreshes AI profiles in OCR and clears secret drafts 
   await openSettings(page, 'ocr');
   const ocrPane = page.locator('.settings-pane[data-state="active"]');
   const aiSelect = ocrPane.locator('.ocr-ai-vision-settings').getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true });
+  await ocrPane.getByRole('tab', { name: 'AI 视觉', exact: true }).click();
   await expect(aiSelect.locator('option')).toHaveCount(1);
+  await ocrPane.getByRole('tab', { name: '腾讯云 OCR', exact: true }).click();
   await ocrPane.locator('.ocr-tencent-settings').getByLabel('SecretId', { exact: true }).fill('unsaved-secret-id');
   await ocrPane.locator('.ocr-tencent-settings').getByLabel('SecretKey', { exact: true }).fill('unsaved-secret-key');
 
   // 2. Switch to AI & Services, create and save a new AI profile, and leave an unsaved draft API key.
   await openSettings(page, 'services');
   const servicesPane = page.locator('.settings-pane[data-state="active"]');
+  await servicesPane.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await servicesPane.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
   const profileCard = servicesPane.locator('[data-testid="ai-provider-profiles"] fieldset').first();
   await profileCard.getByLabel('配置名称').fill('Fresh VLM');
@@ -268,18 +276,23 @@ test('Settings tab switch refreshes AI profiles in OCR and clears secret drafts 
   await profileCard.getByLabel('默认模型').fill('qwen2.5-vl');
   await profileCard.getByRole('button', { name: '保存配置', exact: true }).click();
   await profileCard.getByLabel('替换 API 密钥').fill('unsaved-ai-draft-key');
+  await servicesPane.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await servicesPane.getByRole('group', { name: 'DeepL', exact: true }).getByLabel('替换 API 密钥').fill('unsaved-deepl-draft-key');
 
   // 3. Switch back to OCR: AI profile list must refresh with "Fresh VLM" and Tencent secret drafts must be cleared.
   await openSettings(page, 'ocr');
   const activeOcrPane = page.locator('.settings-pane[data-state="active"]');
+  await activeOcrPane.getByRole('tab', { name: 'AI 视觉', exact: true }).click();
   await expect(activeOcrPane.locator('.ocr-ai-vision-settings').getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true }).locator('option', { hasText: 'Fresh VLM' })).toHaveCount(1);
+  await activeOcrPane.getByRole('tab', { name: '腾讯云 OCR', exact: true }).click();
   await expect(activeOcrPane.locator('.ocr-tencent-settings').getByLabel('SecretId', { exact: true })).toHaveValue('');
   await expect(activeOcrPane.locator('.ocr-tencent-settings').getByLabel('SecretKey', { exact: true })).toHaveValue('');
 
   // 4. Switch back to Services: both AI Profile and DeepL secret draft inputs must be cleared.
   await openSettings(page, 'services');
   const activeServicesPane = page.locator('.settings-pane[data-state="active"]');
+  await activeServicesPane.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await expect(activeServicesPane.locator('[data-testid="ai-provider-profiles"] fieldset').first().getByLabel('替换 API 密钥')).toHaveValue('');
+  await activeServicesPane.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await expect(activeServicesPane.getByRole('group', { name: 'DeepL', exact: true }).getByLabel('替换 API 密钥')).toHaveValue('');
 });

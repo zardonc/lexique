@@ -14,7 +14,9 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const width of [1180
       await expect(pane).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (group === 'services') {
+        await pane.getByRole('tab', { name: 'DeepL', exact: true }).click();
         await pane.locator('input[type="password"]').first().fill('fixture-draft-key');
+        await pane.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
         await pane.getByLabel('翻译模型覆写（可选）').fill('draft-model-override');
       }
       await page.evaluate(() => scrollTo(0, 0));
@@ -22,9 +24,11 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) for (const width of [1180
     }
     await openSettings(page, 'services');
     const pane = page.locator('.settings-pane[data-state="active"]');
+    await pane.getByRole('tab', { name: 'DeepL', exact: true }).click();
     const key = pane.locator('input[type="password"]').first();
     await expect(key).toHaveAttribute('type', 'password');
     await expect(key).toHaveValue('');
+    await pane.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
     await expect(pane.getByLabel('翻译模型覆写（可选）')).toHaveValue('draft-model-override');
     expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_settings' && call.args?.preferences))).toEqual([]);
   });

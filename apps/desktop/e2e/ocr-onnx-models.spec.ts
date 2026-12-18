@@ -44,6 +44,7 @@ test('invalid ONNX model progress payload is visible and valid progress still up
   await nativeFixture(page, { ocr_onnx_status: [{ value: makeOnnxStatus() }] });
   await page.goto('/');
   await openSettings(page, 'ocr');
+  await page.getByRole('tab', { name: 'ONNX 模型', exact: true }).click();
   await page.evaluate(() => window.testNative.emit('ocr-model-progress', {
     item_id: 'rapidocr-latin-mobile', kind: 'pack', version: '1.0.0', phase: 'downloading',
     downloaded_bytes: 1, total_bytes: 10, percent: 'broken', message: null,
@@ -68,6 +69,7 @@ test('ONNX settings never check updates on startup, switches tiers, and shows up
   });
   await page.goto('/');
   await openSettings(page, 'ocr');
+  await page.getByRole('tab', { name: 'ONNX 模型', exact: true }).click();
   const section = page.locator('.onnx-model-settings');
   await expect(section.locator('[data-onnx-item="rapidocr-latin-mobile"]')).toBeVisible();
   await expect(section.locator('[data-onnx-item="rapidocr-ch-mobile"]')).toBeVisible();
@@ -95,6 +97,7 @@ test('ONNX download streams progress events and supports cancellation', async ({
   });
   await page.goto('/');
   await openSettings(page, 'ocr');
+  await page.getByRole('tab', { name: 'ONNX 模型', exact: true }).click();
   const card = page.locator('[data-onnx-item="rapidocr-latin-mobile"]');
   await card.getByRole('button', { name: '下载', exact: true }).click();
   await page.evaluate(() => window.testNative.emit('ocr-model-progress', {
@@ -120,6 +123,7 @@ test('ONNX local ZIP import preserves checksum error, installs on retry, and del
   });
   await page.goto('/');
   await openSettings(page, 'ocr');
+  await page.getByRole('tab', { name: 'ONNX 模型', exact: true }).click();
   const card = page.locator('[data-onnx-item="rapidocr-latin-mobile"]');
   await card.getByRole('button', { name: '导入本地模型 ZIP', exact: true }).click();
   await expect(page.locator('.onnx-model-settings [role="alert"]')).toContainText('SHA-256 mismatch');

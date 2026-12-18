@@ -17,6 +17,7 @@ for (const item of [
     await expect(page.getByLabel(item.language).getByRole('option', { name: item.option })).toHaveCount(1);
     await openSettings(page, 'services');
     await expect(page.getByRole('heading', { name: item.title })).toBeVisible();
+    await page.locator('.settings-tab-strip [data-state="inactive"]').filter({ hasText: item.locale === 'en' ? 'AI translation' : 'Traduction IA' }).click();
     await expect(page.getByRole('group', { name: item.service, exact: true })).toBeVisible();
   });
 }
@@ -129,7 +130,9 @@ test('both services and shared AI profiles can be configured and tested while tr
   await page.goto('/');
   await openSettings(page, 'services');
   const services = page.locator('section').filter({ has: page.getByRole('heading', { name: 'AI 与服务' }) });
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await expect(services.getByLabel('DeepL 套餐')).toBeVisible();
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await services.getByRole('button', { name: '新增 AI 配置' }).click();
   const profileCard = services.locator('[data-testid="ai-provider-profiles"] fieldset').first();
   await profileCard.getByLabel('配置名称').fill('Local Ollama');
@@ -138,8 +141,10 @@ test('both services and shared AI profiles can be configured and tested while tr
   await profileCard.getByRole('button', { name: '保存配置' }).click();
   await profileCard.getByRole('button', { name: '测试连接（文本）' }).click();
   await expect(services.getByText(/localhost.*19/)).toBeVisible();
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await services.getByRole('group', { name: 'DeepL', exact: true }).getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/api-free\.deepl\.com.*42/)).toBeVisible();
+  await services.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
   const aiGroup = services.getByRole('group', { name: 'AI 模型翻译', exact: true });
   await aiGroup.getByLabel('绑定 AI 配置').selectOption({ label: 'Local Ollama' });
   await aiGroup.getByLabel('翻译模型覆写（可选）').fill('fast-model');
@@ -147,6 +152,7 @@ test('both services and shared AI profiles can be configured and tested while tr
   await expect(services.getByText(/localhost.*24/)).toBeVisible();
   const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_test_connection').map((call) => call.args));
   expect(calls.map((call) => (call?.preferences as { active_provider: string }).active_provider)).toEqual(['deepl', 'openai_compatible']);
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await services.getByLabel('DeepL 套餐').selectOption('pro');
   await services.getByRole('group', { name: 'DeepL', exact: true }).getByLabel('替换 API 密钥').fill('fixture:fx');
   await expect(services.getByLabel('DeepL 套餐')).toHaveValue('free');
@@ -352,6 +358,7 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
   await openSettings(page, 'services');
 
   const services = page.locator('.settings-pane[data-state="active"]');
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await services.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
   const profileCard = services.locator('[data-testid="ai-provider-profiles"] fieldset').first();
   await profileCard.getByLabel('配置名称').fill('Bound AI');
@@ -360,6 +367,7 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
   await profileCard.getByRole('button', { name: '保存配置', exact: true }).click();
 
   const aiGroup = services.getByRole('group', { name: 'AI 模型翻译', exact: true });
+  await services.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
   await aiGroup.getByLabel('绑定 AI 配置').selectOption({ label: 'Bound AI' });
   await aiGroup.getByRole('button', { name: '保存服务设置', exact: true }).click();
   await expect(aiGroup.getByLabel('绑定 AI 配置')).not.toHaveValue('');
@@ -368,6 +376,7 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
     window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
 
   // 1. Failed credential clear must abort deletion, keep profile visible, and surface error (not success toast).
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await profileCard.getByRole('button', { name: '删除', exact: true }).click();
   await expect(services.locator('[data-testid="ai-provider-profiles"] [role="status"]')).toContainText('Keychain locked');
   await expect(profileCard).toBeVisible();
@@ -378,6 +387,7 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
   // 2. Subsequent successful clear + delete must remove profile and clear dangling translation binding.
   await profileCard.getByRole('button', { name: '删除', exact: true }).click();
   await expect(services.locator('[data-testid="ai-provider-profiles"] fieldset')).toHaveCount(0);
+  await services.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
   await expect(aiGroup.getByLabel('绑定 AI 配置')).toHaveValue('');
 });
 
@@ -404,9 +414,12 @@ test('unreadable legacy AI credential surfaces error while keeping legacy clear 
 
   const services = page.locator('.settings-pane[data-state="active"]');
   const aiSection = services.locator('[data-testid="ai-provider-profiles"]');
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await expect(aiSection.getByRole('status')).toContainText('无法读取密钥，请重新配置');
   await expect(aiSection).not.toContainText('尚未配置共享 AI 模型提供商');
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await expect(services.getByRole('group', { name: 'DeepL', exact: true })).toBeVisible();
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
 
   // Recovery path 1: clear the unreadable legacy key slot (`default-openai` clears legacy `openai_compatible`).
   await aiSection.getByRole('button', { name: '清除旧密钥', exact: true }).click();
@@ -448,6 +461,7 @@ test('unreadable legacy AI credential allows direct profile creation and save to
   await openSettings(page, 'services');
 
   const aiSection = page.locator('.settings-pane[data-state="active"] [data-testid="ai-provider-profiles"]');
+  await page.getByRole('tab', { name: 'AI 配置', exact: true }).click();
   await expect(aiSection.getByRole('status')).toContainText('无法读取密钥，请重新配置');
   await aiSection.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
   const card = aiSection.locator('fieldset').first();

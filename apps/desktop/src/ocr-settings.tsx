@@ -19,9 +19,15 @@ import {
 import type { RuntimeAdapter } from './platform/runtime';
 import type { AiProviderProfileView } from './platform/translation';
 import { errorMessage } from './platform/vocabulary';
+import { SettingsTabs } from './settings-tabs';
 
 const emptyDraft: TencentDraftCredentials = { secretId: '', secretKey: '' };
 const defaultAppleLanguages = ['fr-FR', 'en-US', 'zh-Hans'] as const;
+const tabLabels = {
+  zh: { general: '识别偏好', local: '内置识别', onnx: 'ONNX 模型', tencent: '腾讯云 OCR', ai: 'AI 视觉' },
+  en: { general: 'Recognition preferences', local: 'Built-in recognition', onnx: 'ONNX models', tencent: 'Tencent Cloud OCR', ai: 'AI vision' },
+  fr: { general: 'Préférences', local: 'Reconnaissance intégrée', onnx: 'Modèles ONNX', tencent: 'OCR Tencent Cloud', ai: 'Vision IA' },
+} as const;
 
 function resolveTencentDraft(draft: TencentDraftCredentials, partialError: string): TencentCredentialUpdate | undefined {
   const secretId = draft.secretId.trim(), secretKey = draft.secretKey.trim();
@@ -251,6 +257,8 @@ export function OcrSettingsPanel({ runtime, locale, active = true }: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly active?: boolean;
 }) {
   const text = ocrSettingsMessages[locale];
+  const [tab, setTab] = useState('general');
+  const tabs = tabLabels[locale];
   const data = useOcrSettingsData(runtime, locale, active);
   const { prefs, setPrefs, engines, profiles, tencentState, draft, setDraft, tencentStatus, busy, error, actions, refresh, openScreenRecording } = data;
 
@@ -261,21 +269,23 @@ export function OcrSettingsPanel({ runtime, locale, active = true }: {
   const appleVisionEngine = engines.find((engine) => engine.engine_id === 'apple_vision' && engine.supported);
   return <section className="ocr-settings" aria-labelledby="ocr-panel-title">
     <h3 id="ocr-panel-title">{text.title}</h3>
-    <h4>{text.enginesTitle}</h4>
+    <SettingsTabs label={text.title} value={tab} disabled={busy} onValueChange={(next) => { setDraft(emptyDraft); setTab(next); }} tabs={[
+    { value: 'general', label: tabs.general, content: <><h4>{text.enginesTitle}</h4>
     <EngineCapabilityList engines={selectable} locale={locale} />
-    <OcrGeneralControls prefs={prefs} selectable={selectable} locale={locale} disabled={busy} onChange={setPrefs} />
-    <WebWorkerFieldset prefs={prefs} locale={locale} disabled={busy}
+    <OcrGeneralControls prefs={prefs} selectable={selectable} locale={locale} disabled={busy} onChange={setPrefs} /></> },
+    { value: 'local', label: tabs.local, content: <><WebWorkerFieldset prefs={prefs} locale={locale} disabled={busy}
       onChange={(web_worker) => setPrefs({ ...prefs, web_worker })} />
     {appleVisionEngine && <AppleVisionFieldset prefs={prefs.apple_vision} engine={appleVisionEngine} locale={locale}
       disabled={busy} onChange={(apple_vision) => setPrefs({ ...prefs, apple_vision })}
-      onOpenPermission={openScreenRecording} />}
-    <OnnxModelFieldset runtime={runtime} locale={locale} prefs={prefs} disabled={busy}
-      onChange={(onnx_local) => setPrefs({ ...prefs, onnx_local })} onModelsChanged={refresh} />
-    <TencentCloudFieldset value={prefs.tencent_cloud} locale={locale} disabled={busy} credentialState={tencentState}
+      onOpenPermission={openScreenRecording} />}</> },
+    { value: 'onnx', label: tabs.onnx, content: <OnnxModelFieldset runtime={runtime} locale={locale} prefs={prefs} disabled={busy}
+      onChange={(onnx_local) => setPrefs({ ...prefs, onnx_local })} onModelsChanged={refresh} /> },
+    { value: 'tencent', label: tabs.tencent, content: <TencentCloudFieldset value={prefs.tencent_cloud} locale={locale} disabled={busy} credentialState={tencentState}
       draft={draft} statusMessage={tencentStatus} onChange={(tencent_cloud) => setPrefs({ ...prefs, tencent_cloud })}
-      onDraftChange={setDraft} onClearCredentials={actions.clearTencent} onTestConnection={() => void actions.testTencent()} />
-    <AiVisionFieldset prefs={prefs} profiles={profiles} locale={locale} disabled={busy} runtime={runtime}
-      onChange={(ai_vision) => setPrefs({ ...prefs, ai_vision })} />
+      onDraftChange={setDraft} onClearCredentials={actions.clearTencent} onTestConnection={() => void actions.testTencent()} /> },
+    { value: 'ai', label: tabs.ai, content: <AiVisionFieldset prefs={prefs} profiles={profiles} locale={locale} disabled={busy} runtime={runtime}
+      onChange={(ai_vision) => setPrefs({ ...prefs, ai_vision })} /> },
+    ]} />
     <div className="actions"><Button disabled={busy} onClick={actions.save}>{text.save}</Button></div>
     {error && <p role="alert">{error}</p>}
   </section>;

@@ -13,8 +13,14 @@ import { DictionarySettings } from './dictionary-settings';
 import { DictionaryResources } from './dictionary-resources';
 import { CefrSettingsPanel } from './cefr';
 import { syncMessages } from './sync-content';
+import { SettingsTabs } from './settings-tabs';
 
 const groups = ['interface', 'dictionaries', 'speech', 'review', 'shortcuts', 'ocr', 'services', 'backup', 'sync'] as const;
+const dictionaryTabs = {
+  zh: { dictionaries: '已安装词典', cefr: '词汇等级', resources: '词典资源' },
+  en: { dictionaries: 'Installed dictionaries', cefr: 'Vocabulary levels', resources: 'Dictionary resources' },
+  fr: { dictionaries: 'Dictionnaires installés', cefr: 'Niveaux de vocabulaire', resources: 'Ressources' },
+} as const;
 
 interface SettingsShellProps {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly text: Messages;
@@ -24,12 +30,18 @@ interface SettingsShellProps {
 
 export function SettingsShell({ runtime, locale, text, preferences, backup, sync, visible, disabled, group, onGroup }: SettingsShellProps) {
   const [visited, setVisited] = useState<readonly string[]>([]);
+  const [dictionaryTab, setDictionaryTab] = useState('dictionaries');
+  const dictLabels = dictionaryTabs[locale];
   function changeGroup(next: string) {
     setVisited((current) => [...new Set([...current, group, next])]);
     onGroup(next);
   }
   const panels = [<InterfaceSettings text={text} preferences={preferences} />,
-    <><DictionarySettings runtime={runtime} locale={locale} /><CefrSettingsPanel runtime={runtime} locale={locale} /><DictionaryResources runtime={runtime} locale={locale} /></>,
+    <SettingsTabs label={text.settingsGroups[1]} value={dictionaryTab} onValueChange={setDictionaryTab} disabled={disabled} tabs={[
+      { value: 'dictionaries', label: dictLabels.dictionaries, content: <DictionarySettings runtime={runtime} locale={locale} /> },
+      { value: 'cefr', label: dictLabels.cefr, content: <CefrSettingsPanel runtime={runtime} locale={locale} /> },
+      { value: 'resources', label: dictLabels.resources, content: <DictionaryResources runtime={runtime} locale={locale} /> },
+    ]} />,
     <SpeechSettings runtime={runtime} locale={locale} />, <ReviewSettingsPanel runtime={runtime} locale={locale} />,
     <><SelectionSettings runtime={runtime} locale={locale} /><SelectionSettings runtime={runtime} locale={locale} ocr /></>,
     <OcrSettingsPanel runtime={runtime} locale={locale} active={visible && group === 'ocr'} />,

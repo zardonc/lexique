@@ -1,5 +1,45 @@
 # 骨架验证记录
 
+## AI 配置状态、设置标签与主题滚动条（2026-12-16）
+
+本机未提交工作区，基线 `53a662b00da13b4fb86021b249798e9e3950dcc7`，Windows x64。
+AI 翻译按绑定的共享 Profile 解析服务地址、默认模型／模型覆写与密钥状态，保留旧版配置读取；
+快捷切换即时保存并读取目标 Profile，读取失败时保留已保存的服务选择、显示错误并禁用翻译。
+Google／Microsoft 等非 AI 服务不读取闲置 AI 配置。
+词典、OCR 与 AI／服务设置按功能采用横向子标签，保留普通草稿并清除切换后未保存的密钥；
+三套主题覆盖标签选中／悬停／键盘焦点、窄窗换行及滚动条默认／悬停／按下状态。
+MDX 沙箱文档随主题重新载入滚动条样式，HTML 清理、CSP 与空 `sandbox` 保持有效。
+
+| 检查 | 结果与本机证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck` | 最终运行时代码通过；`target/settings-polish/lint-final.log`、`typecheck-final.log` |
+| `pnpm build`、`pnpm desktop:build --no-bundle`（Cargo `--locked`） | 最终源码前端构建与 Windows x64 release 编译链接通过；`target/settings-polish/native-build.log` |
+| `pnpm --filter @lexique/desktop test:e2e translation-profile-readiness.spec.ts settings-tabs-theme.spec.ts dictionary-tabs.spec.ts ocr-onnx-models.spec.ts ocr-settings.spec.ts settings-layout.spec.ts translation-switcher.spec.ts translation.spec.ts dictionary-resources.spec.ts cefr-gender.spec.ts --workers=4` | **117 项通过、0 失败**；包含绑定 Profile、缺少／不可读密钥、本地免密钥、模型覆写、删除绑定、非 AI 配置隔离、快捷切换失败、三语、三主题、360px 与桌面宽度、沙箱样式刷新与隔离；`target/settings-polish/focused-final.log` |
+| `pnpm --filter @lexique/desktop test:e2e ui-followup.spec.ts --workers=2` | **12 项通过、0 失败**；包含翻译保存不可用时保留输入的密钥、不显示保存成功；`target/settings-polish/ui-followup-final.log` |
+| `pnpm rust:fmt`、`pnpm rust:check` | Rust 格式及锁定工作区编译通过；`target/settings-polish/rust-format.log`、`rust-check.log` |
+| `pnpm rust:test:build` 后独立运行 `pnpm test:rust` | **421 项通过、0 失败、0 忽略**，保留执行阶段硬 60 秒上限；`target/settings-polish/storage-build.log`、`storage-tests-isolated.log` |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` 后运行 `node scripts/test-rust.mjs --desktop-lib translation_commands::tests:: --test-threads=1` | **5 项通过**；覆盖绑定 Profile 凭据状态、旧配置迁移与不可读密钥，响应不泄漏密钥；`target/settings-polish/desktop-test-build.log`、`desktop-tests-final.log` |
+| `node ../../target/settings-polish/native-ai-check.mjs ../../target/issue-253/settings-ai-20261216-final`（从 `apps/desktop` 运行） | 最终 release 程序使用 `LOCAL-DEV-ENV.md` 的测试 AI 配置；旧 URL／模型为空时绑定状态正确，真实连接 2224 ms、UI 翻译 **Bonjour → Hello**、快捷切换、三主题设置、正常重启保持及清除绑定密钥后的状态均通过；`target/issue-253/settings-ai-20261216-final/settings-ai-result.json`，清理后 hosts／workers 为空、helpers 为 0 |
+| `node ../../target/settings-polish/native-scrollbar-check.mjs ../../target/issue-253/settings-scrollbars-20261216-final`（从 `apps/desktop` 运行），PNG 像素采样 | 最终 release 程序三主题 × 默认／悬停／按下 **9 项颜色均匹配主题值**；`target/settings-polish/scrollbar-colors-final.json`、`target/issue-253/settings-scrollbars-20261216-final/`，清理后 hosts／workers 为空、helpers 为 0 |
+| `pnpm test:docs`、`git diff --check` | 文档格式／本地链接与差异格式检查通过；`target/settings-polish/docs-final.log` |
+
+全量 E2E 调用 `pnpm --filter @lexique/desktop test:e2e --workers=4` 的留存结果为 **913 通过／4 失败**
+（`target/settings-polish/all-e2e.log`）；四项未适配子标签导航的用例均在上述最终专项运行中通过。
+最终工作区未重跑全量套件，不将专项结果表述为全量通过。初次并行负载下的存储运行触及硬 60 秒上限，
+独立执行结果见表。macOS 原生界面、滚动条及 Keychain 未在本轮实机验证；本轮未发布安装包。
+
+用于人工验证的 Windows x64 Full 离线包为
+`target/settings-polish/offline-package-20261216/Lexique-0.1.0-beta.4-windows-x64-full.zip`，
+220,800,162 字节，含离线语音；现有 `package_portable.py --variant full` 校验及回读 **1,250 文件通过**，
+`pnpm test:native:fixtures` **3 项通过**。新包原始 CDP 原生检查通过启动、三份词典、变位、本地 CPU
+语音合成、三主题设置、正常退出与重启保持；报告在
+`target/issue-253/settings-offline-raw-cdp-20261216/offline-package-result.json`，清理后 hosts／workers／helpers 为空。
+Playwright 仪表化检查在语音步骤发生 renderer access violation，dump 的异常地址位于
+`RTSSHooks64.dll + 0x1490AF`；此检查未通过，诊断在 `target/settings-polish/offline-package-crash.json`。
+未改动 RTSS 进程或设置，不将原始 CDP 结果表述为仪表化检查通过或整机离线验收。
+已删除六组被替代的旧测试程序包、ZIP 与校验旁文件，释放约 2.33 GiB；旧包的两份运行数据、
+历史验证日志与截图保留，清单见 `target/settings-polish/old-package-cleanup.json`。
+
 ## 多引擎 OCR 与共享 LLM 提供商验收（#261／#271，2026-12-15）
 
 集成分支基线 `feat/multi-engine-ocr-and-shared-llm`（`0c2b6c643448e6898c43554ff1ae14aaa249050d`，

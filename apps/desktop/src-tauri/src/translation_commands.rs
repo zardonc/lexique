@@ -127,12 +127,17 @@ fn read_or_update_translation_settings(
             Err(error) => return Err(error),
         }
     }
+    let preferences = lexique_storage::translation_preferences(connection, locale)
+        .map_err(|error| error.to_string())?;
+    let openai_key_state = match preferences.openai_compatible.profile_id.as_deref() {
+        Some(id) if !id.is_empty() => crate::translation_store::ai_provider_key_state(store, id),
+        _ => state(store, "openai_compatible"),
+    };
     Ok(TranslationSettings {
-        preferences: lexique_storage::translation_preferences(connection, locale)
-            .map_err(|error| error.to_string())?,
+        preferences,
         keys: CredentialStates {
             deepl: state(store, "deepl"),
-            openai_compatible: state(store, "openai_compatible"),
+            openai_compatible: openai_key_state,
         },
     })
 }
@@ -690,5 +695,50 @@ mod tests {
                 .profiles
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn translation_settings_reads_the_bound_profile_credential_state() {
+        struct ProfileStore;
+        impl CredentialStore for ProfileStore {
+            fn read(&self, slot: &str) -> Result<Option<String>, String> {
+                match slot {
+                    "ai_provider:configured" => Ok(Some("profile-secret".into())),
+                    "ai_provider:unreadable" => Err("locked".into()),
+                    "openai_compatible" => Ok(Some("legacy-secret".into())),
+                    _ => Ok(None),
+                }
+            }
+            fn write(&self, _: &str, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+            fn clear(&self, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let maintenance = crate::maintenance::MaintenanceCoordinator::default();
+        for id in ["configured", "missing", "unreadable"] {
+            let mut preferences =
+                lexique_storage::translation_preferences(&connection, "zh").unwrap();
+            preferences.openai_compatible.profile_id = Some(id.into());
+            let response = read_or_update_translation_settings(
+                &connection,
+                &ProfileStore,
+                &maintenance,
+                "zh",
+                Some(preferences),
+                None,
+                false,
+            )
+            .unwrap();
+            assert_eq!(response.keys.openai_compatible, id);
+            assert!(
+                !serde_json::to_string(&response)
+                    .unwrap()
+                    .contains("-secret")
+            );
+        }
     }
 }

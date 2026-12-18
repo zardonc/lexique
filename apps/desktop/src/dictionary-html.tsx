@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const tags = new Set('div span p b strong i em u s sup sub small h1 h2 h3 h4 h5 h6 br hr ul ol li dl dt dd table thead tbody tfoot tr td th blockquote pre code'.split(' '));
 const discarded = new Set('script style link meta base iframe object embed img video audio source template form input button select textarea'.split(' '));
@@ -32,12 +32,28 @@ export function dictionaryHtmlText(html: string) {
   return template.content.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
 }
 
-function htmlDocument(html: string) {
+function htmlDocument(html: string, scrollbarStyle: string) {
   const template = sanitizedTemplate(html);
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>body{font:16px/1.6 system-ui,sans-serif;color:#222;background:#fff;margin:12px;overflow-wrap:anywhere}table{max-width:100%}pre{white-space:pre-wrap}</style></head><body>${template.innerHTML}</body></html>`;
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>body{font:16px/1.6 system-ui,sans-serif;color:#222;background:#fff;margin:12px;overflow-wrap:anywhere}table{max-width:100%}pre{white-space:pre-wrap}${scrollbarStyle}</style></head><body>${template.innerHTML}</body></html>`;
 }
 
 export function DictionaryHtml({ html, title }: { readonly html: string; readonly title: string }) {
-  const content = useMemo(() => htmlDocument(html), [html]);
-  return <iframe className="dictionary-html" sandbox="" title={title} srcDoc={content} />;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [scrollbarStyle, setScrollbarStyle] = useState('');
+  useEffect(() => {
+    const app = frame.current?.closest('.app');
+    if (!app) return;
+    const style = getComputedStyle(app);
+    function update() {
+      const track = style.getPropertyValue('--lx-scrollbar-track'), thumb = style.getPropertyValue('--lx-scrollbar-thumb');
+      const hover = style.getPropertyValue('--lx-scrollbar-hover'), active = style.getPropertyValue('--lx-scrollbar-active');
+      setScrollbarStyle(`::-webkit-scrollbar{width:12px;height:12px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:${track}}::-webkit-scrollbar-thumb{min-height:32px;border:3px solid ${track};border-radius:9999px;background:${thumb}}::-webkit-scrollbar-thumb:hover{background:${hover}}::-webkit-scrollbar-thumb:active{background:${active}}@supports not selector(::-webkit-scrollbar){html,*{scrollbar-color:${thumb} ${track};scrollbar-width:thin}}`);
+    }
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(app, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+  const content = useMemo(() => htmlDocument(html, scrollbarStyle), [html, scrollbarStyle]);
+  return <iframe key={scrollbarStyle} ref={frame} className="dictionary-html" sandbox="" title={title} srcDoc={content} />;
 }
