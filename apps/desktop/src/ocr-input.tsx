@@ -5,7 +5,7 @@ import {
   aiVisionPresetLabels, aiVisionQuickPresets, ocrEngineNames, ocrEngineStatuses, ocrErrorLabels,
 } from './ocr-content';
 import type {
-  AiVisionOcrPreset, OcrEngineId, OcrErrorCode, OnnxLanguagePack, OnnxModelTier,
+  OcrEngineId, OcrErrorCode, OnnxLanguagePack, OnnxModelTier,
 } from './platform/ocr';
 import type { useOcrInput } from './use-ocr-input';
 
@@ -60,45 +60,43 @@ const settingsErrorCodes = new Set<OcrErrorCode>([
   'permission_denied', 'model_missing', 'checksum_mismatch', 'unconfigured', 'auth_failed',
 ]);
 
-interface QuickOcrOption {
-  readonly value: string;
-  readonly engine: OcrEngineId;
-  readonly preset?: AiVisionOcrPreset;
-  readonly label: string;
+function AiOcrPresets({ ocr, locale, onStart }: {
+  readonly ocr: ReturnType<typeof useOcrInput>; readonly locale: Locale; readonly onStart: () => void;
+}) {
+  if (ocr.selectedEngine !== 'ai_vision' || !ocr.availableEngines?.some((engine) => engine.engine_id === 'ai_vision' && engine.status === 'ready')) return null;
+  const preset = ocr.overridePreset ?? ocr.preferences?.ai_vision.preset ?? 'plain_text';
+  const text = ocrMessages[locale], presets = aiVisionPresetLabels[locale];
+  return <select className="ocr-engine-select" aria-label={text.aiPresetsGroup} title={text.aiPresetsGroup} value={preset}
+    onChange={(event) => {
+      const next = [...aiVisionQuickPresets, 'custom' as const].find((item) => item === event.target.value);
+      if (next) { onStart(); ocr.switchEngine('ai_vision', { preset: next }); }
+    }}>{aiVisionQuickPresets.map((value) => <option key={value} value={value}>{presets[value]}</option>)}
+    {preset === 'custom' && <option value="custom">{presets.custom}</option>}
+  </select>;
 }
 
 export function OcrCapture({ ocr, locale, onCancel, onStart }: {
   readonly ocr: ReturnType<typeof useOcrInput>; readonly locale: Locale; readonly onCancel: () => void; readonly onStart: () => void;
 }) {
   const text = ocrMessages[locale], names = ocrEngineNames[locale], statuses = ocrEngineStatuses[locale];
-  const presets = aiVisionPresetLabels[locale];
   const supported = (ocr.availableEngines ?? []).filter((engine) => engine.supported);
   const options = supported.length ? supported : [{ engine_id: 'web_worker' as const, supported: true, status: 'ready' as const, reason: null }];
-  const hasAiVision = options.some((engine) => engine.engine_id === 'ai_vision');
-  const engineOptions: readonly QuickOcrOption[] = options.map((engine) => ({
+  const engineOptions = options.map((engine) => ({
     value: engine.engine_id, engine: engine.engine_id,
     label: engine.status === 'ready' ? names[engine.engine_id] : `${names[engine.engine_id]} (${statuses[engine.status]})`,
   }));
-  const presetOptions: readonly QuickOcrOption[] = hasAiVision ? aiVisionQuickPresets.map((preset) => ({
-    value: `ai_vision:${preset}`, engine: 'ai_vision', preset, label: `${names.ai_vision} · ${presets[preset]}`,
-  })) : [];
-  const allOptions = [...engineOptions, ...presetOptions];
-  const selected = allOptions.find((option) => option.engine === ocr.selectedEngine && option.preset === ocr.overridePreset);
-
   return <>
-    <Button variant="outline" aria-label={text.screen} title={text.screen} onClick={() => { onStart(); ocr.screen(); }}>
-      <ScanText size={18} aria-hidden="true" /><span className="translation-capture-label">{text.screen}</span>
+    <Button variant="outline" size="icon" aria-label={text.screen} title={text.screen} onClick={() => { onStart(); ocr.screen(); }}>
+      <ScanText size={20} aria-hidden="true" />
     </Button>
-    <select className="ocr-engine-select" aria-label={text.engine} title={text.engine} value={selected?.value ?? ocr.selectedEngine}
+    <select className="ocr-engine-select" aria-label={text.engine} title={text.engine} value={ocr.selectedEngine}
       onChange={(event) => {
-        const option = allOptions.find((item) => item.value === event.target.value);
-        if (option) { onStart(); ocr.switchEngine(option.engine, { preset: option.preset }); }
+        const option = engineOptions.find((item) => item.value === event.target.value);
+        if (option) { onStart(); ocr.switchEngine(option.engine); }
       }}>
       {engineOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      {hasAiVision && <optgroup label={text.aiPresetsGroup}>
-        {presetOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </optgroup>}
     </select>
+    <AiOcrPresets ocr={ocr} locale={locale} onStart={onStart} />
     {ocr.image && <Button variant="outline" disabled={ocr.busy} onClick={() => { onStart(); ocr.recognize(); }}>{text.recognize}</Button>}
     {(ocr.image || ocr.busy) && <Button variant="ghost" size="icon" aria-label={text.cancel} title={text.cancel} onClick={() => { ocr.cancel(); onCancel(); }}><X size={18} aria-hidden="true" /></Button>}
   </>;

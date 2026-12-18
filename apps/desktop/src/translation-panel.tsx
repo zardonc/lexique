@@ -74,7 +74,9 @@ export function useTranslation(runtime: RuntimeAdapter, locale: Locale, { raw, v
     catch (error: unknown) { setStatus(translationError(locale, error)); } finally { setSaving(false); }
   }
   async function translate() {
-    cancel(); const id = crypto.randomUUID(); active.current = id; setBusy(true); setStatus('');
+    cancel();
+    if (settings && settings.preferences.source_language === settings.preferences.target_language) { setStatus('same_language'); return; }
+    const id = crypto.randomUUID(); active.current = id; setBusy(true); setStatus('');
     let unlisten: (() => void) | undefined;
     try {
       unlisten = await runtime.listenTranslation((delta) => { if (active.current === id && delta.id === id) setResult((previous) => ({ text: (previous?.text ?? '') + delta.text, source: delta.source, target: delta.target })); });
@@ -117,7 +119,7 @@ export function TranslationOutput({ translation, locale, runtime, onSelection, v
     <div className="translation-micro-actions">{visible && translation.complete && <TranslationSpeech value={result.text} language={result.target} runtime={runtime} locale={locale} />}
       <Button variant="ghost" aria-label={text.copy} title={text.copy} disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => { translation.setStatus(''); notify(text.copied); }).catch(() => translation.setStatus('clipboard_error'))}><Copy size={18} aria-hidden="true" /><span className="translation-micro-label">{locale === 'zh' ? '复制' : locale === 'fr' ? 'Copier' : 'Copy'}</span></Button>
     </div>{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}</>}
-    {status && <p role="status">{text.error}: {translationError(locale, status)}</p>}</section>;
+    {status && <p role="status">{status !== 'same_language' && `${text.error}: `}{translationError(locale, status)}</p>}</section>;
 }
 
 function openaiReadiness(config: { readonly base_url: string; readonly model: string }, keyState: TranslationSettings['keys']['openai_compatible']) {

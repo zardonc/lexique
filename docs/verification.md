@@ -1,5 +1,33 @@
 # 骨架验证记录
 
+## 设置与翻译页交互优化（2026-12-17）
+
+本机未提交工作区，基线 `b0d81941df72b871412b8696681b4f301bec2dbd`，Windows x64。
+用户人工反馈确认翻译服务、OCR 与 AI OCR 翻译运行正常；此反馈属于修改前的测试结果。
+本轮统一设置子标签与内容容器，增加保存翻译服务下方间距，并精简中、英、法设置说明。
+设置页及翻译页 OCR 下拉菜单已恢复为单一原生 `<select>` 样式（移除自定义弹出层，避免同时出现两种下拉样式），重复选择当前翻译服务保留未保存的密钥草稿。
+设置页 `label:has(> select)` 已收紧为 `width: fit-content; max-width: 100%` 并阻止点击 `<label>` 非控件区域时将 `click` 转发至 `<select>`，修复点击下拉框右侧空白或标签文字时菜单收起后立即重开的缺陷。
+翻译页同语言不发送翻译请求，原文支持一键复制；截图按钮仅显示图标并保留可访问名称。
+AI 视觉预设为独立菜单，仅在选中 AI 视觉且引擎就绪时显示；截图和新图片保留当前 Provider／预设，
+快捷切换仍不改写全局默认。原有识别、流式输出、取消、降级与凭据处理继续沿用既有实现。
+
+| 检查 | 结果与本机证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/ui-service-polish/lint-select-label-fix.log`、`typecheck-select-label-fix.log`、`build-select-label-fix.log` |
+| `pnpm --filter @lexique/desktop test:e2e service-ui-improvements.spec.ts ocr-settings.spec.ts --workers=2` | **27 项通过**；覆盖单一原生 `<select>`、`<label>` 宽度收紧与点击标签不重触发 `<select>`、当前选项保留密钥草稿、同语言不发请求、截图含采集中状态保留 Provider、独立 AI 预设及未配置提示、原文复制成功／失败、OCR 设置及三套主题容器与保存按钮间距；`target/ui-service-polish/e2e-select-label-fix.log` |
+| Windows x64 原生 WebView2 真实 Win32 鼠标点击复验 | 修复前：点击 `<select>` 右侧空白、标签文字及标签右侧空白均触发原生弹出层立即重开（`after: 1`）；修复后重新编译 `target/release/lexique-desktop.exe` 复测，4 类点击场景全部稳定收起（`after: 0`） |
+| ONNX OCR 真实离线推理、打包与原生集成验证 | 发现并修复 `onnx_local.rs` 优先读取外部 `keys.txt` 导致 RapidOCR `latin_PP-OCRv5_rec_mobile.onnx` 内置 `character` 词表顺序偏移（修复前置信度 98.98% 但输出乱码）；修复后 `onnxruntime` v1.23.2 + `rapidocr-latin-mobile` 全部 SHA-256 校验通过，`scripts/bench_onnx_ocr.py` 对 `ocr-french.png` 实测冷启动 **1,006 ms**、热推理平均 **65 ms**（4 线程）、置信度 **98.98%**、法语重音／弯撇号／换行字符准确率 **100.0%**；Rust ONNX 单测 **30/30 通过**，Python 打包／基准单测 **7/7 通过**，Playwright ONNX E2E **19/19 通过**；原生 WebView2 应用验证 `need_download` → `ready`（UI 徽章 `就绪`）、重启持久化及翻译页默认引擎为 `onnx_local`；证据见 `target/onnx-verify-20261217/bench-french.json` |
+| `pnpm test:e2e --workers=4` | **920 项通过／11 项失败**；失败项沿用精简前的文案、截图按钮文字或同语言翻译数据；`target/ui-service-polish/all-e2e-final.log` |
+| `pnpm test:e2e --last-failed --workers=4` | **11 项通过／0 失败**；覆盖词典资源与 AI 本机隐私说明、法语／英语源文与译文的独立朗读、三主题纯图标截图及 360px 布局；运行时代码与全量检查相同，已覆盖全部 **931 项**；`target/ui-service-polish/e2e-last-failed.log` |
+| `pnpm test:docs`、`git diff --check` | 通过；`target/ui-service-polish/docs-final.log`、`diff-final.log` |
+| `pnpm test:native:fixtures`、`pnpm desktop:build --no-bundle` | Windows x64 通过；`target/manual-ui-services-20261217-v2/native-fixtures.log`、`build.log` |
+| Windows x64 Full 本地测试包（v2） | **1,253 个文件校验与 ZIP 回读通过**；压缩包 220,858,753 字节，解压 539,673,479 字节；含离线语音及内置法英 OCR，不含个人学习数据和服务配置；`target/manual-ui-services-20261217-v2/test-package.json` |
+
+新包及人工验证清单位于 `target/manual-ui-services-20261217-v2/artifacts/`，源码为上述基线加未提交修改。
+旧版 v1 Full 测试包与压缩包已删除，其 288 个运行数据文件完整保留于
+`target/manual-ui-services-20261217-v2/preserved-data-from-20261217-v1/Lexique-data/`；历史验证记录和发布资产保留。
+本轮新界面的 Windows 原生实机、真实服务网络及其他平台执行尚未重新验收。
+
 ## AI 配置状态、设置标签与主题滚动条（2026-12-16）
 
 本机未提交工作区，基线 `53a662b00da13b4fb86021b249798e9e3950dcc7`，Windows x64。

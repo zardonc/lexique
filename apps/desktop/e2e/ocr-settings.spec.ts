@@ -223,7 +223,8 @@ test('Settings AI Vision section distinguishes local vs remote privacy, saves op
 
   await section.getByRole('combobox', { name: '绑定 AI 提供商配置', exact: true }).selectOption('local-ollama');
   await expect(privacy).toHaveAttribute('data-privacy', 'local');
-  await expect(privacy).toContainText('本机回环地址');
+  await expect(privacy).toContainText('截图仅发送到本机服务');
+  await expect(privacy).toContainText('不上传外部服务器');
 
   await section.getByLabel('视觉模型覆写（留空使用配置默认模型）', { exact: true }).fill('qwen2.5-vl-7b');
   await section.getByRole('combobox', { name: '默认视觉识别预设', exact: true }).selectOption('structured_markdown');

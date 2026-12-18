@@ -6,6 +6,7 @@
 .settings-pane p { max-width: 72ch; line-height: 1.65; overflow-wrap: anywhere; }
 .settings-pane label { font-size: 14px; }
 .settings-pane label:has(> input:not([type='checkbox'], [type='radio'])), .settings-pane label:has(> select), .settings-pane label:has(> textarea) { display: grid; gap: 8px; margin-block: 16px; }
+.settings-pane label:has(> select) { width: fit-content; max-width: 100%; }
 .settings-pane :is(input:not([type='checkbox'], [type='radio']), select, textarea) { width: 100%; min-width: 0; min-height: 44px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); padding: 10px 12px; color: var(--lx-text); background: var(--lx-surface-low); }
 .settings-pane input[type='file']::file-selector-button { min-height: 44px; margin-inline-end: 12px; padding: 8px 16px; border: var(--lx-border-width) solid var(--lx-primary); border-radius: var(--lx-radius-sm); background: var(--lx-primary); color: var(--lx-on-primary); font: inherit; cursor: pointer; }
 .settings-pane input[type='file']:not(:disabled)::file-selector-button:hover { background: var(--lx-primary-container); color: var(--lx-on-primary-container); }
@@ -18,8 +19,11 @@
 .settings-pane legend { color: var(--lx-text); font-size: 15px; font-weight: 600; }
 .settings-pane .actions { gap: 10px; margin-block: 18px; }
 .settings-pane .lx-button { white-space: normal; min-height: 44px; }
-.settings-subtabs { min-width: 0; }
-.settings-tab-strip { gap: 4px; flex-wrap: wrap; border-bottom: var(--lx-border-width) solid var(--lx-border); border-radius: 0; padding: 6px 6px 0; margin-bottom: 24px; background: var(--lx-surface-low); }
+.settings-subtabs { min-width: 0; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface); }
+.settings-tab-strip { gap: 4px; flex-wrap: wrap; border-bottom: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm) var(--lx-radius-sm) 0 0; padding: 6px 6px 0; background: var(--lx-surface-low); }
+.settings-tab-panel { padding: 20px; }
+.settings-pane .settings-tab-panel > fieldset { margin-block: 0; }
+.translation-settings-save { margin-bottom: 28px; }
 .settings-tab-strip [data-slot='tabs-trigger'] { flex: 0 1 auto; min-width: 0; white-space: normal; border-radius: var(--lx-radius-sm) var(--lx-radius-sm) 0 0; border: var(--lx-border-width) solid transparent; border-bottom: 3px solid transparent; }
 .settings-tab-strip [data-slot='tabs-trigger']:hover { background: var(--lx-surface-high); color: var(--lx-text); }
 .settings-tab-strip [data-slot='tabs-trigger'][data-state='active'] { border-color: var(--lx-border); border-bottom-color: var(--lx-primary); background: var(--lx-surface); color: var(--lx-text); font-weight: 600; }

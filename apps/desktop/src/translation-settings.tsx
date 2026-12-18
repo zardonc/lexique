@@ -124,12 +124,12 @@ export function TranslationSettingsPanel({ runtime, locale, active = true }: {
   const showDamagedStore = Object.values(settings.keys).every((state) => state === 'unreadable');
   return <section className="speech-settings"><h3>{text.title}</h3>
     <label>{text.provider}<select value={preferences.active_provider} disabled={busy} onChange={(e) => {
-      const v = e.target.value; if (isTranslationProvider(v)) {
+      const v = e.target.value; if (isTranslationProvider(v) && v !== preferences.active_provider) {
         setKeys(emptyKeys); setTab(providerTab(v));
         setSettings({ ...settings, preferences: { ...preferences, active_provider: v } });
       }
     }}><option value="disabled">{text.disabled}</option><option value="microsoft">{microsoftTranslation.names[locale]}</option><option value="google">{googleTranslation.names[locale]}</option><option value="deepl">DeepL</option><option value="openai_compatible">{openaiNames[locale]}</option></select></label>
-    <Button disabled={busy} onClick={() => void save()}>{activeProviderButtonLabel(locale)}</Button>
+    <Button className="translation-settings-save" disabled={busy} onClick={() => void save()}>{activeProviderButtonLabel(locale)}</Button>
     <SettingsTabs label={text.title} value={tab} disabled={busy} onValueChange={(next) => { setKeys(emptyKeys); setTab(next); }} tabs={[
       { value: 'keyless', label: tabLabels.keyless, content: <>{(['microsoft', 'google'] as const).map((provider) => <KeylessTranslationSettings key={provider} provider={provider} runtime={runtime} locale={locale} preferences={preferences} />)}</> },
       { value: 'deepl', label: 'DeepL', content: <fieldset><legend>DeepL</legend>

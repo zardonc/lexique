@@ -13,7 +13,8 @@ import { OcrCapture, OcrInput } from './ocr-input';
 import { TranslationOutput, TranslationPanel, TranslationService, TranslationSpeech, useTranslation } from './translation-panel';
 import { notebookMessages } from './notebook-content';
 import { Button } from './components/ui/button';
-import { BookOpen, Eraser, X } from 'lucide-react';
+import { useToast } from './components/ui/toast';
+import { BookOpen, Copy, Eraser, X } from 'lucide-react';
 import { conjugationMessages } from './conjugation-content';
 import { dictionaryVerb } from './conjugation-navigation';
 import { SpeechButton } from './speech-button';
@@ -118,6 +119,14 @@ function lookupDisabled(loading: boolean, capturing: boolean, valid: boolean) {
   return loading || capturing || !valid;
 }
 
+function SourceCopy({ raw, text }: { readonly raw: string; readonly text: (typeof lookupInputMessages)[Locale] }) {
+  const notify = useToast();
+  return <Button variant="ghost" size="icon" aria-label={text.copy} title={text.copy} disabled={!raw}
+    onClick={() => void navigator.clipboard.writeText(raw).then(() => notify(text.copied)).catch(() => notify(text.copyFailed))}>
+    <Copy size={18} aria-hidden="true" />
+  </Button>;
+}
+
 export function LookupInputPanel({ runtime, locale, selection, onCancel, onDictionary, onConjugation, onSettings, onOcrSettings, visible }: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly selection?: SelectionEvent;
   readonly onCancel: () => void; readonly onDictionary: (view: DictionaryView) => void;
@@ -152,7 +161,7 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
         autoCapitalize="none" autoCorrect="off" spellCheck={false}
         onSelect={(event) => query.source(event.currentTarget)}
         onChange={(event) => { query.clear(); ocr.stop(); if (selection) onCancel(); edit(event.target.value); }} />
-      <div className="translation-source-footer"><div className="translation-micro-actions"><SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} /></div>
+      <div className="translation-source-footer"><div className="translation-micro-actions"><SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} /><SourceCopy raw={raw} text={text} /></div>
         <div className="translation-source-tools"><Button variant="ghost" size="icon" aria-label={text.clear} title={text.clear} disabled={!raw} onClick={() => { query.clear(); ocr.cancel(); onCancel(); edit(''); }}><Eraser size={18} aria-hidden="true" /></Button>
           <span className="translation-count" aria-label={text.hint}>{[...raw].length.toLocaleString(locale)} / {(5000).toLocaleString(locale)}</span></div>
       </div>

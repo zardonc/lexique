@@ -196,7 +196,7 @@ test('invalid OCR stream payload is visible and cancels the request without over
   await page.goto('/');
   await page.getByRole('button', { name: '翻译', exact: true }).click();
   await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
-  await page.getByRole('combobox', { name: 'OCR 引擎', exact: true }).selectOption('ai_vision:plain_text');
+  await page.getByRole('combobox', { name: 'OCR 引擎', exact: true }).selectOption('ai_vision');
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize').length)).toBe(1);
   const requestId = await page.evaluate(() => (window.testNative.calls.find((call) => call.command === 'ocr_recognize')?.args?.request as { request_id: number }).request_id);
   await page.evaluate((id) => window.testNative.emit('ocr-stream', { request_id: id, engine_id: 'ai_vision', delta: 42, truncated: false }), requestId);
@@ -208,18 +208,18 @@ test('invalid OCR stream payload is visible and cancels the request without over
   await expect(field).toHaveValue('Texte corrigé');
 });
 
-test('quick OCR dropdown exposes AI Vision 4 presets, streams SSE deltas, and aborts cleanly on user edit', async ({ page }) => {
+test('AI Vision preset menu exposes 4 presets, streams SSE deltas, and aborts cleanly on user edit', async ({ page }) => {
   await nativeFixture(page, { ocr_available_engines: [{ value: aiVisionEngines }], ocr_recognize: aiVisionStreamReplies });
   await page.goto('/');
   await page.getByRole('button', { name: '翻译', exact: true }).click();
-  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
-
   const switcher = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
+  await switcher.selectOption('ai_vision');
+  const presets = page.getByRole('combobox', { name: 'AI 视觉识别预设', exact: true });
   for (const preset of ['plain_text', 'structured_markdown', 'formula_latex', 'table_markdown']) {
-    await expect(switcher.locator(`option[value="ai_vision:${preset}"]`)).toHaveCount(1);
+    await expect(presets.locator(`option[value="${preset}"]`)).toHaveCount(1);
   }
-
-  await switcher.selectOption('ai_vision:structured_markdown');
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img }), image);
+  await presets.selectOption('structured_markdown');
   await expect.poll(async () => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize').length)).toBe(1);
   const firstCall = await page.evaluate(() => window.testNative.calls.find((call) => call.command === 'ocr_recognize'));
   const firstReqId = (firstCall?.args?.request as { request_id: number }).request_id;
@@ -233,7 +233,7 @@ test('quick OCR dropdown exposes AI Vision 4 presets, streams SSE deltas, and ab
   await page.evaluate(() => window.testNative.release('ai-stream-1'));
   await expect(page.locator('.ocr-meta')).toContainText('AI 视觉识别 · 结构化 Markdown');
 
-  await switcher.selectOption('ai_vision:formula_latex');
+  await presets.selectOption('formula_latex');
   await expect.poll(async () => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize').length)).toBe(2);
   const secondCall = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_recognize')[1]);
   const secondReqId = (secondCall?.args?.request as { request_id: number }).request_id;

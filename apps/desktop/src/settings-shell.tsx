@@ -49,7 +49,10 @@ export function SettingsShell({ runtime, locale, text, preferences, backup, sync
   return <Tabs className={visible ? 'settings-layout' : undefined} value={group} onValueChange={changeGroup} orientation="vertical">
     <TabsList hidden={!visible} className="settings-menu" aria-label={text.modules[7]}>{groups.map((value, index) =>
       <TabsTrigger key={value} value={value} disabled={disabled} data-settings-group={value}>{value === 'sync' ? syncMessages[locale].title : text.settingsGroups[index]}</TabsTrigger>)}</TabsList>
-    <div>{groups.map((value, index) => {
+    <div onClick={(event) => {
+      const label = event.target instanceof Element ? event.target.closest('label') : null;
+      if (label?.control instanceof HTMLSelectElement && !label.control.contains(event.target as Node)) event.preventDefault();
+    }}>{groups.map((value, index) => {
       const active = visible && group === value, background = value === 'backup';
       return <TabsContent key={value} value={value} forceMount role={background && !active ? undefined : 'tabpanel'}
         tabIndex={active ? 0 : -1} hidden={!background && !active} className="settings-pane lx-enter">

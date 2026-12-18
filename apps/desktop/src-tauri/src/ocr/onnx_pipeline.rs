@@ -89,7 +89,9 @@ impl CtcCharset {
             tokens.push(line.to_string());
         }
         // PaddleOCR `use_space_char = True` appends a space token at the end.
-        tokens.push(" ".to_string());
+        if tokens.last().map(String::as_str) != Some(" ") {
+            tokens.push(" ".to_string());
+        }
         Self { tokens }
     }
 

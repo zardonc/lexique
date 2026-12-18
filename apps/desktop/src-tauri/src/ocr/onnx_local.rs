@@ -428,15 +428,14 @@ impl OrtPipelineSession {
         let rec = build_cpu_session(&env, &rec_path, key.threads, key.execution_provider)?;
         let (rec_h, _) = inspect_input_hw(&rec, DEFAULT_REC_H, MIN_REC_W);
 
-        // Prefer pack keys.txt (verified for French accents and SHA-256); fall back to ONNX metadata if empty.
-        let charset = if keys_content.trim().is_empty() {
-            if let Ok(meta) = rec.metadata()
-                && let Some(meta_chars) = meta.custom("character")
-            {
-                CtcCharset::from_metadata_str(&meta_chars)
-            } else {
-                CtcCharset::from_keys_str(&keys_content)
-            }
+        // Prefer ONNX model embedded `character` metadata when present (RapidOCR models embed
+        // the exact CTC token ordering they were trained with, which can differ from external
+        // PaddleOCR dict files); fall back to pack `keys.txt` when metadata is absent or empty.
+        let charset = if let Ok(meta) = rec.metadata()
+            && let Some(meta_chars) = meta.custom("character")
+            && !meta_chars.trim().is_empty()
+        {
+            CtcCharset::from_metadata_str(&meta_chars)
         } else {
             CtcCharset::from_keys_str(&keys_content)
         };

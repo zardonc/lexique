@@ -69,7 +69,7 @@ test('the directory shows nine categories, bundled notices, format limits and th
   await expect(directory.getByText('TSV', { exact: true }).first()).toBeVisible();
   await directory.getByText('英语单语', { exact: true }).click();
   await expect(directory).toContainText('154.8 MiB 超限');
-  await expect(directory).toContainText('MDD 媒体暂不支持');
+  await expect(directory).toContainText('暂不支持 MDD 媒体');
   await chooseInterface(page, 'locale', 'en');
   await expect(directory.getByRole('heading', { name: 'Additional dictionaries and examples', exact: true })).toBeVisible();
   await expect(directory).toContainText('MDD media are unavailable');

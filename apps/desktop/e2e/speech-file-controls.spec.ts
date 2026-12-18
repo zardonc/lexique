@@ -22,25 +22,27 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
   for (const language of ['fr', 'en']) {
     test(`${theme} ${language} source and translation use model speech`, async ({ page }) => {
       const value = language === 'en' ? 'Hello world' : 'Bonjour';
+      const target = language === 'en' ? 'fr' : 'en', translated = target === 'en' ? 'Hello world' : 'Bonjour';
       await nativeFixture(page, {
         interface_preferences: [{ value: { locale: 'zh', theme } }],
-        translation_settings: [{ value: { preferences: { active_provider: 'openai_compatible', source_language: language, target_language: language,
+        translation_settings: [{ value: { preferences: { active_provider: 'openai_compatible', source_language: language, target_language: target,
           deepl: { tier: 'free' }, openai_compatible: { base_url: 'https://example.com/v1', model: 'test' } },
           keys: { deepl: 'missing', openai_compatible: 'configured' } } }],
-        translation_execute: [{ value: { text: value, source: language, target: language } }],
+        translation_execute: [{ value: { text: translated, source: language, target } }],
         speech_preview: [{ error: 'Local speech resources are unavailable' }],
       });
       await page.goto('/'); await page.locator('.sidebar [data-page="5"]').click();
       await page.getByLabel('原文', { exact: true }).fill(value);
       await page.locator('.translation-toolbar').getByRole('button', { name: '翻译', exact: true }).click();
-      await expect(page.locator('.translation-output pre')).toHaveText(value);
+      await expect(page.locator('.translation-output pre')).toHaveText(translated);
       for (const side of ['source', 'output']) {
         await page.locator(`.translation-${side}`).getByRole('button', { name: /播放例句|朗读文本/ }).click();
         await expect(page.locator(`.translation-${side} [role="alert"]`)).toContainText('Local speech resources are unavailable');
       }
       const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'speech_preview'));
       expect(calls).toHaveLength(2);
-      for (const call of calls) expect(call.args).toEqual({ text: value, ...(language === 'en' ? { language } : {}) });
+      expect(calls[0]?.args).toEqual({ text: value, ...(language === 'en' ? { language } : {}) });
+      expect(calls[1]?.args).toEqual({ text: translated, ...(target === 'en' ? { language: target } : {}) });
     });
   }
 

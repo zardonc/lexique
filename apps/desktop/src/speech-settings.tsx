@@ -16,17 +16,17 @@ const messages = {
     speed: '朗读语速', unit: 'WPM：每分钟朗读的词数', normal: '正常', slow: '慢速', fast: '快速', presets: '语速预设', audition: '试听短句', save: '保存语音偏好', saved: '语音偏好已保存。',
     loading: '正在读取语音偏好…', failed: '语音偏好操作失败', retry: '重新读取',
     preview: '浏览器预览：请在桌面应用中保存语音偏好。',
-    pending: '朗读速度为近似值。试听使用当前选择；保存后用于下次播放，当前播放速度不变。新语音使用所选声线，已选单词音频保持不变。' },
+    pending: '语速为近似值，试听采用当前选择。保存后从下次播放生效；声线用于新音频，已选单词音频保留。' },
   en: { title: 'French speech', voice: 'French voice', female: 'French female voice', male: 'French male voice',
     speed: 'Speaking speed', unit: 'WPM: words read per minute', normal: 'Normal', slow: 'Slow', fast: 'Fast', presets: 'Speed presets', audition: 'Preview sentence', save: 'Save speech preferences', saved: 'Speech preferences saved.',
     loading: 'Loading speech preferences…', failed: 'Speech preference operation failed', retry: 'Reload',
     preview: 'Browser preview: save speech preferences in the desktop app.',
-    pending: 'Speaking speed is approximate. Preview uses your current choices; saved settings apply to the next playback. New speech uses this voice. Selected word audio is preserved.' },
+    pending: 'Speed is approximate. Preview your choices; save to apply them from the next playback. Voice changes affect new audio; selected word audio is kept.' },
   fr: { title: 'Voix française', voice: 'Voix française', female: 'Voix féminine française', male: 'Voix masculine française',
     speed: 'Vitesse de lecture', unit: 'WPM : mots lus par minute', normal: 'Normale', slow: 'Lente', fast: 'Rapide', presets: 'Vitesses prédéfinies', audition: 'Écouter la phrase', save: 'Enregistrer les préférences vocales', saved: 'Préférences vocales enregistrées.',
     loading: 'Chargement des préférences vocales…', failed: 'Échec de l’opération sur les préférences vocales', retry: 'Recharger',
     preview: 'Aperçu web : enregistrez les préférences dans l’application de bureau.',
-    pending: 'La vitesse est approximative. L’essai utilise vos choix actuels ; les préférences enregistrées s’appliquent à la prochaine lecture. Les nouveaux enregistrements utilisent cette voix. L’audio choisi des mots est conservé.' },
+    pending: 'Vitesse approximative. L’essai utilise vos choix ; l’enregistrement les applique dès la prochaine lecture. La voix concerne les nouveaux audios ; ceux des mots choisis sont conservés.' },
 } as const;
 
 export function SpeechSettings({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {

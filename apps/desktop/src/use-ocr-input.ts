@@ -262,7 +262,6 @@ function useOcrOverrides() {
   const [preset, setPreset] = useState<AiVisionOcrPreset | undefined>(undefined);
   const [onnxPack, setOnnxPack] = useState<OnnxPackSelection | undefined>(undefined);
 
-  function clear() { setEngine(undefined); setPreset(undefined); setOnnxPack(undefined); }
   function select(engineId: OcrEngineId, options?: SwitchEngineOptions) {
     const nextPreset = engineId === 'ai_vision' ? options?.preset : undefined;
     const nextOnnx = engineId === 'onnx_local' ? options?.onnxPack : undefined;
@@ -270,7 +269,7 @@ function useOcrOverrides() {
     return { nextPreset, nextOnnx };
   }
 
-  return { engine, preset, onnxPack, clear, select };
+  return { engine, preset, onnxPack, select };
 }
 
 function useOcrRunner(
@@ -288,7 +287,7 @@ function useOcrRunner(
     if (previousId !== undefined) void runtime.ocrCancel(previousId);
     setState((current) => ({ ...current, busy: false }));
   }
-  function reset() { overrides.clear(); setState(initialState); }
+  function reset() { setState(initialState); }
 
   async function executeForRequest(identity: number, params: RecognizeRunParams) {
     const prefs = await resolvePrefs(params.refreshPrefs);
@@ -339,7 +338,6 @@ export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit 
     runner.stop();
     if (!selection) return;
     if (selection.kind === 'image') {
-      runner.overrides.clear();
       runner.setState({ ...initialState, image: selection.image });
       if (selection.recognize) {
         void runner.runRecognize({ targetImage: selection.image, explicitId: selection.request, refreshPrefs: true });

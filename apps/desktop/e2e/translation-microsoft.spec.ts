@@ -81,7 +81,7 @@ test('Microsoft keeps incremental output after a block and allows retry', async 
 for (const item of [
   { locale: 'zh', name: '微软翻译', test: '测试连接', blocked: '翻译服务暂时不可用或触发访问限制，请稍后重试或切换其他服务。', notice: '非官方公开网页接口' },
   { locale: 'en', name: 'Microsoft Translate', test: 'Test connection', blocked: 'The translation service is temporarily unavailable or rate-blocked; retry later or switch providers.', notice: 'unofficial public web endpoint' },
-  { locale: 'fr', name: 'Microsoft Traducteur', test: 'Tester la connexion', blocked: 'Le service de traduction est temporairement indisponible ou bloqué ; réessayez plus tard ou changez de service.', notice: 'point d’accès web public non officiel' },
+  { locale: 'fr', name: 'Microsoft Traducteur', test: 'Tester la connexion', blocked: 'Le service de traduction est temporairement indisponible ou bloqué ; réessayez plus tard ou changez de service.', notice: 'Point d’accès web public non officiel' },
 ] as const) {
   for (const theme of ['neo_ink', 'gray_eink', 'e_ink'] as const) {
     for (const width of [360, 1366]) {
