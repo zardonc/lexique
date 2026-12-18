@@ -112,24 +112,20 @@ pub(super) fn check_required_staged_files(
     Ok(())
 }
 
-pub fn extract_verified_archive(
+fn open_verified_zip(
     archive_file: &std::fs::File,
-    staged: &Dir,
-    kind: OcrOnnxItemKind,
-    platform: &str,
-    language: Option<OnnxLanguagePack>,
-    max_expanded: u64,
-) -> Result<(), OcrError> {
+    invalid_label: &str,
+) -> Result<zip::ZipArchive<std::fs::File>, OcrError> {
     let mut reader = archive_file
         .try_clone()
         .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
     reader
         .seek(SeekFrom::Start(0))
         .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-    let mut archive = zip::ZipArchive::new(reader).map_err(|e| {
+    let archive = zip::ZipArchive::new(reader).map_err(|e| {
         OcrError::new(
             OcrErrorCode::InvalidResponse,
-            format!("Invalid OCR archive ZIP: {e}"),
+            format!("{invalid_label}: {e}"),
         )
     })?;
     if archive.len() > MAX_ARCHIVE_ENTRIES {
@@ -138,6 +134,91 @@ pub fn extract_verified_archive(
             "Too many entries in OCR archive",
         ));
     }
+    Ok(archive)
+}
+
+fn check_entry_mode_and_size(
+    entry: &zip::read::ZipFile<'_, std::fs::File>,
+    trimmed: &str,
+    allow_dir: bool,
+    total: &mut u64,
+    max_expanded: u64,
+) -> Result<(), OcrError> {
+    let allowed_type = if allow_dir && entry.is_dir() {
+        0o040000
+    } else {
+        0o100000
+    };
+    if entry.is_symlink()
+        || entry.unix_mode().is_some_and(|mode| {
+            let file_type = mode & 0o170000;
+            file_type != 0 && file_type != allowed_type
+        })
+    {
+        return Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            format!("Archive links and special files are forbidden: {trimmed}"),
+        ));
+    }
+    *total = total
+        .checked_add(entry.size())
+        .ok_or_else(|| OcrError::new(OcrErrorCode::InvalidResponse, "OCR archive size overflow"))?;
+    if *total > max_expanded {
+        return Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            "Expanded OCR archive exceeds size limit",
+        ));
+    }
+    Ok(())
+}
+
+fn write_bounded_archive_file(
+    entry: &mut zip::read::ZipFile<'_, std::fs::File>,
+    dest_dir: &Dir,
+    dest_name: &std::ffi::OsStr,
+    executable: bool,
+) -> Result<(), OcrError> {
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .create_new(true)
+        .follow(FollowSymlinks::No);
+    let mut out = dest_dir
+        .open_with(dest_name, &options)
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    let expected_size = entry.size();
+    let copied = std::io::copy(&mut entry.by_ref().take(expected_size + 1), &mut out)
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    if copied != expected_size {
+        return Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            "OCR archive entry size mismatch",
+        ));
+    }
+    out.flush()
+        .and_then(|_| out.sync_all())
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use cap_std::fs::PermissionsExt;
+        let mode = if executable { 0o755 } else { 0o644 };
+        out.set_permissions(cap_std::fs::Permissions::from_mode(mode))
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    }
+    #[cfg(not(unix))]
+    let _ = executable;
+    Ok(())
+}
+
+pub fn extract_verified_archive(
+    archive_file: &std::fs::File,
+    staged: &Dir,
+    kind: OcrOnnxItemKind,
+    platform: &str,
+    language: Option<OnnxLanguagePack>,
+    max_expanded: u64,
+) -> Result<(), OcrError> {
+    let mut archive = open_verified_zip(archive_file, "Invalid OCR archive ZIP")?;
     let mut total = 0u64;
     let mut seen = HashSet::new();
     for index in 0..archive.len() {
@@ -159,26 +240,7 @@ pub fn extract_verified_archive(
                 format!("Duplicate OCR archive entry: {trimmed}"),
             ));
         }
-        if entry.is_symlink()
-            || entry.unix_mode().is_some_and(|mode| {
-                let file_type = mode & 0o170000;
-                file_type != 0 && file_type != if entry.is_dir() { 0o040000 } else { 0o100000 }
-            })
-        {
-            return Err(OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                format!("Archive links and special files are forbidden: {trimmed}"),
-            ));
-        }
-        total = total.checked_add(entry.size()).ok_or_else(|| {
-            OcrError::new(OcrErrorCode::InvalidResponse, "OCR archive size overflow")
-        })?;
-        if total > max_expanded {
-            return Err(OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                "Expanded OCR archive exceeds size limit",
-            ));
-        }
+        check_entry_mode_and_size(&entry, trimmed, true, &mut total, max_expanded)?;
         let mut directory = staged
             .try_clone()
             .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
@@ -208,37 +270,8 @@ pub fn extract_verified_archive(
         let file_name = relative.file_name().ok_or_else(|| {
             OcrError::new(OcrErrorCode::InvalidResponse, "Invalid archive filename")
         })?;
-        let mut options = OpenOptions::new();
-        options
-            .write(true)
-            .create_new(true)
-            .follow(FollowSymlinks::No);
-        let mut out = directory
-            .open_with(file_name, &options)
-            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        let expected_size = entry.size();
-        let copied = std::io::copy(&mut entry.by_ref().take(expected_size + 1), &mut out)
-            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        if copied != expected_size {
-            return Err(OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                "OCR archive entry size mismatch",
-            ));
-        }
-        out.flush()
-            .and_then(|_| out.sync_all())
-            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        #[cfg(unix)]
-        {
-            use cap_std::fs::PermissionsExt;
-            let mode = if entry.unix_mode().is_some_and(|m| m & 0o111 != 0) {
-                0o755
-            } else {
-                0o644
-            };
-            out.set_permissions(cap_std::fs::Permissions::from_mode(mode))
-                .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        }
+        let executable = entry.unix_mode().is_some_and(|m| m & 0o111 != 0);
+        write_bounded_archive_file(&mut entry, &directory, file_name, executable)?;
     }
     check_required_staged_files(staged, kind, platform, language)
 }
@@ -288,25 +321,7 @@ pub(super) fn extract_upstream_runtime_archive(
         .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
     let expected_lib = validate_member_path(library_member)?;
     let expected_lic = validate_member_path(license_member)?;
-
-    let mut reader = archive_file
-        .try_clone()
-        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-    reader
-        .seek(SeekFrom::Start(0))
-        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-    let mut archive = zip::ZipArchive::new(reader).map_err(|e| {
-        OcrError::new(
-            OcrErrorCode::InvalidResponse,
-            format!("Invalid upstream ONNX runtime ZIP: {e}"),
-        )
-    })?;
-    if archive.len() > MAX_ARCHIVE_ENTRIES {
-        return Err(OcrError::new(
-            OcrErrorCode::InvalidResponse,
-            "Too many entries in OCR archive",
-        ));
-    }
+    let mut archive = open_verified_zip(archive_file, "Invalid upstream ONNX runtime ZIP")?;
 
     let licenses_dir = speech_cache::create_child(staged, "licenses")
         .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
@@ -341,55 +356,13 @@ pub(super) fn extract_upstream_runtime_archive(
         let Some((dest_dir, dest_name, executable)) = target else {
             continue;
         };
-        if entry.is_symlink()
-            || entry.unix_mode().is_some_and(|mode| {
-                let file_type = mode & 0o170000;
-                file_type != 0 && file_type != 0o100000
-            })
-        {
-            return Err(OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                format!("Archive links and special files are forbidden: {trimmed}"),
-            ));
-        }
-        total = total.checked_add(entry.size()).ok_or_else(|| {
-            OcrError::new(OcrErrorCode::InvalidResponse, "OCR archive size overflow")
-        })?;
-        if total > max_expanded {
-            return Err(OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                "Expanded OCR archive exceeds size limit",
-            ));
-        }
-        let mut options = OpenOptions::new();
-        options
-            .write(true)
-            .create_new(true)
-            .follow(FollowSymlinks::No);
-        let mut out = dest_dir
-            .open_with(dest_name, &options)
-            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        let expected_size = entry.size();
-        let copied = std::io::copy(&mut entry.by_ref().take(expected_size + 1), &mut out)
-            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        if copied != expected_size {
-            return Err(OcrError::new(
-                OcrErrorCode::InvalidResponse,
-                "OCR archive entry size mismatch",
-            ));
-        }
-        out.flush()
-            .and_then(|_| out.sync_all())
-            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        #[cfg(unix)]
-        {
-            use cap_std::fs::PermissionsExt;
-            let mode = if executable { 0o755 } else { 0o644 };
-            out.set_permissions(cap_std::fs::Permissions::from_mode(mode))
-                .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-        }
-        #[cfg(not(unix))]
-        let _ = executable;
+        check_entry_mode_and_size(&entry, trimmed, false, &mut total, max_expanded)?;
+        write_bounded_archive_file(
+            &mut entry,
+            dest_dir,
+            std::ffi::OsStr::new(dest_name),
+            executable,
+        )?;
     }
 
     if !found_lib || !found_lic {

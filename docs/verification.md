@@ -1,5 +1,20 @@
 # 骨架验证记录
 
+## OCR 错误分类、设置同步与降级边界验证（2026-12-18）
+
+本机工作区，基线 `4e364b4cd5cf84b267d9f964d6b85afae76a6590`，Windows x64。
+验证范围覆盖：`translation-preferences` 写入 `profile_id`／`model_override` 后旧版带 `#[serde(deny_unknown_fields)]` reader 的拒绝行为及剥离两字段后的回退兼容；`ResidentOcrWorker` 30 秒超时映射为结构化 `timeout` 错误码（取消映射为 `cancelled`）；翻译页快捷 OCR 选择在连续截图间保持会话选择，并在「设置 → OCR」保存新全局默认时清除会话覆盖；共享 `ai_provider_commands::resolve_ai_provider_target`、`archive.rs` 有界 ZIP 解压辅助与 `OcrManager::recognize_with_token` 复用路径。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 全部通过 |
+| `pnpm --filter @lexique/desktop test:e2e e2e/service-ui-improvements.spec.ts e2e/ocr-pipeline.spec.ts` | **28 项通过、0 失败**（29.4 s，覆盖设置页变更全局默认覆盖旧快捷选择与 Web Worker `timeout` 分类） |
+| `cargo fmt --all -- --check`、`pnpm rust:test:build` 与独立 `pnpm test:rust` | 全部通过（含 `#[serde(deny_unknown_fields)]` 降级边界测试） |
+| `cargo test --locked -p lexique-desktop --lib`（`ocr::`、`translation_commands::`、`ai_provider_commands::`）与 `cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml` | 全部通过（`offline_model_benchmark` 按用途忽略） |
+| `pnpm test:docs`、`git diff --check` | 663 文档、5,048 本地链接、0 问题通过 |
+
+未在本轮重跑全套 14 份 E2E 与 Windows 便携 release／macOS 实机验收，既有实机与发布门槛保持不变。
+
 ## 设置与翻译页交互优化（2026-12-17）
 
 本机未提交工作区，基线 `b0d81941df72b871412b8696681b4f301bec2dbd`，Windows x64。
@@ -82,7 +97,7 @@ Playwright 仪表化检查在语音步骤发生 renderer access violation，dump
   **427 项、46 个测试程序与 4 包 doctest 全通过、0 忽略**，保持硬 60 秒执行上限。覆盖 `ai-providers`
   与 `ocr-preferences` 持久化、旧 `translation-preferences.openai_compatible` 首读无损迁移、
   学习快照 v6 与云同步检查点／outbox 排除、`preserve_*` 与 `replace_sync_checkpoint` 目标保留、
-  以及 schema 24 与旧 `TranslationPreferences` reader 降级边界。
+  以及 schema 24 与旧 `TranslationPreferences`（`#[serde(deny_unknown_fields)]`）的降级拒绝／剥离字段回退边界。
 - **桌面原生库与 Windows x64 构建**：`cargo test --locked -p lexique-desktop --lib` **378 项通过、
   0 失败、9 项按用途忽略**（测试执行 57.59 s，含编译 318.831 s），其中 `ocr::`／`llm::`／
   `translation_store::`／`translation_credentials::` 占 **70 项通过、1 项忽略**（`offline_model_benchmark`

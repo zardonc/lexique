@@ -247,29 +247,29 @@ pub trait LlmProvider: Send + Sync {
 在现有 [settings-shell.tsx](../apps/desktop/src/settings-shell.tsx) 左侧竖向分组中做最小清晰拆分（共 9 项，完全沿用现有三套纸面主题、三语和 `forceMount` 隐藏页签行为）：
 
 1. 界面（`interface`）
-2. 词典（`dictionaries`）
+2. 词典（`dictionaries`）：采用横向子标签页组织「已安装词典」「词汇等级」「词典资源」；
 3. 语音（`speech`）
 4. 复习（`review`）
 5. **取词与快捷键**（原 `shortcuts`）：系统选词快捷键 + 截图 OCR 快捷键
-6. **OCR**（新增 `ocr`）：
-   - 顶部：默认 OCR 引擎选择（结合 `available_engines` 显示就绪状态，Windows 隐藏/置灰 Apple Vision）、「失败时自动回退到本机默认离线引擎」开关（默认关）、「合并孤立断行」开关（默认关）；
-   - 分引擎折叠/卡片区：
-     - **优化版 Web Worker**：语种选择、预处理开关（2× 放大 / 暗色反色 / 二值化）、PSM 模式、空闲释放时长；
-     - **Apple Vision**（仅 macOS 显示）：精准/极速模式、语言纠正、自动语种检测（macOS 13+）、优先语种列表、权限状态与一键前往系统设置；
-     - **本地 ONNX（RapidOCR / PaddleOCR）**：档位切换（轻量 / 高精度）、语种包列表（法语拉丁 / 中英，展示已安装版本、更新角标、下载进度条与取消、本地 ZIP 导入、删除）、「检查模型更新」按钮、线程数与空闲释放时长；
-     - **腾讯云 OCR**：隐私上传声明、标准/高精度版本、地域、语种、`SecretId` / `SecretKey`（密码掩码 + 仅状态回显 + 清除）、超时、「测试连接」按钮；
-     - **AI 视觉识别**：隐私声明（本地 loopback 时注明本机）、绑定 AI Profile 下拉 + 视觉模型覆写、默认任务预设 + 自定义 Prompt、图片最大边长与 JPEG 质量、SSE 流式开关、超时、「测试视觉能力（64×32 测试图）」按钮。
-7. **AI 与服务**（原 `services` 升级）：
-   - 上半区 **AI 模型提供商（共享 Profiles）**：新增 / 编辑 / 删除命名 Profile、协议选择（当前 `OpenAI 兼容`）、Base URL、默认模型、API Key 加密存储状态与清除、轻量文本「测试连接」；
-   - 下半区 **在线翻译服务**：默认翻译服务选择器（未启用 / 微软 / Google / DeepL / AI 模型翻译）、免凭据服务区块（微软 / Google）、DeepL 配置区块，以及 AI 翻译绑定区块（选择上方 AI Profile + 可选翻译模型覆写）。
+6. **OCR**（新增 `ocr`，采用横向子标签页组织「识别偏好」「内置识别」「ONNX 模型」「腾讯云 OCR」「AI 视觉」）：
+   - **识别偏好**：默认 OCR 引擎选择（结合 `available_engines` 显示就绪状态，Windows 隐藏 Apple Vision）、「失败时自动回退到本机默认离线引擎」开关（默认关）、「合并孤立断行」开关（默认关）；
+   - **内置识别（优化版 Web Worker / Apple Vision）**：
+     - Web Worker：语种选择、预处理开关（2× 放大 / 暗色反色 / 二值化）、PSM 模式、空闲释放时长；
+     - Apple Vision（仅 macOS 显示）：精准/极速模式、语言纠正、自动语种检测（macOS 13+）、优先语种列表、权限状态与一键前往系统设置；
+   - **ONNX 模型（RapidOCR / PaddleOCR）**：档位切换（轻量 / 高精度）、语种包列表（法语拉丁 / 中英，展示已安装版本、更新角标、下载进度条与取消、本地 ZIP 导入、删除）、「检查模型更新」按钮、线程数与空闲释放时长；
+   - **腾讯云 OCR**：隐私上传声明、标准/高精度版本、地域、语种、`SecretId` / `SecretKey`（密码掩码 + 仅状态回显 + 清除）、超时、「测试连接」按钮；
+   - **AI 视觉**：隐私声明（本地 loopback 时注明本机）、绑定 AI Profile 下拉 + 视觉模型覆写、默认任务预设 + 自定义 Prompt、图片最大边长与 JPEG 质量、SSE 流式开关、超时、「测试视觉能力（64×32 测试图）」按钮。
+7. **AI 与服务**（原 `services` 升级，采用横向子标签页组织「免密钥服务」「DeepL」「AI 翻译」「共享 AI 配置」）：
+   - 顶部默认翻译服务选择器（未启用 / 微软 / Google / DeepL / AI 模型翻译）；
+   - **免密钥服务**（微软 / Google）、**DeepL**、**AI 翻译**（绑定共享 AI Profile + 可选翻译模型覆写）与 **共享 AI 配置（Profiles）**（新增 / 编辑 / 删除命名 Profile、协议选择当前为 `OpenAI 兼容`、Base URL、默认模型、API Key 加密存储状态与清除、轻量文本「测试连接」）。
 8. 备份（`backup`）
 9. 同步（`sync`）
 
 ### 6.2 翻译页快捷切换与一键重识别
 
-- 在翻译页工具栏（紧邻现有 [OcrCapture](../apps/desktop/src/ocr-input.tsx)）增加轻量 **OCR 引擎快捷下拉**（含已就绪引擎列表；当选中 AI 视觉时附带 4 项任务预设子项，未就绪引擎显示状态提示并可一键跳转「设置 → OCR」）。
-- 只要当前存在缓存截图（预览图可见），用户切换快捷下拉即刻使用 Rust 内存中缓存的原始位图重新识别，不需重新框选；切换仅对当前截图生效，**不改写全局默认 OCR 引擎**。
-- 原文框状态栏轻量展示本次实际生效的引擎名、耗时（`ms`）、可选置信度以及回退标记（如发生降级）；所有快捷交互遵守既有未保存笔记离开保护与 5,000 字上限，浏览器非桌面预览继续明确提示桌面专用能力，不模拟成功。
+- 在翻译页工具栏（紧邻现有 [OcrCapture](../apps/desktop/src/ocr-input.tsx) 图标化截图按钮）增加轻量 **OCR 引擎快捷下拉**（含各引擎状态；未就绪引擎显示状态提示并可一键跳转「设置 → OCR」），并在选中且就绪「AI 视觉」时展示独立的 **AI 视觉识别预设下拉**（4 项预设）。
+- 只要当前存在缓存截图（预览图可见），用户切换快捷下拉即刻使用 Rust 内存中缓存的原始位图重新识别，不需重新框选；切换在当前会话的连续截图间保持所选引擎／预设，**不改写全局默认 OCR 引擎**，且当用户在「设置 → OCR」保存新的全局默认引擎／预设／ONNX 包后自动清除会话覆盖、同步采用新默认值。
+- 原文框状态栏轻量展示本次实际生效的引擎名、耗时（`ms`）、可选置信度以及回退标记（如发生降级）；翻译页同时提供原文一键复制与同语言翻译前端拦截提示。所有快捷交互遵守既有未保存笔记离开保护与 5,000 字上限，浏览器非桌面预览继续明确提示桌面专用能力，不模拟成功。
 
 ## 7. 持久化、密钥安全与旧版兼容边界
 
@@ -282,7 +282,7 @@ pub trait LlmProvider: Send + Sync {
   - 前端仅接收 `configured | missing | unreadable` 状态枚举，绝不回传明文密钥，表单切换/保存/卸载立即清空草稿状态。
 - **既有配置无损迁移与降级说明**：
   - 首次读取 `ai-providers` 不存在但存在旧 `translation-preferences.openai_compatible`（非空 `base_url` 或 `model` 或旧 `openai_compatible` 凭据槽存在）时，自动映射生成一个默认 Profile（复用既有 `openai_compatible` 槽读取并在用户首次编辑保存后平滑写入新槽），在线翻译默认绑定该 Profile，保证升级零感无损；
-  - 旧版应用打开包含 `ai-providers` / `ocr-preferences` 的数据库时可忽略未知键；但在旧版直接调用 `import_learning_snapshot` 时同既有 `dictionary-recent-lookups` 边界一致，须使用空库或先移除本机元数据键。
+  - 旧版应用打开包含 `ai-providers` / `ocr-preferences` 的数据库时可忽略未知键；但旧版 `OpenaiCompatiblePreferences` 启用了 `#[serde(deny_unknown_fields)]`，一旦 `app_metadata['translation-preferences']` 写入 `profile_id` 或 `model_override`，旧版读取该记录会整条返回 `StorageError::Invalid`，回退旧版前需先移除上述两字段（或清空 `translation-preferences` 以恢复默认翻译偏好）。在旧版直接调用 `import_learning_snapshot` 时同既有 `dictionary-recent-lookups` 边界一致，须使用空库或先移除本机元数据键。
 
 ## 8. 资源准入与验证矩阵
 

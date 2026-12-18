@@ -10,8 +10,9 @@
 - **统一 OCR 管线（`ocr/`）**：沿用既有 `selection-input` 通道与单调递增 `request_id`，绑定独立
   `tokio_util::sync::CancellationToken` 防止过期响应覆写；在 Rust 内存中缓存最多 1 份最近框选的
   原始物理像素 `RgbaImage`（沿用 `4096×4096`／`16 MiB` 上限，不落盘、不写库或日志，在新截屏、
-  取消、清空、离开翻译页、系统取词覆盖或应用退出时立即释放），支撑翻译页轻量引擎／预设快捷下拉一键
-  重识别而不改写全局默认引擎。提供 5 种引擎：
+  取消、清空、离开翻译页、系统取词覆盖或应用退出时立即释放），支撑翻译页轻量 OCR 引擎下拉与独立
+  AI 视觉预设下拉一键重识别（在连续截图间保持会话选择而不改写全局默认引擎，且在「设置 → OCR」保存
+  新全局默认时自动重置覆盖）。提供 5 种引擎：
   1. `web_worker`（Windows 默认／macOS 离线兜底）：Rust 预处理（小图 2× 放大、20 px 留白、
      暗色自动反色、灰度／可选二值化）+ 常驻懒加载 Tesseract.js 7.0.0 Worker + 随包 `fra`／`eng`
      `tessdata_fast` + PSM 6／7 调优与 30 秒切换卸载／10 分钟空闲释放；
@@ -44,16 +45,22 @@
 - **共享 `LlmProvider` 与多 Profile**：`llm::openai_compatible` 收敛原 `translation_openai.rs`
   的 literal loopback HTTP 白名单、远端强制 HTTPS、禁止重定向、SSE／JSON 双解析、`<think>` 剥离与
   超时／体积上限，由在线翻译与 AI 视觉 OCR 共用，并预留 `JsonObject` 结构化输出位（不添加未实现协议
-  桩代码）。设置页调整为 9 项分组（拆分「取词与快捷键」+「OCR」，升级原服务页为「AI 与服务」）。
+  桩代码）。设置页调整为 9 项分组（拆分「取词与快捷键」+「OCR」，升级原服务页为「AI 与服务」），
+  并在词典、OCR 与 AI 与服务分组采用横向子标签页及三套主题滚动条样式（含沙箱词典 iframe 滚动条同步）。
 - **本机持久化、凭据槽、权限与降级边界**：在 `app_metadata` 新增 `ai-providers` 与 `ocr-preferences`
   两个本机 JSON 键，不提升 SQLite schema 24、不改动 `LearningSnapshot` v6 与云同步协议；两者排除出
   `LEARNING_ROWS`、学习快照及云同步检查点／outbox，并在整库恢复（`preserve_ai_providers`／
   `preserve_ocr_preferences`）与同步检查点替换（`replace_sync_checkpoint`）中保留目标设备配置。
-  首次读取 `ai-providers` 缺失时自动无损迁移既有 `translation-preferences.openai_compatible`，且
-  `TranslationPreferences` 扩展可选 `profile_id`／`model_override` 保持旧 reader 字段兼容。
+  首次读取 `ai-providers` 缺失时自动无损迁移既有 `translation-preferences.openai_compatible`，并在
+  `TranslationPreferences.openai_compatible` 中扩展可选 `profile_id`／`model_override`。由于旧版
+  `OpenaiCompatiblePreferences` 启用了 `#[serde(deny_unknown_fields)]`，一旦写入上述两字段，旧版
+  二进制读取 `translation-preferences` 会整条返回 `StorageError::Invalid`；如需回退至旧版，需先从
+  `app_metadata['translation-preferences']` 移除 `profile_id` 与 `model_override`（或清空该键以恢复
+  默认翻译偏好）。
   `CredentialStore`（Windows DPAPI + `zeroize`／macOS Keychain）扩展 `tencent_ocr` 与校验前缀槽
   `ai_provider:<id>`（保留旧 `openai_compatible` 槽回读），前端仅接收状态枚举。新增的 `ai_provider_*`
-  与 `ocr_*` 命令全部登记于 `build.rs` 并仅授予本地 `main` 窗口。旧版二进制打开含新键的库可忽略未知键；
+  与 `ocr_*` 命令全部登记于 `build.rs` 并仅授予本地 `main` 窗口。旧版二进制打开含新键的库时可忽略未知的
+  `ai-providers`／`ocr-preferences` 键；
   在旧版直接调用 `import_learning_snapshot` 沿用与 `dictionary-recent-lookups` 相同的空库或移除本机键前提。
   自动化验证与待验清单见 [#271 证据](evidence/issue-271/README.md)。
 

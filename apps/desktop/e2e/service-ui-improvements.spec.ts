@@ -42,6 +42,44 @@ test('screenshot keeps the chosen OCR provider and uses it for the next image', 
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ocr_settings' && call.args?.update))).toEqual([]);
 });
 
+test('changing the global default OCR engine in Settings overrides a previous quick selection', async ({ page }) => {
+  await nativeFixture(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  const provider = page.getByRole('combobox', { name: 'OCR 引擎', exact: true });
+  await provider.selectOption('tencent_cloud');
+  await expect(provider).toHaveValue('tencent_cloud');
+
+  await openSettings(page, 'ocr');
+  await page.getByRole('combobox', { name: '默认 OCR 引擎', exact: true }).selectOption('onnx_local');
+  await page.getByRole('button', { name: '保存 OCR 设置', exact: true }).click();
+
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await expect(provider).toHaveValue('onnx_local');
+});
+
+test('Web Worker OCR timeout is classified as timeout rather than invalid_response', async ({ page }) => {
+  await page.addInitScript(() => {
+    class HangingWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      postMessage() {}
+      terminate() {}
+    }
+    Object.defineProperty(window, 'Worker', { value: HangingWorker, configurable: true });
+    const origSetTimeout = window.setTimeout.bind(window);
+    window.setTimeout = ((fn: TimerHandler, delay?: number, ...args: unknown[]) =>
+      origSetTimeout(fn, delay === 30_000 ? 25 : delay, ...args)) as typeof window.setTimeout;
+  });
+  await nativeFixture(page, {
+    ocr_recognize: [{ value: { kind: 'web_worker_payload', request_id: 2, image, fallback_from: null } }],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 2, image: img, recognize: true }), image);
+  await expect(page.getByRole('alert')).toContainText('OCR 识别超时');
+});
+
 test('settings dropdown uses a single native select style and preserves unsaved key draft on same selection', async ({ page }) => {
   await nativeFixture(page);
   await page.goto('/');

@@ -66,28 +66,26 @@ fn resolve_openai_target(
     openai: &lexique_storage::OpenaiCompatiblePreferences,
 ) -> Result<(String, String, String), String> {
     if let Some(profile_id) = openai.profile_id.as_deref().filter(|id| !id.is_empty()) {
-        crate::translation_store::valid_profile_id(profile_id)?;
-        let config = crate::ai_provider_commands::load_ai_providers_with_maintenance(
+        let resolved = crate::ai_provider_commands::resolve_ai_provider_target(
             connection,
             store,
             maintenance,
-            false,
+            profile_id,
+            &openai.model_override,
         )
-        .map_err(|error| format!("Could not read AI provider profiles: {error}"))?;
-        let profile = config
-            .profiles
-            .into_iter()
-            .find(|p| p.id == profile_id)
-            .ok_or_else(|| "unconfigured".to_string())?;
-        let model = if !openai.model_override.trim().is_empty() {
-            openai.model_override.clone()
-        } else {
-            profile.default_model
-        };
-        let key = crate::translation_store::read_ai_provider_key(store, &profile.id)
-            .map_err(|error| format!("credential_unreadable: {error}"))?
-            .unwrap_or_default();
-        return Ok((profile.base_url, model, key));
+        .map_err(|error| match error {
+            crate::ai_provider_commands::AiProviderResolveError::InvalidProfileId(msg) => msg,
+            crate::ai_provider_commands::AiProviderResolveError::LoadFailed(msg) => {
+                format!("Could not read AI provider profiles: {msg}")
+            }
+            crate::ai_provider_commands::AiProviderResolveError::ProfileNotFound => {
+                "unconfigured".to_string()
+            }
+            crate::ai_provider_commands::AiProviderResolveError::CredentialUnreadable(msg) => {
+                format!("credential_unreadable: {msg}")
+            }
+        })?;
+        return Ok((resolved.base_url, resolved.model, resolved.api_key));
     }
     let key = store
         .read("openai_compatible")

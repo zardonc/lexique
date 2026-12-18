@@ -409,6 +409,7 @@ impl OcrManager {
         ]
     }
 
+    #[cfg(test)]
     pub async fn recognize_with_provider(
         &self,
         provider: &dyn OcrProvider,
@@ -466,6 +467,7 @@ impl OcrManager {
         })
     }
 
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub async fn recognize_with_fallback(
         &self,
@@ -478,16 +480,19 @@ impl OcrManager {
         platform_default: OcrEngineId,
     ) -> Result<OcrResult, OcrError> {
         let token = self.begin_recognition(request_id);
-        let started = Instant::now();
-        let primary_outcome = primary.recognize(image, preferences, token.clone()).await;
+        let primary_outcome = self
+            .recognize_with_token(
+                primary,
+                request_id,
+                token.clone(),
+                image,
+                preferences,
+                postprocess_options,
+            )
+            .await;
 
-        if token.is_cancelled() || !self.is_active(request_id) {
-            self.finish_recognition(request_id);
-            return Err(OcrError::cancelled());
-        }
-
-        let (engine_id, output, fallback_from) = match primary_outcome {
-            Ok(output) => (primary.engine_id(), output, None),
+        let result = match primary_outcome {
+            Ok(result) => Ok(result),
             Err(primary_error) => {
                 let fallback_plan = resolve_offline_fallback(
                     primary.engine_id(),
@@ -495,49 +500,30 @@ impl OcrManager {
                     preferences.auto_fallback_to_local,
                     platform_default,
                 );
-                if let (Some((target, fallback_info)), Some(fb)) = (fallback_plan, fallback) {
-                    if fb.engine_id() == target {
-                        let fb_outcome = fb.recognize(image, preferences, token.clone()).await;
-                        if token.is_cancelled() || !self.is_active(request_id) {
-                            self.finish_recognition(request_id);
-                            return Err(OcrError::cancelled());
-                        }
-                        match fb_outcome {
-                            Ok(output) => (fb.engine_id(), output, Some(fallback_info)),
-                            Err(fb_error) => {
-                                self.finish_recognition(request_id);
-                                return Err(fb_error);
-                            }
-                        }
-                    } else {
-                        self.finish_recognition(request_id);
-                        return Err(primary_error);
-                    }
+                if let (Some((target, fallback_info)), Some(fb)) = (fallback_plan, fallback)
+                    && fb.engine_id() == target
+                {
+                    self.recognize_with_token(
+                        fb,
+                        request_id,
+                        token.clone(),
+                        image,
+                        preferences,
+                        postprocess_options,
+                    )
+                    .await
+                    .map(|mut res| {
+                        res.fallback_from = Some(fallback_info);
+                        res
+                    })
                 } else {
-                    self.finish_recognition(request_id);
-                    return Err(primary_error);
+                    Err(primary_error)
                 }
             }
         };
 
         self.finish_recognition(request_id);
-        let processed = postprocess(&output.text, postprocess_options);
-        if processed.text.is_empty() {
-            return Err(OcrError::new(
-                OcrErrorCode::EmptyText,
-                "No text detected in screenshot",
-            ));
-        }
-
-        Ok(OcrResult {
-            request_id,
-            text: processed.text,
-            engine_id,
-            elapsed_ms: started.elapsed().as_millis() as u64,
-            confidence: output.confidence,
-            truncated: output.truncated || processed.truncated,
-            fallback_from,
-        })
+        result
     }
 }
 

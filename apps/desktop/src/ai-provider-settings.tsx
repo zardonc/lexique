@@ -70,6 +70,15 @@ function AiProviderProfileCard({
   );
 }
 
+async function deletePersistedProfile(runtime: RuntimeAdapter, id: string): Promise<readonly AiProviderProfileView[] | 'local' | null> {
+  const current = await runtime.aiProviderSettings();
+  if (!current) return null;
+  if (!current.profiles.some((p) => p.id === id)) return 'local';
+  await runtime.aiProviderClearKey(id);
+  const next = await runtime.aiProviderSettings({ profiles: toStoredProfiles(current.profiles.filter((p) => p.id !== id)) });
+  return next ? next.profiles : null;
+}
+
 function useAiProviderActions(opts: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly text: Labels;
   readonly profiles: readonly AiProviderProfileView[] | null;
@@ -98,13 +107,11 @@ function useAiProviderActions(opts: {
   });
   const remove = (id: string) => void run(async () => {
     if (!profiles) return;
-    await runtime.aiProviderClearKey(id);
-    const next = await runtime.aiProviderSettings({ profiles: toStoredProfiles(profiles.filter((p) => p.id !== id)) });
-    if (next) {
-      applyLoaded(next.profiles);
-      setDraftKeys((c) => Object.fromEntries(Object.entries(c).filter(([key]) => key !== id)));
-      notify(text.saved);
-    }
+    const saved = await deletePersistedProfile(runtime, id);
+    if (saved === null) return;
+    if (saved !== 'local') { setLegacyUnreadable(false); onProfilesChange(saved, true); notify(text.saved); }
+    setProfiles((c) => c?.filter((p) => p.id !== id) ?? c);
+    setDraftKeys((c) => Object.fromEntries(Object.entries(c).filter(([key]) => key !== id)));
   });
   const clear = (id: string) => void run(async () => {
     await runtime.aiProviderClearKey(id);

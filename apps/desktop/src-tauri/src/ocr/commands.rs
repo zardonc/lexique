@@ -16,8 +16,8 @@ use crate::{
     translation_commands::credentials as open_credentials,
     translation_store::{
         CredentialStore, TencentOcrCredentials, clear_tencent_ocr_credentials,
-        read_ai_provider_key, read_tencent_ocr_credentials, tencent_ocr_credential_state,
-        valid_profile_id, validate_tencent_ocr_credentials, write_tencent_ocr_credentials,
+        read_tencent_ocr_credentials, tencent_ocr_credential_state, valid_profile_id,
+        validate_tencent_ocr_credentials, write_tencent_ocr_credentials,
     },
     vocabulary::DatabasePath,
 };
@@ -294,8 +294,6 @@ fn resolve_ai_vision_target(
                 "No AI provider profile is bound to AI Vision OCR",
             )
         })?;
-    valid_profile_id(profile_id)
-        .map_err(|error| OcrError::new(OcrErrorCode::Unconfigured, error))?;
     if model_override.len() > 256 || model_override.chars().any(char::is_control) {
         return Err(OcrError::new(
             OcrErrorCode::InvalidResponse,
@@ -303,42 +301,39 @@ fn resolve_ai_vision_target(
         ));
     }
 
-    let config = crate::ai_provider_commands::load_ai_providers_with_maintenance(
+    let resolved = crate::ai_provider_commands::resolve_ai_provider_target(
         connection,
         store,
         maintenance,
-        false,
+        profile_id,
+        model_override,
     )
-    .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error))?;
-    let profile = config
-        .profiles
-        .into_iter()
-        .find(|item| item.id == profile_id)
-        .ok_or_else(|| {
-            OcrError::new(
-                OcrErrorCode::Unconfigured,
-                "Selected AI provider profile no longer exists",
-            )
-        })?;
-
-    let model = if !model_override.trim().is_empty() {
-        model_override.trim().to_string()
-    } else {
-        profile.default_model.trim().to_string()
-    };
-    let api_key = read_ai_provider_key(store, &profile.id)
-        .map_err(|error| OcrError::new(OcrErrorCode::AuthFailed, error))?
-        .unwrap_or_default();
-    let url = endpoint(&profile.base_url, &model, &api_key).map_err(ai_vision::map_llm_error)?;
+    .map_err(|error| match error {
+        crate::ai_provider_commands::AiProviderResolveError::InvalidProfileId(msg) => {
+            OcrError::new(OcrErrorCode::Unconfigured, msg)
+        }
+        crate::ai_provider_commands::AiProviderResolveError::LoadFailed(msg) => {
+            OcrError::new(OcrErrorCode::InvalidResponse, msg)
+        }
+        crate::ai_provider_commands::AiProviderResolveError::ProfileNotFound => OcrError::new(
+            OcrErrorCode::Unconfigured,
+            "Selected AI provider profile no longer exists",
+        ),
+        crate::ai_provider_commands::AiProviderResolveError::CredentialUnreadable(msg) => {
+            OcrError::new(OcrErrorCode::AuthFailed, msg)
+        }
+    })?;
+    let url = endpoint(&resolved.base_url, &resolved.model, &resolved.api_key)
+        .map_err(ai_vision::map_llm_error)?;
     let host = url
         .host_str()
         .ok_or_else(|| OcrError::new(OcrErrorCode::InvalidResponse, "Invalid AI provider URL"))?
         .to_string();
 
     Ok(ResolvedAiVisionTarget {
-        base_url: profile.base_url,
-        model,
-        api_key,
+        base_url: resolved.base_url,
+        model: resolved.model,
+        api_key: resolved.api_key,
         host,
     })
 }

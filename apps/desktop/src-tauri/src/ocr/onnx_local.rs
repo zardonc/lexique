@@ -38,7 +38,7 @@ const DEFAULT_REC_H: usize = 48;
 const MIN_REC_W: usize = 320;
 const MAX_REC_W: usize = 2048;
 
-static ORT_ENV: Mutex<Option<(PathBuf, Environment)>> = Mutex::new(None);
+static ORT_ENV: Mutex<Option<Environment>> = Mutex::new(None);
 
 pub fn default_thread_count(detected_cores: usize) -> usize {
     (detected_cores / 2).clamp(1, 4)
@@ -283,7 +283,7 @@ fn ensure_ort_environment(runtime_path: &Path) -> Result<Environment, OcrError> 
             "ONNX Runtime environment registry is unavailable",
         )
     })?;
-    if let Some((_, ref env)) = *guard {
+    if let Some(ref env) = *guard {
         return Ok(env.clone());
     }
 
@@ -306,7 +306,7 @@ fn ensure_ort_environment(runtime_path: &Path) -> Result<Environment, OcrError> 
                 format!("Failed to initialize ONNX Runtime environment: {err}"),
             )
         })?;
-    *guard = Some((runtime_path.to_path_buf(), env.clone()));
+    *guard = Some(env.clone());
     Ok(env)
 }
 

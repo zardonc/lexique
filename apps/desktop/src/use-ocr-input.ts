@@ -155,12 +155,35 @@ function firstRejectedReason(results: readonly PromiseSettledResult<unknown>[]):
   return undefined;
 }
 
-function useOcrCapabilities(runtime: RuntimeAdapter, visible: boolean) {
+function ocrDefaultsKey(prefs: OcrPreferences | null | undefined): string | undefined {
+  if (!prefs) return undefined;
+  return `${prefs.active_engine}:${prefs.ai_vision.preset}:${prefs.onnx_local.tier}:${prefs.onnx_local.language_pack}`;
+}
+
+interface ResolvedPrefs {
+  readonly prefs: OcrPreferences | null;
+  readonly defaultsChanged: boolean;
+}
+
+function useOcrCapabilities(runtime: RuntimeAdapter, visible: boolean, onDefaultsChanged: () => void) {
   const [preferences, setPreferences] = useState<OcrPreferences | null | undefined>(undefined);
   const [availableEngines, setAvailableEngines] = useState<readonly OcrEngineInfo[] | null | undefined>(undefined);
   const [onnxStatus, setOnnxStatus] = useState<OcrOnnxStatus | null | undefined>(undefined);
   const [capabilityError, setCapabilityError] = useState<OcrError | undefined>(undefined);
   const prefsRef = useRef<OcrPreferences | null | undefined>(undefined);
+  const defaultsKeyRef = useRef<string | undefined>(undefined);
+  const onDefaultsChangedRef = useRef(onDefaultsChanged);
+  onDefaultsChangedRef.current = onDefaultsChanged;
+
+  function applyLoadedPrefs(loaded: OcrPreferences | null): boolean {
+    const nextKey = ocrDefaultsKey(loaded);
+    const changed = nextKey !== undefined && defaultsKeyRef.current !== undefined && defaultsKeyRef.current !== nextKey;
+    if (nextKey !== undefined) defaultsKeyRef.current = nextKey;
+    prefsRef.current = loaded;
+    setPreferences(loaded);
+    if (changed) onDefaultsChangedRef.current();
+    return changed;
+  }
 
   useEffect(() => {
     if (!visible) {
@@ -174,10 +197,7 @@ function useOcrCapabilities(runtime: RuntimeAdapter, visible: boolean) {
       runtime.ocrOnnxStatus(),
     ]).then(([prefsRes, enginesRes, onnxRes]) => {
       if (!active) return;
-      if (prefsRes.status === 'fulfilled') {
-        prefsRef.current = prefsRes.value;
-        setPreferences(prefsRes.value);
-      }
+      if (prefsRes.status === 'fulfilled') applyLoadedPrefs(prefsRes.value);
       if (enginesRes.status === 'fulfilled') setAvailableEngines(enginesRes.value);
       if (onnxRes.status === 'fulfilled') setOnnxStatus(onnxRes.value);
       const failure = firstRejectedReason([prefsRes, enginesRes, onnxRes]);
@@ -186,12 +206,11 @@ function useOcrCapabilities(runtime: RuntimeAdapter, visible: boolean) {
     return () => { active = false; };
   }, [runtime, visible]);
 
-  async function resolvePrefs(forceRefresh = false): Promise<OcrPreferences | null> {
-    if (!forceRefresh && prefsRef.current !== undefined) return prefsRef.current;
+  async function resolvePrefs(forceRefresh = false): Promise<ResolvedPrefs> {
+    if (!forceRefresh && prefsRef.current !== undefined) return { prefs: prefsRef.current, defaultsChanged: false };
     const loaded = await runtime.ocrSettings();
-    prefsRef.current = loaded;
-    setPreferences(loaded);
-    return loaded;
+    const defaultsChanged = applyLoadedPrefs(loaded);
+    return { prefs: loaded, defaultsChanged };
   }
 
   return { preferences, availableEngines, onnxStatus, capabilityError, resolvePrefs };
@@ -262,6 +281,7 @@ function useOcrOverrides() {
   const [preset, setPreset] = useState<AiVisionOcrPreset | undefined>(undefined);
   const [onnxPack, setOnnxPack] = useState<OnnxPackSelection | undefined>(undefined);
 
+  function clear() { setEngine(undefined); setPreset(undefined); setOnnxPack(undefined); }
   function select(engineId: OcrEngineId, options?: SwitchEngineOptions) {
     const nextPreset = engineId === 'ai_vision' ? options?.preset : undefined;
     const nextOnnx = engineId === 'onnx_local' ? options?.onnxPack : undefined;
@@ -269,16 +289,17 @@ function useOcrOverrides() {
     return { nextPreset, nextOnnx };
   }
 
-  return { engine, preset, onnxPack, select };
+  return { engine, preset, onnxPack, clear, select };
 }
 
-function useOcrRunner(
-  runtime: RuntimeAdapter,
-  edit: (value: string) => void,
-  resolvePrefs: (forceRefresh?: boolean) => Promise<OcrPreferences | null>,
-) {
+interface OcrRunnerOptions {
+  readonly edit: (value: string) => void;
+  readonly overrides: ReturnType<typeof useOcrOverrides>;
+  readonly resolvePrefs: (forceRefresh?: boolean) => Promise<ResolvedPrefs>;
+}
+
+function useOcrRunner(runtime: RuntimeAdapter, { edit, overrides, resolvePrefs }: OcrRunnerOptions) {
   const [state, setState] = useState<OcrState>(initialState);
-  const overrides = useOcrOverrides();
   const requestRef = useRef(0), activeNativeRequestRef = useRef<number | undefined>(undefined), workerRef = useRef<ResidentOcrWorker | undefined>(undefined);
 
   function stop() {
@@ -290,11 +311,11 @@ function useOcrRunner(
   function reset() { setState(initialState); }
 
   async function executeForRequest(identity: number, params: RecognizeRunParams) {
-    const prefs = await resolvePrefs(params.refreshPrefs);
+    const { prefs, defaultsChanged } = await resolvePrefs(params.refreshPrefs);
     if (identity !== requestRef.current) return;
-    const requestedEngine = params.engineOverride ?? overrides.engine;
-    const requestedPreset = resolveOverride(params.presetOverride, overrides.preset);
-    const requestedOnnxPack = resolveOverride(params.onnxPackOverride, overrides.onnxPack);
+    const requestedEngine = params.engineOverride ?? (defaultsChanged ? undefined : overrides.engine);
+    const requestedPreset = resolveOverride(params.presetOverride, defaultsChanged ? undefined : overrides.preset);
+    const requestedOnnxPack = resolveOverride(params.onnxPackOverride, defaultsChanged ? undefined : overrides.onnxPack);
     const worker = workerRef.current ?? (workerRef.current = new ResidentOcrWorker());
     const done = await executeRecognition(runtime, worker, {
       requestId: identity, image: params.targetImage, requestedEngine, requestedPreset, requestedOnnxPack, prefs,
@@ -328,8 +349,9 @@ function useOcrRunner(
 }
 
 export function useOcrInput(runtime: RuntimeAdapter, { selection, visible, edit }: UseOcrOptions) {
-  const { preferences, availableEngines, onnxStatus, capabilityError, resolvePrefs } = useOcrCapabilities(runtime, visible);
-  const runner = useOcrRunner(runtime, edit, resolvePrefs);
+  const overrides = useOcrOverrides();
+  const { preferences, availableEngines, onnxStatus, capabilityError, resolvePrefs } = useOcrCapabilities(runtime, visible, overrides.clear);
+  const runner = useOcrRunner(runtime, { edit, overrides, resolvePrefs });
   const wasVisibleRef = useRef(visible);
   function cancel() { runner.stop(); void runtime.ocrClearCache(); runner.reset(); }
 

@@ -210,17 +210,20 @@ fn checkpoint_replacement_keeps_ai_providers_outside_cloud_records() {
 }
 
 #[test]
-fn downgrade_boundary_keeps_schema_24_and_legacy_translation_reader_compatible() {
+fn downgrade_boundary_keeps_schema_24_and_documents_strict_legacy_translation_reader() {
     #[derive(serde::Deserialize, Debug, PartialEq)]
+    #[serde(deny_unknown_fields)]
     struct LegacyOpenAi {
         base_url: String,
         model: String,
     }
     #[derive(serde::Deserialize, Debug, PartialEq)]
+    #[serde(deny_unknown_fields)]
     struct LegacyDeepl {
         tier: String,
     }
     #[derive(serde::Deserialize, Debug, PartialEq)]
+    #[serde(deny_unknown_fields)]
     struct LegacyTranslationPreferences {
         active_provider: String,
         source_language: String,
@@ -265,7 +268,9 @@ fn downgrade_boundary_keeps_schema_24_and_legacy_translation_reader_compatible()
     .unwrap();
     set_translation_preferences(&connection, &prefs).unwrap();
 
-    // Legacy reader ignores unknown fields (`profile_id`, `model_override`) and unknown `app_metadata` keys.
+    // `main` uses `#[serde(deny_unknown_fields)]` on `OpenaiCompatiblePreferences`, so once
+    // `profile_id` or `model_override` is persisted, the previous binary rejects the record
+    // until those two fields are stripped (or `translation-preferences` is cleared).
     let raw_translation: String = connection
         .query_row(
             "SELECT value FROM app_metadata WHERE key = 'translation-preferences'",
@@ -273,7 +278,15 @@ fn downgrade_boundary_keeps_schema_24_and_legacy_translation_reader_compatible()
             |row| row.get(0),
         )
         .unwrap();
-    let legacy: LegacyTranslationPreferences = serde_json::from_str(&raw_translation).unwrap();
+    let err = serde_json::from_str::<LegacyTranslationPreferences>(&raw_translation).unwrap_err();
+    assert!(err.to_string().contains("unknown field"));
+
+    // Documented rollback step: strip `profile_id` and `model_override` from `openai_compatible`.
+    let mut rollback_json: serde_json::Value = serde_json::from_str(&raw_translation).unwrap();
+    let openai_obj = rollback_json["openai_compatible"].as_object_mut().unwrap();
+    openai_obj.remove("profile_id");
+    openai_obj.remove("model_override");
+    let legacy: LegacyTranslationPreferences = serde_json::from_value(rollback_json).unwrap();
     assert_eq!(legacy.active_provider, "openai_compatible");
     assert_eq!(
         legacy.openai_compatible.base_url,

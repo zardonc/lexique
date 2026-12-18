@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { WebWorkerLanguage } from './platform/ocr';
+import type { OcrError, OcrErrorCode, WebWorkerLanguage } from './platform/ocr';
 import { selectionText } from './platform/selection';
 
 const workerResponseSchema = z.discriminatedUnion('kind', [
@@ -30,7 +30,7 @@ export class ResidentOcrWorker {
   private idleTimer: number | undefined;
   private switchTimer: number | undefined;
   private requestTimer: number | undefined;
-  private rejectPending: ((reason: Error) => void) | undefined;
+  private rejectPending: ((reason: OcrError) => void) | undefined;
 
   private clearTimers() {
     window.clearTimeout(this.idleTimer); this.idleTimer = undefined;
@@ -50,7 +50,7 @@ export class ResidentOcrWorker {
     if (this.busyRequestId === undefined) return;
     const reject = this.rejectPending;
     this.terminate();
-    reject?.(new Error('cancelled'));
+    reject?.({ code: 'cancelled', message: 'OCR request cancelled' });
   }
 
   scheduleSwitchUnload(delayMs = 30_000) {
@@ -87,11 +87,11 @@ export class ResidentOcrWorker {
         window.clearTimeout(this.requestTimer); this.requestTimer = undefined;
         this.busyRequestId = undefined; this.rejectPending = undefined;
       };
-      const fail = (message: string, kill: boolean) => {
+      const fail = (message: string, kill: boolean, code: OcrErrorCode = 'invalid_response') => {
         finish();
         if (kill) this.terminate();
         else this.scheduleIdleUnload(params.idleTimeoutMinutes);
-        reject(new Error(message));
+        reject({ code, message });
       };
       worker.onerror = (event) => { event.preventDefault(); fail(event.message || 'Worker crashed', true); };
       worker.onmessage = (event: MessageEvent<unknown>) => {
@@ -105,7 +105,7 @@ export class ResidentOcrWorker {
         this.scheduleIdleUnload(params.idleTimeoutMinutes);
         resolve({ text: data.text, confidence: data.confidence, elapsedMs: data.elapsedMs });
       };
-      this.requestTimer = window.setTimeout(() => fail('OCR timed out after 30 seconds', true), 30_000);
+      this.requestTimer = window.setTimeout(() => fail('OCR timed out after 30 seconds', true, 'timeout'), 30_000);
       worker.postMessage({
         kind: 'recognize', requestId: params.requestId, image: params.image,
         base: new URL('ocr/', document.baseURI).href, languages: params.languages, psm: params.psm,

@@ -391,6 +391,50 @@ test('AI profile deletion surfaces credential clear failure and synchronizes tra
   await expect(aiGroup.getByLabel('绑定 AI 配置')).toHaveValue('');
 });
 
+test('deleting a saved AI profile ignores another profile\'s invalid unsaved draft and preserves it', async ({ page }) => {
+  await nativeFixture(page);
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const services = page.locator('.settings-pane[data-state="active"]');
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+  await services.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const cardA = services.locator('[data-testid="ai-provider-profiles"] fieldset').nth(0);
+  await cardA.getByLabel('配置名称').fill('Profile A');
+  await cardA.getByLabel('服务地址 (Base URL)').fill('https://a.example.com/v1');
+  await cardA.getByLabel('默认模型').fill('model-a');
+  await cardA.getByLabel('替换 API 密钥').fill('sk-a');
+  await cardA.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(cardA).toContainText('已配置');
+
+  await services.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const cardB = services.locator('[data-testid="ai-provider-profiles"] fieldset').nth(1);
+  await cardB.getByLabel('配置名称').fill('Profile B');
+  await cardB.getByLabel('服务地址 (Base URL)').fill('https://b.example.com/v1');
+  await cardB.getByLabel('默认模型').fill('model-b');
+  await cardB.getByLabel('替换 API 密钥').fill('sk-b');
+  await cardB.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(cardB).toContainText('已配置');
+
+  const idA = await cardA.getAttribute('data-profile-id');
+  const idB = await cardB.getAttribute('data-profile-id');
+  await cardB.getByLabel('配置名称').fill('');
+
+  await cardA.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idA}"]`)).toHaveCount(0);
+  await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idB}"]`)).toBeVisible();
+  await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idB}"]`).getByLabel('配置名称')).toHaveValue('');
+  await expect(services.locator('[data-testid="ai-provider-profiles"] [role="status"]')).toHaveCount(0);
+  const saveCalls = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).map((call) => call.args?.config));
+  expect(saveCalls.at(-1)).toEqual({
+    profiles: [{ id: idB, name: 'Profile B', protocol: 'openai_compatible', base_url: 'https://b.example.com/v1', default_model: 'model-b' }],
+  });
+  const clearCalls = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_clear_key').map((call) => call.args));
+  expect(clearCalls).toEqual([{ profileId: idA }]);
+});
+
 test('unreadable legacy AI credential surfaces error while keeping legacy clear and new profile recovery working', async ({ page }) => {
   await nativeFixture(page, {
     translation_settings: [{

@@ -59,6 +59,49 @@ pub(crate) fn load_ai_providers_with_maintenance(
     }
 }
 
+pub(crate) struct ResolvedAiProviderTarget {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: String,
+}
+
+pub(crate) enum AiProviderResolveError {
+    InvalidProfileId(String),
+    LoadFailed(String),
+    ProfileNotFound,
+    CredentialUnreadable(String),
+}
+
+pub(crate) fn resolve_ai_provider_target(
+    connection: &rusqlite::Connection,
+    store: &dyn CredentialStore,
+    maintenance: &MaintenanceCoordinator,
+    profile_id: &str,
+    model_override: &str,
+) -> Result<ResolvedAiProviderTarget, AiProviderResolveError> {
+    valid_profile_id(profile_id).map_err(AiProviderResolveError::InvalidProfileId)?;
+    let config = load_ai_providers_with_maintenance(connection, store, maintenance, false)
+        .map_err(AiProviderResolveError::LoadFailed)?;
+    let profile = config
+        .profiles
+        .into_iter()
+        .find(|item| item.id == profile_id)
+        .ok_or(AiProviderResolveError::ProfileNotFound)?;
+    let model = if !model_override.trim().is_empty() {
+        model_override.trim().to_string()
+    } else {
+        profile.default_model.trim().to_string()
+    };
+    let api_key = read_ai_provider_key(store, &profile.id)
+        .map_err(AiProviderResolveError::CredentialUnreadable)?
+        .unwrap_or_default();
+    Ok(ResolvedAiProviderTarget {
+        base_url: profile.base_url,
+        model,
+        api_key,
+    })
+}
+
 #[derive(Serialize)]
 pub(crate) struct AiProviderProfileView {
     pub id: String,
