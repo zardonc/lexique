@@ -38,7 +38,70 @@ const DEFAULT_REC_H: usize = 48;
 const MIN_REC_W: usize = 320;
 const MAX_REC_W: usize = 2048;
 
-static ORT_ENV: Mutex<Option<Environment>> = Mutex::new(None);
+struct LoadedOrtEnvironment {
+    runtime_path: PathBuf,
+    env: Environment,
+    replaced: bool,
+}
+
+static ORT_ENV: Mutex<Option<LoadedOrtEnvironment>> = Mutex::new(None);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum OrtEnvDecision {
+    Init,
+    Reuse,
+    RestartRequired { loaded_path: PathBuf },
+}
+
+fn normalize_runtime_path(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn decide_ort_env(loaded: Option<(&Path, bool)>, requested_path: &Path) -> OrtEnvDecision {
+    match loaded {
+        None => OrtEnvDecision::Init,
+        Some((loaded_path, replaced)) => {
+            if replaced || loaded_path != requested_path {
+                OrtEnvDecision::RestartRequired {
+                    loaded_path: loaded_path.to_path_buf(),
+                }
+            } else {
+                OrtEnvDecision::Reuse
+            }
+        }
+    }
+}
+
+pub fn is_runtime_loaded() -> bool {
+    ORT_ENV.lock().ok().is_some_and(|guard| guard.is_some())
+}
+
+pub fn mark_runtime_replaced() {
+    if let Ok(mut guard) = ORT_ENV.lock()
+        && let Some(ref mut loaded) = *guard
+    {
+        loaded.replaced = true;
+    }
+}
+
+pub fn runtime_restart_required(active_runtime_path: Option<&Path>) -> bool {
+    let Ok(guard) = ORT_ENV.lock() else {
+        return false;
+    };
+    let Some(ref loaded) = *guard else {
+        return false;
+    };
+    if loaded.replaced {
+        return true;
+    }
+    let Some(path) = active_runtime_path else {
+        return false;
+    };
+    decide_ort_env(
+        Some((&loaded.runtime_path, loaded.replaced)),
+        &normalize_runtime_path(path),
+    ) != OrtEnvDecision::Reuse
+}
 
 pub fn default_thread_count(detected_cores: usize) -> usize {
     (detected_cores / 2).clamp(1, 4)
@@ -277,14 +340,31 @@ fn ensure_ort_environment(runtime_path: &Path) -> Result<Environment, OcrError> 
         ));
     }
 
+    let normalized = normalize_runtime_path(runtime_path);
     let mut guard = ORT_ENV.lock().map_err(|_| {
         OcrError::new(
             OcrErrorCode::InvalidResponse,
             "ONNX Runtime environment registry is unavailable",
         )
     })?;
-    if let Some(ref env) = *guard {
-        return Ok(env.clone());
+    if let Some(ref loaded) = *guard {
+        match decide_ort_env(
+            Some((loaded.runtime_path.as_path(), loaded.replaced)),
+            &normalized,
+        ) {
+            OrtEnvDecision::Reuse => return Ok(loaded.env.clone()),
+            OrtEnvDecision::RestartRequired { loaded_path } => {
+                return Err(OcrError::new(
+                    OcrErrorCode::InvalidResponse,
+                    format!(
+                        "ONNX Runtime was updated (loaded {}, requested {}); restart Lexique to use the new runtime version",
+                        loaded_path.display(),
+                        normalized.display()
+                    ),
+                ));
+            }
+            OrtEnvDecision::Init => {}
+        }
     }
 
     let builder = ort::init_from(runtime_path).map_err(|err| {
@@ -306,7 +386,11 @@ fn ensure_ort_environment(runtime_path: &Path) -> Result<Environment, OcrError> 
                 format!("Failed to initialize ONNX Runtime environment: {err}"),
             )
         })?;
-    *guard = Some(env.clone());
+    *guard = Some(LoadedOrtEnvironment {
+        runtime_path: normalized,
+        env: env.clone(),
+        replaced: false,
+    });
     Ok(env)
 }
 
@@ -1324,6 +1408,27 @@ mod tests {
         assert_eq!(out.text, "Où est l’œuvre ?");
         assert!(out.confidence.unwrap() > 95.0);
         assert_eq!(*saw_rotated.lock().unwrap(), Some(true));
+    }
+
+    #[test]
+    fn ort_env_decision_requires_restart_on_runtime_path_change_or_replacement() {
+        let v1 = Path::new("resources/ocr/runtime/1.23.2/onnxruntime.dll");
+        let v2 = Path::new("resources/ocr/runtime/1.24.0/onnxruntime.dll");
+
+        assert_eq!(decide_ort_env(None, v1), OrtEnvDecision::Init);
+        assert_eq!(decide_ort_env(Some((v1, false)), v1), OrtEnvDecision::Reuse);
+        assert_eq!(
+            decide_ort_env(Some((v1, false)), v2),
+            OrtEnvDecision::RestartRequired {
+                loaded_path: v1.to_path_buf(),
+            }
+        );
+        assert_eq!(
+            decide_ort_env(Some((v1, true)), v1),
+            OrtEnvDecision::RestartRequired {
+                loaded_path: v1.to_path_buf(),
+            }
+        );
     }
 
     /// Optional offline benchmark invoked by `scripts/bench_onnx_ocr.py` with real ONNX runtime & packs.

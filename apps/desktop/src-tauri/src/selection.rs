@@ -224,7 +224,7 @@ pub fn selection_cancel(app: tauri::AppHandle) -> Result<(), String> {
     app.state::<SelectionState>()
         .sequence
         .fetch_add(1, Ordering::SeqCst);
-    crate::ocr_capture::clear(&app)
+    crate::ocr_capture::cancel_pending(&app)
 }
 
 pub fn invalidate_request(app: &tauri::AppHandle, request: u64) {

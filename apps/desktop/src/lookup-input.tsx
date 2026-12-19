@@ -160,7 +160,7 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
       <textarea ref={field} id="lookup-input-raw" lang={resolvedSource} rows={4} value={raw} required
         autoCapitalize="none" autoCorrect="off" spellCheck={false}
         onSelect={(event) => query.source(event.currentTarget)}
-        onChange={(event) => { query.clear(); ocr.stop(); if (selection) onCancel(); edit(event.target.value); }} />
+        onChange={(event) => { query.clear(); ocr.stop(); if (selection && selection.kind !== 'image') onCancel(); edit(event.target.value); }} />
       <div className="translation-source-footer"><div className="translation-micro-actions"><SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} /><SourceCopy raw={raw} text={text} /></div>
         <div className="translation-source-tools"><Button variant="ghost" size="icon" aria-label={text.clear} title={text.clear} disabled={!raw} onClick={() => { query.clear(); ocr.cancel(); onCancel(); edit(''); }}><Eraser size={18} aria-hidden="true" /></Button>
           <span className="translation-count" aria-label={text.hint}>{[...raw].length.toLocaleString(locale)} / {(5000).toLocaleString(locale)}</span></div>

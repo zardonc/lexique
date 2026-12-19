@@ -136,6 +136,10 @@ pub struct OcrOnnxStatus {
     pub manifest_cached: bool,
     pub runtime: OcrOnnxItemStatus,
     pub packs: Vec<OcrOnnxItemStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_restart_required: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_pending_delete: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -342,8 +346,8 @@ pub use download::download_and_install_with_maintenance;
 
 mod state;
 pub use state::{
-    delete_item, import_local_zip, is_active_onnx_ready_on_disk, local_status, resolve_active_pack,
-    resolve_active_runtime,
+    apply_pending_cleanup, delete_item, import_local_zip, is_active_onnx_ready_on_disk,
+    local_status, resolve_active_pack, resolve_active_runtime,
 };
 
 #[cfg(test)]

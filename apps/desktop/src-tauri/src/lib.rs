@@ -417,6 +417,9 @@ fn initialize_learning(app: &tauri::AppHandle, database: &DatabasePath) -> Resul
         return Err("Learning workers already exist; a controlled restart is required".into());
     }
     startup::initialize_connection(&database.0)?;
+    if let Err(error) = ocr::model_manager::apply_pending_cleanup(&database.0) {
+        speech_cache::report_error(&database.0, &error);
+    }
     let resources = app
         .path()
         .resource_dir()
