@@ -118,7 +118,20 @@ class ReleaseArtifactsTests(unittest.TestCase):
                 arguments = command.call_args.args[0]
                 self.assertIn('--draft', arguments)
                 self.assertIn('--prerelease', arguments)
+                self.assertNotIn('--latest', arguments)
                 self.assertIn('a' * 40, arguments)
+
+    def test_new_formal_application_release_omits_prerelease_and_draft(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / 'Lexique-0.1.0-windows-x64-lite.zip').write_bytes(b'fixture')
+            with patch.object(release_artifacts, 'release_assets', return_value=None), patch.dict(os.environ, {'GITHUB_SHA': 'b' * 40}), patch('subprocess.check_call') as command:
+                release_artifacts.publish(directory, 'v0.1.0', directory / 'notes.md', False, prerelease=False)
+                arguments = command.call_args.args[0]
+                self.assertNotIn('--draft', arguments)
+                self.assertNotIn('--prerelease', arguments)
+                self.assertIn('--latest', arguments)
+                self.assertIn('b' * 40, arguments)
 
     def test_matrix_checksums_and_matching_notes(self):
         with tempfile.TemporaryDirectory() as temp:

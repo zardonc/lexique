@@ -358,7 +358,7 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             tgz_path = root / 'rt.tgz'
             with tarfile.open(tgz_path, 'w:gz') as tf:
                 payload = b'mac-dylib'
-                info = tarfile.TarInfo('pkg/lib/libonnxruntime.1.23.2.dylib')
+                info = tarfile.TarInfo('./pkg/lib/libonnxruntime.1.23.2.dylib')
                 info.size = len(payload)
                 tf.addfile(info, io.BytesIO(payload))
                 sym = tarfile.TarInfo('pkg/lib/link.dylib')

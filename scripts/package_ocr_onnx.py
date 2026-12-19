@@ -432,10 +432,12 @@ def extract_member(archive_path: Path, member_name: str, destination: Path) -> N
             data = zf.read(info)
     elif name_lower.endswith(('.tgz', '.tar.gz')):
         with tarfile.open(archive_path, 'r:gz') as tf:
-            try:
-                info = tf.getmember(member_name)
-            except KeyError as exc:
-                raise ValueError(f'Member {member_name!r} not found in {archive_path}') from exc
+            info = next(
+                (m for m in tf.getmembers() if m.name == member_name or m.name.removeprefix('./') == member_name),
+                None,
+            )
+            if info is None:
+                raise ValueError(f'Member {member_name!r} not found in {archive_path}')
             if not info.isreg():
                 raise ValueError(f'Archive member must be a regular file: {member_name!r}')
             stream = tf.extractfile(info)

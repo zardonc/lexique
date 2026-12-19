@@ -61,7 +61,7 @@ Dictionary lookup and **Settings → Interface** (language and theme switcher) i
 
 ## Download and install
 
-Download Lite or Full for Windows 11 x64 and macOS from [Lexique v0.1.0-beta.4](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.4). Separate speech resources for each platform are available in [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
+Download Lite or Full for Windows 11 x64 and macOS from [Lexique v0.1.0](https://github.com/zardonc/lexique/releases/tag/v0.1.0). Separate speech resources for each platform are available in [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1), and optional ONNX OCR assets are published in [ocr-onnx-v1](https://github.com/zardonc/lexique/releases/tag/ocr-onnx-v1).
 
 | Platform | Lite | Full | Separate speech resources |
 | --- | --- | --- | --- |

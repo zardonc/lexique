@@ -37,7 +37,7 @@ def reuse(directory, tag):
                                        '--pattern', name, '--dir', str(directory), '--clobber'])
 
 
-def publish(directory, tag, notes, draft):
+def publish(directory, tag, notes, draft, prerelease=True):
     speech = tag == 'speech-assets-v1'
     files = sorted(path for path in directory.glob('Lexique-*')
                    if path.is_file() and path.name.endswith(('.zip', '.dmg', '.sha256'))
@@ -60,15 +60,24 @@ def publish(directory, tag, notes, draft):
             files.append(manifest)
     if assets is None:
         command = ['gh', 'release', 'create', tag, '--repo', REPOSITORY, '--target', os.environ['GITHUB_SHA'],
-                   '--prerelease', '--title', f'Lexique {tag}', '--notes-file', str(notes)]
-        subprocess.check_call(command + (['--draft'] if draft else []) + list(map(str, files)))
+                   '--title', f'Lexique {tag}', '--notes-file', str(notes)]
+        if prerelease:
+            command.append('--prerelease')
+        elif not draft:
+            command.append('--latest')
+        if draft:
+            command.append('--draft')
+        subprocess.check_call(command + list(map(str, files)))
     else:
         missing = [str(path) for path in files if path.name not in names]
         if missing:
             subprocess.check_call(['gh', 'release', 'upload', tag, '--repo', REPOSITORY, *missing])
         if update_manifest:
             subprocess.check_call(['gh', 'release', 'upload', tag, '--repo', REPOSITORY, str(manifest), '--clobber'])
-        subprocess.check_call(['gh', 'release', 'edit', tag, '--repo', REPOSITORY, '--notes-file', str(notes)])
+        edit_command = ['gh', 'release', 'edit', tag, '--repo', REPOSITORY, '--notes-file', str(notes)]
+        if not speech and not draft and not prerelease:
+            edit_command.extend(['--draft=false', '--prerelease=false', '--latest'])
+        subprocess.check_call(edit_command)
 
 
 def validate(directory, tag):
@@ -102,12 +111,13 @@ if __name__ == '__main__':
     parser.add_argument('--action', choices=['validate', 'reuse', 'publish'], default='validate')
     parser.add_argument('--notes', type=Path)
     parser.add_argument('--draft', action='store_true')
+    parser.add_argument('--prerelease', action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
     if args.action == 'reuse':
         reuse(args.directory, args.tag)
     elif args.action == 'publish':
         if args.notes is None:
             parser.error('--notes is required for publication')
-        publish(args.directory, args.tag, args.notes, args.draft)
+        publish(args.directory, args.tag, args.notes, args.draft, prerelease=args.prerelease)
     else:
         validate(args.directory, args.tag)

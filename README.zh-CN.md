@@ -61,7 +61,7 @@ Lexique 支持在**设置 → 界面**中随时切换三套内置纸面主题，
 
 ## 下载与安装
 
-Windows 11 x64 与 macOS 的 Lite／Full 包下载：[Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1)。各平台独立语音资源见 [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1)。
+Windows 11 x64 与 macOS 的 Lite／Full 包下载：[Lexique v0.1.0](https://github.com/zardonc/lexique/releases/tag/v0.1.0)。各平台独立语音资源见 [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1)，可选本地 ONNX OCR 资源见 [ocr-onnx-v1](https://github.com/zardonc/lexique/releases/tag/ocr-onnx-v1)。
 
 | 平台 | Lite | Full | 独立语音资源 |
 | --- | --- | --- | --- |

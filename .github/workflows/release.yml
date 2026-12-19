@@ -1,12 +1,12 @@
-name: Manual pre-release preparation
+name: Manual release preparation
 
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Pre-release tag (must match the application version)
+        description: Release tag (must match the application version)
         required: true
-        default: v0.1.0-beta.1
+        default: v0.1.0
       build_windows:
         type: boolean
         default: true
@@ -17,9 +17,13 @@ on:
         description: Optional HTTPS URL for the already verified Windows speech ZIP
         type: string
       create_draft_release:
-        description: Create a draft or append missing assets to an existing pre-release
+        description: Create a draft instead of publishing the release directly
         type: boolean
         default: true
+      prerelease:
+        description: Mark a newly created application release as a pre-release
+        type: boolean
+        default: false
       publish_speech_assets:
         description: Publish missing speech platforms; preserve immutable ZIPs and extend their manifest
         type: boolean
@@ -64,9 +68,29 @@ jobs:
           python -X utf8 @taskArgs
           if ($LASTEXITCODE -ne 0) { throw 'Speech verification failed' }
           'LEXIQUE_SPEECH_PACK_SHA256=f9c73562d83d3c75164ee2ba3fee740931b2309aa2807da585f1d359276c2032' >> $env:GITHUB_ENV
+      - name: Stage Google Drive Desktop OAuth build configuration
+        env:
+          OAUTH_CONFIG_JSON: ${{ secrets.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG_JSON }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:OAUTH_CONFIG_JSON)) {
+            throw 'Missing LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG_JSON secret'
+          }
+          $oauthPath = Join-Path $env:RUNNER_TEMP 'google-oauth.json'
+          [System.IO.File]::WriteAllText($oauthPath, $env:OAUTH_CONFIG_JSON, [System.Text.UTF8Encoding]::new($false))
+          python -X utf8 -c "import json, pathlib, sys; d=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')); inst=d['installed']; assert inst['client_id'].endswith('.apps.googleusercontent.com') and isinstance(inst.get('client_secret'), str) and inst['client_secret']" $oauthPath
+          if ($LASTEXITCODE -ne 0) {
+            Remove-Item -Force -ErrorAction SilentlyContinue $oauthPath
+            throw 'Invalid Desktop OAuth build configuration secret'
+          }
+          "LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG=$oauthPath" >> $env:GITHUB_ENV
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm desktop:build --no-bundle
+      - name: Remove staged Google Drive OAuth build configuration
+        if: always()
+        run: |
+          $oauthPath = Join-Path $env:RUNNER_TEMP 'google-oauth.json'
+          Remove-Item -Force -ErrorAction SilentlyContinue $oauthPath
       - name: Package Lite and available Full resources
         run: |
           python -X utf8 scripts/package_portable.py --variant lite --output-dir target/release-artifacts
@@ -120,6 +144,24 @@ jobs:
             echo 'SPEECH_DIRECTORY=target/macos-speech/speech' >> "$GITHUB_ENV"
             echo 'SPEECH_ARTIFACTS=target/macos-speech/artifacts' >> "$GITHUB_ENV"
           fi
+      - name: Stage Google Drive Desktop OAuth build configuration
+        env:
+          OAUTH_CONFIG_JSON: ${{ secrets.LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "$OAUTH_CONFIG_JSON" ]; then
+            echo "Missing LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG_JSON secret" >&2
+            exit 1
+          fi
+          umask 077
+          oauth_path="$RUNNER_TEMP/google-oauth.json"
+          printf '%s' "$OAUTH_CONFIG_JSON" > "$oauth_path"
+          if ! python -c "import json, pathlib, sys; d=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')); inst=d['installed']; assert inst['client_id'].endswith('.apps.googleusercontent.com') and isinstance(inst.get('client_secret'), str) and inst['client_secret']" "$oauth_path"; then
+            rm -f "$oauth_path"
+            echo "Invalid Desktop OAuth build configuration secret" >&2
+            exit 1
+          fi
+          echo "LEXIQUE_GOOGLE_OAUTH_BUILD_CONFIG=$oauth_path" >> "$GITHUB_ENV"
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm rust:fmt
@@ -127,6 +169,9 @@ jobs:
         run: |
           python scripts/package_macos.py target/macos-lite --arch '${{ matrix.arch }}' --variant lite
           python scripts/package_macos.py target/macos-full --arch '${{ matrix.arch }}' --variant full --speech "$SPEECH_DIRECTORY"
+      - name: Remove staged Google Drive OAuth build configuration
+        if: always()
+        run: rm -f "$RUNNER_TEMP/google-oauth.json"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}-packages
@@ -138,7 +183,7 @@ jobs:
 
   draft-release:
     needs: [windows, macos]
-    if: always() && inputs.human_verified && (inputs.create_draft_release || inputs.publish_speech_assets) && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    if: always() && inputs.human_verified && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -168,10 +213,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python scripts/release_artifacts.py target/release-artifacts --tag speech-assets-v1 --action publish --notes docs/speech-assets-release.md
-      - name: Create or extend a pre-release after human acceptance
-        if: inputs.create_draft_release
+      - name: Create or extend the application release after human acceptance
+        if: inputs.create_draft_release || inputs.human_verified
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          CREATE_DRAFT: ${{ inputs.create_draft_release }}
+          IS_PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          python scripts/release_artifacts.py target/release-artifacts --tag "$RELEASE_TAG" --action publish --draft --notes target/release-artifacts/release-notes.md
+          args=(scripts/release_artifacts.py target/release-artifacts --tag "$RELEASE_TAG" --action publish --notes target/release-artifacts/release-notes.md)
+          if [ "$CREATE_DRAFT" = "true" ]; then
+            args+=(--draft)
+          fi
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          else
+            args+=(--no-prerelease)
+          fi
+          python "${args[@]}"

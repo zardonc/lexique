@@ -61,7 +61,7 @@ Dictionnaire et panneau **Réglages → Interface** (sélecteur de langue et de 
 
 ## Télécharger et installer
 
-Téléchargez les paquets Lite ou Full pour Windows 11 x64 et macOS dans [Lexique v0.1.0-beta.1](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.1). Les ressources vocales séparées de chaque plateforme sont disponibles dans [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1).
+Téléchargez les paquets Lite ou Full pour Windows 11 x64 et macOS dans [Lexique v0.1.0](https://github.com/zardonc/lexique/releases/tag/v0.1.0). Les ressources vocales séparées de chaque plateforme sont disponibles dans [speech-assets-v1](https://github.com/zardonc/lexique/releases/tag/speech-assets-v1), et les ressources OCR ONNX optionnelles dans [ocr-onnx-v1](https://github.com/zardonc/lexique/releases/tag/ocr-onnx-v1).
 
 | Plateforme | Lite | Full | Ressources vocales séparées |
 | --- | --- | --- | --- |

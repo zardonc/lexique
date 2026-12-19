@@ -2,6 +2,20 @@
 
 All notable changes to Lexique are documented in this file.
 
+## [v0.1.0] - 2026-12-19
+
+First formal release of Lexique for Windows 11 x64 and macOS arm64 / x64.
+
+- Add a unified multi-engine OCR pipeline (`OcrManager`) with resident Tesseract.js Web Worker (`fra + eng`, Windows default), pure-Rust Apple Vision (`objc2-vision`, macOS default), optional local ONNX PP-OCR (`ort` dynamic loading for RapidOCR mobile and PaddleOCR server packs in `latin` and `ch`), Tencent Cloud OCR (TC3-HMAC-SHA256 v3), and AI Vision OCR presets (plain text, Markdown, LaTeX, GFM tables) with SSE streaming.
+- Add shared multi-profile LLM provider management under Settings → AI & Services, migrating existing OpenAI-compatible translation settings while keeping AI profiles and OCR preferences local across backups and sync.
+- Defer deletion of loaded ONNX runtimes and preserve OCR previews while editing; hide unimplemented Topics and Practice sidebar entries.
+- Add reproducible `ocr-onnx-v1` asset packaging and manual release workflow hosted on GitHub Releases (optional HuggingFace mirror remains pending).
+- Embed the default Google Desktop OAuth client inside the native release binaries so users can sign in directly for Google Drive sync; AI service endpoints, models, and API keys remain blank for user configuration.
+
+Windows 11 x64 portable ZIPs and unsigned macOS arm64 / x64 DMGs are provided in Lite and Full variants. Existing `speech-assets-v1` packs remain compatible, and optional ONNX OCR assets are distributed separately via `ocr-onnx-v1`.
+
+Online translation and cloud/AI OCR remain disabled by default. macOS device testing, clean-machine acceptance, signing, and notarization remain pending.
+
 ## [v0.1.0-beta.4] - 2026-12-14 (Pre-release)
 
 - Add Microsoft and Google translation without API credentials, with independent connection tests, system proxy support, and incremental results for long text.
