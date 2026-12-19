@@ -44,6 +44,7 @@
 - **备用源（清单与压缩包镜像，状态：Pending）**：本次发行仅使用 GitHub Release 单一源，备用清单地址与 HuggingFace 压缩包镜像仓库均暂未创建并留空待后续补充。后续创建镜像并上传同名资产后，可通过手动工作流 [ocr-assets.yml](../../.github/workflows/ocr-assets.yml) 的 `huggingface_base_url` 输入、仓库变量 `LEXIQUE_OCR_HF_MIRROR_URL` 或 CLI `--mirror-url` 接入压缩包镜像（例如 `https://huggingface.co/<owner>/<repo>/resolve/main/ocr-onnx-v1`），并通过 `LEXIQUE_OCR_MANIFEST_URLS`（或客户端代码更新）补充备用清单地址；GitHub Release 链接始终位于 `manifest.json` 的 `urls[0]` 优先使用。
 - **缺失回退单一源**：当未配置镜像地址，或探测（`HEAD`，必要时回退 `Range: bytes=0-0`）发现任一资产在镜像上缺失/不可达时，告警并记录具体 HTTP 状态码或异常原因，仅写入 GitHub Release 单一源到 `manifest.json`，避免分发失效链接。
 - **发布产物与不可变校验**：3 个平台运行库 ZIP（macOS `libonnxruntime.dylib` 固定写入 `0o755` 可执行权限位）+ 4 个跨平台模型包 ZIP（共 7 个 ZIP 及对应 `.sha256`）+ `manifest.json`。扩展已有 Release 时会先运行 `verify-release-compat` 校验线上已有资产的 `size` 与 SHA-256（远端缺 `digest` 时下载远端 ZIP 核验），并下载已有 `*.zip.sha256` 运行 `verify-sidecar` 核对校验文件内容，任一冲突即中止，绝不覆盖旧 ZIP 或保留失配校验文件。
+- **清单不可变**：已有 `manifest.json` 与新生成的清单字节一致时复用；不一致时发布流程在上传缺失资产之前终止，不删除或覆盖现有清单。要发布不同的清单，需使用新的资源 Release，并同步更新客户端清单地址。
 
 本地按锁文件复现构建（示例，不配置镜像则自动使用 GitHub 单一源）：
 

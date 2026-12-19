@@ -136,6 +136,11 @@ jobs:
             fi
             "${cmd[@]}" "${archives[@]}" "$manifest"
           else
+            python -B -X utf8 scripts/package_ocr_onnx.py replace-manifest \
+              --tag "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --manifest "$manifest" \
+              --check-only
             verify_dir="$(mktemp -d)"
             trap 'rm -f "$assets_json"; rm -rf "$verify_dir"' EXIT
 

@@ -10,7 +10,6 @@ import sys
 import tarfile
 import tempfile
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -333,163 +332,38 @@ def resolve_base_urls(
     return [primary, mirror]
 
 
-def _asset_api_endpoint(asset: dict, repo: str) -> str:
-    api_url = asset.get('apiUrl', '')
-    path = urlsplit(api_url).path.lstrip('/')
-    prefix = f'repos/{repo}/releases/assets/'
-    if not path.startswith(prefix) or not path[len(prefix):].isdigit():
-        raise ValueError(f'Invalid release asset apiUrl for {asset.get("name")!r}: {api_url!r}')
-    return path
-
-
-def _fetch_release_assets(tag: str, repo: str, run=subprocess.run) -> list[dict]:
-    result = run(
-        ['gh', 'release', 'view', tag, '--repo', repo, '--json', 'assets'],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return json.loads(result.stdout).get('assets', [])
-
-
-def _verify_staged_manifest(
-    tag: str,
-    repo: str,
-    next_asset: dict,
-    expected_size: int,
-    expected_sha256: str,
-    work_dir: Path,
-    run=subprocess.run,
-) -> str:
-    next_endpoint = _asset_api_endpoint(next_asset, repo)
-    remote_size = next_asset.get('size')
-    remote_digest = next_asset.get('digest')
-    if remote_size != expected_size:
-        run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
-        raise ValueError(
-            f'Staged manifest.json.next verification failed: size {remote_size}/{expected_size}'
-        )
-    if isinstance(remote_digest, str) and remote_digest.lower().startswith('sha256:'):
-        if remote_digest.lower() != f'sha256:{expected_sha256}':
-            run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
-            raise ValueError(
-                f'Staged manifest.json.next verification failed: digest {remote_digest!r}'
-            )
-        return next_endpoint
-
-    # GitHub did not supply a SHA-256 digest: download staged asset and verify exact hash.
-    verify_dir = work_dir / 'verify-next'
-    verify_dir.mkdir(exist_ok=True)
-    run(
-        ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', 'manifest.json.next', '--dir', str(verify_dir)],
-        check=True,
-    )
-    actual_sha256 = digest(verify_dir / 'manifest.json.next')
-    if actual_sha256 != expected_sha256:
-        run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
-        raise ValueError(
-            f'Staged manifest.json.next verification failed: '
-            f'downloaded SHA-256 {actual_sha256}, expected {expected_sha256}'
-        )
-    return next_endpoint
-
-
 def replace_manifest_asset(
     tag: str,
     repo: str,
     manifest_path: Path,
     run=subprocess.run,
+    check_only: bool = False,
 ) -> str:
-    """Replace manifest.json without using destructive upload --clobber.
-
-    Stages manifest.json.next first and verifies its remote size and SHA-256
-    (downloading the staged asset whenever GitHub omits digest metadata), then
-    deletes the old manifest and renames the staged asset. Because GitHub
-    Releases has no atomic replace endpoint, this minimizes rather than
-    mathematically eliminates the DELETE->PATCH window: it reconciles lost
-    responses on DELETE/PATCH and restores the backed-up manifest on failure,
-    raising both errors with the staged recovery endpoint if rollback fails.
-    """
+    """Publish a missing manifest or verify that an existing one is identical."""
     manifest_path = Path(manifest_path)
-    new_bytes = manifest_path.read_bytes()
-    new_size = len(new_bytes)
-    new_sha256 = hashlib.sha256(new_bytes).hexdigest()
-    assets = _fetch_release_assets(tag, repo, run=run)
-    by_name = {asset['name']: asset for asset in assets if 'name' in asset}
-    old_asset = by_name.get('manifest.json')
-
-    if old_asset is None:
+    result = run(
+        ['gh', 'release', 'view', tag, '--repo', repo, '--json', 'assets'],
+        capture_output=True, text=True, check=True,
+    )
+    assets = json.loads(result.stdout).get('assets', [])
+    if not any(asset.get('name') == 'manifest.json' for asset in assets):
+        if check_only:
+            return 'missing'
         run(['gh', 'release', 'upload', tag, '--repo', repo, str(manifest_path)], check=True)
         return 'uploaded'
 
-    with tempfile.TemporaryDirectory(prefix='lexique-manifest-swap-') as temp_root:
-        work_dir = Path(temp_root)
-        backup_path = work_dir / 'manifest.json'
+    with tempfile.TemporaryDirectory(prefix='lexique-manifest-check-') as temp_root:
         run(
-            ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', 'manifest.json', '--dir', str(work_dir)],
+            ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', 'manifest.json', '--dir', temp_root],
             check=True,
         )
-        if backup_path.read_bytes() == new_bytes:
-            return 'unchanged'
-
-        stale_next = by_name.get('manifest.json.next')
-        if stale_next is not None:
-            run(['gh', 'api', '-X', 'DELETE', _asset_api_endpoint(stale_next, repo)], check=True)
-
-        staged_dir = work_dir / 'staged'
-        staged_dir.mkdir()
-        staged_path = staged_dir / 'manifest.json.next'
-        staged_path.write_bytes(new_bytes)
-        run(['gh', 'release', 'upload', tag, '--repo', repo, str(staged_path)], check=True)
-
-        refreshed = _fetch_release_assets(tag, repo, run=run)
-        next_asset = next((a for a in refreshed if a.get('name') == 'manifest.json.next'), None)
-        if next_asset is None:
-            raise RuntimeError('Staged manifest.json.next not found after upload')
-        next_endpoint = _verify_staged_manifest(
-            tag, repo, next_asset, new_size, new_sha256, work_dir, run=run
-        )
-
-        old_endpoint = _asset_api_endpoint(old_asset, repo)
-        try:
-            run(['gh', 'api', '-X', 'DELETE', old_endpoint], check=True)
-        except Exception:
-            post_delete = _fetch_release_assets(tag, repo, run=run)
-            if any(a.get('name') == 'manifest.json' for a in post_delete):
-                raise
-            print(
-                'WARNING: DELETE response lost but old manifest.json is already removed; '
-                'continuing to rename manifest.json.next',
-                file=sys.stderr,
+        published = Path(temp_root) / 'manifest.json'
+        if published.read_bytes() != manifest_path.read_bytes():
+            raise ValueError(
+                f'Published manifest.json on {tag} differs from the generated manifest; '
+                'published manifests are immutable. Use a new release version with a coordinated client update.'
             )
-
-        try:
-            run(
-                ['gh', 'api', '-X', 'PATCH', next_endpoint, '-f', 'name=manifest.json'],
-                check=True,
-            )
-        except Exception as patch_err:
-            post_patch = _fetch_release_assets(tag, repo, run=run)
-            if any(
-                a.get('name') == 'manifest.json' and a.get('apiUrl') == next_asset.get('apiUrl')
-                for a in post_patch
-            ):
-                print(
-                    'WARNING: PATCH response lost but manifest.json is already live',
-                    file=sys.stderr,
-                )
-                return 'replaced'
-            print('ERROR: Rename of manifest.json.next failed; restoring previous manifest.json', file=sys.stderr)
-            try:
-                run(['gh', 'release', 'upload', tag, '--repo', repo, str(backup_path)], check=True)
-            except Exception as restore_err:
-                raise RuntimeError(
-                    f'Manifest rename failed ({patch_err}) and rollback upload failed ({restore_err}); '
-                    f'manifest.json is missing on {tag}. '
-                    f'Recover by renaming {next_endpoint} to manifest.json.'
-                ) from patch_err
-            raise
-    return 'replaced'
+    return 'unchanged'
 
 
 def verify_sidecar_content(sidecar_path: Path, expected_filename: str, expected_sha256: str) -> None:
@@ -848,6 +722,7 @@ def main() -> None:
     replace_cmd.add_argument('--tag', required=True)
     replace_cmd.add_argument('--repo', required=True)
     replace_cmd.add_argument('--manifest', type=Path, required=True)
+    replace_cmd.add_argument('--check-only', action='store_true')
 
     manifest_cmd = sub.add_parser('generate-manifest')
     manifest_cmd.add_argument('--metadata', type=Path, nargs='+', required=True)
@@ -919,7 +794,7 @@ def main() -> None:
             raise ValueError(f'Archive not found in manifest: {args.archive_name}')
         verify_sidecar_content(args.sidecar, entry['file'], entry['sha256'])
     elif args.command == 'replace-manifest':
-        print(replace_manifest_asset(args.tag, args.repo, args.manifest))
+        print(replace_manifest_asset(args.tag, args.repo, args.manifest, check_only=args.check_only))
     elif args.command == 'build-from-lock':
         platforms = tuple(p.strip() for p in args.platforms.split(',') if p.strip()) if args.platforms else None
         pack_ids = tuple(p.strip() for p in args.packs.split(',') if p.strip()) if args.packs else None
