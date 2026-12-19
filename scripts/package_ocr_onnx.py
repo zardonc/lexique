@@ -352,17 +352,63 @@ def _fetch_release_assets(tag: str, repo: str, run=subprocess.run) -> list[dict]
     return json.loads(result.stdout).get('assets', [])
 
 
+def _verify_staged_manifest(
+    tag: str,
+    repo: str,
+    next_asset: dict,
+    expected_size: int,
+    expected_sha256: str,
+    work_dir: Path,
+    run=subprocess.run,
+) -> str:
+    next_endpoint = _asset_api_endpoint(next_asset, repo)
+    remote_size = next_asset.get('size')
+    remote_digest = next_asset.get('digest')
+    if remote_size != expected_size:
+        run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
+        raise ValueError(
+            f'Staged manifest.json.next verification failed: size {remote_size}/{expected_size}'
+        )
+    if isinstance(remote_digest, str) and remote_digest.lower().startswith('sha256:'):
+        if remote_digest.lower() != f'sha256:{expected_sha256}':
+            run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
+            raise ValueError(
+                f'Staged manifest.json.next verification failed: digest {remote_digest!r}'
+            )
+        return next_endpoint
+
+    # GitHub did not supply a SHA-256 digest: download staged asset and verify exact hash.
+    verify_dir = work_dir / 'verify-next'
+    verify_dir.mkdir(exist_ok=True)
+    run(
+        ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', 'manifest.json.next', '--dir', str(verify_dir)],
+        check=True,
+    )
+    actual_sha256 = digest(verify_dir / 'manifest.json.next')
+    if actual_sha256 != expected_sha256:
+        run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
+        raise ValueError(
+            f'Staged manifest.json.next verification failed: '
+            f'downloaded SHA-256 {actual_sha256}, expected {expected_sha256}'
+        )
+    return next_endpoint
+
+
 def replace_manifest_asset(
     tag: str,
     repo: str,
     manifest_path: Path,
     run=subprocess.run,
 ) -> str:
-    """Safely replace manifest.json without using destructive upload --clobber.
+    """Replace manifest.json without using destructive upload --clobber.
 
-    Stages manifest.json.next first, verifies its remote size/SHA-256, then deletes
-    the old manifest and renames the staged asset. Restores the backed-up old
-    manifest if the rename step fails.
+    Stages manifest.json.next first and verifies its remote size and SHA-256
+    (downloading the staged asset whenever GitHub omits digest metadata), then
+    deletes the old manifest and renames the staged asset. Because GitHub
+    Releases has no atomic replace endpoint, this minimizes rather than
+    mathematically eliminates the DELETE->PATCH window: it reconciles lost
+    responses on DELETE/PATCH and restores the backed-up manifest on failure,
+    raising both errors with the staged recovery endpoint if rollback fails.
     """
     manifest_path = Path(manifest_path)
     new_bytes = manifest_path.read_bytes()
@@ -400,27 +446,48 @@ def replace_manifest_asset(
         next_asset = next((a for a in refreshed if a.get('name') == 'manifest.json.next'), None)
         if next_asset is None:
             raise RuntimeError('Staged manifest.json.next not found after upload')
-        next_endpoint = _asset_api_endpoint(next_asset, repo)
-        remote_size = next_asset.get('size')
-        remote_digest = next_asset.get('digest')
-        digest_ok = isinstance(remote_digest, str) and remote_digest.lower() == f'sha256:{new_sha256}'
-        if remote_size != new_size or (remote_digest is not None and not digest_ok):
-            run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
-            raise ValueError(
-                f'Staged manifest.json.next verification failed: '
-                f'size {remote_size}/{new_size}, digest {remote_digest!r}'
-            )
+        next_endpoint = _verify_staged_manifest(
+            tag, repo, next_asset, new_size, new_sha256, work_dir, run=run
+        )
 
         old_endpoint = _asset_api_endpoint(old_asset, repo)
-        run(['gh', 'api', '-X', 'DELETE', old_endpoint], check=True)
+        try:
+            run(['gh', 'api', '-X', 'DELETE', old_endpoint], check=True)
+        except Exception:
+            post_delete = _fetch_release_assets(tag, repo, run=run)
+            if any(a.get('name') == 'manifest.json' for a in post_delete):
+                raise
+            print(
+                'WARNING: DELETE response lost but old manifest.json is already removed; '
+                'continuing to rename manifest.json.next',
+                file=sys.stderr,
+            )
+
         try:
             run(
                 ['gh', 'api', '-X', 'PATCH', next_endpoint, '-f', 'name=manifest.json'],
                 check=True,
             )
-        except Exception:
+        except Exception as patch_err:
+            post_patch = _fetch_release_assets(tag, repo, run=run)
+            if any(
+                a.get('name') == 'manifest.json' and a.get('apiUrl') == next_asset.get('apiUrl')
+                for a in post_patch
+            ):
+                print(
+                    'WARNING: PATCH response lost but manifest.json is already live',
+                    file=sys.stderr,
+                )
+                return 'replaced'
             print('ERROR: Rename of manifest.json.next failed; restoring previous manifest.json', file=sys.stderr)
-            run(['gh', 'release', 'upload', tag, '--repo', repo, str(backup_path)], check=True)
+            try:
+                run(['gh', 'release', 'upload', tag, '--repo', repo, str(backup_path)], check=True)
+            except Exception as restore_err:
+                raise RuntimeError(
+                    f'Manifest rename failed ({patch_err}) and rollback upload failed ({restore_err}); '
+                    f'manifest.json is missing on {tag}. '
+                    f'Recover by renaming {next_endpoint} to manifest.json.'
+                ) from patch_err
             raise
     return 'replaced'
 

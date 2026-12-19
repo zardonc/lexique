@@ -693,7 +693,11 @@ class OcrOnnxPackagingTests(unittest.TestCase):
                 calls.append(cmd)
                 if cmd[:3] == ['gh', 'release', 'view']:
                     view_count += 1
-                    return make_result(json.dumps({'assets': [old_asset] if view_count == 1 else [old_asset, next_asset]}))
+                    if view_count == 1:
+                        return make_result(json.dumps({'assets': [old_asset]}))
+                    if view_count == 2:
+                        return make_result(json.dumps({'assets': [old_asset, next_asset]}))
+                    return make_result(json.dumps({'assets': [next_asset]}))
                 if cmd[:3] == ['gh', 'release', 'download']:
                     out_dir = Path(cmd[cmd.index('--dir') + 1])
                     (out_dir / 'manifest.json').write_bytes(old_bytes)
@@ -707,6 +711,145 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             self.assertIn('restoring previous manifest.json', stderr.getvalue())
             self.assertEqual(calls[-1][:3], ['gh', 'release', 'upload'])
             self.assertTrue(calls[-1][-1].endswith('manifest.json'))
+
+            # 6. Missing digest downloads staged file and rejects same-size tampered bytes
+            tampered_same_size = b'{"version":"9.9.9"}\n'
+            self.assertEqual(len(tampered_same_size), len(new_bytes))
+            no_digest_next = {k: v for k, v in next_asset.items() if k != 'digest'}
+            calls = []
+            view_count = 0
+
+            def run_no_digest_bad(cmd, **kwargs):
+                nonlocal view_count
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    return make_result(json.dumps({'assets': [old_asset] if view_count == 1 else [old_asset, no_digest_next]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    pattern = cmd[cmd.index('--pattern') + 1]
+                    (out_dir / pattern).write_bytes(tampered_same_size if pattern.endswith('.next') else old_bytes)
+                return make_result()
+
+            with self.assertRaisesRegex(ValueError, 'downloaded SHA-256'):
+                replace_manifest_asset(tag, repo, manifest_path, run=run_no_digest_bad)
+            self.assertNotIn(['gh', 'api', '-X', 'DELETE', f'repos/{repo}/releases/assets/101'], calls)
+            self.assertIn(['gh', 'api', '-X', 'DELETE', f'repos/{repo}/releases/assets/102'], calls)
+
+            # 7. Missing digest with matching downloaded bytes succeeds
+            view_count = 0
+
+            def run_no_digest_ok(cmd, **kwargs):
+                nonlocal view_count
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    return make_result(json.dumps({'assets': [old_asset] if view_count == 1 else [old_asset, no_digest_next]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    pattern = cmd[cmd.index('--pattern') + 1]
+                    (out_dir / pattern).write_bytes(new_bytes if pattern.endswith('.next') else old_bytes)
+                return make_result()
+
+            self.assertEqual(replace_manifest_asset(tag, repo, manifest_path, run=run_no_digest_ok), 'replaced')
+
+            # 8. Lost DELETE response when old manifest is already gone continues to PATCH rename
+            view_count = 0
+
+            def run_delete_lost_response(cmd, **kwargs):
+                nonlocal view_count
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    if view_count == 1:
+                        return make_result(json.dumps({'assets': [old_asset]}))
+                    if view_count == 2:
+                        return make_result(json.dumps({'assets': [old_asset, next_asset]}))
+                    return make_result(json.dumps({'assets': [next_asset]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(old_bytes)
+                if cmd[:4] == ['gh', 'api', '-X', 'DELETE']:
+                    raise subprocess.CalledProcessError(1, cmd, stderr='connection reset')
+                return make_result()
+
+            stderr = io.StringIO()
+            with patch('sys.stderr', stderr):
+                self.assertEqual(replace_manifest_asset(tag, repo, manifest_path, run=run_delete_lost_response), 'replaced')
+            self.assertIn('DELETE response lost', stderr.getvalue())
+
+            # 9. DELETE failure when old manifest is still live aborts without calling PATCH
+            calls = []
+            view_count = 0
+
+            def run_delete_still_live(cmd, **kwargs):
+                nonlocal view_count
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    return make_result(json.dumps({'assets': [old_asset] if view_count == 1 else [old_asset, next_asset]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(old_bytes)
+                if cmd[:4] == ['gh', 'api', '-X', 'DELETE']:
+                    raise subprocess.CalledProcessError(1, cmd)
+                return make_result()
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                replace_manifest_asset(tag, repo, manifest_path, run=run_delete_still_live)
+            self.assertFalse(any(c[:4] == ['gh', 'api', '-X', 'PATCH'] for c in calls))
+
+            # 10. Lost PATCH response when manifest.json is already live reports replaced without rollback upload
+            calls = []
+            view_count = 0
+
+            def run_patch_lost_response(cmd, **kwargs):
+                nonlocal view_count
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    if view_count == 1:
+                        return make_result(json.dumps({'assets': [old_asset]}))
+                    if view_count == 2:
+                        return make_result(json.dumps({'assets': [old_asset, next_asset]}))
+                    return make_result(json.dumps({'assets': [{**next_asset, 'name': 'manifest.json'}]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(old_bytes)
+                if cmd[:4] == ['gh', 'api', '-X', 'PATCH']:
+                    raise subprocess.CalledProcessError(1, cmd)
+                return make_result()
+
+            stderr = io.StringIO()
+            with patch('sys.stderr', stderr):
+                self.assertEqual(replace_manifest_asset(tag, repo, manifest_path, run=run_patch_lost_response), 'replaced')
+            self.assertIn('PATCH response lost', stderr.getvalue())
+            self.assertEqual(sum(1 for c in calls if c[:3] == ['gh', 'release', 'upload']), 1)
+
+            # 11. Both rename PATCH and rollback upload fail: raises RuntimeError preserving both errors + recovery endpoint
+            view_count = 0
+            upload_count = 0
+
+            def run_patch_and_rollback_fail(cmd, **kwargs):
+                nonlocal view_count, upload_count
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    if view_count == 1:
+                        return make_result(json.dumps({'assets': [old_asset]}))
+                    if view_count == 2:
+                        return make_result(json.dumps({'assets': [old_asset, next_asset]}))
+                    return make_result(json.dumps({'assets': [next_asset]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(old_bytes)
+                if cmd[:4] == ['gh', 'api', '-X', 'PATCH']:
+                    raise subprocess.CalledProcessError(1, cmd)
+                if cmd[:3] == ['gh', 'release', 'upload']:
+                    upload_count += 1
+                    if upload_count == 2:
+                        raise subprocess.CalledProcessError(2, cmd)
+                return make_result()
+
+            with self.assertRaisesRegex(RuntimeError, r'rename failed.*rollback upload failed.*releases/assets/102'):
+                replace_manifest_asset(tag, repo, manifest_path, run=run_patch_and_rollback_fail)
 
     def test_ocr_assets_workflow_has_only_manual_trigger(self):
         workflow = (REPO_ROOT / '.github' / 'workflows' / 'ocr-assets.yml').read_text(encoding='utf-8')
