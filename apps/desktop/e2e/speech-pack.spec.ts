@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 import { openSettings } from './interface-controls';
 
-test('unimplemented navigation remains disabled in the sidebar', async ({ page }) => {
+test('unimplemented navigation remains hidden from the sidebar', async ({ page }) => {
   await page.goto('/');
   for (const name of ['主题词汇', '练习']) {
-    await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
+  await expect(page.locator('.sidebar').getByText('待接入', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '词典', exact: true })).toBeVisible();
 });
 

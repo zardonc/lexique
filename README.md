@@ -78,7 +78,7 @@ Lite and Full include the same dictionaries, conjugations, frequency and French 
 
 ## Current limits
 
-Topics and Practice are planned; their sidebar entries are disabled. OneDrive and browser review remain planned. Custom MDD media, default CEFR data and missing English conjugation meanings have separate coverage limits. macOS device testing, clean-machine acceptance, signing and notarization remain open. See [verification](docs/verification.md).
+Topics and Practice are marked `pending`; their sidebar entries are temporarily hidden while the underlying indices and copy remain preserved. OneDrive and browser review remain planned. Custom MDD media, default CEFR data and missing English conjugation meanings have separate coverage limits. macOS device testing, clean-machine acceptance, signing and notarization remain open. See [verification](docs/verification.md).
 
 ## Technology and open source
 
