@@ -23,6 +23,7 @@ from package_ocr_onnx import (
     package_model_pack,
     package_runtime,
     probe_mirror_detail,
+    replace_manifest_asset,
     resolve_base_urls,
     validate_archive,
     validate_manifest,
@@ -581,11 +582,138 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'sidecar mismatch'):
                 verify_sidecar_content(sidecar, name, sha)
 
+    def test_replace_manifest_asset_stages_verifies_and_rolls_back(self):
+        repo = 'zardonc/lexique'
+        tag = 'ocr-onnx-v1'
+        old_bytes = b'{"version":"1.0.0"}\n'
+        new_bytes = b'{"version":"1.0.1"}\n'
+        new_sha = hashlib.sha256(new_bytes).hexdigest()
+        old_asset = {
+            'name': 'manifest.json',
+            'size': len(old_bytes),
+            'apiUrl': f'https://api.github.com/repos/{repo}/releases/assets/101',
+        }
+        stale_asset = {
+            'name': 'manifest.json.next',
+            'size': 1,
+            'apiUrl': f'https://api.github.com/repos/{repo}/releases/assets/100',
+        }
+        next_asset = {
+            'name': 'manifest.json.next',
+            'size': len(new_bytes),
+            'digest': f'sha256:{new_sha}',
+            'apiUrl': f'https://api.github.com/repos/{repo}/releases/assets/102',
+        }
+
+        def make_result(stdout=''):
+            return subprocess.CompletedProcess([], 0, stdout, '')
+
+        with tempfile.TemporaryDirectory() as temp:
+            manifest_path = Path(temp) / 'manifest.json'
+            manifest_path.write_bytes(new_bytes)
+
+            # 1. Missing manifest uploads directly without --clobber
+            calls = []
+
+            def run_first(cmd, **kwargs):
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    return make_result(json.dumps({'assets': []}))
+                return make_result()
+
+            self.assertEqual(replace_manifest_asset(tag, repo, manifest_path, run=run_first), 'uploaded')
+            self.assertFalse(any('--clobber' in c for c in calls))
+
+            # 2. Identical remote manifest skips delete/upload/patch completely
+            calls = []
+
+            def run_same(cmd, **kwargs):
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    return make_result(json.dumps({'assets': [old_asset]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(new_bytes)
+                return make_result()
+
+            self.assertEqual(replace_manifest_asset(tag, repo, manifest_path, run=run_same), 'unchanged')
+            self.assertEqual(len(calls), 2)
+
+            # 3. Happy path cleans stale .next, uploads .next, deletes old, renames .next
+            calls = []
+            view_count = 0
+
+            def run_swap(cmd, **kwargs):
+                nonlocal view_count
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    payload = [old_asset, stale_asset] if view_count == 1 else [old_asset, next_asset]
+                    return make_result(json.dumps({'assets': payload}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(old_bytes)
+                return make_result()
+
+            self.assertEqual(replace_manifest_asset(tag, repo, manifest_path, run=run_swap), 'replaced')
+            self.assertFalse(any('--clobber' in c for c in calls))
+            delete_old = calls.index(['gh', 'api', '-X', 'DELETE', f'repos/{repo}/releases/assets/101'])
+            patch_next = calls.index(['gh', 'api', '-X', 'PATCH', f'repos/{repo}/releases/assets/102', '-f', 'name=manifest.json'])
+            upload_next = next(i for i, c in enumerate(calls) if c[:3] == ['gh', 'release', 'upload'])
+            self.assertLess(upload_next, delete_old)
+            self.assertLess(delete_old, patch_next)
+
+            # 4. Staged upload verification mismatch deletes .next and never touches live manifest
+            calls = []
+            view_count = 0
+
+            def run_bad_stage(cmd, **kwargs):
+                nonlocal view_count
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    bad_next = {**next_asset, 'digest': f'sha256:{"0" * 64}'}
+                    return make_result(json.dumps({'assets': [old_asset] if view_count == 1 else [old_asset, bad_next]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(old_bytes)
+                return make_result()
+
+            with self.assertRaisesRegex(ValueError, 'verification failed'):
+                replace_manifest_asset(tag, repo, manifest_path, run=run_bad_stage)
+            self.assertNotIn(['gh', 'api', '-X', 'DELETE', f'repos/{repo}/releases/assets/101'], calls)
+            self.assertIn(['gh', 'api', '-X', 'DELETE', f'repos/{repo}/releases/assets/102'], calls)
+
+            # 5. Rename PATCH failure after DELETE immediately restores previous manifest.json
+            calls = []
+            view_count = 0
+
+            def run_patch_fail(cmd, **kwargs):
+                nonlocal view_count
+                calls.append(cmd)
+                if cmd[:3] == ['gh', 'release', 'view']:
+                    view_count += 1
+                    return make_result(json.dumps({'assets': [old_asset] if view_count == 1 else [old_asset, next_asset]}))
+                if cmd[:3] == ['gh', 'release', 'download']:
+                    out_dir = Path(cmd[cmd.index('--dir') + 1])
+                    (out_dir / 'manifest.json').write_bytes(old_bytes)
+                if cmd[:4] == ['gh', 'api', '-X', 'PATCH']:
+                    raise subprocess.CalledProcessError(1, cmd)
+                return make_result()
+
+            stderr = io.StringIO()
+            with patch('sys.stderr', stderr), self.assertRaises(subprocess.CalledProcessError):
+                replace_manifest_asset(tag, repo, manifest_path, run=run_patch_fail)
+            self.assertIn('restoring previous manifest.json', stderr.getvalue())
+            self.assertEqual(calls[-1][:3], ['gh', 'release', 'upload'])
+            self.assertTrue(calls[-1][-1].endswith('manifest.json'))
+
     def test_ocr_assets_workflow_has_only_manual_trigger(self):
         workflow = (REPO_ROOT / '.github' / 'workflows' / 'ocr-assets.yml').read_text(encoding='utf-8')
         triggers = workflow.split('on:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['workflow_dispatch'])
         self.assertIn('[ "$RELEASE_TAG" != "ocr-onnx-v1" ]', workflow)
+        self.assertNotRegex(workflow, r'gh release upload[^\n]*--clobber')
 
 
 if __name__ == '__main__':

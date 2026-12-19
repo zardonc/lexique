@@ -178,6 +178,9 @@ jobs:
             if [ "${#missing[@]}" -gt 0 ]; then
               gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${missing[@]}"
             fi
-            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$manifest" --clobber
+            python -B -X utf8 scripts/package_ocr_onnx.py replace-manifest \
+              --tag "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --manifest "$manifest"
             gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file resources/ocr-onnx/README.md
           fi

@@ -5,10 +5,12 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -329,6 +331,98 @@ def resolve_base_urls(
                 )
                 return [primary]
     return [primary, mirror]
+
+
+def _asset_api_endpoint(asset: dict, repo: str) -> str:
+    api_url = asset.get('apiUrl', '')
+    path = urlsplit(api_url).path.lstrip('/')
+    prefix = f'repos/{repo}/releases/assets/'
+    if not path.startswith(prefix) or not path[len(prefix):].isdigit():
+        raise ValueError(f'Invalid release asset apiUrl for {asset.get("name")!r}: {api_url!r}')
+    return path
+
+
+def _fetch_release_assets(tag: str, repo: str, run=subprocess.run) -> list[dict]:
+    result = run(
+        ['gh', 'release', 'view', tag, '--repo', repo, '--json', 'assets'],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(result.stdout).get('assets', [])
+
+
+def replace_manifest_asset(
+    tag: str,
+    repo: str,
+    manifest_path: Path,
+    run=subprocess.run,
+) -> str:
+    """Safely replace manifest.json without using destructive upload --clobber.
+
+    Stages manifest.json.next first, verifies its remote size/SHA-256, then deletes
+    the old manifest and renames the staged asset. Restores the backed-up old
+    manifest if the rename step fails.
+    """
+    manifest_path = Path(manifest_path)
+    new_bytes = manifest_path.read_bytes()
+    new_size = len(new_bytes)
+    new_sha256 = hashlib.sha256(new_bytes).hexdigest()
+    assets = _fetch_release_assets(tag, repo, run=run)
+    by_name = {asset['name']: asset for asset in assets if 'name' in asset}
+    old_asset = by_name.get('manifest.json')
+
+    if old_asset is None:
+        run(['gh', 'release', 'upload', tag, '--repo', repo, str(manifest_path)], check=True)
+        return 'uploaded'
+
+    with tempfile.TemporaryDirectory(prefix='lexique-manifest-swap-') as temp_root:
+        work_dir = Path(temp_root)
+        backup_path = work_dir / 'manifest.json'
+        run(
+            ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', 'manifest.json', '--dir', str(work_dir)],
+            check=True,
+        )
+        if backup_path.read_bytes() == new_bytes:
+            return 'unchanged'
+
+        stale_next = by_name.get('manifest.json.next')
+        if stale_next is not None:
+            run(['gh', 'api', '-X', 'DELETE', _asset_api_endpoint(stale_next, repo)], check=True)
+
+        staged_dir = work_dir / 'staged'
+        staged_dir.mkdir()
+        staged_path = staged_dir / 'manifest.json.next'
+        staged_path.write_bytes(new_bytes)
+        run(['gh', 'release', 'upload', tag, '--repo', repo, str(staged_path)], check=True)
+
+        refreshed = _fetch_release_assets(tag, repo, run=run)
+        next_asset = next((a for a in refreshed if a.get('name') == 'manifest.json.next'), None)
+        if next_asset is None:
+            raise RuntimeError('Staged manifest.json.next not found after upload')
+        next_endpoint = _asset_api_endpoint(next_asset, repo)
+        remote_size = next_asset.get('size')
+        remote_digest = next_asset.get('digest')
+        digest_ok = isinstance(remote_digest, str) and remote_digest.lower() == f'sha256:{new_sha256}'
+        if remote_size != new_size or (remote_digest is not None and not digest_ok):
+            run(['gh', 'api', '-X', 'DELETE', next_endpoint], check=False)
+            raise ValueError(
+                f'Staged manifest.json.next verification failed: '
+                f'size {remote_size}/{new_size}, digest {remote_digest!r}'
+            )
+
+        old_endpoint = _asset_api_endpoint(old_asset, repo)
+        run(['gh', 'api', '-X', 'DELETE', old_endpoint], check=True)
+        try:
+            run(
+                ['gh', 'api', '-X', 'PATCH', next_endpoint, '-f', 'name=manifest.json'],
+                check=True,
+            )
+        except Exception:
+            print('ERROR: Rename of manifest.json.next failed; restoring previous manifest.json', file=sys.stderr)
+            run(['gh', 'release', 'upload', tag, '--repo', repo, str(backup_path)], check=True)
+            raise
+    return 'replaced'
 
 
 def verify_sidecar_content(sidecar_path: Path, expected_filename: str, expected_sha256: str) -> None:
@@ -683,6 +777,11 @@ def main() -> None:
     sidecar_cmd.add_argument('--sidecar', type=Path, required=True)
     sidecar_cmd.add_argument('--archive-name', required=True)
 
+    replace_cmd = sub.add_parser('replace-manifest')
+    replace_cmd.add_argument('--tag', required=True)
+    replace_cmd.add_argument('--repo', required=True)
+    replace_cmd.add_argument('--manifest', type=Path, required=True)
+
     manifest_cmd = sub.add_parser('generate-manifest')
     manifest_cmd.add_argument('--metadata', type=Path, nargs='+', required=True)
     manifest_cmd.add_argument('--version', required=True)
@@ -752,6 +851,8 @@ def main() -> None:
         if entry is None:
             raise ValueError(f'Archive not found in manifest: {args.archive_name}')
         verify_sidecar_content(args.sidecar, entry['file'], entry['sha256'])
+    elif args.command == 'replace-manifest':
+        print(replace_manifest_asset(args.tag, args.repo, args.manifest))
     elif args.command == 'build-from-lock':
         platforms = tuple(p.strip() for p in args.platforms.split(',') if p.strip()) if args.platforms else None
         pack_ids = tuple(p.strip() for p in args.packs.split(',') if p.strip()) if args.packs else None
