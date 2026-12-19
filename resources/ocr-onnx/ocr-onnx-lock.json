@@ -92,17 +92,20 @@
         "det.onnx": {
           "upstream_name": "ch_PP-OCRv4_det_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.onnx",
+          "size": 4745517,
           "sha256": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
         },
         "cls.onnx": {
           "upstream_name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+          "size": 585532,
           "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c",
           "optional": true
         },
         "rec.onnx": {
           "upstream_name": "latin_PP-OCRv5_rec_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+          "size": 7904513,
           "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
         },
         "keys.txt": {
@@ -132,17 +135,20 @@
         "det.onnx": {
           "upstream_name": "ch_PP-OCRv4_det_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.onnx",
+          "size": 4745517,
           "sha256": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
         },
         "cls.onnx": {
           "upstream_name": "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+          "size": 585532,
           "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c",
           "optional": true
         },
         "rec.onnx": {
           "upstream_name": "ch_PP-OCRv4_rec_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv4/rec/ch_PP-OCRv4_rec_mobile.onnx",
+          "size": 10857958,
           "sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b"
         },
         "keys.txt": {
@@ -172,17 +178,20 @@
         "det.onnx": {
           "upstream_name": "ch_PP-OCRv5_det_server.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+          "size": 88118768,
           "sha256": "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad"
         },
         "cls.onnx": {
           "upstream_name": "ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "size": 1018508,
           "sha256": "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7",
           "optional": true
         },
         "rec.onnx": {
           "upstream_name": "latin_PP-OCRv5_rec_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+          "size": 7904513,
           "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
         },
         "keys.txt": {
@@ -212,17 +221,20 @@
         "det.onnx": {
           "upstream_name": "ch_PP-OCRv5_det_server.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_server.onnx",
+          "size": 88118768,
           "sha256": "0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad"
         },
         "cls.onnx": {
           "upstream_name": "ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
+          "size": 1018508,
           "sha256": "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7",
           "optional": true
         },
         "rec.onnx": {
           "upstream_name": "ch_PP-OCRv5_rec_server.onnx",
           "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/ch_PP-OCRv5_rec_server.onnx",
+          "size": 84577022,
           "sha256": "e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a"
         },
         "keys.txt": {

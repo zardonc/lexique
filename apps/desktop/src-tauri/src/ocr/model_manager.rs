@@ -313,11 +313,7 @@ pub fn default_manifest_urls() -> Vec<String> {
             return urls;
         }
     }
-    vec![
-        "https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1/manifest.json".into(),
-        "https://raw.githubusercontent.com/zardonc/lexique/main/resources/ocr-onnx/manifest.json"
-            .into(),
-    ]
+    vec!["https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1/manifest.json".into()]
 }
 
 pub(crate) fn validate_safe_segment(value: &str, label: &str) -> Result<(), OcrError> {

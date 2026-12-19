@@ -24,7 +24,7 @@
      DBNet／可选 `cls`／CRNN CTC 管线支持 RapidOCR（mobile）与 PaddleOCR（server）的 `latin`／`ch`
      模型包；`model_manager.rs` 保持共享类型与公开入口，`model_manager/` 内的 `manifest`、`download`、
      `archive`、`state` 分别负责清单与版本准入、传输、归档校验和本机安装状态，复用 `cap-std`（`FollowSymlinks::No`）与资源锁管理版本化目录、
-     显式触发 `manifest.json`（ETag 缓存、零启动静默联网）、主／镜像源回退、HTTP `Range` 断点续传、
+     显式触发 `manifest.json`（ETag 缓存、零启动静默联网；`ocr-onnx-v1` 当前默认仅使用 GitHub Release 单一源，备用清单／压缩包镜像留空待后续补充，客户端已支持多源回退与 `LEXIQUE_OCR_MANIFEST_URLS` 覆写）、HTTP `Range` 断点续传、
      SHA-256／路径穿越／符号链接校验、`active_version` 原子切换与原生本地 ZIP 导入。清单与条目的
      `min_app_version` 按 SemVer 校验；不兼容条目不显示可用更新或下载，下载与导入在安装前拒绝不兼容版本；
      安装目录保存有效最低应用版本，离线就绪探测和加载同样校验。ZIP 导入按校验通过的清单或固定资源元数据

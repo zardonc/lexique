@@ -121,7 +121,7 @@ pub struct OcrResult {
     - `runtime/<version>/`：平台对应的 ONNX Runtime 动态库及许可声明；
     - `packs/<pack_id>/<version>/`：各模型包独立版本目录；
     - `.tmp/`：断点续传分片与校验暂存目录；
-  - **远端版本清单（`manifest.json`）**：托管于固定 HTTPS 发布地址（含主源与镜像源列表），记录运行库与各模型包的 `id`、`tier`（`mobile` / `server`）、`language`（`latin` / `ch`）、`platform`、`version`、`min_app_version`、`size`、`sha256`、`urls` 与许可信息；
+  - **远端版本清单（`manifest.json`）**：当前发行（`ocr-onnx-v1`）仅托管于 GitHub Release 单一 HTTPS 地址（`https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1/`）；清单与压缩包的备用镜像（如 HuggingFace 源）留空待后续补充（Pending），客户端与打包器已预留主源 + 可选镜像自动回退及 `LEXIQUE_OCR_MANIFEST_URLS` 覆写能力。清单记录运行库与各模型包的 `id`、`tier`（`mobile` / `server`）、`language`（`latin` / `ch`）、`platform`、`version`、`min_app_version`、`size`、`sha256`、`urls` 与许可信息；
   - **离线优先检查策略**：**应用启动时不自动联网**。仅当用户进入「设置 → OCR」并点击「检查可用模型／更新」（或首次展开模型管理且主动发起检查）时，通过 `reqwest`（带 `ETag` 本地缓存与 `system-proxy`）拉取 `manifest.json`；发现新版仅展示更新角标，绝不静默替换；
   - **下载、续传、校验与原子切换**：
     - 支持 HTTP `Range` 断点续传、取消（`CancellationToken`）、通过 Tauri `ocr-model-progress` 事件推送下载百分比与校验阶段；
