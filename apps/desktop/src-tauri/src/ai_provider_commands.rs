@@ -181,6 +181,15 @@ fn restore_slot(store: &dyn CredentialStore, slot: &str, previous: Option<&str>)
     previous.and_then(|secret| store.write(slot, secret).err())
 }
 
+fn clear_ai_provider_slots(store: &dyn CredentialStore, profile_id: &str) -> Result<(), String> {
+    let slot = ai_provider_slot(profile_id)?;
+    store.clear(&slot)?;
+    if profile_id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID {
+        store.clear("openai_compatible")?;
+    }
+    Ok(())
+}
+
 fn delete_ai_provider_profile_impl(
     connection: &rusqlite::Connection,
     store: &dyn CredentialStore,
@@ -195,10 +204,7 @@ fn delete_ai_provider_profile_impl(
     let current = load_ai_providers_with_maintenance(&tx, store, maintenance, true)?;
     let existed = current.profiles.iter().any(|item| item.id == profile_id);
     if !existed {
-        store.clear(&slot)?;
-        if profile_id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID {
-            store.clear("openai_compatible")?;
-        }
+        clear_ai_provider_slots(store, profile_id)?;
         tx.commit().map_err(|error| error.to_string())?;
         return Ok(build_profile_views(store, current));
     }
@@ -265,6 +271,9 @@ fn update_ai_provider_settings_impl(
     config: Option<&lexique_storage::AiProviderConfig>,
     replacement: Option<&AiProviderKeyReplacement>,
 ) -> Result<(), String> {
+    if config.is_none() && replacement.is_none() {
+        return Ok(());
+    }
     let transaction = if config.is_some() {
         Some(
             rusqlite::Transaction::new_unchecked(
@@ -276,23 +285,55 @@ fn update_ai_provider_settings_impl(
     } else {
         None
     };
+    let migration_check = lexique_storage::ai_providers_migration_check(connection)
+        .map_err(|error| error.to_string())?;
+    let current = match migration_check {
+        lexique_storage::AiProviderMigrationCheck::AlreadyMigrated => {
+            lexique_storage::ai_providers(connection).map_err(|error| error.to_string())?
+        }
+        lexique_storage::AiProviderMigrationCheck::NeedsMigration
+        | lexique_storage::AiProviderMigrationCheck::CheckLegacyCredential => {
+            lexique_storage::AiProviderConfig::default()
+        }
+    };
     if let Some(config) = config {
-        let current =
-            lexique_storage::ai_providers(connection).map_err(|error| error.to_string())?;
-        if current
-            .profiles
-            .iter()
-            .any(|profile| !config.profiles.iter().any(|item| item.id == profile.id))
+        let missing_migrated = migration_check
+            == lexique_storage::AiProviderMigrationCheck::NeedsMigration
+            && !config
+                .profiles
+                .iter()
+                .any(|item| item.id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID);
+        if missing_migrated
+            || current
+                .profiles
+                .iter()
+                .any(|profile| !config.profiles.iter().any(|item| item.id == profile.id))
         {
             return Err("AI provider profiles changed; reload settings before saving".into());
+        }
+        if let Some(replacement) = replacement
+            && !config
+                .profiles
+                .iter()
+                .any(|item| item.id == replacement.profile_id)
+        {
+            return Err("AI provider profile not found".into());
+        }
+        lexique_storage::set_ai_providers(connection, config).map_err(|error| error.to_string())?;
+    } else if let Some(replacement) = replacement {
+        let target_exists = current
+            .profiles
+            .iter()
+            .any(|item| item.id == replacement.profile_id)
+            || (migration_check == lexique_storage::AiProviderMigrationCheck::NeedsMigration
+                && replacement.profile_id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID);
+        if !target_exists {
+            return Err("AI provider profile not found".into());
         }
     }
     if let Some(replacement) = replacement {
         let slot = ai_provider_slot(&replacement.profile_id)?;
         store.write(&slot, &replacement.key)?;
-    }
-    if let Some(config) = config {
-        lexique_storage::set_ai_providers(connection, config).map_err(|error| error.to_string())?;
     }
     if let Some(transaction) = transaction {
         transaction.commit().map_err(|error| error.to_string())?;
@@ -386,17 +427,13 @@ pub(crate) async fn ai_provider_clear_key(
     maintenance: State<'_, crate::maintenance::MaintenanceCoordinator>,
     profile_id: String,
 ) -> Result<(), String> {
-    let slot = ai_provider_slot(&profile_id)?;
+    valid_profile_id(&profile_id)?;
     let admission = maintenance.admit()?;
     let path = DatabasePath(path.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let _admission = admission;
         let store = credentials(&path)?;
-        store.clear(&slot)?;
-        if profile_id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID {
-            store.clear("openai_compatible")?;
-        }
-        Ok(())
+        clear_ai_provider_slots(store.as_ref(), &profile_id)
     })
     .await
     .map_err(|error| format!("Could not clear AI provider credential: {error}"))?
@@ -780,17 +817,31 @@ mod tests {
                 unreachable!()
             }
         }
-        let path =
-            std::env::temp_dir().join(format!("lexique-ai-save-{}.sqlite", std::process::id()));
-        assert!(!path.exists());
-        let connection = rusqlite::Connection::open(&path).unwrap();
+        struct TempSqlite(std::path::PathBuf);
+        impl Drop for TempSqlite {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+                let _ = std::fs::remove_file(format!("{}-wal", self.0.display()));
+                let _ = std::fs::remove_file(format!("{}-shm", self.0.display()));
+            }
+        }
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp = TempSqlite(std::env::temp_dir().join(format!(
+            "lexique-ai-save-{}-{unique}.sqlite",
+            std::process::id()
+        )));
+        assert!(!temp.0.exists());
+        let connection = rusqlite::Connection::open(&temp.0).unwrap();
         seed_two_profiles(&connection);
         let previous = lexique_storage::ai_providers(&connection).unwrap();
         let mut added = previous.clone();
         let mut third = added.profiles[1].clone();
         third.id = "third".into();
         added.profiles.push(third);
-        let other = rusqlite::Connection::open(&path).unwrap();
+        let other = rusqlite::Connection::open(&temp.0).unwrap();
         other.busy_timeout(std::time::Duration::ZERO).unwrap();
         let store = ConcurrentStore {
             connection: other,
@@ -814,13 +865,86 @@ mod tests {
         let added = store.added.clone();
         drop(store);
         connection.close().unwrap();
-        std::fs::remove_file(path).unwrap();
+        drop(temp);
         assert!(
             blocked,
             "a concurrent profile addition must not be silently overwritten"
         );
         assert_eq!(saved, previous);
         assert_eq!(after, added);
+    }
+
+    #[test]
+    fn saving_profiles_rejects_unknown_replacement_unmigrated_removal_and_db_write_failure() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        seed_two_profiles(&connection);
+        let previous = lexique_storage::ai_providers(&connection).unwrap();
+        let store = MapStore::with_entries(&[("ai_provider:second", "saved-key")], None);
+
+        let missing_with_config = update_ai_provider_settings_impl(
+            &connection,
+            &store,
+            Some(&previous),
+            Some(&AiProviderKeyReplacement {
+                profile_id: "ghost".into(),
+                key: "orphan-key".into(),
+            }),
+        );
+        assert!(missing_with_config.is_err());
+        assert!(store.get("ai_provider:ghost").is_none());
+
+        let missing_without_config = update_ai_provider_settings_impl(
+            &connection,
+            &store,
+            None,
+            Some(&AiProviderKeyReplacement {
+                profile_id: "ghost".into(),
+                key: "orphan-key".into(),
+            }),
+        );
+        assert!(missing_without_config.is_err());
+        assert!(store.get("ai_provider:ghost").is_none());
+
+        connection
+            .execute(
+                "CREATE TRIGGER fail_ai_write BEFORE UPDATE ON app_metadata
+                 WHEN NEW.key = 'ai-providers'
+                 BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+                [],
+            )
+            .unwrap();
+        let db_failure = update_ai_provider_settings_impl(
+            &connection,
+            &store,
+            Some(&previous),
+            Some(&AiProviderKeyReplacement {
+                profile_id: "second".into(),
+                key: "should-not-write".into(),
+            }),
+        );
+        assert!(db_failure.is_err());
+        assert_eq!(
+            store.get("ai_provider:second").as_deref(),
+            Some("saved-key")
+        );
+
+        let legacy_conn = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&legacy_conn).unwrap();
+        let mut prefs = lexique_storage::translation_preferences(&legacy_conn, "en").unwrap();
+        prefs.openai_compatible.base_url = "https://api.example.com/v1".into();
+        prefs.openai_compatible.model = "gpt-4o-mini".into();
+        lexique_storage::set_translation_preferences(&legacy_conn, &prefs).unwrap();
+        let legacy_store = MapStore::with_entries(&[], None);
+        let err = update_ai_provider_settings_impl(
+            &legacy_conn,
+            &legacy_store,
+            Some(&lexique_storage::AiProviderConfig::default()),
+            None,
+        );
+        assert!(
+            err.is_err(),
+            "saving must not silently drop an unmigrated legacy profile"
+        );
     }
 
     #[test]

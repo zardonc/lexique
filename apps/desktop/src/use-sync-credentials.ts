@@ -27,6 +27,7 @@ function useDraftLifecycle({ visible, advancedOpen, view, setAdvancedOpen, clear
   const previousMustConfigure = useRef(false);
   const previousConnected = useRef(false);
   const connected = isSyncConnected(view);
+  const cleanupPending = Boolean(view?.cleanup_pending);
   const mustConfigure = needsInitialConfiguration(view);
 
   useEffect(() => {
@@ -40,9 +41,19 @@ function useDraftLifecycle({ visible, advancedOpen, view, setAdvancedOpen, clear
   }, [visible, advancedOpen, clearDraft, onHide]);
 
   useEffect(() => {
-    if (previousConnected.current && !connected) clearDraft();
+    if (cleanupPending) {
+      clearDraft();
+      onHide();
+    }
+  }, [cleanupPending, clearDraft, onHide]);
+
+  useEffect(() => {
+    if (previousConnected.current && !connected) {
+      clearDraft();
+      onHide();
+    }
     previousConnected.current = connected;
-  }, [connected, clearDraft]);
+  }, [connected, clearDraft, onHide]);
 
   useEffect(() => () => clearDraft(), [clearDraft]);
 }

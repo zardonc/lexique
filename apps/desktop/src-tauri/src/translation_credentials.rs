@@ -13,17 +13,30 @@ mod tests {
 
     #[test]
     fn clearing_an_absent_slot_does_not_create_a_credentials_file() {
-        let root =
-            std::env::temp_dir().join(format!("lexique-absent-cleanup-{}", std::process::id()));
-        assert!(!root.exists());
-        std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
-        let store = WindowsCredentials::new(&root.join("Lexique-data/db/lexique.sqlite3")).unwrap();
+        struct TempDir(std::path::PathBuf);
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = TempDir(std::env::temp_dir().join(format!(
+            "lexique-absent-cleanup-{}-{unique}",
+            std::process::id()
+        )));
+        assert!(!root.0.exists());
+        std::fs::create_dir_all(root.0.join("Lexique-data/db")).unwrap();
+        let store =
+            WindowsCredentials::new(&root.0.join("Lexique-data/db/lexique.sqlite3")).unwrap();
         store.clear("google_drive_oauth").unwrap();
         let created = root
+            .0
             .join("Lexique-data/config/service-credentials.json")
             .exists();
         drop(store);
-        std::fs::remove_dir_all(root).unwrap();
         assert!(!created);
     }
 

@@ -1511,3 +1511,43 @@ async fn unrelated_changes_bad_requests_do_not_rescan() {
     ));
     assert_eq!(service.requests.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn disconnect_clears_local_tokens_even_when_revoke_endpoint_is_invalid() {
+    struct FailingClear(Arc<Credentials>);
+    impl CredentialStore for FailingClear {
+        fn read(&self, slot: &str) -> Result<Option<String>, String> {
+            self.0.read(slot)
+        }
+        fn write(&self, slot: &str, value: &str) -> Result<(), String> {
+            self.0.write(slot, value)
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            Err("Credential store locked".into())
+        }
+    }
+
+    let credentials = saved_tokens(u64::MAX);
+    let client = oauth(Arc::clone(&credentials)).with_endpoints("http://example.com");
+    assert_eq!(client.disconnect().await, Err(DriveError::InvalidInput));
+    assert_eq!(credentials.read("google_drive_oauth").unwrap(), None);
+
+    let failing_credentials = Arc::new(FailingClear(saved_tokens(u64::MAX)));
+    let failing_client = OAuth::new(
+        OAuthConfig::new(
+            "fixture.apps.googleusercontent.com".into(),
+            "fixture-secret".into(),
+        )
+        .unwrap(),
+        failing_credentials,
+    )
+    .unwrap()
+    .with_endpoints("http://example.com");
+    assert!(matches!(
+        failing_client.disconnect().await,
+        Err(DriveError::DisconnectCleanup {
+            cause: Some(ref cause),
+            ..
+        }) if **cause == DriveError::InvalidInput
+    ));
+}

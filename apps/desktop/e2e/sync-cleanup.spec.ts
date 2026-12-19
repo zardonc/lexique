@@ -48,10 +48,20 @@ test('disconnect failure reloads persistent pause even without a status event', 
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
   const panel = page.getByRole('region', { name: '云端同步（Google Drive）', exact: true });
+  await panel.getByText(syncMessages.zh.advanced, { exact: true }).click();
+  const clientInput = panel.getByLabel(syncMessages.zh.client, { exact: true });
+  const secretInput = panel.getByLabel(syncMessages.zh.clientSecret, { exact: true });
+  await clientInput.fill('draft-client.apps.googleusercontent.com');
+  await secretInput.fill('draft-secret-value');
+  await panel.getByRole('button', { name: syncMessages.zh.showSecret, exact: true }).click();
+  await expect(secretInput).toHaveAttribute('type', 'text');
   await panel.getByRole('button', { name: '断开连接', exact: true }).click();
   await expect(panel.getByRole('button', { name: '重试清理', exact: true })).toBeEnabled();
   await expect(panel.getByRole('button', { name: '立即同步', exact: true })).toHaveCount(0);
   await expect(panel.getByRole('alert').filter({ hasText: 'Credential store locked' })).toBeVisible();
+  await expect(clientInput).toHaveValue('');
+  await expect(secretInput).toHaveValue('');
+  await expect(secretInput).toHaveAttribute('type', 'password');
 });
 
 test('remote revocation failure shows a completed local disconnect with a warning', async ({ page }) => {
