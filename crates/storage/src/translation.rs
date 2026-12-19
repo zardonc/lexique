@@ -51,8 +51,14 @@ pub struct DeeplPreferences {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpenaiCompatiblePreferences {
+    #[serde(default)]
     pub base_url: String,
+    #[serde(default)]
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model_override: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -94,6 +100,8 @@ pub fn translation_preferences(
             openai_compatible: OpenaiCompatiblePreferences {
                 base_url: String::new(),
                 model: String::new(),
+                profile_id: None,
+                model_override: String::new(),
             },
         }),
     }

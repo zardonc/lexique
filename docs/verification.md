@@ -1,5 +1,191 @@
 # 骨架验证记录
 
+## 凭据清理修复再次审查（2026-12-18）
+
+Windows x64，审查基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。规范与需求分别审查本轮凭据清理、暂停和恢复差异；保留其他 OCR 工作区改动。
+清理错误链保留本地失败原因及可选的远端撤销失败，公开显示与调试文本继续脱敏；OAuth 配置不可用时的备用清理分支复用同一脱敏错误类型，保留原有配置失败状态；共享 AI 整份保存使用立即事务保护配置检查与更新，防止覆盖并发新增 Profile；Windows 在正常或缺失的凭据文件中清理不存在的槽不创建或重写文件，损坏文件仍按既有规则备份并重建。持久暂停、显式重试、整包恢复标记保留及远端撤销单独失败的行为保持。
+
+| 检查 | 结果 |
+| --- | --- |
+| 清理错误原因、并发 Profile 保存、不存在的凭据槽及备用清理错误脱敏回归（修复前） | 四项分别复现失败 |
+| 原生 OAuth／同步／AI／Windows DPAPI／整包恢复定向回归 | 103 项通过、1 项忽略：分别为 48／38／10／6／1 项通过；包含不存在槽、损坏文件恢复及备用清理错误脱敏 |
+| 全部同步界面 Playwright | 91 项通过 |
+| 格式、workspace 编译、lint、typecheck、build、文档链接与差异检查 | 通过；最后一次备用清理修正后再次检查 Rust 格式与 workspace 编译 |
+
+证据保留在 `target/sync-cleanup-review/`；原生测试预编译独立于硬 60 秒执行限时。
+共享 crates 未改动，沿用下节已通过的 429 项共享后端验证。真实 Google 撤销、Windows 系统清理失败及 macOS Keychain 实机仍未执行。
+
+## Google Drive 待清理暂停与显式重试（2026-12-18）
+
+本机 Windows x64 未提交工作区，基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。
+断开前提交本机 `sync-disconnect-pending` 标记；清理失败保留账号、目录绑定和缓存，并阻止自动／手动同步、授权、凭据切换和远端数据集操作／修复。标记在重启与整包恢复后保留，不进入学习快照或云端载荷。清理成功后事务删除连接状态与标记；提交失败可幂等重试，仅远端撤销失败时仍完成本地断开并显示错误。
+设置页与侧栏通过严格 `cleanup_pending` 字段显示暂停，提供“重试清理”；“重新加载”仅刷新状态，成功后须重新登录。
+
+| 检查 | 结果 |
+| --- | --- |
+| 新增持久清理标记回归（修复前） | 已复现：状态响应缺少 `cleanup_pending`，1 项失败 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过 |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 预编译通过 |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 37 项通过，覆盖文件重开、暂停准入、清理重试及事务提交失败 |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 48 项通过、1 项忽略 |
+| `node scripts/test-rust.mjs --desktop-lib ai_provider_commands:: --test-threads=1` | 9 项通过 |
+| `node scripts/test-rust.mjs --desktop-lib restore_tests::preparation_preserves_b_and_ordinary_startup_installs_verified_a --exact --test-threads=1` | 1 项通过，验证整包恢复保留标记与学习数据 |
+| Playwright 首条暂停／失败／重试回归 | 1 项通过，随后执行全部同步界面用例 |
+| `pnpm --filter @lexique/desktop test:e2e`（全部 `sync-*.spec.ts`） | 90 项通过；补充远端撤销提示后，对 `sync-cleanup`／`sync-sidebar`／`sync-contract` 复验 14 项通过 |
+| `cargo fmt --all --check`、`cargo check --locked --workspace`、`git diff --check` | 通过 |
+| `pnpm rust:test:build`、`pnpm test:rust` | 预编译及共享后端 429 项通过，保持既有 60 秒硬限；先前一轮超时记录保留于下节 |
+| `pnpm test:docs` | 通过 |
+
+本轮日志保留在 `target/sync-cleanup-pending/`，先预编译再按既有硬 60 秒限时执行 Rust 测试。
+原生回归使用真实 SQLite（含文件重开与延迟外键提交失败）及注入的凭据失败；Playwright 使用原生 IPC 夹具。
+忽略项 `compiled_default_resolves_without_runtime_configuration` 需要私有编译期 OAuth 配置。
+尚未实测真实 Google 撤销、Windows DPAPI 系统清理异常或 macOS Keychain；此修复不扩展已发布版本或平台验收结论。
+
+## 配置删除与凭据清理失败回归
+
+本机 Windows x64 未提交工作区，基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。
+共享 AI 配置的整份保存先检查已有 Profile 是否被遗漏，拒绝隐式删除且不写入替换密钥；
+显式删除继续复用 SQLite 事务，并在 Profile 已不存在时清理主槽与默认迁移 Profile 的旧槽，
+清理失败可再次重试。Google Drive 仅在本地 OAuth 凭据清理成功后删除账号、绑定和清单；
+本地清理失败保留绑定并返回错误，远端撤销失败但本地清理成功时仍完成本地断开。
+
+| 检查 | 结果 |
+| --- | --- |
+| `cargo fmt --all --check`、`git diff --check` | 通过 |
+| `cargo check --locked --workspace`、`pnpm test:docs` | 通过；文档检查覆盖 663 文档、5,048 本地链接 |
+| `pnpm rust:test:build`、`cargo test --locked --release -p lexique-desktop --lib --no-run` | 通过 |
+| `node scripts/test-rust.mjs --desktop-lib ai_provider_commands:: --test-threads=1` | 9 项通过 |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 48 项通过、1 项忽略 |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 34 项通过 |
+| `pnpm test:rust` | 触发既有 60 秒硬超时，未取得全量通过结果；日志未见断言失败 |
+
+日志保留在 `target/credential-delete-fix/`。忽略项
+`compiled_default_resolves_without_runtime_configuration` 需要私有编译期 OAuth 配置。
+本轮使用真实 SQLite、原生 Rust 测试和注入的凭据存储失败，未实测 Windows DPAPI／macOS Keychain 的系统异常或真实 Google 授权。
+
+## OCR 错误分类、设置同步与降级边界验证（2026-12-18）
+
+本机工作区，基线 `4e364b4cd5cf84b267d9f964d6b85afae76a6590`，Windows x64。
+验证范围覆盖：`translation-preferences` 写入 `profile_id`／`model_override` 后旧版带 `#[serde(deny_unknown_fields)]` reader 的拒绝行为及剥离两字段后的回退兼容；`ResidentOcrWorker` 30 秒超时映射为结构化 `timeout` 错误码（取消映射为 `cancelled`）；翻译页快捷 OCR 选择在连续截图间保持会话选择，并在「设置 → OCR」保存新全局默认时清除会话覆盖；共享 `ai_provider_commands::resolve_ai_provider_target`、`archive.rs` 有界 ZIP 解压辅助与 `OcrManager::recognize_with_token` 复用路径。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 全部通过 |
+| `pnpm --filter @lexique/desktop test:e2e e2e/service-ui-improvements.spec.ts e2e/ocr-pipeline.spec.ts` | **28 项通过、0 失败**（29.4 s，覆盖设置页变更全局默认覆盖旧快捷选择与 Web Worker `timeout` 分类） |
+| `cargo fmt --all -- --check`、`pnpm rust:test:build` 与独立 `pnpm test:rust` | 全部通过（含 `#[serde(deny_unknown_fields)]` 降级边界测试） |
+| `cargo test --locked -p lexique-desktop --lib`（`ocr::`、`translation_commands::`、`ai_provider_commands::`）与 `cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml` | 全部通过（`offline_model_benchmark` 按用途忽略） |
+| `pnpm test:docs`、`git diff --check` | 663 文档、5,048 本地链接、0 问题通过 |
+
+未在本轮重跑全套 14 份 E2E 与 Windows 便携 release／macOS 实机验收，既有实机与发布门槛保持不变。
+
+## 设置与翻译页交互优化（2026-12-17）
+
+本机未提交工作区，基线 `b0d81941df72b871412b8696681b4f301bec2dbd`，Windows x64。
+用户人工反馈确认翻译服务、OCR 与 AI OCR 翻译运行正常；此反馈属于修改前的测试结果。
+本轮统一设置子标签与内容容器，增加保存翻译服务下方间距，并精简中、英、法设置说明。
+设置页及翻译页 OCR 下拉菜单已恢复为单一原生 `<select>` 样式（移除自定义弹出层，避免同时出现两种下拉样式），重复选择当前翻译服务保留未保存的密钥草稿。
+设置页 `label:has(> select)` 已收紧为 `width: fit-content; max-width: 100%` 并阻止点击 `<label>` 非控件区域时将 `click` 转发至 `<select>`，修复点击下拉框右侧空白或标签文字时菜单收起后立即重开的缺陷。
+翻译页同语言不发送翻译请求，原文支持一键复制；截图按钮仅显示图标并保留可访问名称。
+AI 视觉预设为独立菜单，仅在选中 AI 视觉且引擎就绪时显示；截图和新图片保留当前 Provider／预设，
+快捷切换仍不改写全局默认。原有识别、流式输出、取消、降级与凭据处理继续沿用既有实现。
+
+| 检查 | 结果与本机证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；`target/ui-service-polish/lint-select-label-fix.log`、`typecheck-select-label-fix.log`、`build-select-label-fix.log` |
+| `pnpm --filter @lexique/desktop test:e2e service-ui-improvements.spec.ts ocr-settings.spec.ts --workers=2` | **27 项通过**；覆盖单一原生 `<select>`、`<label>` 宽度收紧与点击标签不重触发 `<select>`、当前选项保留密钥草稿、同语言不发请求、截图含采集中状态保留 Provider、独立 AI 预设及未配置提示、原文复制成功／失败、OCR 设置及三套主题容器与保存按钮间距；`target/ui-service-polish/e2e-select-label-fix.log` |
+| Windows x64 原生 WebView2 真实 Win32 鼠标点击复验 | 修复前：点击 `<select>` 右侧空白、标签文字及标签右侧空白均触发原生弹出层立即重开（`after: 1`）；修复后重新编译 `target/release/lexique-desktop.exe` 复测，4 类点击场景全部稳定收起（`after: 0`） |
+| ONNX OCR 真实离线推理、打包与原生集成验证 | 发现并修复 `onnx_local.rs` 优先读取外部 `keys.txt` 导致 RapidOCR `latin_PP-OCRv5_rec_mobile.onnx` 内置 `character` 词表顺序偏移（修复前置信度 98.98% 但输出乱码）；修复后 `onnxruntime` v1.23.2 + `rapidocr-latin-mobile` 全部 SHA-256 校验通过，`scripts/bench_onnx_ocr.py` 对 `ocr-french.png` 实测冷启动 **1,006 ms**、热推理平均 **65 ms**（4 线程）、置信度 **98.98%**、法语重音／弯撇号／换行字符准确率 **100.0%**；Rust ONNX 单测 **30/30 通过**，Python 打包／基准单测 **7/7 通过**，Playwright ONNX E2E **19/19 通过**；原生 WebView2 应用验证 `need_download` → `ready`（UI 徽章 `就绪`）、重启持久化及翻译页默认引擎为 `onnx_local`；证据见 `target/onnx-verify-20261217/bench-french.json` |
+| `pnpm test:e2e --workers=4` | **920 项通过／11 项失败**；失败项沿用精简前的文案、截图按钮文字或同语言翻译数据；`target/ui-service-polish/all-e2e-final.log` |
+| `pnpm test:e2e --last-failed --workers=4` | **11 项通过／0 失败**；覆盖词典资源与 AI 本机隐私说明、法语／英语源文与译文的独立朗读、三主题纯图标截图及 360px 布局；运行时代码与全量检查相同，已覆盖全部 **931 项**；`target/ui-service-polish/e2e-last-failed.log` |
+| `pnpm test:docs`、`git diff --check` | 通过；`target/ui-service-polish/docs-final.log`、`diff-final.log` |
+| `pnpm test:native:fixtures`、`pnpm desktop:build --no-bundle` | Windows x64 通过；`target/manual-ui-services-20261217-v2/native-fixtures.log`、`build.log` |
+| Windows x64 Full 本地测试包（v2） | **1,253 个文件校验与 ZIP 回读通过**；压缩包 220,858,753 字节，解压 539,673,479 字节；含离线语音及内置法英 OCR，不含个人学习数据和服务配置；`target/manual-ui-services-20261217-v2/test-package.json` |
+
+新包及人工验证清单位于 `target/manual-ui-services-20261217-v2/artifacts/`，源码为上述基线加未提交修改。
+旧版 v1 Full 测试包与压缩包已删除，其 288 个运行数据文件完整保留于
+`target/manual-ui-services-20261217-v2/preserved-data-from-20261217-v1/Lexique-data/`；历史验证记录和发布资产保留。
+本轮新界面的 Windows 原生实机、真实服务网络及其他平台执行尚未重新验收。
+
+## AI 配置状态、设置标签与主题滚动条（2026-12-16）
+
+本机未提交工作区，基线 `53a662b00da13b4fb86021b249798e9e3950dcc7`，Windows x64。
+AI 翻译按绑定的共享 Profile 解析服务地址、默认模型／模型覆写与密钥状态，保留旧版配置读取；
+快捷切换即时保存并读取目标 Profile，读取失败时保留已保存的服务选择、显示错误并禁用翻译。
+Google／Microsoft 等非 AI 服务不读取闲置 AI 配置。
+词典、OCR 与 AI／服务设置按功能采用横向子标签，保留普通草稿并清除切换后未保存的密钥；
+三套主题覆盖标签选中／悬停／键盘焦点、窄窗换行及滚动条默认／悬停／按下状态。
+MDX 沙箱文档随主题重新载入滚动条样式，HTML 清理、CSP 与空 `sandbox` 保持有效。
+
+| 检查 | 结果与本机证据 |
+| --- | --- |
+| `pnpm lint`、`pnpm typecheck` | 最终运行时代码通过；`target/settings-polish/lint-final.log`、`typecheck-final.log` |
+| `pnpm build`、`pnpm desktop:build --no-bundle`（Cargo `--locked`） | 最终源码前端构建与 Windows x64 release 编译链接通过；`target/settings-polish/native-build.log` |
+| `pnpm --filter @lexique/desktop test:e2e translation-profile-readiness.spec.ts settings-tabs-theme.spec.ts dictionary-tabs.spec.ts ocr-onnx-models.spec.ts ocr-settings.spec.ts settings-layout.spec.ts translation-switcher.spec.ts translation.spec.ts dictionary-resources.spec.ts cefr-gender.spec.ts --workers=4` | **117 项通过、0 失败**；包含绑定 Profile、缺少／不可读密钥、本地免密钥、模型覆写、删除绑定、非 AI 配置隔离、快捷切换失败、三语、三主题、360px 与桌面宽度、沙箱样式刷新与隔离；`target/settings-polish/focused-final.log` |
+| `pnpm --filter @lexique/desktop test:e2e ui-followup.spec.ts --workers=2` | **12 项通过、0 失败**；包含翻译保存不可用时保留输入的密钥、不显示保存成功；`target/settings-polish/ui-followup-final.log` |
+| `pnpm rust:fmt`、`pnpm rust:check` | Rust 格式及锁定工作区编译通过；`target/settings-polish/rust-format.log`、`rust-check.log` |
+| `pnpm rust:test:build` 后独立运行 `pnpm test:rust` | **421 项通过、0 失败、0 忽略**，保留执行阶段硬 60 秒上限；`target/settings-polish/storage-build.log`、`storage-tests-isolated.log` |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` 后运行 `node scripts/test-rust.mjs --desktop-lib translation_commands::tests:: --test-threads=1` | **5 项通过**；覆盖绑定 Profile 凭据状态、旧配置迁移与不可读密钥，响应不泄漏密钥；`target/settings-polish/desktop-test-build.log`、`desktop-tests-final.log` |
+| `node ../../target/settings-polish/native-ai-check.mjs ../../target/issue-253/settings-ai-20261216-final`（从 `apps/desktop` 运行） | 最终 release 程序使用 `LOCAL-DEV-ENV.md` 的测试 AI 配置；旧 URL／模型为空时绑定状态正确，真实连接 2224 ms、UI 翻译 **Bonjour → Hello**、快捷切换、三主题设置、正常重启保持及清除绑定密钥后的状态均通过；`target/issue-253/settings-ai-20261216-final/settings-ai-result.json`，清理后 hosts／workers 为空、helpers 为 0 |
+| `node ../../target/settings-polish/native-scrollbar-check.mjs ../../target/issue-253/settings-scrollbars-20261216-final`（从 `apps/desktop` 运行），PNG 像素采样 | 最终 release 程序三主题 × 默认／悬停／按下 **9 项颜色均匹配主题值**；`target/settings-polish/scrollbar-colors-final.json`、`target/issue-253/settings-scrollbars-20261216-final/`，清理后 hosts／workers 为空、helpers 为 0 |
+| `pnpm test:docs`、`git diff --check` | 文档格式／本地链接与差异格式检查通过；`target/settings-polish/docs-final.log` |
+
+全量 E2E 调用 `pnpm --filter @lexique/desktop test:e2e --workers=4` 的留存结果为 **913 通过／4 失败**
+（`target/settings-polish/all-e2e.log`）；四项未适配子标签导航的用例均在上述最终专项运行中通过。
+最终工作区未重跑全量套件，不将专项结果表述为全量通过。初次并行负载下的存储运行触及硬 60 秒上限，
+独立执行结果见表。macOS 原生界面、滚动条及 Keychain 未在本轮实机验证；本轮未发布安装包。
+
+用于人工验证的 Windows x64 Full 离线包为
+`target/settings-polish/offline-package-20261216/Lexique-0.1.0-beta.4-windows-x64-full.zip`，
+220,800,162 字节，含离线语音；现有 `package_portable.py --variant full` 校验及回读 **1,250 文件通过**，
+`pnpm test:native:fixtures` **3 项通过**。新包原始 CDP 原生检查通过启动、三份词典、变位、本地 CPU
+语音合成、三主题设置、正常退出与重启保持；报告在
+`target/issue-253/settings-offline-raw-cdp-20261216/offline-package-result.json`，清理后 hosts／workers／helpers 为空。
+Playwright 仪表化检查在语音步骤发生 renderer access violation，dump 的异常地址位于
+`RTSSHooks64.dll + 0x1490AF`；此检查未通过，诊断在 `target/settings-polish/offline-package-crash.json`。
+未改动 RTSS 进程或设置，不将原始 CDP 结果表述为仪表化检查通过或整机离线验收。
+已删除六组被替代的旧测试程序包、ZIP 与校验旁文件，释放约 2.33 GiB；旧包的两份运行数据、
+历史验证日志与截图保留，清单见 `target/settings-polish/old-package-cleanup.json`。
+
+## 多引擎 OCR 与共享 LLM 提供商验收（#261／#271，2026-12-15）
+
+集成分支基线 `feat/multi-engine-ocr-and-shared-llm`（`0c2b6c643448e6898c43554ff1ae14aaa249050d`，
+整合 #262–#270），验收分支 `feat/ocr-271`（补充 `ai-providers`／`ocr-preferences` 同步检查点隔离、
+旧版降级兼容与 ONNX 便携目录搬移回归）；运行环境为 Windows 11 Home x64 `10.0.26300`。
+完整命令、产物校验、忽略项说明与待验清单见 [#271 证据](evidence/issue-271/README.md)与
+[检查记录](evidence/issue-271/checks.json)。
+
+- **共享后端与存储**：`cargo fmt --all -- --check`、`cargo check --locked --workspace`（101.635 s）
+  与独立预编译 `pnpm rust:test:build`（20.151 s）通过。`pnpm test:rust` 首次冷缓存运行因
+  `speech_work` 耗时 42.68 s 触及 60 秒硬限（原因未单独归因）；复跑在 **50.675 秒**通过，
+  **427 项、46 个测试程序与 4 包 doctest 全通过、0 忽略**，保持硬 60 秒执行上限。覆盖 `ai-providers`
+  与 `ocr-preferences` 持久化、旧 `translation-preferences.openai_compatible` 首读无损迁移、
+  学习快照 v6 与云同步检查点／outbox 排除、`preserve_*` 与 `replace_sync_checkpoint` 目标保留、
+  以及 schema 24 与旧 `TranslationPreferences`（`#[serde(deny_unknown_fields)]`）的降级拒绝／剥离字段回退边界。
+- **桌面原生库与 Windows x64 构建**：`cargo test --locked -p lexique-desktop --lib` **378 项通过、
+  0 失败、9 项按用途忽略**（测试执行 57.59 s，含编译 318.831 s），其中 `ocr::`／`llm::`／
+  `translation_store::`／`translation_credentials::` 占 **70 项通过、1 项忽略**（`offline_model_benchmark`
+  需真实本地 ONNX 权重）。覆盖前／后处理、`request_id` 与 `CancellationToken` 取消、1 份原始截图缓存、
+  默认关闭的单向离线降级、共享 `LlmProvider` 与 AI 视觉 SSE／64×32 `OK` PNG 回环测试、腾讯云官方
+  TC3 v3 签名向量与回环错误映射、Windows DPAPI `tencent_ocr`／`ai_provider:<id>` 隔离与旧槽回读、
+  ONNX 清单 ETag／镜像回退／HTTP `Range` 断点续传／SHA-256／路径穿越与符号链接拒绝／原子切换／
+  便携 `Lexique-data/` 目录搬移保持，以及纯 Rust DBNet／`cls`／CTC 解码与 30 秒／10 分钟卸载钩子。
+  `cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml` 编译链接通过（101.556 s），
+  生成 `target/debug/lexique-desktop.exe`（46,713,856 字节）。
+- **Python 打包／基准与前端回归**：经 `uv` 托管 Python 运行 `test_package_ocr_onnx.py`（5 通过，
+  含 `pnpm test:ocr:onnx`）与 `test_bench_onnx_ocr.py`（2 通过）；`pnpm lint`、`pnpm typecheck`、
+  `pnpm build` 全部通过。Playwright Edge 先通过 `e2e/ocr.spec.ts` 5 项冒烟（42.8 s），随后 14 份
+  OCR／翻译／设置／截屏／快捷键／取词用例共 **187 项全部通过、0 失败、0 跳过**（138.771 s），
+  覆盖设置页 9 分组、能力探测裁剪、AI Profile CRUD 与文本测试、OCR 引擎设置与 64×32 测试交互、
+  翻译页轻量引擎／预设一键重识别、流式中止、结构化错误恢复入口、三语、三套主题及窄／宽视口。
+  `pnpm test:docs` 全仓库文档格式与链接检查 0 问题通过。
+
+限制与待验门槛（本轮不宣称通过）：未在本轮执行 `pnpm desktop:portable` release 便携包交互式
+WebView2 多 DPI 截屏／常驻 Web Worker 热耗时实测、真实外部密钥的腾讯云 OCR 与 AI 视觉实网烟测、
+真实 `onnxruntime` v1.23.2 与 RapidOCR／PaddleOCR 权重 ZIP 离线推理及内存回落实测，也未在真实
+macOS 设备上验证 `arm64`／`x64` 编译、`apple_vision`（macOS 12 与 13+ 自动语种检测）、屏幕录制
+权限系统设置直达或 macOS Keychain 槽位；相关清单均已在 [#271 证据](evidence/issue-271/README.md)
+逐项登记。本分支尚未发布。
+
 ## Microsoft Edge 匿名翻译接入（2026-12-13）
 
 运行时源码 `3295581e0e1353a3c1d30f5b52ece2941cbe1db3`，Windows x64。

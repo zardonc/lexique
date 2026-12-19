@@ -11,6 +11,35 @@ mod tests {
         assert!(unprotect(b"damaged", "deepl").is_err());
     }
 
+    #[test]
+    fn clearing_an_absent_slot_does_not_create_a_credentials_file() {
+        struct TempDir(std::path::PathBuf);
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = TempDir(std::env::temp_dir().join(format!(
+            "lexique-absent-cleanup-{}-{unique}",
+            std::process::id()
+        )));
+        assert!(!root.0.exists());
+        std::fs::create_dir_all(root.0.join("Lexique-data/db")).unwrap();
+        let store =
+            WindowsCredentials::new(&root.0.join("Lexique-data/db/lexique.sqlite3")).unwrap();
+        store.clear("google_drive_oauth").unwrap();
+        let created = root
+            .0
+            .join("Lexique-data/config/service-credentials.json")
+            .exists();
+        drop(store);
+        assert!(!created);
+    }
+
     #[tokio::test]
     async fn unreadable_drive_dpapi_tokens_preserve_read_error_and_local_data() {
         use crate::google_drive::{DriveError, OAuth, OAuthConfig};
@@ -124,6 +153,64 @@ mod tests {
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn tencent_ocr_dpapi_slot_encrypts_json_without_exposing_secrets_and_clears_cleanly() {
+        use crate::translation_store::{
+            TENCENT_OCR_SLOT, TencentOcrCredentials, clear_tencent_ocr_credentials,
+            read_tencent_ocr_credentials, tencent_ocr_credential_state,
+            write_tencent_ocr_credentials,
+        };
+
+        let root =
+            std::env::temp_dir().join(format!("lexique-tencent-ocr-dpapi-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
+        let store = WindowsCredentials::new(&root.join("Lexique-data/db/lexique.sqlite3")).unwrap();
+
+        store.write("deepl", "keep-deepl-secret").unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "missing");
+
+        let creds = TencentOcrCredentials {
+            secret_id: "AKIDtencentSecretId".into(),
+            secret_key: "TencentSecretKeyValue".into(),
+        };
+        write_tencent_ocr_credentials(&store, &creds).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "configured");
+
+        let path = root.join("Lexique-data/config/service-credentials.json");
+        let on_disk = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        assert!(!on_disk.contains("AKIDtencentSecretId"));
+        assert!(!on_disk.contains("TencentSecretKeyValue"));
+
+        let loaded = read_tencent_ocr_credentials(&store).unwrap().unwrap();
+        assert_eq!(loaded.secret_id, "AKIDtencentSecretId");
+        assert_eq!(loaded.secret_key, "TencentSecretKeyValue");
+
+        // Corrupting tencent_ocr ciphertext surfaces unreadable without affecting deepl.
+        let mut slots: BTreeMap<String, String> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        slots.insert(
+            TENCENT_OCR_SLOT.into(),
+            STANDARD.encode(protect(b"not-valid-json", TENCENT_OCR_SLOT).unwrap()),
+        );
+        std::fs::write(&path, serde_json::to_vec(&slots).unwrap()).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "unreadable");
+        assert_eq!(
+            store.read("deepl").unwrap().as_deref(),
+            Some("keep-deepl-secret")
+        );
+
+        clear_tencent_ocr_credentials(&store).unwrap();
+        assert_eq!(tencent_ocr_credential_state(&store), "missing");
+        assert_eq!(
+            store.read("deepl").unwrap().as_deref(),
+            Some("keep-deepl-secret")
+        );
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
 use std::{
     collections::BTreeMap,
@@ -193,9 +280,9 @@ impl WindowsCredentials {
         serde_json::from_slice(&content).map_err(|_| "Corrupt credentials file".into())
     }
 
-    fn load_for_update(&self) -> Result<BTreeMap<String, String>, String> {
+    fn load_for_update(&self) -> Result<(BTreeMap<String, String>, bool), String> {
         match self.load() {
-            Ok(slots) => Ok(slots),
+            Ok(slots) => Ok((slots, false)),
             Err(error) if error == "Corrupt credentials file" => {
                 let mut input_options = OpenOptions::new();
                 input_options.read(true).follow(FollowSymlinks::No);
@@ -255,7 +342,7 @@ impl WindowsCredentials {
                         error.raw_os_error()
                     )
                 })?;
-                Ok(BTreeMap::new())
+                Ok((BTreeMap::new(), true))
             }
             Err(error) => Err(error),
         }
@@ -332,7 +419,7 @@ impl CredentialStore for WindowsCredentials {
         valid_slot(slot)?;
         let encrypted = protect(secret.as_bytes(), slot)?;
         let _lock = crate::speech_cache::lock(&self.0)?;
-        let mut slots = self.load_for_update()?;
+        let (mut slots, _) = self.load_for_update()?;
         slots.insert(slot.into(), STANDARD.encode(encrypted));
         self.save(&slots)
     }
@@ -340,9 +427,11 @@ impl CredentialStore for WindowsCredentials {
     fn clear(&self, slot: &str) -> Result<(), String> {
         valid_slot(slot)?;
         let _lock = crate::speech_cache::lock(&self.0)?;
-        let mut slots = self.load_for_update()?;
-        slots.remove(slot);
-        self.save(&slots)
+        let (mut slots, needs_repair) = self.load_for_update()?;
+        if slots.remove(slot).is_some() || needs_repair {
+            self.save(&slots)?;
+        }
+        Ok(())
     }
 }
 

@@ -74,6 +74,16 @@ impl SyncFailure {
             message: "sync_cancelled".into(),
         }
     }
+    pub(super) fn credential_cleanup_failed(&self, cleanup: String) -> Self {
+        let cleanup = DriveError::DisconnectCleanup {
+            cause: None,
+            cleanup: cleanup.into(),
+        };
+        Self {
+            state: self.state,
+            message: format!("{self}; {cleanup}"),
+        }
+    }
 }
 
 impl std::fmt::Display for SyncFailure {
@@ -124,7 +134,11 @@ impl From<DriveError> for SyncFailure {
             DriveError::ReauthorizationNeeded => SyncState::ReauthorizationNeeded,
             DriveError::Conflict | DriveError::NotFound => SyncState::Quarantined,
             DriveError::Timeout | DriveError::Transport | DriveError::Http(_) => SyncState::Offline,
-            DriveError::DisconnectCleanup(cause) => Self::from((**cause).clone()).state,
+            DriveError::DisconnectCleanup { cause, .. } => {
+                cause.as_deref().map_or(SyncState::Unavailable, |cause| {
+                    Self::from(cause.clone()).state
+                })
+            }
             _ => SyncState::Unavailable,
         };
         Self {
@@ -171,6 +185,7 @@ impl<E: std::fmt::Display + Into<SyncFailure>> From<storage::SyncError<E>> for S
 #[derive(Clone, Serialize)]
 pub(crate) struct SyncView {
     pub state: SyncState,
+    pub cleanup_pending: bool,
     pub pending: i64,
     pub conflicts: i64,
     pub interval_minutes: u32,
@@ -190,6 +205,15 @@ pub(crate) struct SyncView {
 }
 
 impl SyncView {
+    pub(super) fn can_sync(&self) -> bool {
+        !self.cleanup_pending
+            && self.folder_id.is_some()
+            && !matches!(
+                self.state,
+                SyncState::UpgradeRequired | SyncState::ReauthorizationNeeded
+            )
+    }
+
     pub(super) fn client_saved(&mut self, byo: bool) {
         self.client_mode = if byo {
             ClientMode::Byo
@@ -209,6 +233,7 @@ impl SyncView {
             self.state = fresh.state;
         }
         self.pending = fresh.pending;
+        self.cleanup_pending = fresh.cleanup_pending;
         self.conflicts = fresh.conflicts;
         self.interval_minutes = fresh.interval_minutes;
         self.dataset_id = fresh.dataset_id;
@@ -219,6 +244,14 @@ impl SyncView {
         self.account_email = fresh.account_email;
         self.default_client_available = fresh.default_client_available;
     }
+}
+
+pub(super) fn cleanup_pending(db: &Connection) -> Result<bool, SyncFailure> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM app_metadata WHERE key=?1)",
+        [super::DISCONNECT_PENDING],
+        |r| r.get(0),
+    )?)
 }
 
 pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, SyncFailure> {
@@ -242,6 +275,7 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         )
         .optional()?;
     Ok(SyncView {
+        cleanup_pending: cleanup_pending(db)?,
         state: if matches!(
             status,
             SyncState::Disconnected

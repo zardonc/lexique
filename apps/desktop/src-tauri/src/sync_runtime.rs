@@ -23,6 +23,7 @@ mod worker;
 mod credential_tests;
 
 const ACCOUNT_EMAIL: &str = "sync-account-email";
+const DISCONNECT_PENDING: &str = "sync-disconnect-pending";
 
 use connection::Backend;
 pub(crate) use connection::connection_root;
@@ -89,6 +90,28 @@ fn valid_sync_request_id(id: &str) -> bool {
 }
 
 impl SyncAction {
+    fn check_cleanup_pending(&self, pending: bool) -> Result<(), SyncFailure> {
+        if pending
+            && !matches!(
+                self,
+                Self::Disconnect {}
+                    | Self::OAuthCancel {}
+                    | Self::Interval { .. }
+                    | Self::History { .. }
+                    | Self::Conflicts {}
+                    | Self::CardHistory { .. }
+                    | Self::Resolve { .. }
+                    | Self::MediaAnomalies {}
+                    | Self::Preview { folder_id: None }
+            )
+        {
+            return Err(SyncFailure::unavailable(
+                "Google Drive sync is paused; retry credential cleanup to finish disconnecting",
+            ));
+        }
+        Ok(())
+    }
+
     fn validate(&self) -> Result<(), String> {
         let valid = match self {
             Self::Interval { minutes } => matches!(minutes, 0 | 5 | 15 | 30),
@@ -291,6 +314,7 @@ impl SyncRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return Err("Sync is stopped".into());
         }
+        action.check_cleanup_pending(self.status()?.cleanup_pending)?;
         match action {
             SyncAction::Manual {} => {
                 let started = !self.running.load(Ordering::Acquire)
@@ -341,6 +365,17 @@ pub(crate) fn stop_app(app: &tauri::AppHandle) {
     if let Some(runtime) = app.try_state::<SyncRuntime>() {
         runtime.stop();
     }
+}
+
+pub(crate) fn preserve_cleanup_pending(
+    old: &rusqlite::Connection,
+    target: &rusqlite::Connection,
+) -> Result<(), String> {
+    if state::cleanup_pending(old)? {
+        connection::set_metadata(target, DISCONNECT_PENDING, "true")
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn local_main(label: &str, url: &str) -> Result<(), String> {

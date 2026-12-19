@@ -35,6 +35,7 @@ test('optional links dispatch a known resource ID and leave launcher failures vi
   await page.goto('/');
   await openSettings(page, 'dictionaries');
   const directory = page.getByRole('region', { name: '额外词典与例句', exact: true });
+  await page.getByRole('tab', { name: '词典资源', exact: true }).click();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_resource_open'))).toEqual([]);
   const link = directory.getByRole('link', { name: '查看来源／下载页: Collins French–English', exact: true });
   await expect(link).toHaveAttribute('href', 'https://forum.freemdict.com/t/topic/31704');
@@ -51,6 +52,7 @@ test('the directory shows nine categories, bundled notices, format limits and th
   await page.goto('/');
   await openSettings(page, 'dictionaries');
   const directory = page.locator('.dictionary-resources');
+  await page.getByRole('tab', { name: '词典资源', exact: true }).click();
   await expect(directory.locator('details')).toHaveCount(9);
   await expect(directory.locator('a')).toHaveCount(13);
   const core = directory.getByRole('link', { name: '查看随包来源／许可: Lexique FR–EN–ZH', exact: true });
@@ -67,7 +69,7 @@ test('the directory shows nine categories, bundled notices, format limits and th
   await expect(directory.getByText('TSV', { exact: true }).first()).toBeVisible();
   await directory.getByText('英语单语', { exact: true }).click();
   await expect(directory).toContainText('154.8 MiB 超限');
-  await expect(directory).toContainText('MDD 媒体暂不支持');
+  await expect(directory).toContainText('暂不支持 MDD 媒体');
   await chooseInterface(page, 'locale', 'en');
   await expect(directory.getByRole('heading', { name: 'Additional dictionaries and examples', exact: true })).toBeVisible();
   await expect(directory).toContainText('MDD media are unavailable');

@@ -1,0 +1,204 @@
+{
+  "issue": 271,
+  "parent_spec": 261,
+  "date": "2026-12-15",
+  "base_branch": "feat/multi-engine-ocr-and-shared-llm",
+  "base_commit": "0c2b6c643448e6898c43554ff1ae14aaa249050d",
+  "work_branch": "feat/ocr-271",
+  "environment": {
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "powershell": "7.6.11",
+    "cargo": "1.99.1 (5f94df478 2026-08-27)",
+    "rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+    "node": "v26.13.1",
+    "pnpm": "11.25.0",
+    "uv": "0.13.6",
+    "python": "CPython 3.14 (via uv)",
+    "playwright_browser": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+  },
+  "artifacts": {
+    "windows_x64_debug_binary": {
+      "path": "target/debug/lexique-desktop.exe",
+      "bytes": 46713856,
+      "sha256": "574108088dd01fc0ff860cf835a6da2ef827cec29b51c2d703da53f0bebf2a32"
+    },
+    "bundled_ocr_models": {
+      "fra.traineddata": {
+        "bytes": 1130365,
+        "sha256": "ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca"
+      },
+      "eng.traineddata": {
+        "bytes": 4113088,
+        "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      }
+    }
+  },
+  "automated_checks": [
+    {
+      "name": "rust_fmt",
+      "command": "cargo fmt --all -- --check",
+      "exit_code": 0,
+      "status": "passed",
+      "log": "target/issue-271/rust-fmt.log"
+    },
+    {
+      "name": "rust_workspace_check",
+      "command": "cargo check --locked --workspace",
+      "exit_code": 0,
+      "elapsed_s": 101.635,
+      "status": "passed",
+      "log": "target/issue-271/rust-check.log"
+    },
+    {
+      "name": "rust_test_build",
+      "command": "pnpm rust:test:build",
+      "exit_code": 0,
+      "elapsed_s": 20.151,
+      "status": "passed",
+      "log": "target/issue-271/rust-test-build.log"
+    },
+    {
+      "name": "rust_test_run_attempt_1",
+      "command": "pnpm test:rust",
+      "exit_code": 1,
+      "elapsed_s": 62.828,
+      "status": "failed_timeout_60s",
+      "notes": "Cold OS cache run exceeded hard 60s runner limit (speech_work took 42.68s); cause not isolated.",
+      "log": "target/issue-271/rust-test-run-attempt1.log"
+    },
+    {
+      "name": "rust_test_run_attempt_2",
+      "command": "pnpm test:rust",
+      "exit_code": 0,
+      "elapsed_s": 50.675,
+      "passed": 427,
+      "failed": 0,
+      "ignored": 0,
+      "binaries": 46,
+      "doctest_crates": 4,
+      "status": "passed",
+      "log": "target/issue-271/rust-test-run.log"
+    },
+    {
+      "name": "desktop_lib_tests",
+      "command": "cargo test --locked -p lexique-desktop --lib",
+      "exit_code": 0,
+      "elapsed_s": 318.831,
+      "test_execution_s": 57.59,
+      "passed": 378,
+      "failed": 0,
+      "ignored": 9,
+      "ocr_llm_cred_passed": 70,
+      "ocr_llm_cred_ignored": 1,
+      "status": "passed",
+      "log": "target/issue-271/desktop-lib-test.log"
+    },
+    {
+      "name": "desktop_binary_build",
+      "command": "cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml",
+      "exit_code": 0,
+      "elapsed_s": 101.556,
+      "status": "passed",
+      "log": "target/issue-271/desktop-bin-build.log"
+    },
+    {
+      "name": "python_package_ocr_onnx",
+      "command": "uv run --no-project python -B -X utf8 -m unittest discover -s scripts -p test_package_ocr_onnx.py -v",
+      "exit_code": 0,
+      "elapsed_s": 0.319,
+      "passed": 5,
+      "failed": 0,
+      "status": "passed",
+      "log": "target/issue-271/py-package-ocr-onnx.log"
+    },
+    {
+      "name": "pnpm_test_ocr_onnx",
+      "command": "pnpm test:ocr:onnx (with uv Python on PATH)",
+      "exit_code": 0,
+      "passed": 5,
+      "failed": 0,
+      "status": "passed",
+      "log": "target/issue-271/pnpm-test-ocr-onnx.log"
+    },
+    {
+      "name": "python_bench_onnx_ocr",
+      "command": "uv run --no-project python -B -X utf8 -m unittest discover -s scripts -p test_bench_onnx_ocr.py -v",
+      "exit_code": 0,
+      "elapsed_s": 0.001,
+      "passed": 2,
+      "failed": 0,
+      "status": "passed",
+      "log": "target/issue-271/py-bench-onnx-ocr.log"
+    },
+    {
+      "name": "frontend_lint",
+      "command": "pnpm lint",
+      "exit_code": 0,
+      "status": "passed",
+      "log": "target/issue-271/lint.log"
+    },
+    {
+      "name": "frontend_typecheck",
+      "command": "pnpm typecheck",
+      "exit_code": 0,
+      "status": "passed",
+      "log": "target/issue-271/typecheck.log"
+    },
+    {
+      "name": "frontend_build",
+      "command": "pnpm build",
+      "exit_code": 0,
+      "status": "passed",
+      "log": "target/issue-271/build.log"
+    },
+    {
+      "name": "playwright_e2e_smoke",
+      "command": "pnpm --filter @lexique/desktop exec playwright test e2e/ocr.spec.ts --reporter=list",
+      "exit_code": 0,
+      "elapsed_s": 48.01,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed",
+      "log": "target/issue-271/e2e-smoke.log"
+    },
+    {
+      "name": "playwright_e2e_suite",
+      "command": "pnpm --filter @lexique/desktop exec playwright test e2e/ocr.spec.ts e2e/ocr-onnx-models.spec.ts e2e/ocr-pipeline.spec.ts e2e/ocr-platform.spec.ts e2e/ocr-settings.spec.ts e2e/translation.spec.ts e2e/translation-google.spec.ts e2e/translation-layout.spec.ts e2e/translation-microsoft.spec.ts e2e/translation-switcher.spec.ts e2e/settings-layout.spec.ts e2e/screen-capture.spec.ts e2e/shortcut-recording.spec.ts e2e/selection.spec.ts --workers=4 --reporter=list",
+      "exit_code": 0,
+      "elapsed_s": 138.771,
+      "passed": 187,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed",
+      "log": "target/issue-271/e2e-suite.log"
+    },
+    {
+      "name": "docs_check",
+      "command": "pnpm test:docs",
+      "exit_code": 0,
+      "documents": 663,
+      "local_links": 5047,
+      "problems": 0,
+      "status": "passed",
+      "log": "target/issue-271/docs-check.log"
+    }
+  ],
+  "remaining_manual_or_device_checks": {
+    "windows_x64_interactive_and_live": [
+      "Portable release ZIP build (pnpm desktop:portable) and interactive WebView2 multi-DPI screen capture + warm Web Worker (fra+eng) latency/accuracy observation",
+      "Live Tencent Cloud OCR (GeneralBasicOCR/GeneralAccurateOCR, 64x32 OK test, opt-in one-way offline fallback badge) with real credentials",
+      "Live AI Vision OCR (remote HTTPS multimodal VLM or local Ollama VLM) SSE streaming, Markdown/LaTeX/table presets, 64x32 visual test, and live online translation regression",
+      "Real ONNX Runtime v1.23.2 DLL + RapidOCR/PaddleOCR latin & ch ZIP local import / resumable download, air-gapped restart recognition (LEXIQUE_BENCH_* / scripts/bench_onnx_ocr.py), live portable Lexique-data/ move, and 30s/10min real memory release observation",
+      "Interactive WebView2 file-picker backup/restore and historical Lexique.exe downgrade smoke"
+    ],
+    "macos_physical_device": [
+      "macOS arm64 and x64 native compilation (objc2-vision + ort load-dynamic) and DMG packaging",
+      "Apple Vision (VNRecognizeTextRequest) recognition on French accents, mixed EN/ZH/FR, reading order, Accurate/Fast, and language correction",
+      "macOS 12 priority languages fallback vs macOS 13+ runtime automaticallyDetectsLanguage",
+      "Screen Recording permission denial (permission_denied), System Settings jump (ocr_open_screen_recording_settings), grant/revoke recovery, and no fallback on permission denial",
+      "macOS Keychain (security-framework) ai_provider:<id> and tencent_ocr slots + legacy openai_compatible fallback",
+      "macOS onnxruntime (arm64/x64 dylib) dynamic loading and offline restart inference"
+    ]
+  }
+}

@@ -251,6 +251,10 @@ pub(crate) fn learning_available(app: &tauri::AppHandle) -> bool {
 }
 
 pub(crate) fn coordinate_close(app: tauri::AppHandle, source: &'static str) {
+    crate::cancel_ocr_recognition(
+        app.try_state::<crate::ocr::manager::OcrManager>()
+            .as_deref(),
+    );
     tauri::async_runtime::spawn_blocking(move || {
         let result = if learning_available(&app) {
             crate::vocabulary::request_close(&app)

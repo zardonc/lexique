@@ -1,5 +1,70 @@
 # 架构与开发边界
 
+## 多引擎 OCR 流水线与共享 LLM 提供商（#261–#271）
+
+桌面 `apps/desktop/src-tauri/src/ocr/` 与 `apps/desktop/src-tauri/src/llm/` 建立统一
+`OcrManager`／`OcrProvider` 多引擎 OCR 管线与协议无关的共享 `LlmProvider` 抽象层，详细契约见
+[规格](ocr-llm-redesign-spec.md)、[实施计划](ocr-llm-redesign-plan.md)及
+[ADR 0015](adr/0015-unified-ocr-pipeline-and-shared-llm-provider.md)。
+
+- **统一 OCR 管线（`ocr/`）**：沿用既有 `selection-input` 通道与单调递增 `request_id`，绑定独立
+  `tokio_util::sync::CancellationToken` 防止过期响应覆写；在 Rust 内存中缓存最多 1 份最近框选的
+  原始物理像素 `RgbaImage`（沿用 `4096×4096`／`16 MiB` 上限，不落盘、不写库或日志，在新截屏、
+  取消、清空、离开翻译页、系统取词覆盖或应用退出时立即释放），支撑翻译页轻量 OCR 引擎下拉与独立
+  AI 视觉预设下拉一键重识别（用户选定后在当前会话内维持该选项、不自动返回默认，直到手动切换或
+  在「设置 → OCR」保存新全局默认；不改写全局默认引擎，若选定云端引擎则后续截图继续发送至该服务）。提供 5 种引擎：
+  1. `web_worker`（Windows 默认／macOS 离线兜底）：Rust 预处理（小图 2× 放大、20 px 留白、
+     暗色自动反色、灰度／可选二值化）+ 常驻懒加载 Tesseract.js 7.0.0 Worker + 随包 `fra`／`eng`
+     `tessdata_fast` + PSM 6／7 调优与 30 秒切换卸载／10 分钟空闲释放；
+  2. `apple_vision`（macOS 默认）：`#[cfg(target_os = "macos")]` 纯 Rust `objc2-vision` 调用
+     `VNRecognizeTextRequest`（macOS 12 优先语种、macOS 13+ 运行时 `automaticallyDetectsLanguage`、
+     坐标排序与屏幕录制权限系统设置直达引导）；
+  3. `onnx_local`（双平台可选离线）：`ort`（`load-dynamic`）从 `Lexique-data/resources/ocr/runtime/<ver>/`
+     动态加载 CPU `onnxruntime`（默认物理核数一半上限 4，预留 `execution_provider` 位），以纯 Rust
+     DBNet／可选 `cls`／CRNN CTC 管线支持 RapidOCR（mobile）与 PaddleOCR（server）的 `latin`／`ch`
+     模型包；`model_manager.rs` 保持共享类型与公开入口，`model_manager/` 内的 `manifest`、`download`、
+     `archive`、`state` 分别负责清单与版本准入、传输、归档校验和本机安装状态，复用 `cap-std`（`FollowSymlinks::No`）与资源锁管理版本化目录、
+     显式触发 `manifest.json`（ETag 缓存、零启动静默联网）、主／镜像源回退、HTTP `Range` 断点续传、
+     SHA-256／路径穿越／符号链接校验、`active_version` 原子切换与原生本地 ZIP 导入。清单与条目的
+     `min_app_version` 按 SemVer 校验；不兼容条目不显示可用更新或下载，下载与导入在安装前拒绝不兼容版本；
+     安装目录保存有效最低应用版本，离线就绪探测和加载同样校验。ZIP 导入按校验通过的清单或固定资源元数据
+     判断版本，缓存中的较新条目不阻止导入兼容的固定版资源；
+  4. `tencent_cloud`：纯 Rust TC3-HMAC-SHA256 v3 签名调用 `GeneralBasicOCR`／`GeneralAccurateOCR`，
+     JPEG 有界压缩（`< 2 MiB` Base64）与内置 64×32 `OK` PNG 测试；
+  5. `ai_vision`：通过共享 `LlmProvider` 发送多模态请求，支持 4 项预设（纯文本／结构化 Markdown／
+     公式转 LaTeX／表格转 Markdown，仅输出源码且后处理自动跳过合并断行）+ 自定义 Prompt、默认开启
+     SSE 流式（`ocr-stream`、`<think>` 剥离、5,000 字截断与编辑／取消即中止）及 64×32 `OK` PNG
+     视觉测试。
+- **应用关闭与 OCR 资源**：窗口关闭、应用退出请求及 macOS 退出菜单在等待未保存笔记确认前立即取消
+  当前识别；用户放弃关闭后仍保留截图缓存、ONNX 会话和模型下载。仅在应用实际退出时清空缓存、
+  释放 ONNX 会话并取消模型下载。
+- **单向离线降级与统一后处理**：失败自动降级默认关闭；主动开启后仅允许 `onnx_local`／`tencent_cloud`／
+  `ai_vision` 可恢复失败时回退至本机默认离线引擎，禁止离线→云端／AI，取消或权限被拒不降级，降级结果
+  携带 `fallback_from` 在翻译页显式徽章提示。后处理统一 `\r\n`→`\n`、去首尾空白、默认保留换行（可选
+  合并孤立断行）及 5,000 Unicode 字符截断。
+- **共享 `LlmProvider` 与多 Profile**：`llm::openai_compatible` 收敛原 `translation_openai.rs`
+  的 literal loopback HTTP 白名单、远端强制 HTTPS、禁止重定向、SSE／JSON 双解析、`<think>` 剥离与
+  超时／体积上限，由在线翻译与 AI 视觉 OCR 共用，并预留 `JsonObject` 结构化输出位（不添加未实现协议
+  桩代码）。设置页调整为 9 项分组（拆分「取词与快捷键」+「OCR」，升级原服务页为「AI 与服务」），
+  并在词典、OCR 与 AI 与服务分组采用横向子标签页及三套主题滚动条样式（含沙箱词典 iframe 滚动条同步）。
+- **本机持久化、凭据槽、权限与降级边界**：在 `app_metadata` 新增 `ai-providers` 与 `ocr-preferences`
+  两个本机 JSON 键，不提升 SQLite schema 24、不改动 `LearningSnapshot` v6 与云同步协议；两者排除出
+  `LEARNING_ROWS`、学习快照及云同步检查点／outbox，并在整库恢复（`preserve_ai_providers`／
+  `preserve_ocr_preferences`）与同步检查点替换（`replace_sync_checkpoint`）中保留目标设备配置。
+  首次读取 `ai-providers` 缺失时自动无损迁移既有 `translation-preferences.openai_compatible`，并在
+  `TranslationPreferences.openai_compatible` 中扩展可选 `profile_id`／`model_override`。由于旧版
+  `OpenaiCompatiblePreferences` 启用了 `#[serde(deny_unknown_fields)]`，一旦写入上述两字段，旧版
+  二进制读取 `translation-preferences` 会整条返回 `StorageError::Invalid`；如需回退至旧版，需先从
+  `app_metadata['translation-preferences']` 移除 `profile_id` 与 `model_override`（或清空该键以恢复
+  默认翻译偏好）。
+  `CredentialStore`（Windows DPAPI + `zeroize`／macOS Keychain）扩展 `tencent_ocr` 与校验前缀槽
+  `ai_provider:<id>`（保留旧 `openai_compatible` 槽回读），前端仅接收状态枚举；删除共享 AI 配置通过
+  `ai_provider_delete_profile` 在单一 `maintenance.admit()` 内执行 SQLite 事务与凭据备份回滚。新增的 `ai_provider_*`
+  与 `ocr_*` 命令全部登记于 `build.rs` 并仅授予本地 `main` 窗口。旧版二进制打开含新键的库时可忽略未知的
+  `ai-providers`／`ocr-preferences` 键；
+  在旧版直接调用 `import_learning_snapshot` 沿用与 `dictionary-recent-lookups` 相同的空库或移除本机键前提。
+  自动化验证与待验清单见 [#271 证据](evidence/issue-271/README.md)。
+
 ## 免凭据翻译服务（#255–#259）
 
 桌面 `translation_google` 与 `translation_microsoft` 通过既有翻译 IPC 接入，
@@ -195,7 +260,7 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 - 选词与截屏位于桌面平台适配，复用 `RuntimeAdapter` 的输入校验和查询／导航生命周期。先取得来源应用选择，再切换焦点；快捷键冲突、权限拒绝及不可选来源明确返回状态。图片解码与屏幕坐标验证在平台入口完成，前端不获得任意文件系统或其他应用的持续读取权限。
 - Windows 取词沿焦点控件的 UI Automation 父节点查找 TextPattern，并在读取前确认节点属于捕获时的来源窗口；密码字段拒读。文字捕获先分配请求编号，完成读取后再发送结果，避免 Pending 导航及原文清空破坏应用内选区；截图与 OCR 保留原有 Pending 生命周期。
 - Windows 来源祖先链没有 TextPattern 时，使用同一读取 worker 模拟 Ctrl+C，处理快捷键修饰键并等待新的剪贴板序列号；复制前后校验来源窗口及请求有效性。已知空选区、密码及来源校验失败不进入复制。复制阶段限时 500ms，须在 1,800ms 内完成，外层两秒等待与未结束 worker 的占用保持。复制文字留在系统剪贴板，可能被系统历史／同步记录；不在应用库、日志或应用同步中保存。具体行为及无选区来源的整行复制限制见[取词规格](selection-input.md)。
-- 本地 CPU OCR 在 WebView Worker 中执行识别，使用本地 worker、六份 WASM 核心与完整法语数据；嵌套 worker 通过同源读取及 Blob URL 载入，CSP 仅为本地 worker 允许 `blob:`。原生 PNG／JPEG 解码与截图区域边界先验证，再返回可编辑文字；原文保留前 5,000 个 Unicode 字符，明确查词继续使用现有 1–512 UTF-8 字节入口。取消、新请求及离开页面使旧结果失效；截图和原文不写入用户库、日志或 outbox。固定资源与输入上限见[翻译输入规格](translation-inputs.md)及 [#59 证据](evidence/issue-59/README.md)。
+- 本地与多引擎 OCR 统一经 Rust `OcrManager` 调度（见文首[多引擎 OCR 流水线与共享 LLM 提供商](#多引擎-ocr-流水线与共享-llm-提供商261271)）：默认 Windows 离线路径在常驻懒加载 WebView Worker 中运行 Tesseract.js 7.0.0（六份内嵌 WASM 核心 + 随包 `fra`／`eng` `tessdata_fast`），消费 Rust 预处理图像并通过同源读取与 Blob URL 载入嵌套 worker（CSP 仅为本地 worker 允许 `blob:`）；macOS 默认路由至纯 Rust `objc2-vision` Apple Vision；可选路径涵盖本地 ONNX（`ort` 动态加载）、腾讯云 OCR 与共享 `LlmProvider` 驱动的 AI 视觉识别。原生 PNG／JPEG 解码与截图区域边界先验证，再返回可编辑文字；原文保留前 5,000 个 Unicode 字符，明确查词继续使用现有 1–512 UTF-8 字节入口。取消、新请求及离开页面使旧结果失效；截图和原文不写入用户库、日志或 outbox。固定资源与输入上限见[翻译输入规格](translation-inputs.md)、[#59 证据](evidence/issue-59/README.md)及 [#271 证据](evidence/issue-271/README.md)。
 - 词频沿用资源与学习数据分离：受限 `frequency_lookup` 接受最多 100 个无控制字符、1–512 UTF-8 字节词头；平台解析固定 `frequency/frequency.sqlite3`，每批只校验并打开一个只读内存快照。按 `(NFC(lemme),cgram)` 去重合计，保留缺失／冲突及可靠原形要求；前端严格校验请求身份、数值与来源并只读取当前页／详情。资源及派生颜色不进入用户库或 outbox，不覆写摘要、笔记、卡片、FSRS 或音频，见[词频规格](word-frequency-colors.md)及 [#57](evidence/issue-57/README.md)。
 - WPM 偏好继续由现有语音设置边界保存到 `app_metadata`，目标 JSON 为声线与整数 `wpm`，范围 80–240、步长 20、默认 180。已有 normal／slow 分别读取为 180／100，旧声线兼容保留，损坏内容仍失败。播放换算按已知声线基准统一处理，速度不是合成规格或内容版本；未知旧声线使用明确的近似默认基准，详见[语音偏好](speech-preferences.md)。
 
@@ -242,6 +307,12 @@ Google Drive 的原生同步入口 `sync_runtime.rs` 负责本地主窗口准入
 工作线程的 `retain_cycle_result` 保存重试计时、状态、周期历史和介质异常；`complete_cycle` 负责刷新视图、
 回复请求及唤醒语音任务。`sync_cycle_history` 与受限 `history` IPC 仅用于本机诊断，不进入云端协议或学习备份。
 
+Google Drive 断开先提交 `app_metadata['sync-disconnect-pending']`，再执行 OAuth 撤销与本地令牌清理；写入失败不开始凭据操作。标记存在时，运行时入口与工作线程重新准入均拒绝手动同步、授权、客户端切换和远端数据集操作／修复，周期调度也不执行自动同步。本地学习、诊断和冲突裁决保持可用。`SyncView.cleanup_pending` 以严格布尔字段传到设置页与侧栏，优先呈现“同步已暂停”与显式“重试清理”；重新加载只刷新状态。
+
+清理失败保留账号、目录、缓存和标记；清理成功后在同一 SQLite 事务中清除这些本机连接状态，提交失败可幂等重试。远端撤销单独失败不阻止成功的本地断开，错误仍可见；清理完成后须显式重新登录。标记不进入学习快照或云同步，整包恢复通过 `preserve_cleanup_pending` 保留目标设备标记（恢复后的数据集仍断开），同步检查点替换保留本机元数据。schema 24、快照 v6 和同步状态枚举保持；旧版二进制忽略此键，不能继续执行待清理暂停，回退前应先在新版完成清理。
+
+`DisconnectCleanup` 同时保留可选的撤销失败与本地清理原因，`source()` 指向本地清理错误；凭据存储原因使用 `Zeroizing<String>` 保存，公开 `Display`／`Debug` 保持脱敏。OAuth 配置不可用时的备用清理分支复用该类型的脱敏格式，保留原有配置失败状态。Windows 在正常或缺失的凭据文件中清理不存在的槽不创建或重写文件，支持本地已清理而连接事务尚未提交时的重试；损坏文件仍按既有规则备份并重建。共享 AI 配置整份保存以立即事务覆盖已有 Profile 检查、替换凭据写入与配置保存，防止检查后覆盖并发新增的 Profile；事务保持既有不可读凭据替换入口，不预读旧密钥。
+
 首次连接只有完整引导或发布成功后才能成为已连接状态。普通 pull-only 周期只为已绑定目录的设备记录同步时间和准确的待上传状态；空库完成隔离校验与拉取后才保存同步时间和状态。保留账号但未绑定目录的设备显示首次连接入口，失败的非空库 Merge 保留学习数据和待上传操作。检查点与增量同步共用清单及对象读取、完整性和身份校验；构建期与运行期 OAuth 配置共用有界读取和客户端／秘密校验。
 
 首次连接弹窗在缺少数据集列表时调用既有 `datasets` 动作重新发现云端目录，单目录自动选中，多目录由用户选择。弹窗保留已加载列表和选择，后台状态事件不覆盖它们；发现失败提供重试，关闭弹窗后忽略迟到结果。合并与替换仍以所选目录的完整预览为准。
@@ -262,7 +333,7 @@ Google Drive 的原生同步入口 `sync_runtime.rs` 负责本地主窗口准入
 
 便携目录复制后，原生启动分配新 replica；主界面通过已有通知区域自动提示，每个新 replica 在本次运行中提示一次。删除冲突仅允许确认已删除分支，编辑分支保持可比较，合并与例句追加入口关闭；裁决失败显示原始错误，分支变化才显示重载提示。
 
-`sync_engine/conflict.rs` 拥有冲突检测、删除屏障及裁决，`sync_engine.rs` 保留数据集绑定、操作应用、身份别名与基线。检查点和学习备份复用稳定身份别名及 tombstone 读取；存储与原生连接共用数据集元数据读取。原始评分额度保存在同步历史中，本地 `review_ratings` 的额度投影由检查点和增量应用共用，`Quota::None` 对应既有 `review` 值。原生连接重置在一个事务中清理账号、目录绑定和 Drive 缓存，保留学习数据与 outbox；工作线程的周期结果持久化及不可用回复由独立方法处理。
+`sync_engine/conflict.rs` 拥有冲突检测、删除屏障及裁决，`sync_engine.rs` 保留数据集绑定、操作应用、身份别名与基线。检查点和学习备份复用稳定身份别名及 tombstone 读取；存储与原生连接共用数据集元数据读取。原始评分额度保存在同步历史中，本地 `review_ratings` 的额度投影由检查点和增量应用共用，`Quota::None` 对应既有 `review` 值。原生断开连接在本地凭据清理成功后，以一个事务清理账号、目录绑定、Drive 缓存和待清理标记，保留学习数据与 outbox；工作线程的周期结果持久化及不可用回复由独立方法处理。
 
 语音偏好通过受限 `speech_preferences` 命令读取／保存，沿用 `app_metadata` 中单条 JSON；偏好本身不提高 schema 版本。Rust 与前端 Zod 限制声线 `female`／`male` 和整数 `wpm`（80–240、步长 20）。旧 `siwis`／`tom` 保留兼容；旧 `normal`／`slow` 分别读取为 180／100，读取不改写记录，成功保存才写新格式。未知字段、非法响应和损坏配置保持错误；只有配置不存在时使用女声／180 默认值。失败写入保留待保存选择和旧持久设置。
 

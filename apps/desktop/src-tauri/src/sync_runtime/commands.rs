@@ -1,10 +1,11 @@
 use super::{
     CycleHistory, MediaAnomaly, RepairChoice, SyncAction, SyncResponse,
-    connection::Backend,
+    connection::{Backend, set_metadata},
     credentials::save_client,
     publish,
     state::{SyncFailure, SyncState},
 };
+use crate::google_drive::DriveError;
 use lexique_storage as storage;
 use std::sync::atomic::AtomicBool;
 use tauri::Manager;
@@ -15,8 +16,8 @@ pub(super) fn reset_connection(
 ) -> Result<(), SyncFailure> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute(
-        "DELETE FROM app_metadata WHERE key=?1",
-        [super::ACCOUNT_EMAIL],
+        "DELETE FROM app_metadata WHERE key IN (?1,?2)",
+        [super::ACCOUNT_EMAIL, super::DISCONNECT_PENDING],
     )?;
     unbind_dataset(&tx, state)?;
     tx.commit()?;
@@ -33,6 +34,16 @@ pub(super) fn unbind_dataset(
     )?;
     db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status=?1 WHERE id=1", [state.as_str()])?;
     Ok(())
+}
+
+pub(super) fn reset_connection_after_disconnect(
+    db: &mut rusqlite::Connection,
+    result: &Result<(), DriveError>,
+) -> Result<(), SyncFailure> {
+    if let Err(error @ DriveError::DisconnectCleanup { .. }) = result {
+        return Err(error.clone().into());
+    }
+    reset_connection(db, SyncState::Disconnected)
 }
 
 impl Backend {
@@ -53,24 +64,25 @@ impl Backend {
         match action {
             SyncAction::Disconnect {} => {
                 let _admission = self.maintenance.admit()?;
-                reset_connection(&mut self.db, SyncState::Disconnected)?;
+                // Commit the intent before OAuth I/O so interruption cannot resume syncing.
+                set_metadata(&self.db, super::DISCONNECT_PENDING, "true")?;
+                self.refresh()?;
                 let revoked = match self.google() {
-                    Ok(_) => self
-                        .oauth
-                        .as_ref()
-                        .ok_or("OAuth unavailable")?
-                        .disconnect()
-                        .await
-                        .map_err(SyncFailure::from),
+                    Ok(_) => {
+                        let result = self
+                            .oauth
+                            .as_ref()
+                            .ok_or("OAuth unavailable")?
+                            .disconnect()
+                            .await;
+                        reset_connection_after_disconnect(&mut self.db, &result)?;
+                        result.map_err(SyncFailure::from)
+                    }
                     Err(error) => {
                         self.credentials
                             .clear(crate::translation_store::GOOGLE_DRIVE_OAUTH_SLOT)
-                            .map_err(|clear| SyncFailure {
-                                state: error.state,
-                                message: format!(
-                                    "{error}; could not clear Google credentials: {clear}"
-                                ),
-                            })?;
+                            .map_err(|clear| error.credential_cleanup_failed(clear))?;
+                        reset_connection(&mut self.db, SyncState::Disconnected)?;
                         Err(error)
                     }
                 };
@@ -80,8 +92,14 @@ impl Backend {
                     v.state = SyncState::Disconnected;
                     v.account_email = None;
                     v.datasets.clear();
+                    v.created_folder_id = None;
+                    v.report = None;
+                    v.error = None;
                 });
-                revoked?;
+                revoked.map_err(|error| SyncFailure {
+                    state: SyncState::Disconnected,
+                    message: error.message,
+                })?;
                 self.status_response()
             }
             SyncAction::Datasets {} => Ok(SyncResponse::Datasets(

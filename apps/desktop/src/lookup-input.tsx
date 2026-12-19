@@ -13,7 +13,8 @@ import { OcrCapture, OcrInput } from './ocr-input';
 import { TranslationOutput, TranslationPanel, TranslationService, TranslationSpeech, useTranslation } from './translation-panel';
 import { notebookMessages } from './notebook-content';
 import { Button } from './components/ui/button';
-import { BookOpen, Eraser, X } from 'lucide-react';
+import { useToast } from './components/ui/toast';
+import { BookOpen, Copy, Eraser, X } from 'lucide-react';
 import { conjugationMessages } from './conjugation-content';
 import { dictionaryVerb } from './conjugation-navigation';
 import { SpeechButton } from './speech-button';
@@ -54,18 +55,33 @@ function useInputLookup(runtime: RuntimeAdapter, selection?: SelectionEvent) {
     close: () => { cancel(); setResult(undefined); setError(undefined); setFailure(undefined); } };
 }
 
-function InputResults({ input, locale, runtime, onDictionary, onConjugation }: {
+function SelectionFailureNotice({ failure, text, onOpenScreenRecording }: {
+  readonly failure?: Extract<SelectionEvent, { kind: 'failed' }>;
+  readonly text: (typeof lookupInputMessages)[Locale];
+  readonly onOpenScreenRecording: () => void;
+}) {
+  if (!failure) return null;
+  return <>
+    <p role="alert">{text[failure.code]} {failure.message}</p>
+    {failure.code === 'screen_permission' && <div className="translation-lookup-actions">
+      <Button variant="outline" onClick={onOpenScreenRecording}>{text.openScreenRecording}</Button>
+    </div>}
+  </>;
+}
+
+function InputResults({ input, locale, runtime, onDictionary, onConjugation, onOpenScreenRecording }: {
   readonly input: ReturnType<typeof useInputLookup>; readonly locale: Locale;
   readonly runtime: RuntimeAdapter;
   readonly onDictionary: (view: DictionaryView) => void;
   readonly onConjugation: (key: string) => void;
+  readonly onOpenScreenRecording: () => void;
 }) {
   const text = lookupInputMessages[locale], dictionaryText = messages[locale].dictionary;
   const { result, error, failure } = input;
   return <aside className="translation-lookup-card dictionary-original" aria-label={text.query}>
     <Button className="translation-card-close" variant="ghost" size="icon" aria-label={text.close} title={text.close} onClick={input.close}><X size={18} aria-hidden="true" /></Button>
     {input.loading && <p role="status">{dictionaryText.loading}</p>}
-    {failure && <p role="alert">{text[failure.code]} {failure.message}</p>}
+    <SelectionFailureNotice failure={failure} text={text} onOpenScreenRecording={onOpenScreenRecording} />
     {error && <p role="alert">{dictionaryText[error.code]} {error.message}</p>}
     {result === null && <p role="status">{dictionaryText.preview}</p>}
     {result && <>{result.entries[0] && <SpeechButton word={result.entries[0].key} runtime={runtime} text={notebookMessages[locale]} />}
@@ -103,9 +119,18 @@ function lookupDisabled(loading: boolean, capturing: boolean, valid: boolean) {
   return loading || capturing || !valid;
 }
 
-export function LookupInputPanel({ runtime, locale, selection, onCancel, onDictionary, onConjugation, onSettings, visible }: {
+function SourceCopy({ raw, text }: { readonly raw: string; readonly text: (typeof lookupInputMessages)[Locale] }) {
+  const notify = useToast();
+  return <Button variant="ghost" size="icon" aria-label={text.copy} title={text.copy} disabled={!raw}
+    onClick={() => void navigator.clipboard.writeText(raw).then(() => notify(text.copied)).catch(() => notify(text.copyFailed))}>
+    <Copy size={18} aria-hidden="true" />
+  </Button>;
+}
+
+export function LookupInputPanel({ runtime, locale, selection, onCancel, onDictionary, onConjugation, onSettings, onOcrSettings, visible }: {
   readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly selection?: SelectionEvent;
-  readonly onCancel: () => void; readonly onDictionary: (view: DictionaryView) => void; readonly onSettings: () => void; readonly visible: boolean;
+  readonly onCancel: () => void; readonly onDictionary: (view: DictionaryView) => void;
+  readonly onSettings: () => void; readonly onOcrSettings: () => void; readonly visible: boolean;
   readonly onConjugation: (key: string) => void;
 }) {
   const text = lookupInputMessages[locale];
@@ -114,7 +139,7 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
   useEffect(() => { if (!visible && translation.busy) translation.cancel(); }, [visible]);
   const query = useQuerySelection(input.raw, selection);
   function edit(value: string) { translation.cancel(); input.edit(value); }
-  const ocr = useOcrInput(runtime, selection, edit);
+  const ocr = useOcrInput(runtime, { selection, visible, edit });
   useEffect(() => { if (selection) translation.cancel(); }, [selection]);
   const raw = input.raw;
   const capturing = selection?.kind === 'pending';
@@ -129,14 +154,14 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
       <Button variant="ghost" size="icon" aria-label={text.query} title={text.query} disabled={lookupDisabled(input.loading, capturing, query.valid)} onClick={() => void input.lookup(query.selected)}><BookOpen size={18} aria-hidden="true" /></Button>
       {(input.loading || capturing) && <Button variant="outline" onClick={() => { input.cancel(); onCancel(); }}>{text.cancel}</Button>}
     </TranslationPanel>
-    <OcrInput ocr={ocr} locale={locale} />
+    <OcrInput ocr={ocr} locale={locale} onStart={translation.cancel} onOcrSettings={onOcrSettings} />
     <form className="translation-source" onSubmit={(event) => { event.preventDefault(); void input.lookup(query.selected); }}>
       <label className="sr-only" htmlFor="lookup-input-raw">{text.raw}</label>
       <textarea ref={field} id="lookup-input-raw" lang={resolvedSource} rows={4} value={raw} required
         autoCapitalize="none" autoCorrect="off" spellCheck={false}
         onSelect={(event) => query.source(event.currentTarget)}
         onChange={(event) => { query.clear(); ocr.stop(); if (selection) onCancel(); edit(event.target.value); }} />
-      <div className="translation-source-footer"><div className="translation-micro-actions"><SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} /></div>
+      <div className="translation-source-footer"><div className="translation-micro-actions"><SourceSpeech translation={translation} visible={visible} raw={raw} runtime={runtime} locale={locale} /><SourceCopy raw={raw} text={text} /></div>
         <div className="translation-source-tools"><Button variant="ghost" size="icon" aria-label={text.clear} title={text.clear} disabled={!raw} onClick={() => { query.clear(); ocr.cancel(); onCancel(); edit(''); }}><Eraser size={18} aria-hidden="true" /></Button>
           <span className="translation-count" aria-label={text.hint}>{[...raw].length.toLocaleString(locale)} / {(5000).toLocaleString(locale)}</span></div>
       </div>
@@ -144,6 +169,6 @@ export function LookupInputPanel({ runtime, locale, selection, onCancel, onDicti
     </form>
     {capturing && <p role="status">{text.capturing}</p>}
     <TranslationOutput translation={translation} locale={locale} runtime={runtime} onSelection={query.target} visible={visible} /></div>
-    {input.open && <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} onConjugation={onConjugation} />}</div>
+    {input.open && <InputResults input={input} locale={locale} runtime={runtime} onDictionary={onDictionary} onConjugation={onConjugation} onOpenScreenRecording={ocr.openScreenRecordingSettings} />}</div>
   </div>;
 }

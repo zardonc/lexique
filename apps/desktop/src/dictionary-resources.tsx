@@ -6,13 +6,13 @@ import resources from './dictionary-resources.json';
 
 const text = {
   zh: { title: '额外词典与例句', open: '查看来源／下载页', notices: '查看随包来源／许可', error: '无法打开来源资源。',
-    hint: '核心词典的来源与许可已随包提供。其他资源可自行选择并下载，再通过上方入口导入。仅 MDX 可直接导入，单文件最多 128 MiB；MDD 媒体暂不支持。获取和使用须符合来源授权。',
+    hint: '核心词典来源与许可已随包提供。其他资源下载后在「已安装词典」导入：仅 MDX，单文件最多 128 MiB，暂不支持 MDD 媒体。请遵守来源授权。',
     groups: { bundled: '随包核心词典与来源', 'fr-en': '法语—英语', 'fr-fr': '法语单语', 'fr-zh': '法语—中文', 'en-zh': '英语—中文', 'en-en': '英语单语', 'fr-sentences': '法语例句', 'fr-synonyms': '法语同近反义', 'en-sentences': '英语例句' } },
   en: { title: 'Additional dictionaries and examples', open: 'View source / download page', notices: 'Open bundled sources / licenses', error: 'Could not open the source resource.',
-    hint: 'The core sources and licenses are already bundled. Choose and download other resources, then import them above. Only MDX can be imported directly, up to 128 MiB per file; MDD media are unavailable. Follow the source’s terms of use.',
+    hint: 'Core sources and licenses are bundled. Download other resources and import them in Installed dictionaries: MDX only, up to 128 MiB; MDD media are unavailable. Follow the source’s terms.',
     groups: { bundled: 'Bundled core dictionary and sources', 'fr-en': 'French–English', 'fr-fr': 'French monolingual', 'fr-zh': 'French–Chinese', 'en-zh': 'English–Chinese', 'en-en': 'English monolingual', 'fr-sentences': 'French examples', 'fr-synonyms': 'French synonyms and opposites', 'en-sentences': 'English examples' } },
   fr: { title: 'Dictionnaires et exemples supplémentaires', open: 'Voir la source / le téléchargement', notices: 'Ouvrir les sources / licences intégrées', error: 'Impossible d’ouvrir la ressource source.',
-    hint: 'Les sources et licences du dictionnaire de base sont intégrées. Choisissez et téléchargez les autres ressources, puis importez-les ci-dessus. Seul MDX est directement importable, jusqu’à 128 Mio par fichier ; médias MDD indisponibles. Respectez les conditions de la source.',
+    hint: 'Sources et licences de base intégrées. Téléchargez les ressources, puis importez-les dans Dictionnaires installés : MDX uniquement, 128 Mio maximum ; médias MDD indisponibles. Respectez les licences.',
     groups: { bundled: 'Dictionnaire de base et sources intégrées', 'fr-en': 'Français–anglais', 'fr-fr': 'Français monolingue', 'fr-zh': 'Français–chinois', 'en-zh': 'Anglais–chinois', 'en-en': 'Anglais monolingue', 'fr-sentences': 'Exemples français', 'fr-synonyms': 'Synonymes et contraires français', 'en-sentences': 'Exemples anglais' } },
 } as const;
 

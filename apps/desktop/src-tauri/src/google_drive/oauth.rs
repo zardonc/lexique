@@ -289,22 +289,26 @@ impl OAuth {
         let result = if let Err(error) = stored.as_ref() {
             Err(error.clone())
         } else if let Some(token) = token {
-            let revoke_url = validate_endpoint(&self.revoke_url)?;
-            let body = encode_form(&[("token", token.refresh_token.as_str())]);
-            match self
-                .http
-                .send(
-                    self.http
-                        .client
-                        .post(revoke_url)
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .body(http::secret_body(body)),
-                    true,
-                )
-                .await
-            {
-                Ok(response) if response.status().is_success() => Ok(()),
-                Ok(response) => Err(DriveError::Http(response.status().as_u16())),
+            match validate_endpoint(&self.revoke_url) {
+                Ok(revoke_url) => {
+                    let body = encode_form(&[("token", token.refresh_token.as_str())]);
+                    match self
+                        .http
+                        .send(
+                            self.http
+                                .client
+                                .post(revoke_url)
+                                .header("Content-Type", "application/x-www-form-urlencoded")
+                                .body(http::secret_body(body)),
+                            true,
+                        )
+                        .await
+                    {
+                        Ok(response) if response.status().is_success() => Ok(()),
+                        Ok(response) => Err(DriveError::Http(response.status().as_u16())),
+                        Err(error) => Err(error),
+                    }
+                }
                 Err(error) => Err(error),
             }
         } else {
@@ -313,11 +317,14 @@ impl OAuth {
         let cleared = self
             .credentials
             .clear(SLOT)
-            .map_err(|_| DriveError::CredentialUnavailable);
+            .map_err(super::CredentialStoreError::from);
         *tokens = None;
         match (result, cleared) {
-            (Err(error), Err(_)) => Err(DriveError::DisconnectCleanup(Box::new(error))),
-            (Err(error), _) | (_, Err(error)) => Err(error),
+            (result, Err(cleanup)) => Err(DriveError::DisconnectCleanup {
+                cause: result.err().map(Box::new),
+                cleanup,
+            }),
+            (Err(error), Ok(())) => Err(error),
             _ => Ok(()),
         }
     }

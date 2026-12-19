@@ -20,11 +20,12 @@ export function SyncMedia({ runtime, sync, locale, onNewDataset }: {
     }).catch((cause: unknown) => { if (!disposed) setError(errorMessage(cause)); });
     return () => { disposed = true; };
   }, [runtime, state, sync.view?.error]);
-  if (state !== 'quarantined' && state !== 'waiting_for_complete_batch') return null;
+  if (!sync.view || !['quarantined', 'waiting_for_complete_batch'].includes(sync.view.state)) return null;
+  const disabled = sync.busy || sync.view.cleanup_pending;
   return <section className="sync-media" aria-label={text.media}><h4>{text.media}</h4><p>{text.repairHint}</p>
     {sync.view?.report?.detail && <p role="alert">{sync.view.report.detail}</p>}
     {error && <p role="alert">{error}</p>}<ul>{files.map((file) => <li key={file.path}><strong>{file.path}</strong> · {file.reason}</li>)}</ul>
-    <div className="actions"><Button variant="outline" disabled={sync.busy} onClick={() => { void sync.run({ action: 'repair', choice: 'recheck' }); }}>{text.recheck}</Button>
-      <Button variant="outline" disabled={sync.busy} onClick={onNewDataset}>{text.newRepair}</Button></div>
+    <div className="actions"><Button variant="outline" disabled={disabled} onClick={() => { void sync.run({ action: 'repair', choice: 'recheck' }); }}>{text.recheck}</Button>
+      <Button variant="outline" disabled={disabled} onClick={onNewDataset}>{text.newRepair}</Button></div>
   </section>;
 }

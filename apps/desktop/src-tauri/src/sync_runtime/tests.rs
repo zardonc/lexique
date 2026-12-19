@@ -16,6 +16,277 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct PendingRemote(AtomicUsize);
 
 #[test]
+fn fallback_cleanup_failure_redacts_store_details() {
+    let cause = SyncFailure::from(DriveError::ConfigurationNeeded);
+    let error = cause.credential_cleanup_failed("private-credential-detail".into());
+    assert_eq!(error.state, cause.state);
+    assert!(error.message.contains(&cause.message));
+    assert!(error.message.contains("clear Google credentials"));
+    assert!(!error.to_string().contains("private-credential-detail"));
+    assert!(!format!("{error:?}").contains("private-credential-detail"));
+}
+
+#[test]
+fn disconnect_pending_survives_a_fresh_status_read() {
+    let path = std::env::temp_dir().join(format!(
+        "lexique-cleanup-{}.sqlite",
+        credentials::random_id().unwrap()
+    ));
+    let db = Connection::open(&path).unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "UPDATE sync_state SET drive_folder_id='folder',status='synced' WHERE id=1",
+        [],
+    )
+    .unwrap();
+    let mut previous = read_view(&db, false).unwrap();
+    assert!(previous.can_sync());
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('sync-disconnect-pending','true')",
+        [],
+    )
+    .unwrap();
+    db.close().unwrap();
+    let mut db = Connection::open(&path).unwrap();
+    previous.refresh(read_view(&db, false).unwrap());
+    assert!(previous.cleanup_pending);
+    assert!(!previous.can_sync());
+    let view = serde_json::to_value(read_view(&db, false).unwrap()).unwrap();
+    assert_eq!(
+        view.get("cleanup_pending"),
+        Some(&serde_json::Value::Bool(true))
+    );
+    let snapshot = storage::export_learning_snapshot(&mut db, 100).unwrap();
+    assert!(
+        !serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains(DISCONNECT_PENDING)
+    );
+    db.close().unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn disconnect_pending_blocks_remote_actions_but_keeps_local_actions() {
+    for action in [
+        SyncAction::Manual {},
+        SyncAction::OAuthStart {},
+        SyncAction::Datasets {},
+        SyncAction::CreateDataset {},
+        SyncAction::Preview {
+            folder_id: Some("folder".into()),
+        },
+        SyncAction::Connect {
+            folder_id: None,
+            choice: storage::FirstConnectChoice::NewDataset,
+        },
+        SyncAction::Client {
+            client_id: None,
+            client_secret: None,
+        },
+        SyncAction::Repair {
+            choice: RepairChoice::Recheck,
+        },
+        SyncAction::Repair {
+            choice: RepairChoice::NewDataset,
+        },
+    ] {
+        assert!(
+            action
+                .check_cleanup_pending(true)
+                .unwrap_err()
+                .message
+                .contains("retry credential cleanup")
+        );
+        assert!(action.check_cleanup_pending(false).is_ok());
+    }
+    for action in [
+        SyncAction::Disconnect {},
+        SyncAction::OAuthCancel {},
+        SyncAction::Interval { minutes: 5 },
+        SyncAction::History { limit: 10 },
+        SyncAction::Conflicts {},
+        SyncAction::MediaAnomalies {},
+        SyncAction::CardHistory {
+            card_sync_id: "card".into(),
+        },
+        SyncAction::Resolve {
+            conflict_id: "conflict".into(),
+            selected_op_id: Some("branch".into()),
+            result: None,
+        },
+        SyncAction::Preview { folder_id: None },
+    ] {
+        action.check_cleanup_pending(true).unwrap();
+    }
+}
+
+#[test]
+fn disconnect_pending_remains_when_database_commit_fails_after_local_cleanup() {
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES(?1,'saved@example.test'),(?2,'true')",
+        [ACCOUNT_EMAIL, DISCONNECT_PENDING],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('sync-drive-inventory:folder','{}')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE sync_state SET drive_folder_id='folder',status='synced' WHERE id=1",
+        [],
+    )
+    .unwrap();
+    db.execute_batch("PRAGMA foreign_keys=ON; CREATE TABLE cleanup_parent(id INTEGER PRIMARY KEY); CREATE TABLE cleanup_commit_guard(parent INTEGER REFERENCES cleanup_parent(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER fail_cleanup_commit AFTER DELETE ON app_metadata WHEN old.key='sync-disconnect-pending' BEGIN INSERT INTO cleanup_commit_guard VALUES(1); END;").unwrap();
+    assert!(commands::reset_connection_after_disconnect(&mut db, &Ok(())).is_err());
+    let view = read_view(&db, false).unwrap();
+    assert!(view.cleanup_pending);
+    assert!(!view.can_sync());
+    assert_eq!(view.account_email.as_deref(), Some("saved@example.test"));
+    assert_eq!(view.folder_id.as_deref(), Some("folder"));
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM app_metadata WHERE key LIKE ?1",
+            [drive::INVENTORY_PATTERN],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    db.execute_batch("DROP TRIGGER fail_cleanup_commit")
+        .unwrap();
+    commands::reset_connection_after_disconnect(&mut db, &Ok(())).unwrap();
+    assert!(!read_view(&db, false).unwrap().cleanup_pending);
+}
+
+#[tokio::test]
+async fn disconnect_cleanup_failure_preserves_the_saved_binding() {
+    struct LockedCredentials {
+        locked: AtomicBool,
+        saved: Mutex<Option<String>>,
+    }
+    impl CredentialStore for LockedCredentials {
+        fn read(&self, _: &str) -> Result<Option<String>, String> {
+            Ok(self.saved.lock().unwrap().clone())
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            if self.locked.load(Ordering::Acquire) {
+                return Err("credential store locked".into());
+            }
+            self.saved.lock().unwrap().take();
+            Ok(())
+        }
+    }
+    let mut db = Connection::open_in_memory().unwrap();
+    storage::initialize(&db).unwrap();
+    storage::create_category(&db, "Preserved local learning").unwrap();
+    let pending = storage::sync_outbox(&db).unwrap();
+    connection::set_metadata(&db, DISCONNECT_PENDING, "true").unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES(?1,'saved@example.test')",
+        [ACCOUNT_EMAIL],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO app_metadata(key,value) VALUES('sync-drive-inventory:folder','{}')",
+        [],
+    )
+    .unwrap();
+    db.execute("UPDATE sync_state SET drive_folder_id='folder',drive_folder_name='Cloud',drive_changes_page_token='cursor',status='synced' WHERE id=1", []).unwrap();
+    let credentials = Arc::new(LockedCredentials {
+        locked: AtomicBool::new(true),
+        saved: Mutex::new(Some("invalid-saved-token".into())),
+    });
+    let oauth = crate::google_drive::OAuth::new(
+        crate::google_drive::OAuthConfig::byo("fixture.apps.googleusercontent.com".into()).unwrap(),
+        credentials.clone(),
+    )
+    .unwrap();
+    let result = oauth.disconnect().await;
+    let reset = commands::reset_connection_after_disconnect(&mut db, &result);
+    let view = read_view(&db, false).unwrap();
+    assert_eq!(view.account_email.as_deref(), Some("saved@example.test"));
+    assert_eq!(view.state, SyncState::PendingUpload);
+    assert!(view.cleanup_pending);
+    assert!(!view.can_sync());
+    assert_eq!(
+        db.query_row(
+            "SELECT drive_folder_id FROM sync_state WHERE id=1",
+            [],
+            |r| r.get::<_, Option<String>>(0)
+        )
+        .unwrap()
+        .as_deref(),
+        Some("folder")
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM app_metadata WHERE key LIKE ?1",
+            [drive::INVENTORY_PATTERN],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    assert!(
+        reset
+            .unwrap_err()
+            .message
+            .contains("could not clear Google credentials")
+    );
+    credentials.locked.store(false, Ordering::Release);
+    let result = oauth.disconnect().await;
+    commands::reset_connection_after_disconnect(&mut db, &result).unwrap();
+    assert!(credentials.saved.lock().unwrap().is_none());
+    let view = read_view(&db, false).unwrap();
+    assert!(!view.cleanup_pending);
+    assert!(view.account_email.is_none());
+    assert!(view.folder_id.is_none());
+    assert!(!view.can_sync());
+    assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
+    assert_eq!(oauth.disconnect().await, Ok(()));
+}
+
+#[test]
+fn disconnect_resets_the_binding_after_local_cleanup_even_if_revocation_fails() {
+    for result in [Ok(()), Err(DriveError::Http(400))] {
+        let mut db = Connection::open_in_memory().unwrap();
+        storage::initialize(&db).unwrap();
+        connection::set_metadata(&db, DISCONNECT_PENDING, "true").unwrap();
+        db.execute(
+            "INSERT INTO app_metadata(key,value) VALUES(?1,'saved@example.test')",
+            [ACCOUNT_EMAIL],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE sync_state SET drive_folder_id='folder',status='synced' WHERE id=1",
+            [],
+        )
+        .unwrap();
+        commands::reset_connection_after_disconnect(&mut db, &result).unwrap();
+        let view = read_view(&db, false).unwrap();
+        assert_eq!(view.state, SyncState::Disconnected);
+        assert!(!view.cleanup_pending);
+        assert!(view.account_email.is_none());
+        assert!(
+            db.query_row(
+                "SELECT drive_folder_id FROM sync_state WHERE id=1",
+                [],
+                |r| r.get::<_, Option<String>>(0)
+            )
+            .unwrap()
+            .is_none()
+        );
+    }
+}
+
+#[test]
 fn reauthorization_resumes_matching_binding_and_detaches_on_account_switch() {
     let mut db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();
@@ -722,7 +993,7 @@ fn copied_databases_before_first_launch_get_distinct_replicas_and_keep_pending_r
 async fn manual_triggers_coalesce_and_shutdown_rejects_new_actions_immediately() {
     let db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();
-    let (commands, _receiver) = mpsc::channel(32);
+    let (commands, mut receiver) = mpsc::channel(32);
     let (interrupt, _cancellation) = watch::channel(0);
     let runtime = SyncRuntime {
         view: Arc::new(Mutex::new(read_view(&db, false).unwrap())),
@@ -734,6 +1005,24 @@ async fn manual_triggers_coalesce_and_shutdown_rejects_new_actions_immediately()
         interrupt,
         thread: Mutex::new(None),
     };
+    runtime.view.lock().unwrap().cleanup_pending = true;
+    for action in [
+        SyncAction::Manual {},
+        SyncAction::OAuthStart {},
+        SyncAction::Client {
+            client_id: None,
+            client_secret: None,
+        },
+    ] {
+        let result = tokio::time::timeout(Duration::from_secs(1), runtime.action(action))
+            .await
+            .unwrap();
+        assert!(result.err().unwrap().contains("retry credential cleanup"));
+    }
+    assert!(!runtime.manual.load(Ordering::Acquire));
+    assert_eq!(*runtime.interrupt.borrow(), 0);
+    assert!(receiver.try_recv().is_err());
+    runtime.view.lock().unwrap().cleanup_pending = false;
     assert!(matches!(
         runtime.action(SyncAction::Manual {}).await.unwrap(),
         SyncResponse::Accepted { started: true }

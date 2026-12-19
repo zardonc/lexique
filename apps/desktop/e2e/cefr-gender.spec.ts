@@ -98,6 +98,7 @@ test('CEFR settings preserve an installed resource on rejected replacement and s
   await page.goto('/');
   await openSettings(page, 'dictionaries');
   const section = page.getByRole('region', { name: 'Optional CEFR grading (FLELex TT-Beacco)', exact: true });
+  await page.getByRole('tab', { name: 'Vocabulary levels', exact: true }).click();
   await section.getByRole('button', { name: 'Open official download page', exact: true }).click();
   expect(await page.evaluate(() => window.testNative.calls.find((call) => call.command === 'dictionary_resource_open')?.args?.id)).toBe('flelex-tt-beacco');
   await section.getByLabel('Replace .tsv').setInputFiles({ name: 'wrong.tsv', mimeType: 'text/tab-separated-values', buffer: Buffer.from('word\ttag\tlevel') });

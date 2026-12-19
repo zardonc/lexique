@@ -70,8 +70,8 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
     for (const width of [1024, 720, 360]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await toolbar.evaluate((node) => getComputedStyle(node).flexWrap)).toBe('nowrap');
-      const editorWidth = (await page.locator('.translation-editor').boundingBox())!.width;
-      if (editorWidth <= 560) await expect(toolbar.locator('.translation-capture-label')).toBeHidden(); else await expect(toolbar.locator('.translation-capture-label')).toBeVisible();
+      const capture = toolbar.getByRole('button', { name: '截图查询', exact: true });
+      await expect(capture).toHaveText(''); await expect(capture.locator('svg')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     await page.screenshot({ path: testInfo.outputPath('compact.png'), fullPage: true });

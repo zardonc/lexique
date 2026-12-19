@@ -6,8 +6,8 @@ const configured = { preferences: { active_provider: 'deepl', source_language: '
 declare global { interface Window { translationPlays: number } }
 
 for (const item of [
-  { locale: 'en', source: 'Source text', language: 'Source language', option: 'French', settings: 'Settings', title: 'Services and keys', service: 'OpenAI-compatible' },
-  { locale: 'fr', source: 'Texte source', language: 'Langue source', option: 'Français', settings: 'Réglages', title: 'Services et clés', service: 'Service compatible OpenAI' },
+  { locale: 'en', source: 'Source text', language: 'Source language', option: 'French', settings: 'Settings', title: 'AI & services', service: 'AI model translation' },
+  { locale: 'fr', source: 'Texte source', language: 'Langue source', option: 'Français', settings: 'Réglages', title: 'IA et services', service: 'Traduction par modèle IA' },
 ] as const) {
   test(`${item.locale} translation controls and settings are localized`, async ({ page }) => {
     await nativeFixture(page, { interface_preferences: [{ value: { locale: item.locale, theme: 'neo_ink' } }], translation_settings: [{ value: configured }, { value: configured }] });
@@ -17,6 +17,7 @@ for (const item of [
     await expect(page.getByLabel(item.language).getByRole('option', { name: item.option })).toHaveCount(1);
     await openSettings(page, 'services');
     await expect(page.getByRole('heading', { name: item.title })).toBeVisible();
+    await page.locator('.settings-tab-strip [data-state="inactive"]').filter({ hasText: item.locale === 'en' ? 'AI translation' : 'Traduction IA' }).click();
     await expect(page.getByRole('group', { name: item.service, exact: true })).toBeVisible();
   });
 }
@@ -65,7 +66,7 @@ test('browser preview reports translation as native-only', async ({ page }) => {
   await page.getByRole('button', { name: '翻译', exact: true }).click();
   await expect(page.getByText('在线翻译仅在桌面应用中可用')).toBeVisible();
   await openSettings(page, 'services');
-  await expect(page.getByText('在线翻译设置仅在桌面应用中可用。')).toBeVisible();
+  await expect(page.getByText('AI 与在线翻译设置仅在桌面应用中可用。')).toBeVisible();
 });
 
 test('completed translation copies plain text and language changes cancel streaming', async ({ page, context }) => {
@@ -113,35 +114,48 @@ test('disabled provider has a direct save and incomplete configuration is identi
   await page.evaluate(() => window.testNative.emit('selection-input', { kind: 'captured', request: 1, text: 'Bonjour' }));
   await expect(page.getByText('服务未配置')).toBeVisible();
   await openSettings(page, 'services');
-  const services = page.locator('.settings-pane').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
+  const services = page.locator('.settings-pane').filter({ has: page.getByRole('heading', { name: 'AI 与服务' }) });
   await services.getByLabel('当前翻译服务').selectOption('disabled');
   await services.getByRole('button', { name: '保存当前翻译服务' }).click();
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_settings' && (call.args?.preferences as { active_provider?: string } | undefined)?.active_provider === 'disabled').length)).toBe(1);
 });
 
-test('both services can be configured and tested while translation is disabled', async ({ page }) => {
+test('both services and shared AI profiles can be configured and tested while translation is disabled', async ({ page }) => {
   const disabled = { ...configured, preferences: { ...configured.preferences, active_provider: 'disabled' } };
-  await nativeFixture(page, { translation_settings: [{ value: disabled }], translation_test_connection: [{ value: { host: 'api-free.deepl.com', elapsed_ms: 42 } }, { value: { host: 'localhost', elapsed_ms: 24 } }] });
+  await nativeFixture(page, {
+    translation_settings: [{ value: disabled }],
+    translation_test_connection: [{ value: { host: 'api-free.deepl.com', elapsed_ms: 42 } }, { value: { host: 'localhost', elapsed_ms: 24 } }],
+    ai_provider_test_text: [{ value: { host: 'localhost', elapsed_ms: 19 } }],
+  });
   await page.goto('/');
   await openSettings(page, 'services');
-  const services = page.locator('section').filter({ has: page.getByRole('heading', { name: '服务与密钥' }) });
-  await expect(services.getByLabel('服务地址')).toBeVisible();
+  const services = page.locator('section').filter({ has: page.getByRole('heading', { name: 'AI 与服务' }) });
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await expect(services.getByLabel('DeepL 套餐')).toBeVisible();
-  await expect(services.getByRole('button', { name: '测试连接' })).toHaveCount(4);
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+  await services.getByRole('button', { name: '新增 AI 配置' }).click();
+  const profileCard = services.locator('[data-testid="ai-provider-profiles"] fieldset').first();
+  await profileCard.getByLabel('配置名称').fill('Local Ollama');
+  await profileCard.getByLabel('服务地址 (Base URL)').fill('http://localhost:1234/v1');
+  await profileCard.getByLabel('默认模型').fill('test-model');
+  await profileCard.getByRole('button', { name: '保存配置' }).click();
+  await profileCard.getByRole('button', { name: '测试连接（文本）' }).click();
+  await expect(services.getByText(/localhost.*19/)).toBeVisible();
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await services.getByRole('group', { name: 'DeepL', exact: true }).getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/api-free\.deepl\.com.*42/)).toBeVisible();
-  await services.getByLabel('服务地址').fill('http://localhost:1234/v1');
-  await services.getByLabel('模型').fill('test-model');
-  await services.getByRole('group', { name: 'OpenAI 兼容服务', exact: true }).getByRole('button', { name: '测试连接' }).click();
+  await services.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
+  const aiGroup = services.getByRole('group', { name: 'AI 模型翻译', exact: true });
+  await aiGroup.getByLabel('绑定 AI 配置').selectOption({ label: 'Local Ollama' });
+  await aiGroup.getByLabel('翻译模型覆写（可选）').fill('fast-model');
+  await aiGroup.getByRole('button', { name: '测试连接' }).click();
   await expect(services.getByText(/localhost.*24/)).toBeVisible();
   const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'translation_test_connection').map((call) => call.args));
   expect(calls.map((call) => (call?.preferences as { active_provider: string }).active_provider)).toEqual(['deepl', 'openai_compatible']);
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
   await services.getByLabel('DeepL 套餐').selectOption('pro');
-  await services.getByLabel('替换 API 密钥').first().fill('fixture:fx');
+  await services.getByRole('group', { name: 'DeepL', exact: true }).getByLabel('替换 API 密钥').fill('fixture:fx');
   await expect(services.getByLabel('DeepL 套餐')).toHaveValue('free');
-  await services.getByLabel('替换 API 密钥').last().fill('other-slot-fixture');
-  await services.getByRole('button', { name: '保存服务设置' }).first().click();
-  await expect(services.getByLabel('替换 API 密钥').last()).toHaveValue('other-slot-fixture');
 });
 
 test('dictionary lookup waits for an explicit valid query', async ({ page }) => {
@@ -331,4 +345,176 @@ test('French speech respects the length limit and ignores a preview after editin
   expect(await page.evaluate(() => window.translationPlays)).toBe(0);
   await expect(page.getByRole('button', { name: /播放例句:/ })).toBeDisabled();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'speech_preview').map((call) => call.args))).toEqual([{ text: 'Bonjour' }]);
+});
+
+test('AI profile deletion surfaces credential clear failure and synchronizes translation binding on successful delete', async ({ page }) => {
+  await nativeFixture(page, {
+    ai_provider_delete_profile: [
+      { error: 'Keychain locked' },
+      { value: { profiles: [] } },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const services = page.locator('.settings-pane[data-state="active"]');
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+  await services.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const profileCard = services.locator('[data-testid="ai-provider-profiles"] fieldset').first();
+  await profileCard.getByLabel('配置名称').fill('Bound AI');
+  await profileCard.getByLabel('服务地址 (Base URL)').fill('https://api.example.com/v1');
+  await profileCard.getByLabel('默认模型').fill('gpt-4o-mini');
+  await profileCard.getByRole('button', { name: '保存配置', exact: true }).click();
+
+  const aiGroup = services.getByRole('group', { name: 'AI 模型翻译', exact: true });
+  await services.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
+  await aiGroup.getByLabel('绑定 AI 配置').selectOption({ label: 'Bound AI' });
+  await aiGroup.getByRole('button', { name: '保存服务设置', exact: true }).click();
+  await expect(aiGroup.getByLabel('绑定 AI 配置')).not.toHaveValue('');
+
+  const writesBeforeFailedDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
+
+  // 1. Failed atomic delete must abort deletion, keep profile visible, and surface error (not success toast).
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+  await profileCard.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(services.locator('[data-testid="ai-provider-profiles"] [role="status"]')).toContainText('Keychain locked');
+  await expect(profileCard).toBeVisible();
+  const writesAfterFailedDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
+  expect(writesAfterFailedDelete).toBe(writesBeforeFailedDelete);
+
+  // 2. Subsequent successful atomic delete must remove profile and clear dangling translation binding.
+  await profileCard.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(services.locator('[data-testid="ai-provider-profiles"] fieldset')).toHaveCount(0);
+  await services.getByRole('tab', { name: 'AI 翻译', exact: true }).click();
+  await expect(aiGroup.getByLabel('绑定 AI 配置')).toHaveValue('');
+});
+
+test('deleting a saved AI profile ignores another profile\'s invalid unsaved draft and preserves it', async ({ page }) => {
+  await nativeFixture(page);
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const services = page.locator('.settings-pane[data-state="active"]');
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+  await services.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const cardA = services.locator('[data-testid="ai-provider-profiles"] fieldset').nth(0);
+  await cardA.getByLabel('配置名称').fill('Profile A');
+  await cardA.getByLabel('服务地址 (Base URL)').fill('https://a.example.com/v1');
+  await cardA.getByLabel('默认模型').fill('model-a');
+  await cardA.getByLabel('替换 API 密钥').fill('sk-a');
+  await cardA.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(cardA).toContainText('已配置');
+
+  await services.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const cardB = services.locator('[data-testid="ai-provider-profiles"] fieldset').nth(1);
+  await cardB.getByLabel('配置名称').fill('Profile B');
+  await cardB.getByLabel('服务地址 (Base URL)').fill('https://b.example.com/v1');
+  await cardB.getByLabel('默认模型').fill('model-b');
+  await cardB.getByLabel('替换 API 密钥').fill('sk-b');
+  await cardB.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(cardB).toContainText('已配置');
+
+  const idA = await cardA.getAttribute('data-profile-id');
+  const idB = await cardB.getAttribute('data-profile-id');
+  await cardB.getByLabel('配置名称').fill('');
+
+  const savesBeforeDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
+  await cardA.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idA}"]`)).toHaveCount(0);
+  await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idB}"]`)).toBeVisible();
+  await expect(services.locator(`[data-testid="ai-provider-profiles"] fieldset[data-profile-id="${idB}"]`).getByLabel('配置名称')).toHaveValue('');
+  await expect(services.locator('[data-testid="ai-provider-profiles"] [role="status"]')).toHaveCount(0);
+  const savesAfterDelete = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_settings' && call.args?.config).length);
+  expect(savesAfterDelete).toBe(savesBeforeDelete);
+  const deleteCalls = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_delete_profile').map((call) => call.args));
+  expect(deleteCalls).toEqual([{ profileId: idA }]);
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'ai_provider_clear_key'))).toEqual([]);
+});
+
+test('unreadable legacy AI credential surfaces error while keeping legacy clear and new profile recovery working', async ({ page }) => {
+  await nativeFixture(page, {
+    translation_settings: [{
+      value: {
+        preferences: {
+          active_provider: 'disabled', source_language: 'auto', target_language: 'zh-CN',
+          deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' },
+        },
+        keys: { deepl: 'configured', openai_compatible: 'unreadable' },
+      },
+    }],
+    ai_provider_settings: [
+      { error: 'credential_unreadable: Unreadable credential' },
+      { error: 'credential_unreadable: Unreadable credential' },
+      { value: { profiles: [] } },
+      { value: { profiles: [{ id: 'recovered-ai', name: 'Recovered AI', protocol: 'openai_compatible', base_url: 'https://api.example.com/v1', default_model: 'gpt-4o-mini', api_key_state: 'configured' }] } },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const services = page.locator('.settings-pane[data-state="active"]');
+  const aiSection = services.locator('[data-testid="ai-provider-profiles"]');
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+  await expect(aiSection.getByRole('status')).toContainText('无法读取密钥，请重新配置');
+  await expect(aiSection).not.toContainText('尚未配置共享 AI 模型提供商');
+  await services.getByRole('tab', { name: 'DeepL', exact: true }).click();
+  await expect(services.getByRole('group', { name: 'DeepL', exact: true })).toBeVisible();
+  await services.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+
+  // Recovery path 1: clear the unreadable legacy key slot (`default-openai` clears legacy `openai_compatible`).
+  await aiSection.getByRole('button', { name: '清除旧密钥', exact: true }).click();
+  await expect(aiSection.getByRole('button', { name: '清除旧密钥', exact: true })).toHaveCount(0);
+  await expect(aiSection).toContainText('尚未配置共享 AI 模型提供商');
+  const clearCalls = await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ai_provider_clear_key'));
+  expect(clearCalls).toEqual([{ command: 'ai_provider_clear_key', args: { profileId: 'default-openai' }, options: undefined }]);
+
+  // Recovery path 2: create and save a new shared AI profile with a replacement key.
+  await aiSection.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const card = aiSection.locator('fieldset').first();
+  await card.getByLabel('配置名称').fill('Recovered AI');
+  await card.getByLabel('服务地址 (Base URL)').fill('https://api.example.com/v1');
+  await card.getByLabel('默认模型').fill('gpt-4o-mini');
+  await card.getByLabel('替换 API 密钥').fill('sk-recovered');
+  await card.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(card).toContainText('已配置');
+});
+
+test('unreadable legacy AI credential allows direct profile creation and save to recover', async ({ page }) => {
+  await nativeFixture(page, {
+    translation_settings: [{
+      value: {
+        preferences: {
+          active_provider: 'disabled', source_language: 'auto', target_language: 'zh-CN',
+          deepl: { tier: 'free' }, openai_compatible: { base_url: '', model: '' },
+        },
+        keys: { deepl: 'missing', openai_compatible: 'unreadable' },
+      },
+    }],
+    ai_provider_settings: [
+      { error: 'credential_unreadable: Unreadable credential' },
+      { error: 'credential_unreadable: Unreadable credential' },
+      { value: { profiles: [{ id: 'direct-recovery', name: 'Direct Recovery', protocol: 'openai_compatible', base_url: 'https://api.example.com/v1', default_model: 'gpt-4o-mini', api_key_state: 'configured' }] } },
+    ],
+  });
+  await page.goto('/');
+  await openSettings(page, 'services');
+
+  const aiSection = page.locator('.settings-pane[data-state="active"] [data-testid="ai-provider-profiles"]');
+  await page.getByRole('tab', { name: 'AI 配置', exact: true }).click();
+  await expect(aiSection.getByRole('status')).toContainText('无法读取密钥，请重新配置');
+  await aiSection.getByRole('button', { name: '新增 AI 配置', exact: true }).click();
+  const card = aiSection.locator('fieldset').first();
+  await card.getByLabel('配置名称').fill('Direct Recovery');
+  await card.getByLabel('服务地址 (Base URL)').fill('https://api.example.com/v1');
+  await card.getByLabel('默认模型').fill('gpt-4o-mini');
+  await card.getByLabel('替换 API 密钥').fill('sk-direct');
+  await card.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(card).toContainText('已配置');
+  await expect(aiSection.getByRole('button', { name: '清除旧密钥', exact: true })).toHaveCount(0);
 });

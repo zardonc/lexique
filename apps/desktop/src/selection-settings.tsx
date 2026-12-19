@@ -11,30 +11,30 @@ const messages = {
   zh: { title: '取词', shortcut: '取词快捷键', save: '保存取词快捷键', current: '当前使用：', saved: '取词快捷键已保存。',
     record: '点击输入框后按下组合键，例如 Alt+S。',
     loading: '正在读取快捷键…', retry: '重新读取', inactive: '取词快捷键未注册。请更换键位并保存。',
-    hint: '在其他应用选中文字后按下此键，选中文字进入翻译模块。默认 Ctrl+Alt+Shift+D，可自定义；键位须包含 Control、Alt 或 Super（macOS 为 Command）。',
+    hint: '选中文字后按此键进入翻译。默认 Ctrl+Alt+Shift+D；自定义须含 Control、Alt 或 Super（macOS：Command）。',
     preview: '浏览器预览：请在桌面应用中配置系统快捷键。' },
   en: { title: 'Selected-text input', shortcut: 'Selection shortcut', save: 'Save selection shortcut', current: 'Currently in use: ', saved: 'Selection shortcut saved.',
     record: 'Focus the field and press a key combination, for example Alt+S.',
     loading: 'Loading shortcut…', retry: 'Reload', inactive: 'The selection shortcut is not registered. Choose another shortcut and save it.',
-    hint: 'Select text in another app, then press this shortcut to send it to translation. Default: Ctrl+Alt+Shift+D; customize it with Control, Alt or Super (Command on macOS).',
+    hint: 'Select text, then press the shortcut to open translation. Default: Ctrl+Alt+Shift+D. Include Control, Alt or Super (Command on macOS).',
     preview: 'Browser preview: configure system shortcuts in the desktop app.' },
   fr: { title: 'Capture du texte sélectionné', shortcut: 'Raccourci de sélection', save: 'Enregistrer le raccourci de sélection', current: 'Raccourci actif : ', saved: 'Raccourci de sélection enregistré.',
     record: 'Cliquez dans le champ, puis appuyez sur une combinaison, par exemple Alt+S.',
     loading: 'Chargement du raccourci…', retry: 'Recharger', inactive: 'Le raccourci de sélection n’est pas enregistré. Choisissez-en un autre et enregistrez-le.',
-    hint: 'Sélectionnez du texte dans une autre application, puis utilisez ce raccourci pour l’envoyer à la traduction. Par défaut : Ctrl+Alt+Shift+D ; personnalisez-le avec Control, Alt ou Super (Command sur macOS).',
+    hint: 'Sélectionnez du texte, puis utilisez ce raccourci pour traduire. Par défaut : Ctrl+Alt+Shift+D. Incluez Control, Alt ou Super (Command sur macOS).',
     preview: 'Aperçu web : configurez les raccourcis système dans l’application de bureau.' },
 } as const;
 
 const ocrMessages = {
   zh: { ...messages.zh, title: '截图 OCR', shortcut: '截图快捷键', save: '保存截图快捷键', saved: '截图快捷键已保存。',
     loading: '正在读取截图快捷键…', retry: '重新读取截图快捷键',
-    inactive: '截图快捷键未注册。请更换键位并保存。', hint: '按下快捷键后框选屏幕区域，截图预览及本地识别文字进入翻译模块。默认 Ctrl+Alt+Shift+O，可自定义；键位须包含 Control、Alt 或 Super。' },
+    inactive: '截图快捷键未注册。请更换键位并保存。', hint: '按此键框选屏幕，识别结果进入翻译。默认 Ctrl+Alt+Shift+O；自定义须含 Control、Alt 或 Super（macOS：Command）。' },
   en: { ...messages.en, title: 'Screen OCR', shortcut: 'Screenshot shortcut', save: 'Save screenshot shortcut', saved: 'Screenshot shortcut saved.',
     loading: 'Loading screenshot shortcut…', retry: 'Reload screenshot shortcut',
-    inactive: 'The screenshot shortcut is not registered. Choose another shortcut and save it.', hint: 'Press the shortcut and select a screen region. The preview and locally recognized text enter translation. Default: Ctrl+Alt+Shift+O; customize it with Control, Alt or Super.' },
+    inactive: 'The screenshot shortcut is not registered. Choose another shortcut and save it.', hint: 'Select a screen region with this shortcut to recognize text in translation. Default: Ctrl+Alt+Shift+O. Include Control, Alt or Super (Command on macOS).' },
   fr: { ...messages.fr, title: 'Reconnaissance par capture', shortcut: 'Raccourci de capture', save: 'Enregistrer le raccourci de capture', saved: 'Raccourci de capture enregistré.',
     loading: 'Chargement du raccourci de capture…', retry: 'Recharger le raccourci de capture',
-    inactive: 'Le raccourci de capture n’est pas enregistré. Choisissez-en un autre et enregistrez-le.', hint: 'Utilisez le raccourci et sélectionnez une zone. L’aperçu et le texte reconnu localement apparaissent dans la traduction. Par défaut : Ctrl+Alt+Shift+O ; personnalisez-le avec Control, Alt ou Super.' },
+    inactive: 'Le raccourci de capture n’est pas enregistré. Choisissez-en un autre et enregistrez-le.', hint: 'Capturez une zone avec ce raccourci pour reconnaître le texte dans la traduction. Par défaut : Ctrl+Alt+Shift+O. Incluez Control, Alt ou Super (Command sur macOS).' },
 } as const;
 type ShortcutText = { readonly [Key in keyof typeof messages.zh]: string };
 

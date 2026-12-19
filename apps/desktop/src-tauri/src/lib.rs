@@ -11,6 +11,8 @@ pub(crate) mod google_drive;
 mod interface;
 mod recent_lookups;
 use recent_lookups::dictionary_recent_lookups;
+mod ai_provider_commands;
+mod llm;
 mod translation_commands;
 #[cfg(windows)]
 mod translation_credentials;
@@ -130,6 +132,10 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(all(test, windows))]
     let builder = builder.any_thread();
+    let onnx_runtime = std::sync::Arc::new(ocr::onnx_local::OnnxLocalRuntime::default());
+    let ocr_manager = ocr::manager::OcrManager::default();
+    let onnx_release_target = std::sync::Arc::clone(&onnx_runtime);
+    ocr_manager.set_onnx_release_hook(move || onnx_release_target.release());
     builder
         .manage(vocabulary::CloseAuthorization::default())
         .manage(maintenance::MaintenanceCoordinator::default())
@@ -142,6 +148,9 @@ pub fn run() {
         .manage(selection::SelectionState::default())
         .manage(translation_commands::TranslationOperation::default())
         .manage(ocr_capture::CaptureState::default())
+        .manage(ocr_manager)
+        .manage(onnx_runtime)
+        .manage(ocr::model_manager::OcrModelDownloads::default())
         .manage(startup::StartupState::new(startup::unavailable(
             "Learning initialization has not completed",
         )))
@@ -215,6 +224,22 @@ pub fn run() {
             selection_shortcut::selection_shortcut,
             selection_shortcut::ocr_shortcut,
             ocr::ocr_image,
+            ocr::commands::ocr_settings,
+            ocr::commands::ocr_available_engines,
+            ocr::commands::ocr_tencent_credentials,
+            ocr::commands::ocr_tencent_clear_credentials,
+            ocr::commands::ocr_test_tencent_cloud,
+            ocr::commands::ocr_recognize,
+            ocr::commands::ocr_test_ai_vision,
+            ocr::commands::ocr_cancel,
+            ocr::commands::ocr_clear_cache,
+            ocr::commands::ocr_open_screen_recording_settings,
+            ocr::commands::ocr_onnx_status,
+            ocr::commands::ocr_onnx_check_updates,
+            ocr::commands::ocr_onnx_download,
+            ocr::commands::ocr_onnx_cancel_download,
+            ocr::commands::ocr_onnx_import_zip,
+            ocr::commands::ocr_onnx_delete,
             ocr_capture::ocr_capture,
             ocr_capture::ocr_locale,
             ocr_capture::ocr_screen,
@@ -228,6 +253,10 @@ pub fn run() {
             translation_commands::translation_execute,
             translation_commands::translation_cancel,
             translation_commands::translation_test_connection,
+            ai_provider_commands::ai_provider_settings,
+            ai_provider_commands::ai_provider_delete_profile,
+            ai_provider_commands::ai_provider_clear_key,
+            ai_provider_commands::ai_provider_test_text,
             conjugation_block_order,
             vocabulary_find,
             vocabulary_list,
@@ -289,9 +318,15 @@ pub fn run() {
         .expect("Lexique could not start; check native initialization errors")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                release_ocr_resources(
+                    app.try_state::<ocr::manager::OcrManager>().as_deref(),
+                    app.try_state::<ocr::model_manager::OcrModelDownloads>()
+                        .as_deref(),
+                );
                 sync_runtime::stop_app(app);
             }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                cancel_ocr_recognition(app.try_state::<ocr::manager::OcrManager>().as_deref());
                 if app.get_webview_window("main").is_some()
                     && !app.state::<vocabulary::CloseAuthorization>().permits_exit()
                 {
@@ -300,6 +335,81 @@ pub fn run() {
                 }
             }
         });
+}
+
+pub(crate) fn cancel_ocr_recognition(manager: Option<&ocr::manager::OcrManager>) {
+    if let Some(manager) = manager {
+        manager.cancel(None);
+    }
+}
+
+fn release_ocr_resources(
+    manager: Option<&ocr::manager::OcrManager>,
+    downloads: Option<&ocr::model_manager::OcrModelDownloads>,
+) {
+    if let Some(downloads) = downloads {
+        downloads.cancel(None);
+    }
+    if let Some(manager) = manager {
+        manager.release_onnx_session();
+        manager.clear_cache();
+    }
+}
+
+#[cfg(test)]
+mod ocr_shutdown_tests {
+    use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    #[test]
+    fn close_request_preserves_resources_for_staying_in_app() {
+        let manager = ocr::manager::OcrManager::default();
+        let downloads = ocr::model_manager::OcrModelDownloads::default();
+        manager.cache_screenshot(1, image::RgbaImage::new(24, 12));
+        let recognition = manager.begin_recognition(1);
+        let download = downloads.begin("rapidocr-latin-mobile").unwrap();
+        let released = Arc::new(AtomicBool::new(false));
+        let observed = Arc::clone(&released);
+        manager.set_onnx_release_hook(move || observed.store(true, Ordering::SeqCst));
+
+        cancel_ocr_recognition(Some(&manager));
+
+        assert!(recognition.is_cancelled());
+        assert!(!download.is_cancelled(), "closing can be declined");
+        assert!(!released.load(Ordering::SeqCst));
+        let (request_id, image) = manager.cached_screenshot().unwrap();
+        assert_eq!(request_id, 1);
+        assert_eq!(image.dimensions(), (24, 12));
+        let retry = manager.begin_recognition(request_id);
+        assert!(!retry.is_cancelled());
+        assert!(manager.is_active(request_id));
+        cancel_ocr_recognition(None);
+    }
+
+    #[test]
+    fn exit_cancels_tokens_before_releasing_resources() {
+        let manager = ocr::manager::OcrManager::default();
+        let downloads = ocr::model_manager::OcrModelDownloads::default();
+        manager.cache_screenshot(1, image::RgbaImage::new(24, 12));
+        let recognition = manager.begin_recognition(1);
+        let download = downloads.begin("rapidocr-latin-mobile").unwrap();
+        let released = Arc::new(AtomicBool::new(false));
+        let observed = Arc::clone(&released);
+        let token = recognition.clone();
+        manager.set_onnx_release_hook(move || {
+            assert!(token.is_cancelled());
+            observed.store(true, Ordering::SeqCst);
+        });
+        release_ocr_resources(Some(&manager), Some(&downloads));
+        assert!(recognition.is_cancelled());
+        assert!(download.is_cancelled());
+        assert!(released.load(Ordering::SeqCst));
+        assert!(!manager.has_cached_screenshot());
+        release_ocr_resources(None, None);
+    }
 }
 
 fn initialize_learning(app: &tauri::AppHandle, database: &DatabasePath) -> Result<(), String> {

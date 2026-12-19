@@ -84,7 +84,7 @@ FSRS 使用固定版本默认参数，不提供优化与额外间隔随机扰动
 | 完整变位与反查 | Lefff 3.4、RosaeNLG 的 Lefff 衍生数据与离线生成方案 | 数据 LGPL-LR 条款、语式 / 时态矩阵、助动词、代词式、缺陷动词、多匹配及生成样例 | M3 开发前确认覆盖与生成路径；M5 全量验收 |
 | A1–B2 分级词表 | 尚无符合当前政策且已准入的完整来源；FLELex 为 CC BY-NC-SA 4.0 | 允许目标发行的来源或额外授权；词元 / 多词表达、分级依据、数量与质量 | 分级模块开发前；不阻塞 M1，仍是默认词库发行门槛 |
 | 生词词频颜色 | [Lexique 3.83 原作者版本](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html)，数据 CC BY-SA 4.0；选择 `freqlemfilms2` | 完整源、词元／词性去重合计、100／10 及未知、通知、覆盖、体积和原生恢复见 [#57](evidence/issue-57/README.md) | Windows x64 转换／界面／开发包已验收；不代替分级词表，其他平台与 M5 另验 |
-| 屏幕／图片 OCR | 固定 Tesseract.js／core 7.0.0、tessdata_fast 法语 `fra`、XCap 0.9.9；来源与法律原文见[资源目录](../resources/tesseract-fra/README.md) | 完整本地运行库、输入上限、重音／撇号、125%／175% 负坐标双屏和开发包通知通过，见 [#59](evidence/issue-59/README.md) | Windows x64 准入及产品流已验收；其他平台实际执行、M5 完整发行与首装禁网另验 |
+| 屏幕／图片 OCR | 随包固定 Tesseract.js／core 7.0.0、`tessdata_fast` `fra` + `eng`、XCap 0.9.9（[资源目录](../resources/tesseract-fra/README.md)）；可选按需 `onnxruntime` v1.23.2（MIT）与 RapidOCR v3.10.0／PaddleOCR `latin`／`ch` 模型包（Apache-2.0，[ONNX 准入](../resources/ocr-onnx/README.md)） | 完整随包运行库与法英数据、输入上限、125%／175% 双屏（[#59](evidence/issue-59/README.md)）、ONNX 锁文件／法语重音词典核验／打包与管理器回归通过（[#271](evidence/issue-271/README.md)） | 随包 `fra + eng` 与 ONNX 准入锁文件已完成；真实 ONNX 权重推理、云端／AI 实网烟测、macOS Apple Vision 实机与 M5 正式发行另验 |
 | 自定义与随包 MDX/MDD | `mdictlib` 0.2.8 + LZO，MIT；Windows x64 有界导入／多标签／HTML 隔离及一份 FreeDict 法英 0.4.1 随包补充 MDX 已接入 | [#3 格式矩阵](evidence/issue-3/README.md)、[#9 产品证据](evidence/issue-9/README.md)及[法英随包证据](evidence/d2-mdx/README.md)；MDD 媒体、四架构和整机断网首装分别验收 | 当前一份法语 MDX 随开发包；其余八类、12 项仅提供链接，用户导入文件分别管理；正式发行按 M5 |
 | 离线 TTS | 继续使用已接入的 Supertonic 3，不再测试替代模型；范围及上游证据缺口见[准入决定](evidence/issue-14/README.md) | 现有单词／变位证据保留；例句接入、正式发行许可、四架构实机、干净机器、体积和启动成本 | Windows M2 单词与 M3 变位已验收；例句按剩余 M3 范围、成品按 M5 验收 |
 | FSRS | 官方 `fsrs-rs v6.6.2` 已选为首选验证候选，BSD-3-Clause；有同一 Rust 核心的浏览器 WASM 方案 | 固定核心版本、模式、参数、时间规则与固定向量；算法升级边界；优化器依赖的实际体积 | M2 开发前完成候选验证并锁定调度规则；现有版本 ABI 不代表学习逻辑验收 |
@@ -144,6 +144,10 @@ FSRS 使用固定版本默认参数，不提供优化与额外间隔随机扰动
 仅有网页、包标签、下载链接或模型参数量时，状态仍为“候选”。首个词典样本需覆盖重音、撇号、`œ`、同形多义及屈折形式；完整三语覆盖与默认全量包另行验收。
 
 2026-11-09，固定 Tesseract.js／core 7.0.0、完整 `fra` 和 XCap 0.9.9 已完成 Windows x64 本地 OCR 准入与双屏框选验收。语言数据为 1,130,365 字节，六份内嵌 WASM 核心由上游能力探测选择；法律原文覆盖 core 编解码依赖、42 份固定原生依赖及浏览器 worker／Buffer／ieee754 等材料。完整来源与[本地性能样本](evidence/issue-59/resource-probe.md)、原生结果及含语音开发包体积见 [#59 证据](evidence/issue-59/README.md)。其他平台、系统权限恢复和 M5 完整发行按各自门槛验收。
+
+2026-12-15，多引擎 OCR 改造（[#261](https://github.com/zardonc/lexique/issues/261)、#263／#268–#271）追加两类 OCR 资源准入记录：
+- **随包 `eng.traineddata`（`tessdata_fast`）**：固定上游提交 `87416418657359cb625c412a48b6e1d6d41c29bd`（Apache-2.0），4,113,088 字节，SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2`，与既有 `fra.traineddata` 一同登记于 [tesseract-fra/README.md](../resources/tesseract-fra/README.md) 并随完整版与 Lite 提供；
+- **可选按需本地 ONNX OCR 运行库与模型包**：不提交大体积权重进仓库，固定 `microsoft/onnxruntime` `v1.23.2`（MIT，`windows-x64`／`macos-arm64`／`macos-x64`）与 `RapidAI/RapidOCR` `v3.10.0`／`PaddleOCR`（Apache-2.0）四组 `mobile`／`server` × `latin`／`ch` 模型包于 [ocr-onnx-lock.json](../resources/ocr-onnx/ocr-onnx-lock.json) 与 [ocr-onnx/README.md](../resources/ocr-onnx/README.md)，已核验 `ppocrv5_latin_dict.txt` 完整覆盖法语重音／合字／弯撇号，并附完整 MIT／Apache-2.0／`ATTRIBUTION.md` 随 ZIP 打包。新增锁定 Rust 依赖 `tokio-util`、`hmac`、`hex`、`ort`（`load-dynamic`）与 macOS 条件编译 `objc2`／`objc2-foundation`／`objc2-vision`。真实 ONNX 权重推理基准、云端／AI 实网烟测、交互式便携包实机与 macOS 实机继续按 [#271 证据](evidence/issue-271/README.md) 与 M5 门槛分别验收。
 
 ## M1 实现前的工程证据与计划（历史）
 

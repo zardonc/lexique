@@ -7,9 +7,9 @@ import { translationError } from './translation-errors';
 import { googleTranslation, microsoftTranslation } from './translation-providers';
 
 const labels = {
-  zh: { category: '免凭据翻译服务', notice: '无需登录或密钥。通过固定官方主机上的非官方公开网页接口提供翻译，尽力而为；可用性可能受网络限制、频率限制或服务变更影响。', test: '测试连接', success: '连接成功', failure: '连接失败' },
-  en: { category: 'Keyless translation service', notice: 'No sign-in or key required. Uses an unofficial public web endpoint on a fixed official host on a best-effort basis; network restrictions, rate limits or service changes may affect availability.', test: 'Test connection', success: 'Connection successful', failure: 'Connection failed' },
-  fr: { category: 'Service de traduction sans identifiants', notice: 'Sans connexion ni clé. Utilise un point d’accès web public non officiel sur un hôte officiel fixe, sans garantie de disponibilité ; les restrictions réseau, les limites de fréquence ou les changements du service peuvent l’affecter.', test: 'Tester la connexion', success: 'Connexion réussie', failure: 'Échec de connexion' },
+  zh: { category: '免凭据翻译服务', notice: '无需登录或密钥，使用官方主机的非官方公开网页接口。网络、限流或服务变更可能导致不可用。', test: '测试连接', success: '连接成功', failure: '连接失败' },
+  en: { category: 'Keyless translation service', notice: 'No sign-in or key. Uses an unofficial public web endpoint on an official host; network restrictions, rate limits or service changes may interrupt it.', test: 'Test connection', success: 'Connection successful', failure: 'Connection failed' },
+  fr: { category: 'Service de traduction sans identifiants', notice: 'Sans connexion ni clé. Point d’accès web public non officiel sur un hôte officiel ; disponibilité selon le réseau, les limites et les changements du service.', test: 'Tester la connexion', success: 'Connexion réussie', failure: 'Échec de connexion' },
 } as const;
 
 export function KeylessTranslationSettings({ runtime, locale, preferences, provider }: { readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly preferences: TranslationPreferences; readonly provider: 'google' | 'microsoft' }) {

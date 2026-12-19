@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
-import type { TranslationPreferences, TranslationResult, TranslationSettings } from './platform/translation';
+import type { AiProviderProfileView, TranslationPreferences, TranslationResult, TranslationSettings } from './platform/translation';
 import { translationError } from './translation-errors';
 import { ExampleSpeech } from './example-speech';
 import { notebookMessages } from './notebook-content';
@@ -35,8 +35,14 @@ export function TranslationSpeech({ value, language, runtime, locale }: { readon
   return <Button variant="ghost" size="icon" aria-label={text.play} title={text.play} onClick={() => notify(text.chinese)}><Volume2 size={18} aria-hidden="true" /></Button>;
 }
 
+async function translationProfiles(runtime: RuntimeAdapter, settings: TranslationSettings | null) {
+  if (settings?.preferences.active_provider !== 'openai_compatible' || !settings.preferences.openai_compatible.profile_id) return [];
+  return (await runtime.aiProviderSettings())?.profiles ?? [];
+}
+
 export function useTranslation(runtime: RuntimeAdapter, locale: Locale, { raw, visible }: { readonly raw: string; readonly visible: boolean }) {
   const [settings, setSettings] = useState<TranslationSettings | null>();
+  const [profiles, setProfiles] = useState<readonly AiProviderProfileView[]>([]);
   const [result, setResult] = useState<TranslationResult>();
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,8 +52,13 @@ export function useTranslation(runtime: RuntimeAdapter, locale: Locale, { raw, v
   useEffect(() => {
     let live = true;
     if (visible) {
-      setSettings(undefined); setStatus('');
-      void runtime.translationSettings(locale).then((value) => { if (live) setSettings(value); }).catch((error: unknown) => { if (live) setStatus(translationError(locale, error)); });
+      setSettings(undefined); setProfiles([]); setStatus('');
+      void runtime.translationSettings(locale).then(async (value) => {
+        if (!live) return;
+        setSettings(value);
+        const ai = await translationProfiles(runtime, value);
+        if (live) setProfiles(ai);
+      }).catch((error: unknown) => { if (live) setStatus(translationError(locale, error)); });
     }
     return () => { live = false; };
   }, [runtime, locale, visible]);
@@ -55,11 +66,17 @@ export function useTranslation(runtime: RuntimeAdapter, locale: Locale, { raw, v
   useEffect(() => () => { const id = active.current; active.current = undefined; if (id) void runtime.cancelTranslation(id).catch(() => {}); }, [runtime]);
   async function change(preferences: TranslationPreferences) {
     cancel(); setSaving(true); setStatus('');
-    try { const next = await runtime.translationSettings(locale, preferences); if (next) setSettings(next); }
+    try {
+      const next = await runtime.translationSettings(locale, preferences);
+      setSettings(next); setProfiles([]);
+      setProfiles(await translationProfiles(runtime, next));
+    }
     catch (error: unknown) { setStatus(translationError(locale, error)); } finally { setSaving(false); }
   }
   async function translate() {
-    cancel(); const id = crypto.randomUUID(); active.current = id; setBusy(true); setStatus('');
+    cancel();
+    if (settings && settings.preferences.source_language === settings.preferences.target_language) { setStatus('same_language'); return; }
+    const id = crypto.randomUUID(); active.current = id; setBusy(true); setStatus('');
     let unlisten: (() => void) | undefined;
     try {
       unlisten = await runtime.listenTranslation((delta) => { if (active.current === id && delta.id === id) setResult((previous) => ({ text: (previous?.text ?? '') + delta.text, source: delta.source, target: delta.target })); });
@@ -69,7 +86,7 @@ export function useTranslation(runtime: RuntimeAdapter, locale: Locale, { raw, v
     catch (error: unknown) { if (active.current === id) setStatus(translationError(locale, error)); }
     finally { unlisten?.(); if (active.current === id) { active.current = undefined; setBusy(false); } }
   }
-  return { settings, result, status, setStatus, busy, complete, saving, cancel, change, translate };
+  return { settings, profiles, result, status, setStatus, busy, complete, saving, cancel, change, translate };
 }
 
 function LanguageControls({ translation, locale, preferences }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly preferences: TranslationPreferences }) {
@@ -102,42 +119,61 @@ export function TranslationOutput({ translation, locale, runtime, onSelection, v
     <div className="translation-micro-actions">{visible && translation.complete && <TranslationSpeech value={result.text} language={result.target} runtime={runtime} locale={locale} />}
       <Button variant="ghost" aria-label={text.copy} title={text.copy} disabled={!translation.complete} onClick={() => void navigator.clipboard.writeText(result.text).then(() => { translation.setStatus(''); notify(text.copied); }).catch(() => translation.setStatus('clipboard_error'))}><Copy size={18} aria-hidden="true" /><span className="translation-micro-label">{locale === 'zh' ? '复制' : locale === 'fr' ? 'Copier' : 'Copy'}</span></Button>
     </div>{!translation.busy && !translation.complete && <p role="alert">{text.incomplete}</p>}</>}
-    {status && <p role="status">{text.error}: {translationError(locale, status)}</p>}</section>;
+    {status && <p role="status">{status !== 'same_language' && `${text.error}: `}{translationError(locale, status)}</p>}</section>;
 }
 
-function openaiReadiness(preferences: TranslationPreferences, keyState: TranslationSettings['keys']['openai_compatible']) {
+function openaiReadiness(config: { readonly base_url: string; readonly model: string }, keyState: TranslationSettings['keys']['openai_compatible']) {
   try {
-    const url = new URL(preferences.openai_compatible.base_url);
+    const url = new URL(config.base_url);
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    const configured = (url.protocol === 'https:' || (local && url.protocol === 'http:')) && !!preferences.openai_compatible.model.trim();
+    const configured = (url.protocol === 'https:' || (local && url.protocol === 'http:')) && !!config.model.trim();
     return { configured, available: configured && keyState !== 'unreadable' && (keyState === 'configured' || local) };
   } catch { return { configured: false, available: false }; }
 }
 
-function serviceState(settings: TranslationSettings, locale: Locale) {
+function serviceState(settings: TranslationSettings, locale: Locale, profiles: readonly AiProviderProfileView[]) {
   const preferences = settings.preferences;
   if (preferences.active_provider === 'google') return { available: true, reason: '', destination: `${googleTranslation.names[locale]} · ${googleTranslation.host}` };
   if (preferences.active_provider === 'microsoft') return { available: true, reason: '', destination: `${microsoftTranslation.names[locale]} · ${microsoftTranslation.host}` };
-  return credentialedServiceState(settings, locale);
+  return credentialedServiceState(settings, locale, profiles);
 }
 
-function credentialedServiceState(settings: TranslationSettings, locale: Locale) {
+function credentialedServiceState(settings: TranslationSettings, locale: Locale, profiles: readonly AiProviderProfileView[]) {
   const text = labels[locale], preferences = settings.preferences;
-  const openai = preferences.active_provider === 'openai_compatible';
-  const keyState = settings.keys[openai ? 'openai_compatible' : 'deepl'];
-  const readiness = openai ? openaiReadiness(preferences, keyState) : { configured: true, available: keyState === 'configured' };
-  const available = preferences.active_provider !== 'disabled' && readiness.available;
-  const reason = preferences.active_provider === 'disabled' ? text.disabled : !readiness.configured ? unconfiguredMessages[locale] : keyState === 'unreadable' ? text.unreadable : text.missing;
-  let destination = preferences.deepl.tier === 'free' ? 'DeepL (Free · api-free.deepl.com)' : 'DeepL (Pro · api.deepl.com)';
-  if (openai) { try { destination = `${openaiNames[locale]} · ${new URL(preferences.openai_compatible.base_url).host} · ${preferences.openai_compatible.model}`; } catch { destination = openaiNames[locale]; } }
-  return { available, reason, destination };
+  if (preferences.active_provider === 'disabled') return { available: false, reason: text.disabled, destination: '' };
+  if (preferences.active_provider === 'openai_compatible') return openaiServiceState(settings, locale, profiles);
+  return {
+    available: settings.keys.deepl === 'configured',
+    reason: settings.keys.deepl === 'unreadable' ? text.unreadable : text.missing,
+    destination: preferences.deepl.tier === 'free' ? 'DeepL (Free · api-free.deepl.com)' : 'DeepL (Pro · api.deepl.com)',
+  };
+}
+
+function openaiConfiguration(settings: TranslationSettings, profiles: readonly AiProviderProfileView[]) {
+  const preferences = settings.preferences;
+  const binding = preferences.openai_compatible.profile_id;
+  if (!binding) return { config: preferences.openai_compatible, keyState: settings.keys.openai_compatible };
+  const profile = profiles.find((item) => item.id === binding);
+  return {
+    config: { base_url: profile?.base_url ?? '', model: preferences.openai_compatible.model_override?.trim() || profile?.default_model || '' },
+    keyState: profile?.api_key_state ?? 'missing',
+  };
+}
+
+function openaiServiceState(settings: TranslationSettings, locale: Locale, profiles: readonly AiProviderProfileView[]) {
+  const { config, keyState } = openaiConfiguration(settings, profiles);
+  const readiness = openaiReadiness(config, keyState), text = labels[locale];
+  const reason = !readiness.configured ? unconfiguredMessages[locale] : keyState === 'unreadable' ? text.unreadable : text.missing;
+  let destination: string = openaiNames[locale];
+  try { destination = `${destination} · ${new URL(config.base_url).host} · ${config.model}`; } catch { /* The readiness state reports incomplete configuration. */ }
+  return { available: readiness.available, reason, destination };
 }
 
 export function TranslationService({ translation, locale, onSettings }: { readonly translation: ReturnType<typeof useTranslation>; readonly locale: Locale; readonly onSettings: () => void }) {
   const { settings, status, saving } = translation, text = labels[locale], providers = providerLabels[locale];
   if (settings === null) return <p className="service-destination">{text.preview}</p>;
   if (!settings) return status ? <p role="alert">{text.error}: {translationError(locale, status)}</p> : null;
-  const { available, reason, destination } = serviceState(settings, locale);
+  const { available, reason, destination } = serviceState(settings, locale, translation.profiles);
   return <div className="translation-service">
     <select aria-label={providers.provider} value={settings.preferences.active_provider} disabled={saving} onChange={(event) => {
       const value = event.target.value;
@@ -152,6 +188,6 @@ export function TranslationPanel({ translation, locale, raw, children }: { reado
   return <div className="translation-toolbar" role="group" aria-label={text.translate}>
     {settings && <><LanguageControls translation={translation} locale={locale} preferences={settings.preferences} /><span className="translation-toolbar-divider" aria-hidden="true" /></>}
     {children}
-    {settings && <div className="translation-submit"><Button disabled={!serviceState(settings, locale).available || busy || saving || !raw.trim()} onClick={() => void translation.translate()}>{translation.result && !translation.complete && !busy ? text.retry : text.translate}</Button>{busy && <Button variant="outline" onClick={translation.cancel}>{text.cancel}</Button>}</div>}
+    {settings && <div className="translation-submit"><Button disabled={!serviceState(settings, locale, translation.profiles).available || busy || saving || !raw.trim()} onClick={() => void translation.translate()}>{translation.result && !translation.complete && !busy ? text.retry : text.translate}</Button>{busy && <Button variant="outline" onClick={translation.cancel}>{text.cancel}</Button>}</div>}
   </div>;
 }

@@ -203,7 +203,8 @@ function LearningContent({ runtime, state, restore }: {
       <LearningPanels runtime={runtime} state={state} />
       {inputOpened && <div hidden={page !== 5}><LookupInputPanel runtime={runtime} locale={locale} selection={selection.input} onCancel={selection.cancel} onDictionary={navigation.openDictionaryResult}
         onConjugation={navigation.searchConjugation}
-        onSettings={() => { setSettingsGroup('services'); navigation.changePage(7); }} visible={page === 5} /></div>}
+        onSettings={() => { setSettingsGroup('services'); navigation.changePage(7); }}
+        onOcrSettings={() => { setSettingsGroup('ocr'); navigation.changePage(7); }} visible={page === 5} /></div>}
       <BatchProgress batch={batch} text={notebookText} />
     </fieldset>
   </section>;

@@ -44,7 +44,10 @@ export function useSync(runtime: RuntimeAdapter, onReplaced: () => void) {
       await received(response, replacing);
       if (action.action === 'connect' || action.action === 'repair') setVersion((old) => old + 1);
       return response;
-    } catch (cause) { setError(errorMessage(cause)); return null; }
+    } catch (cause) {
+      if (action.action === 'disconnect') await reload();
+      setError(errorMessage(cause)); return null;
+    }
     finally { if (replacing) releasePendingReviews(); running.current = false; setBusy(false); }
   }
   return { view, error, busy, version, run, reload, retry: () => { setError(''); setSubscription((value) => value + 1); } };

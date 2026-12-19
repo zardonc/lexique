@@ -98,11 +98,15 @@ Q1–Q10、[正式规格](issue-24-spec.md)及[十子票依赖图](issue-24-tick
 M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验收记录](evidence/issue-238/multidevice-2026-12-11.md)。
 完整音频、其他平台、干净机器与正式发行继续按各自门槛验收；本次反馈不改变已公开版本的功能范围。
 
+2026-12-18：当前工作区补齐 Google Drive 断开失败的持久暂停与显式重试清理。标记写入本机元数据，清理失败保留绑定并阻止自动／手动同步和新授权；重启与整包恢复保持暂停，清理成功后重新登录恢复。此修复属于现有 M4-S3 恢复流程，不新增里程碑、schema 或云端协议；验证及平台限制见[待清理回归](verification.md#google-drive-待清理暂停与显式重试2026-12-18)，不替代已有测试包的实机验收。
+
 2026-12-01：Pico FP32 原始孤立词仍读错，Mini 读音正确但女声普遍存在语调上扬（Chloe 略轻、Camille／Manon 始终上扬且与句号无关）；用户决定暂不替换语音模型、暂不混用 KittenTTS 与 Supertonic 3，仅保留本分支验证结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 
 2026-12-12：查词与变位近似匹配及查词页最近查询记录的五张垂直切片已在集成分支实现（[#248](https://github.com/zardonc/lexique/issues/248)、[#249](https://github.com/zardonc/lexique/issues/249)–[#253](https://github.com/zardonc/lexique/issues/253)）。Windows x64 当前源码便携包验证四类词典、格式 6 变位、最多 10 条历史及原生重启；真实 Larousse／Robert MDX 的冷／热 IPC 延迟满足 1,500／250 ms 预算，学习快照、整包恢复和同步检查点替换保持本机历史与标准词头身份。既有 M0–M6 范围与公开预发行内容保持；其他平台和正式发行门槛继续单独验收。详见[近似匹配与最近记录规格](approximate-lookup-recent-history-spec.md)、[分片实施计划](approximate-lookup-recent-history-plan.md)与[Windows 验收证据](evidence/issue-253/README.md)。
 
 2026-12-13：M4 集成分支已实现免凭据微软／Google 翻译、系统代理、分片进度、五项快捷切换与独立连接测试（[#255](https://github.com/zardonc/lexique/issues/255)、[#256](https://github.com/zardonc/lexique/issues/256)–[#259](https://github.com/zardonc/lexique/issues/259)）；微软使用 Edge 匿名 JSON 接口。Windows 构建与原生、备份／恢复、旧 reader 和真实网络结果见 [#259 验收](evidence/issue-259/README.md)。保留默认未启用、零静默回退和本机偏好边界；macOS 实机、干净机器、签名及正式发行继续分别验收，既有 M0–M6 范围与公开预发行内容保持。
+
+2026-12-15：集成分支已完成多引擎 OCR 流水线与共享 LLM 提供商改造的 10 张子票实现与自动化整体验收（[#261](https://github.com/zardonc/lexique/issues/261)、[#262](https://github.com/zardonc/lexique/issues/262)–[#271](https://github.com/zardonc/lexique/issues/271)）：包含统一 `OcrManager` 与前／后处理、常驻 `fra + eng` Web Worker、共享多 Profile `LlmProvider` 与旧翻译配置无损迁移、AI 视觉 SSE 流式与 Markdown／LaTeX／表格预设、腾讯云 TC3 v3 与 DPAPI／Keychain 凭据槽、macOS Apple Vision 代码接入与单向离线降级，以及 `onnxruntime`／RapidOCR／PaddleOCR 资源准入、断点续传／本地 ZIP 管理器和 `ort` 动态加载纯 Rust PP-OCR 推理引擎。Windows x64 自动化回归、DPAPI／回环／便携目录搬移、Playwright E2E 与二进制编译结果及剩余 Windows 实机交互／实网烟测／真实 ONNX 权重推理与 macOS 实机待验清单见 [#271 验收证据](evidence/issue-271/README.md)；规格与架构决策见[架构规格](ocr-llm-redesign-spec.md)、[实施计划](ocr-llm-redesign-plan.md)与 [ADR 0015](adr/0015-unified-ocr-pipeline-and-shared-llm-provider.md)。既有 M0–M6 范围与公开预发行内容保持，尚未发布。
 
 ## v0.1.0-beta.1 当前准备状态
 

@@ -253,6 +253,12 @@ pub(super) async fn worker(
                     let _ = reply.send(Err(SyncFailure::cancelled()));
                     continue;
                 }
+                let admission = super::state::cleanup_pending(&backend.db)
+                    .and_then(|pending| action.check_cleanup_pending(pending));
+                if let Err(error) = admission {
+                    let _ = reply.send(Err(error));
+                    continue;
+                }
                 if matches!(action, SyncAction::Repair { choice: RepairChoice::Recheck }) {
                     recheck_reply = Some(reply); manual.store(true, Ordering::Release);
                 } else {
@@ -296,15 +302,14 @@ pub(super) async fn worker(
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        let connected = connected.folder_id.is_some()
-            && !matches!(
-                connected.state,
-                SyncState::UpgradeRequired | SyncState::ReauthorizationNeeded
-            );
-        if !connected {
+        if !connected.can_sync() {
             manual.store(false, Ordering::Release);
             if let Some(reply) = recheck_reply {
-                let _ = reply.send(Err("Google Drive dataset is not connected".into()));
+                let error = SyncAction::Manual {}
+                    .check_cleanup_pending(connected.cleanup_pending)
+                    .err()
+                    .unwrap_or_else(|| "Google Drive dataset is not connected".into());
+                let _ = reply.send(Err(error));
             }
             continue;
         }

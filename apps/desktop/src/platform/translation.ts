@@ -8,7 +8,12 @@ export const translationPreferencesSchema = z.object({
   source_language: z.enum(['auto', 'fr', 'zh-CN', 'en']),
   target_language: z.enum(['fr', 'zh-CN', 'en']),
   deepl: z.object({ tier: z.enum(['free', 'pro']) }).strict().readonly(),
-  openai_compatible: z.object({ base_url: z.string().max(512), model: z.string().max(256) }).strict().readonly(),
+  openai_compatible: z.object({
+    base_url: z.string().max(512),
+    model: z.string().max(256),
+    profile_id: z.string().max(64).optional(),
+    model_override: z.string().max(256).optional(),
+  }).strict().readonly(),
 }).strict().readonly();
 
 export const translationSettingsSchema = z.object({
@@ -35,7 +40,58 @@ function parseRequest<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.data;
 }
 
+const keyStateSchema = z.enum(['missing', 'configured', 'unreadable']);
+export const aiProviderProtocolSchema = z.enum(['openai_compatible']);
+const aiProviderProfileBase = z.object({
+  id: z.string().min(1).max(64).refine((v) => /^[a-zA-Z0-9_-]+$/.test(v)),
+  name: z.string().min(1).max(128).refine((v) => !/\p{Cc}/u.test(v)),
+  protocol: aiProviderProtocolSchema,
+  base_url: z.string().max(512).refine((v) => !/\p{Cc}/u.test(v)),
+  default_model: z.string().max(256).refine((v) => !/\p{Cc}/u.test(v)),
+}).strict();
+export const aiProviderProfileSchema = aiProviderProfileBase.readonly();
+export const aiProviderProfileViewSchema = aiProviderProfileBase.extend({
+  api_key_state: keyStateSchema,
+}).strict().readonly();
+export const aiProviderConfigSchema = z.object({
+  profiles: z.array(aiProviderProfileSchema).max(32).readonly(),
+}).strict().readonly();
+export const aiProviderSettingsSchema = z.object({
+  profiles: z.array(aiProviderProfileViewSchema).max(32).readonly(),
+}).strict().readonly();
+export type AiProviderProfile = z.infer<typeof aiProviderProfileSchema>;
+export type AiProviderProfileView = z.infer<typeof aiProviderProfileViewSchema>;
+export type AiProviderConfig = z.infer<typeof aiProviderConfigSchema>;
+export type AiProviderSettings = z.infer<typeof aiProviderSettingsSchema>;
+const aiProfileIdSchema = z.string().min(1).max(64).refine((v) => /^[a-zA-Z0-9_-]+$/.test(v));
+const aiKeyReplacementSchema = z.object({ profile_id: aiProfileIdSchema, key: keySchema }).strict().readonly();
+export type AiKeyReplacement = z.infer<typeof aiKeyReplacementSchema>;
+
 export const translationRuntime = {
+  async aiProviderSettings(config?: AiProviderConfig, replacement?: AiKeyReplacement): Promise<AiProviderSettings | null> {
+    if (!isTauri()) return null;
+    return aiProviderSettingsSchema.parse(await invoke('ai_provider_settings', {
+      config: config ? parseRequest(aiProviderConfigSchema, config) : null,
+      replacement: replacement ? parseRequest(aiKeyReplacementSchema, replacement) : null,
+    }));
+  },
+  async aiProviderDeleteProfile(profileId: string): Promise<AiProviderSettings | null> {
+    if (!isTauri()) return null;
+    return aiProviderSettingsSchema.parse(await invoke('ai_provider_delete_profile', {
+      profileId: parseRequest(aiProfileIdSchema, profileId),
+    }));
+  },
+  async aiProviderClearKey(profileId: string) {
+    if (!isTauri()) throw new Error('AI provider settings are available in the desktop app only');
+    await invoke('ai_provider_clear_key', { profileId: parseRequest(aiProfileIdSchema, profileId) });
+  },
+  async aiProviderTestText(profile: AiProviderProfile, replacementKey?: string) {
+    if (!isTauri()) throw new Error('AI provider settings are available in the desktop app only');
+    return z.object({ host: z.string(), elapsed_ms: z.number().nonnegative() }).strict().readonly().parse(await invoke('ai_provider_test_text', {
+      profile: parseRequest(aiProviderProfileSchema, profile),
+      replacementKey: replacementKey ? parseRequest(keySchema, replacementKey) : null,
+    }));
+  },
   async translationSettings(locale: Locale, preferences?: TranslationPreferences, replacement?: Replacement): Promise<TranslationSettings | null> {
     if (!isTauri()) return null;
     return translationSettingsSchema.parse(await invoke('translation_settings', { locale, preferences: preferences ? parseRequest(translationPreferencesSchema, preferences) : null, replacement: replacement ? parseRequest(replacementSchema, replacement) : null }));

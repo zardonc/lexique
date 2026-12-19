@@ -20,13 +20,15 @@ import { type PendingCredentialSwitch, useSyncCredentials } from './use-sync-cre
 type CredentialsHandle = ReturnType<typeof useSyncCredentials>;
 
 const warningStates = new Set(['quarantined', 'upgrade_required', 'configuration_needed', 'reauthorization_needed', 'unavailable']);
+const neutralStates = new Set(['disconnected', 'cancelled', 'offline']);
 
 function statusTone(view: SyncView | null | undefined, hasError: boolean): StatusTone {
+  if (view?.cleanup_pending) return 'warning';
   if (hasError || view === null) return 'warning';
   if (!view) return 'neutral';
   if (warningStates.has(view.state)) return 'warning';
   if (view.state === 'synced') return 'positive';
-  if (view.state === 'disconnected' || view.state === 'cancelled' || view.state === 'offline') return 'neutral';
+  if (neutralStates.has(view.state)) return 'neutral';
   return 'primary';
 }
 
@@ -37,6 +39,7 @@ function credentialBadge(view: SyncView | null | undefined, text: SyncText): { r
 }
 
 function canChooseDataset(view: SyncController['view']) {
+  if (view?.cleanup_pending) return false;
   return view?.state === 'needs_first_connect' || (view?.state === 'upgrade_required' && !view.folder_id);
 }
 
@@ -47,12 +50,19 @@ function showDetailsCard(view: SyncView | null | undefined): boolean {
 }
 
 function collectAlerts(view: SyncView | null | undefined, text: SyncText): readonly string[] {
-  const alerts: string[] = [];
-  if (view?.error) alerts.push(view.error);
-  if (view?.state === 'reauthorization_needed') alerts.push(text.authHint);
-  if (view?.state === 'configuration_needed') alerts.push(text.configHint);
-  if (view?.state === 'upgrade_required') alerts.push(text.upgradeHint);
-  return alerts;
+  if (!view) return [];
+  const hints: Partial<Record<SyncView['state'], string>> = {
+    reauthorization_needed: text.authHint, configuration_needed: text.configHint, upgrade_required: text.upgradeHint,
+  };
+  const hint = view.cleanup_pending ? text.cleanupHint : hints[view.state];
+  return [view.error, hint].filter((message): message is string => Boolean(message));
+}
+
+function syncStatusLabel(view: SyncView | null | undefined, hasError: boolean, text: SyncText): string {
+  if (!view) return view === undefined && !hasError ? text.loading : text.states.unavailable;
+  if (view.cleanup_pending) return text.cleanupPaused;
+  if (hasError && view.state !== 'disconnected') return text.states.unavailable;
+  return text.states[view.state];
 }
 
 function heroIntroText(view: SyncView | null | undefined, text: SyncText): string {
@@ -78,6 +88,10 @@ function HeroActions({ sync, credentials, locale, onDataset, onConflicts }: {
 }) {
   const text = syncMessages[locale], view = sync.view;
   if (!view) return <div className="actions"><Button variant="default" disabled><LogIn size={16} aria-hidden="true" />{text.connect}</Button></div>;
+  if (view.cleanup_pending) return <div className="actions">
+    <Button variant="default" disabled={sync.busy} onClick={() => { void sync.run({ action: 'disconnect' }); }}><RefreshCw size={16} aria-hidden="true" />{text.retryCleanup}</Button>
+    {view.conflicts > 0 && <Button variant="outline" onClick={onConflicts}><ShieldAlert size={16} aria-hidden="true" />{text.openConflicts} · {view.conflicts}</Button>}
+  </div>;
   if (view.state === 'authorizing') {
     return <div className="actions"><Button variant="outline" disabled={sync.busy} onClick={() => { void sync.run({ action: 'oauth_cancel' }); }}>{text.cancel}</Button></div>;
   }
@@ -116,8 +130,8 @@ function SyncHeroCard({ sync, credentials, locale, onDataset, onConflicts }: {
   readonly onDataset: () => void; readonly onConflicts: () => void;
 }) {
   const text = syncMessages[locale], view = sync.view;
-  const statusLabel = sync.error || view === null ? text.states.unavailable : view === undefined ? text.loading : text.states[view.state];
-  const mode = credentialBadge(view, text), intro = isSyncConnected(view) ? '' : heroIntroText(view, text);
+  const statusLabel = syncStatusLabel(view, Boolean(sync.error), text);
+  const mode = credentialBadge(view, text), intro = isSyncConnected(view) || view?.cleanup_pending ? '' : heroIntroText(view, text);
   return <div className="sync-card sync-hero-card">
     <div className="sync-card-header">
       <div className="sync-badges">
@@ -194,9 +208,9 @@ function SyncAdvancedCard({ sync, credentials, locale }: {
     <p id="sync-client-hint" className="sync-hint">{text.clientHint}</p>
     {isCustom && <p role="status" className="sync-hint">{text.clientSaved}</p>}
     <form aria-label={text.advanced} noValidate onSubmit={(event) => { event.preventDefault(); void credentials.requestSave(!activeSession); }}>
-      <AdvancedFields credentials={credentials} disabled={!view || sync.busy} text={text} />
+      <AdvancedFields credentials={credentials} disabled={!view || sync.busy || view.cleanup_pending} text={text} />
       {credentials.draftError && <p role="alert" className="sync-alert">{text.credentialErrors[credentials.draftError]}</p>}
-      <AdvancedActions activeSession={activeSession} isCustom={isCustom} disabled={!view || sync.busy} credentials={credentials} text={text} />
+      <AdvancedActions activeSession={activeSession} isCustom={isCustom} disabled={!view || sync.busy || view.cleanup_pending} credentials={credentials} text={text} />
     </form>
   </CollapsibleSection>;
 }
@@ -224,14 +238,17 @@ export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
   const text = syncMessages[locale], view = sync.view;
   const [dialog, setDialog] = useState<'connect' | 'repair' | null>(null);
   const credentials = useSyncCredentials({ sync, visible });
-  useEffect(() => { if (visible && view?.state === 'needs_first_connect') setDialog('connect'); }, [visible, view?.state]);
+  useEffect(() => {
+    if (view?.cleanup_pending) setDialog(null);
+    else if (visible && view?.state === 'needs_first_connect') setDialog('connect');
+  }, [visible, view?.state, view?.cleanup_pending]);
   return <section className="sync-settings" aria-labelledby="sync-settings-heading">
     <h3 id="sync-settings-heading">{text.title}</h3>
     <SyncHeroCard sync={sync} credentials={credentials} locale={locale} onDataset={() => setDialog('connect')} onConflicts={onConflicts} />
     <SyncDetailsCard runtime={runtime} sync={sync} locale={locale} onNewDataset={() => setDialog('repair')} />
     <SyncAdvancedCard sync={sync} credentials={credentials} locale={locale} />
-    <CredentialSwitchDialog pending={credentials.pendingSwitch} locale={locale} busy={sync.busy}
+    <CredentialSwitchDialog pending={view?.cleanup_pending ? null : credentials.pendingSwitch} locale={locale} busy={sync.busy}
       onConfirm={() => { void credentials.confirmSwitch(); }} onCancel={credentials.cancelSwitch} />
-    {visible && dialog && <SyncConnectDialog key={dialog} runtime={runtime} sync={sync} locale={locale} repair={dialog === 'repair'} onClose={() => setDialog(null)} />}
+    {visible && dialog && !view?.cleanup_pending && <SyncConnectDialog key={dialog} runtime={runtime} sync={sync} locale={locale} repair={dialog === 'repair'} onClose={() => setDialog(null)} />}
   </section>;
 }

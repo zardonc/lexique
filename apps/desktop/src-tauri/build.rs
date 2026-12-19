@@ -16,6 +16,8 @@ fn main() {
     )
     .expect("Native Desktop OAuth build configuration could not be staged");
     println!("cargo:rerun-if-env-changed=LEXIQUE_SPEECH_PACK_SHA256");
+    println!("cargo:rerun-if-env-changed=LEXIQUE_OCR_MANIFEST_URLS");
+    println!("cargo:rerun-if-env-changed=LEXIQUE_OCR_RUNTIME_SHA256");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         // Library test hosts use the same Common Controls v6 APIs as the desktop binary.
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
@@ -174,6 +176,10 @@ fn main() {
             "translation_execute",
             "translation_cancel",
             "translation_test_connection",
+            "ai_provider_settings",
+            "ai_provider_delete_profile",
+            "ai_provider_clear_key",
+            "ai_provider_test_text",
             "runtime_status",
             "dictionary_lookup",
             "dictionary_recent_lookups",
@@ -192,6 +198,22 @@ fn main() {
             "selection_shortcut",
             "ocr_shortcut",
             "ocr_image",
+            "ocr_settings",
+            "ocr_available_engines",
+            "ocr_tencent_credentials",
+            "ocr_tencent_clear_credentials",
+            "ocr_test_tencent_cloud",
+            "ocr_recognize",
+            "ocr_test_ai_vision",
+            "ocr_cancel",
+            "ocr_clear_cache",
+            "ocr_open_screen_recording_settings",
+            "ocr_onnx_status",
+            "ocr_onnx_check_updates",
+            "ocr_onnx_download",
+            "ocr_onnx_cancel_download",
+            "ocr_onnx_import_zip",
+            "ocr_onnx_delete",
             "ocr_capture",
             "ocr_locale",
             "ocr_screen",
