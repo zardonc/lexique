@@ -304,10 +304,6 @@ def probe_mirror_detail(url: str, timeout: float = 10.0) -> tuple[bool, str | No
     return False, last_reason
 
 
-def probe_mirror_url(url: str, timeout: float = 10.0) -> bool:
-    return probe_mirror_detail(url, timeout=timeout)[0]
-
-
 def resolve_base_urls(
     primary_url: str,
     mirror_url: str | None = None,
@@ -324,8 +320,7 @@ def resolve_base_urls(
     if expected_files and probe is not None:
         for filename in expected_files:
             candidate = f'{mirror}/{filename}'
-            result = probe(candidate)
-            ok, reason = result if isinstance(result, tuple) else (bool(result), None)
+            ok, reason = probe(candidate)
             if not ok:
                 detail = f' ({reason})' if reason else ''
                 print(

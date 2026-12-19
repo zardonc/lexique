@@ -43,7 +43,7 @@
 - **默认主源（独立不可变 GitHub Release tag）**：`https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1/`，与客户端默认清单地址（`manifest.json`）一致，独立于 `speech-assets-v1` 与应用版本 Release。
 - **第二镜像（HuggingFace 源，状态：Pending）**：HuggingFace 镜像仓库尚未创建，`LEXIQUE_OCR_HF_MIRROR_URL` 当前留空，默认仅使用 GitHub Release 链接。后续创建仓库并上传同名 ZIP 后，可通过手动工作流 [ocr-assets.yml](../../.github/workflows/ocr-assets.yml) 的 `huggingface_base_url` 输入、仓库变量 `LEXIQUE_OCR_HF_MIRROR_URL` 或 CLI `--mirror-url` 接入（例如 `https://huggingface.co/<owner>/<repo>/resolve/main/ocr-onnx-v1`）；GitHub Release 链接始终位于 `manifest.json` 的 `urls[0]` 优先使用。
 - **缺失回退单一源**：当未配置镜像地址，或探测（`HEAD`，必要时回退 `Range: bytes=0-0`）发现任一资产在镜像上缺失/不可达时，告警并记录具体 HTTP 状态码或异常原因，仅写入 GitHub Release 单一源到 `manifest.json`，避免分发失效链接。
-- **发布产物与不可变校验**：3 个平台运行库 ZIP（macOS `libonnxruntime.dylib` 固定写入 `0o755` 可执行权限位）+ 4 个跨平台模型包 ZIP（共 7 个 ZIP 及对应 `.sha256`）+ `manifest.json`。扩展已有 Release 时会先运行 `verify-release-compat` 校验线上已有资产的 `size` 与 SHA-256 与新清单一致（若远端缺少 `digest` 则下载远端包核验），冲突即中止，绝不覆盖旧 ZIP 或写入失配清单。注：`ocr-assets.yml` 为 #268 原定打包脚本之外补充的手动发布工作流。
+- **发布产物与不可变校验**：3 个平台运行库 ZIP（macOS `libonnxruntime.dylib` 固定写入 `0o755` 可执行权限位）+ 4 个跨平台模型包 ZIP（共 7 个 ZIP 及对应 `.sha256`）+ `manifest.json`。扩展已有 Release 时会先运行 `verify-release-compat` 校验线上已有资产的 `size` 与 SHA-256 与新清单一致（若远端缺少 `digest` 则下载远端包核验），冲突即中止，绝不覆盖旧 ZIP 或写入失配清单。
 
 本地按锁文件复现构建（示例，不配置镜像则自动使用 GitHub 单一源）：
 

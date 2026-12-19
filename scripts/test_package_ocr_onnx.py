@@ -23,7 +23,6 @@ from package_ocr_onnx import (
     package_model_pack,
     package_runtime,
     probe_mirror_detail,
-    probe_mirror_url,
     resolve_base_urls,
     validate_archive,
     validate_manifest,
@@ -284,7 +283,12 @@ class OcrOnnxPackagingTests(unittest.TestCase):
 
         # Reachable mirror adds HuggingFace as second source
         probed = []
-        result = resolve_base_urls(primary, hf, files, probe=lambda url: (probed.append(url), True)[1])
+        result = resolve_base_urls(
+            primary,
+            hf,
+            files,
+            probe=lambda url: (probed.append(url), (True, None))[1],
+        )
         self.assertEqual(result, [primary, hf.rstrip('/')])
         self.assertEqual(
             probed,
@@ -323,7 +327,7 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             return FakeHttpResponse(b'', req.full_url, status=206)
 
         with patch('package_ocr_onnx.urlopen', side_effect=fake_urlopen):
-            self.assertTrue(probe_mirror_url('https://huggingface.co/org/repo/resolve/main/a.zip'))
+            self.assertEqual(probe_mirror_detail('https://huggingface.co/org/repo/resolve/main/a.zip'), (True, None))
         self.assertEqual(calls, [('HEAD', None), ('GET', 'bytes=0-0')])
 
         with patch('package_ocr_onnx.urlopen', return_value=FakeHttpResponse(b'', 'http://insecure.example/a.zip', status=200)):
