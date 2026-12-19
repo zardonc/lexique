@@ -48,6 +48,186 @@ pub(super) struct LocalZipImport<'a> {
 }
 
 const INSTALLED_MIN_APP_VERSION_FILE: &str = "min-app-version.txt";
+const PENDING_RUNTIME_DELETE_FILE: &str = "runtime-pending-delete";
+const MAX_PENDING_MARKER_BYTES: usize = 256;
+const TRASH_DIR_PREFIX: &str = ".del-";
+
+fn unique_temp_name(prefix: &str, item_id: &str) -> String {
+    format!(
+        "{prefix}{item_id}-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    )
+}
+
+fn write_pending_runtime_delete(ocr_dir: &Dir, value: &str) -> Result<(), OcrError> {
+    if value != "*" {
+        validate_safe_segment(value, "pending runtime delete version")?;
+    }
+    let tmp = speech_cache::create_child(ocr_dir, ".tmp")
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
+    let staging_name = unique_temp_name(".pending-rt-del-", "runtime");
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .create_new(true)
+        .follow(FollowSymlinks::No);
+    let mut file = tmp
+        .open_with(&staging_name, &options)
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    file.write_all(value.as_bytes())
+        .and_then(|_| file.flush())
+        .and_then(|_| file.sync_all())
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+    drop(file);
+    let _ = ocr_dir.remove_file(PENDING_RUNTIME_DELETE_FILE);
+    tmp.rename(&staging_name, ocr_dir, PENDING_RUNTIME_DELETE_FILE)
+        .map_err(|e| {
+            let _ = tmp.remove_file(&staging_name);
+            OcrError::new(OcrErrorCode::InvalidResponse, e.to_string())
+        })
+}
+
+fn read_pending_runtime_delete(ocr_dir: &Dir) -> Option<String> {
+    let meta = ocr_dir.symlink_metadata(PENDING_RUNTIME_DELETE_FILE).ok()?;
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return None;
+    }
+    let mut options = OpenOptions::new();
+    options.read(true).follow(FollowSymlinks::No);
+    let file = ocr_dir
+        .open_with(PENDING_RUNTIME_DELETE_FILE, &options)
+        .ok()?;
+    let mut content = String::new();
+    file.take(MAX_PENDING_MARKER_BYTES as u64 + 1)
+        .read_to_string(&mut content)
+        .ok()?;
+    if content.len() > MAX_PENDING_MARKER_BYTES {
+        return None;
+    }
+    let trimmed = content.trim();
+    if trimmed == "*" || validate_safe_segment(trimmed, "pending runtime delete version").is_ok() {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+fn remove_pending_runtime_delete(ocr_dir: &Dir) -> Result<(), OcrError> {
+    match ocr_dir.remove_file(PENDING_RUNTIME_DELETE_FILE) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            err.to_string(),
+        )),
+    }
+}
+
+fn cleanup_trash_dirs(ocr_dir: &Dir) {
+    let Ok(Some(tmp)) = open_ocr_subdir_if_present(ocr_dir, ".tmp") else {
+        return;
+    };
+    let Ok(entries) = tmp.entries() else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !name.starts_with(TRASH_DIR_PREFIX) {
+            continue;
+        }
+        if let Ok(meta) = tmp.symlink_metadata(name)
+            && meta.is_dir()
+            && !meta.file_type().is_symlink()
+        {
+            let _ = tmp.remove_dir_all(name);
+        }
+    }
+}
+
+fn cleanup_stale_runtime_versions(ocr_dir: &Dir, active_version: Option<&str>) {
+    let Ok(Some(runtime_dir)) = open_ocr_subdir_if_present(ocr_dir, "runtime") else {
+        return;
+    };
+    let Ok(entries) = runtime_dir.entries() else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if active_version == Some(name) || validate_safe_segment(name, "runtime version").is_err() {
+            continue;
+        }
+        if let Ok(meta) = runtime_dir.symlink_metadata(name)
+            && meta.is_dir()
+            && !meta.file_type().is_symlink()
+        {
+            let _ = runtime_dir.remove_dir_all(name);
+        }
+    }
+}
+
+fn remove_dir_transactional(
+    ocr_dir: &Dir,
+    parent: &Dir,
+    dir_name: &str,
+    database: &Path,
+    kind: OcrOnnxItemKind,
+    item_id: &str,
+    after_commit: impl FnOnce(),
+) -> Result<(), OcrError> {
+    let existing_dir = match parent.symlink_metadata(dir_name) {
+        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => true,
+        Ok(_) => {
+            return Err(OcrError::new(
+                OcrErrorCode::InvalidResponse,
+                format!("Unsafe OCR resource directory: {dir_name}"),
+            ));
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
+        Err(err) => {
+            return Err(OcrError::new(
+                OcrErrorCode::InvalidResponse,
+                err.to_string(),
+            ));
+        }
+    };
+
+    if !existing_dir {
+        let _ = update_active_version(database, kind, item_id, None)?;
+        after_commit();
+        return Ok(());
+    }
+
+    let tmp = speech_cache::create_child(ocr_dir, ".tmp")
+        .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
+    let trash_name = unique_temp_name(TRASH_DIR_PREFIX, item_id);
+    // Move aside BEFORE clearing the active pointer so a lock/permission failure preserves both files and DB state.
+    parent.rename(dir_name, &tmp, &trash_name).map_err(|e| {
+        OcrError::new(
+            OcrErrorCode::InvalidResponse,
+            format!("Could not remove {item_id}: {e}"),
+        )
+    })?;
+
+    if let Err(err) = update_active_version(database, kind, item_id, None) {
+        let _ = tmp.rename(&trash_name, parent, dir_name);
+        return Err(err);
+    }
+
+    after_commit();
+    // Best-effort cleanup; any leftover .del-* directory is swept on the next startup.
+    let _ = tmp.remove_dir_all(&trash_name);
+    Ok(())
+}
 
 pub fn ocr_resources_path(database: &Path) -> Result<PathBuf, String> {
     let audio = speech_cache::managed_audio_directory(database)?;
@@ -255,6 +435,10 @@ pub(super) fn stage_publish_and_switch(
 
     // Safely release any active ONNX session BEFORE deleting superseded versions.
     ocr_manager.release_onnx_session();
+    if kind == OcrOnnxItemKind::Runtime {
+        crate::ocr::onnx_local::mark_runtime_replaced();
+        let _ = remove_pending_runtime_delete(&ocr_dir);
+    }
 
     if let Some(bak) = backup_name {
         let _ = tmp.remove_dir_all(&bak);
@@ -471,12 +655,25 @@ pub fn local_status(
         })
         .collect();
 
+    let active_rt_path = installed_rt.as_deref().and_then(|ver| {
+        let lib = runtime_library_name(platform).ok()?;
+        let root = ocr_resources_path(database).ok()?;
+        Some(root.join("runtime").join(ver).join(lib))
+    });
+    let runtime_restart_required =
+        crate::ocr::onnx_local::runtime_restart_required(active_rt_path.as_deref()).then_some(true);
+    let runtime_pending_delete = read_pending_runtime_delete(&ocr_dir)
+        .is_some()
+        .then_some(true);
+
     Ok(OcrOnnxStatus {
         platform: platform.into(),
         manifest_version: cached_manifest.as_ref().map(|m| m.version.clone()),
         manifest_cached: cached_manifest.is_some(),
         runtime,
         packs,
+        runtime_restart_required,
+        runtime_pending_delete,
     })
 }
 
@@ -863,12 +1060,78 @@ pub(super) fn import_local_zip_with_lockfile(
     local_status(database, &prefs).map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))
 }
 
+pub fn apply_pending_cleanup(database: &Path) -> Result<(), String> {
+    if crate::ocr::onnx_local::is_runtime_loaded() {
+        return Ok(());
+    }
+    let root = ocr_resources_path(database)?;
+    match std::fs::symlink_metadata(&root) {
+        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
+        Ok(_) => return Err("Unsafe OCR resource directory".into()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.to_string()),
+    }
+
+    let platform = current_platform()?;
+    let runtime_id = runtime_id_for_platform(platform)?;
+    let ocr_dir = open_ocr_resources_dir(database)?;
+    let _lock = speech_cache::lock(&ocr_dir)?;
+
+    cleanup_trash_dirs(&ocr_dir);
+
+    let db_path = crate::vocabulary::DatabasePath(database.to_path_buf());
+    let conn = crate::vocabulary::open(&db_path)?;
+    let prefs = lexique_storage::ocr_preferences(&conn).map_err(|e| e.to_string())?;
+    let active_version = prefs.onnx_local.active_runtime_version;
+    drop(conn);
+
+    if let Some(pending) = read_pending_runtime_delete(&ocr_dir) {
+        if pending == "*" || active_version.as_deref() == Some(pending.as_str()) {
+            remove_dir_transactional(
+                &ocr_dir,
+                &ocr_dir,
+                "runtime",
+                database,
+                OcrOnnxItemKind::Runtime,
+                &runtime_id,
+                || {
+                    let _ = remove_pending_runtime_delete(&ocr_dir);
+                },
+            )
+            .map_err(|e| e.message)?;
+        } else {
+            remove_pending_runtime_delete(&ocr_dir).map_err(|e| e.message)?;
+        }
+    } else {
+        cleanup_stale_runtime_versions(&ocr_dir, active_version.as_deref());
+    }
+    Ok(())
+}
+
 pub fn delete_item(
     database: &Path,
     ocr_manager: &OcrManager,
     downloads: &OcrModelDownloads,
     kind: OcrOnnxItemKind,
     item_id: &str,
+) -> Result<OcrOnnxStatus, OcrError> {
+    delete_item_with_runtime_loaded(
+        database,
+        ocr_manager,
+        downloads,
+        kind,
+        item_id,
+        crate::ocr::onnx_local::is_runtime_loaded(),
+    )
+}
+
+pub(super) fn delete_item_with_runtime_loaded(
+    database: &Path,
+    ocr_manager: &OcrManager,
+    downloads: &OcrModelDownloads,
+    kind: OcrOnnxItemKind,
+    item_id: &str,
+    runtime_loaded: bool,
 ) -> Result<OcrOnnxStatus, OcrError> {
     let platform =
         current_platform().map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
@@ -899,30 +1162,55 @@ pub fn delete_item(
     let _lock = speech_cache::lock(&ocr_dir)
         .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
 
-    // Release active ONNX session BEFORE deleting files.
+    if kind == OcrOnnxItemKind::Runtime && runtime_loaded {
+        let db_path = crate::vocabulary::DatabasePath(database.to_path_buf());
+        let conn = crate::vocabulary::open(&db_path)
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?;
+        let prefs = lexique_storage::ocr_preferences(&conn)
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+        let marker = prefs
+            .onnx_local
+            .active_runtime_version
+            .as_deref()
+            .unwrap_or("*");
+        // Keep the loaded DLL and active pointer intact; defer deletion until the next startup.
+        write_pending_runtime_delete(&ocr_dir, marker)?;
+        return local_status(database, &prefs)
+            .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e));
+    }
+
+    // Release active ONNX session BEFORE moving/deleting files.
     ocr_manager.release_onnx_session();
-    let _ = update_active_version(database, kind, item_id, None)?;
 
     match kind {
         OcrOnnxItemKind::Runtime => {
-            if let Ok(meta) = ocr_dir.symlink_metadata("runtime")
-                && meta.is_dir()
-                && !meta.file_type().is_symlink()
-            {
-                ocr_dir
-                    .remove_dir_all("runtime")
-                    .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
-            }
+            remove_dir_transactional(
+                &ocr_dir,
+                &ocr_dir,
+                "runtime",
+                database,
+                kind,
+                item_id,
+                || {
+                    let _ = remove_pending_runtime_delete(&ocr_dir);
+                },
+            )?;
         }
         OcrOnnxItemKind::Pack => {
-            if let Ok(Some(packs)) = open_ocr_subdir_if_present(&ocr_dir, "packs")
-                && let Ok(meta) = packs.symlink_metadata(item_id)
-                && meta.is_dir()
-                && !meta.file_type().is_symlink()
+            if let Some(packs) = open_ocr_subdir_if_present(&ocr_dir, "packs")
+                .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e))?
             {
-                packs
-                    .remove_dir_all(item_id)
-                    .map_err(|e| OcrError::new(OcrErrorCode::InvalidResponse, e.to_string()))?;
+                remove_dir_transactional(
+                    &ocr_dir,
+                    &packs,
+                    item_id,
+                    database,
+                    kind,
+                    item_id,
+                    || {},
+                )?;
+            } else {
+                let _ = update_active_version(database, kind, item_id, None)?;
             }
         }
     }

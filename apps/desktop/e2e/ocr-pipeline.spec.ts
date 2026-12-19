@@ -443,3 +443,28 @@ test('auto PSM uses original single-line screenshot dimensions rather than prepr
   expect(recognizeMsgs).toHaveLength(2);
   expect(recognizeMsgs[1]?.psm).toBe('6');
 });
+
+test('editing source text after capture keeps preview visible and allows re-recognition without selection_cancel', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_recognize: [
+      { value: { kind: 'result', request_id: 1, text: 'Première lecture', engine_id: 'web_worker', elapsed_ms: 40, confidence: 92, truncated: false, fallback_from: null } },
+      { value: { kind: 'result', request_id: 2, text: 'Seconde lecture', engine_id: 'web_worker', elapsed_ms: 35, confidence: 95, truncated: false, fallback_from: null } },
+    ],
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '翻译', exact: true }).click();
+  await page.evaluate((img) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image: img, recognize: true }), image);
+  const field = page.getByLabel('原文', { exact: true });
+  await expect(field).toHaveValue('Première lecture');
+  await expect(page.locator('.ocr-preview')).toBeVisible();
+
+  await field.fill('Texte modifié');
+  await expect(page.locator('.ocr-preview')).toBeVisible();
+  expect(await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'selection_cancel').length)).toBe(0);
+  expect(await page.evaluate(() =>
+    window.testNative.calls.filter((call) => call.command === 'ocr_clear_cache').length)).toBe(0);
+
+  await page.getByRole('button', { name: '识别文字', exact: true }).click();
+  await expect(field).toHaveValue('Seconde lecture');
+});

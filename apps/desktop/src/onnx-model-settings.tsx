@@ -131,6 +131,8 @@ function OnnxCatalogLists({ status, tier, locale, activeId, progressMap, disable
       <OnnxModelCard item={status.runtime} label={text.runtimeTitle} locale={locale}
         activeId={activeId} progress={progressMap[status.runtime.id]} disabled={disabled} actions={actions} />
     </ul>
+    {status.runtime_restart_required && <p className="ocr-status-note" role="status">{text.runtimeRestartNotice}</p>}
+    {status.runtime_pending_delete && <p className="ocr-status-note" role="status">{text.runtimePendingDeleteNotice}</p>}
     <h5>{text.packsTitle}</h5>
     <ul className="ocr-engine-list onnx-model-list">
       {tierPacks.map((pack) => <OnnxModelCard key={pack.id} item={pack}
@@ -177,6 +179,19 @@ function useOnnxModelState(runtime: RuntimeAdapter, failurePrefix: string) {
   return { status, setStatus, progressMap, setProgressMap, error, setError };
 }
 
+function actionToast(
+  action: 'install' | 'delete',
+  kind: OcrOnnxItemKind,
+  text: (typeof onnxSettingsMessages)[Locale],
+): (next: OcrOnnxStatus | null) => string {
+  return (next) => {
+    if (action === 'install') {
+      return kind === 'runtime' && next?.runtime_restart_required ? text.restartRequiredToast : text.installedToast;
+    }
+    return kind === 'runtime' && next?.runtime_pending_delete ? text.pendingDeleteToast : text.deletedToast;
+  };
+}
+
 export function OnnxModelFieldset({ runtime, locale, prefs, disabled, onChange, onModelsChanged }: OnnxModelFieldsetProps) {
   const text = onnxSettingsMessages[locale];
   const notify = useToast();
@@ -184,30 +199,31 @@ export function OnnxModelFieldset({ runtime, locale, prefs, disabled, onChange, 
   const [checking, setChecking] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
 
-  async function runAction(id: string | null, task: () => Promise<OcrOnnxStatus | null>, toast: string) {
-    setError('');
-    if (id) setActiveId(id); else setChecking(true);
+  async function runAction(
+    id: string | null,
+    task: () => Promise<OcrOnnxStatus | null>,
+    toast: string | ((next: OcrOnnxStatus | null) => string),
+  ) {
+    setError(''); if (id) setActiveId(id); else setChecking(true);
     try {
       const next = await task();
       if (next) setStatus(next);
       if (id) await onModelsChanged();
-      notify(toast);
+      notify(typeof toast === 'function' ? toast(next) : toast);
     } catch (cause: unknown) {
       const parsed = parseOcrError(cause);
       if (parsed.code === 'cancelled') notify(text.cancelledToast);
       else setError(`${text.failure}${parsed.message}`);
-    } finally {
-      if (id) setActiveId(null); else setChecking(false);
-    }
+    } finally { if (id) setActiveId(null); else setChecking(false); }
   }
 
   const actions: OnnxCardActions = {
-    onDownload: (k, id) => void runAction(id, () => runtime.ocrOnnxDownload(k, id), text.installedToast),
+    onDownload: (k, id) => void runAction(id, () => runtime.ocrOnnxDownload(k, id), actionToast('install', k, text)),
     onCancel: (id) => void runtime.ocrOnnxCancelDownload(id).catch((cause: unknown) => setError(`${text.failure}${parseOcrError(cause).message}`)),
-    onImport: (k, id) => void runAction(id, () => runtime.ocrOnnxImportZip(k, id), text.installedToast),
+    onImport: (k, id) => void runAction(id, () => runtime.ocrOnnxImportZip(k, id), actionToast('install', k, text)),
     onDelete: (k, id) => {
       setProgressMap((prev) => { const copy = { ...prev }; delete copy[id]; return copy; });
-      void runAction(id, () => runtime.ocrOnnxDelete(k, id), text.deletedToast);
+      void runAction(id, () => runtime.ocrOnnxDelete(k, id), actionToast('delete', k, text));
     },
   };
   const controlsDisabled = disabled || checking || activeId !== null;

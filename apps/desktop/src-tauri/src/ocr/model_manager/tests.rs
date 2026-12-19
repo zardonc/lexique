@@ -27,9 +27,10 @@ use super::{
     manifest::{ensure_app_compatible, fetch_manifest, validate_manifest, write_manifest_cache},
     runtime_id_for_platform, runtime_library_name,
     state::{
-        LocalZipImport, delete_item, import_local_zip, import_local_zip_with_lockfile,
-        is_active_onnx_ready_on_disk, local_status, ocr_resources_path, open_ocr_resources_dir,
-        resolve_active_pack, resolve_active_runtime,
+        LocalZipImport, apply_pending_cleanup, delete_item, delete_item_with_runtime_loaded,
+        import_local_zip, import_local_zip_with_lockfile, is_active_onnx_ready_on_disk,
+        local_status, ocr_resources_path, open_ocr_resources_dir, resolve_active_pack,
+        resolve_active_runtime,
     },
 };
 
@@ -1585,6 +1586,292 @@ mod supported_platform_tests {
             err.message
         );
         drop(_guard);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn loaded_runtime_delete_defers_until_restart_and_preserves_ready_state() {
+        let root = test_temp_dir("deferred-rt-delete");
+        let db = test_database(&root);
+        let platform = current_platform().unwrap();
+        let rt_id = runtime_id_for_platform(platform).unwrap();
+        let rt_zip = valid_runtime_zip(platform, b"rt-v1");
+        let pack_zip = valid_latin_pack_zip(b"pack-v1");
+        let ocr_dir = open_ocr_resources_dir(&db).unwrap();
+
+        let manifest = make_manifest(
+            platform,
+            "1.23.2",
+            &rt_zip,
+            vec!["https://example.invalid/rt.zip".into()],
+            "1.0.0",
+            &pack_zip,
+            vec!["https://example.invalid/pack.zip".into()],
+        );
+        write_manifest_cache(
+            &ocr_dir,
+            &ManifestCache {
+                etag: None,
+                manifest,
+            },
+        )
+        .unwrap();
+
+        let rt_path = root.join("rt.zip");
+        let pack_path = root.join("pack.zip");
+        std::fs::write(&rt_path, &rt_zip).unwrap();
+        std::fs::write(&pack_path, &pack_zip).unwrap();
+
+        let manager = OcrManager::default();
+        let downloads = OcrModelDownloads::default();
+        import_local_zip(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            &rt_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+        import_local_zip(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Pack,
+            "rapidocr-latin-mobile",
+            &pack_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+
+        let status = delete_item_with_runtime_loaded(
+            &db,
+            &manager,
+            &downloads,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            true,
+        )
+        .unwrap();
+        assert_eq!(status.runtime.installed_version.as_deref(), Some("1.23.2"));
+        assert_eq!(status.runtime_pending_delete, Some(true));
+
+        let conn = crate::vocabulary::open(&crate::vocabulary::DatabasePath(db.clone())).unwrap();
+        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+        assert!(is_active_onnx_ready_on_disk(&db, &prefs));
+        drop(conn);
+
+        apply_pending_cleanup(&db).unwrap();
+
+        let conn = crate::vocabulary::open(&crate::vocabulary::DatabasePath(db.clone())).unwrap();
+        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+        assert_eq!(prefs.onnx_local.active_runtime_version, None);
+        assert!(!is_active_onnx_ready_on_disk(&db, &prefs));
+        let after = local_status(&db, &prefs).unwrap();
+        assert_eq!(after.runtime.installed_version, None);
+        assert_eq!(after.runtime_pending_delete, None);
+        assert!(!ocr_resources_path(&db).unwrap().join("runtime").exists());
+        drop(conn);
+        drop(ocr_dir);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn runtime_update_clears_pending_delete_and_startup_sweeps_stale_version() {
+        let root = test_temp_dir("rt-update-clears-pending-del");
+        let db = test_database(&root);
+        let platform = current_platform().unwrap();
+        let rt_id = runtime_id_for_platform(platform).unwrap();
+        let rt_v1 = valid_runtime_zip(platform, b"rt-v1");
+        let rt_v2 = valid_runtime_zip(platform, b"rt-v2");
+        let pack_zip = valid_latin_pack_zip(b"pack-v1");
+        let ocr_dir = open_ocr_resources_dir(&db).unwrap();
+
+        write_manifest_cache(
+            &ocr_dir,
+            &ManifestCache {
+                etag: None,
+                manifest: make_manifest(
+                    platform,
+                    "1.23.2",
+                    &rt_v1,
+                    vec!["https://example.invalid/rt-v1.zip".into()],
+                    "1.0.0",
+                    &pack_zip,
+                    vec!["https://example.invalid/pack.zip".into()],
+                ),
+            },
+        )
+        .unwrap();
+        let v1_path = root.join("rt-v1.zip");
+        std::fs::write(&v1_path, &rt_v1).unwrap();
+        let manager = OcrManager::default();
+        let downloads = OcrModelDownloads::default();
+        import_local_zip(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            &v1_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+
+        let pending = delete_item_with_runtime_loaded(
+            &db,
+            &manager,
+            &downloads,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            true,
+        )
+        .unwrap();
+        assert_eq!(pending.runtime_pending_delete, Some(true));
+
+        write_manifest_cache(
+            &ocr_dir,
+            &ManifestCache {
+                etag: None,
+                manifest: make_manifest(
+                    platform,
+                    "1.24.0",
+                    &rt_v2,
+                    vec!["https://example.invalid/rt-v2.zip".into()],
+                    "1.0.0",
+                    &pack_zip,
+                    vec!["https://example.invalid/pack.zip".into()],
+                ),
+            },
+        )
+        .unwrap();
+        let v2_path = root.join("rt-v2.zip");
+        std::fs::write(&v2_path, &rt_v2).unwrap();
+        let updated = import_local_zip(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            &v2_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert_eq!(updated.runtime.installed_version.as_deref(), Some("1.24.0"));
+        assert_eq!(updated.runtime_pending_delete, None);
+
+        // Simulate an orphaned superseded directory left locked during an in-session upgrade.
+        let stale_dir = ocr_resources_path(&db).unwrap().join("runtime/1.23.2");
+        std::fs::create_dir_all(&stale_dir).unwrap();
+        std::fs::write(stale_dir.join("stale.dll"), b"old").unwrap();
+
+        apply_pending_cleanup(&db).unwrap();
+
+        let conn = crate::vocabulary::open(&crate::vocabulary::DatabasePath(db.clone())).unwrap();
+        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+        assert_eq!(
+            prefs.onnx_local.active_runtime_version.as_deref(),
+            Some("1.24.0")
+        );
+        assert!(!stale_dir.exists());
+        assert!(resolve_active_runtime(&db, &prefs).unwrap().is_file());
+        drop(conn);
+        drop(ocr_dir);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_runtime_delete_failure_preserves_active_pointer_and_files() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = test_temp_dir("locked-rt-delete");
+        let db = test_database(&root);
+        let platform = current_platform().unwrap();
+        let rt_id = runtime_id_for_platform(platform).unwrap();
+        let rt_zip = valid_runtime_zip(platform, b"rt-locked-v1");
+        let pack_zip = valid_latin_pack_zip(b"pack-v1");
+        let ocr_dir = open_ocr_resources_dir(&db).unwrap();
+
+        write_manifest_cache(
+            &ocr_dir,
+            &ManifestCache {
+                etag: None,
+                manifest: make_manifest(
+                    platform,
+                    "1.23.2",
+                    &rt_zip,
+                    vec!["https://example.invalid/rt.zip".into()],
+                    "1.0.0",
+                    &pack_zip,
+                    vec!["https://example.invalid/pack.zip".into()],
+                ),
+            },
+        )
+        .unwrap();
+        let rt_path = root.join("rt.zip");
+        let pack_path = root.join("pack.zip");
+        std::fs::write(&rt_path, &rt_zip).unwrap();
+        std::fs::write(&pack_path, &pack_zip).unwrap();
+
+        let manager = OcrManager::default();
+        let downloads = OcrModelDownloads::default();
+        import_local_zip(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            &rt_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+        import_local_zip(
+            &db,
+            &manager,
+            OcrOnnxItemKind::Pack,
+            "rapidocr-latin-mobile",
+            &pack_path,
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+
+        let conn = crate::vocabulary::open(&crate::vocabulary::DatabasePath(db.clone())).unwrap();
+        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+        let dll_path = resolve_active_runtime(&db, &prefs).unwrap();
+        drop(conn);
+
+        // Hold an exclusive handle (no FILE_SHARE_DELETE) so Windows rejects moving/deleting runtime/.
+        let lock_handle = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&dll_path)
+            .unwrap();
+
+        let err = delete_item_with_runtime_loaded(
+            &db,
+            &manager,
+            &downloads,
+            OcrOnnxItemKind::Runtime,
+            &rt_id,
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(err.code, OcrErrorCode::InvalidResponse);
+
+        let conn = crate::vocabulary::open(&crate::vocabulary::DatabasePath(db.clone())).unwrap();
+        let prefs = lexique_storage::ocr_preferences(&conn).unwrap();
+        assert_eq!(
+            prefs.onnx_local.active_runtime_version.as_deref(),
+            Some("1.23.2")
+        );
+        assert!(is_active_onnx_ready_on_disk(&db, &prefs));
+        assert!(dll_path.is_file());
+        drop(lock_handle);
+        drop(conn);
+        drop(ocr_dir);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

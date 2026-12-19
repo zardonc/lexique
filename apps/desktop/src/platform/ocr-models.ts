@@ -41,6 +41,8 @@ export const ocrOnnxStatusSchema = z.object({
   manifest_cached: z.boolean(),
   runtime: ocrOnnxItemStatusSchema,
   packs: z.array(ocrOnnxItemStatusSchema).max(16).readonly(),
+  runtime_restart_required: z.boolean().optional(),
+  runtime_pending_delete: z.boolean().optional(),
 }).strict().readonly();
 export type OcrOnnxStatus = z.infer<typeof ocrOnnxStatusSchema>;
 

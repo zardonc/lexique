@@ -93,9 +93,28 @@ fn close_windows(app: &tauri::AppHandle, request: Option<u64>) -> Result<(), Str
 }
 
 pub fn clear(app: &tauri::AppHandle) -> Result<(), String> {
-    if let Some(manager) = app.try_state::<ocr::manager::OcrManager>() {
-        manager.clear_cache();
+    clear_pending(app, true)
+}
+
+pub fn cancel_pending(app: &tauri::AppHandle) -> Result<(), String> {
+    clear_pending(app, false)
+}
+
+fn apply_manager_cancel(manager: Option<&ocr::manager::OcrManager>, clear_screenshot_cache: bool) {
+    if let Some(manager) = manager {
+        if clear_screenshot_cache {
+            manager.clear_cache();
+        } else {
+            manager.cancel(None);
+        }
     }
+}
+
+fn clear_pending(app: &tauri::AppHandle, clear_screenshot_cache: bool) -> Result<(), String> {
+    apply_manager_cancel(
+        app.try_state::<ocr::manager::OcrManager>().as_deref(),
+        clear_screenshot_cache,
+    );
     app.state::<CaptureState>()
         .capture
         .lock()
@@ -538,5 +557,19 @@ mod tests {
         ] {
             assert!(crop(&bitmap, &region).is_err());
         }
+    }
+
+    #[test]
+    fn cancel_pending_cancels_active_ocr_without_clearing_cached_screenshot() {
+        let manager = ocr::manager::OcrManager::default();
+        manager.cache_screenshot(9, RgbaImage::new(16, 12));
+        let token = manager.begin_recognition(9);
+
+        apply_manager_cancel(Some(&manager), false);
+        assert!(token.is_cancelled());
+        assert_eq!(manager.cached_screenshot().unwrap().0, 9);
+
+        apply_manager_cancel(Some(&manager), true);
+        assert!(!manager.has_cached_screenshot());
     }
 }

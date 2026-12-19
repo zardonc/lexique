@@ -9,6 +9,8 @@ function makeOnnxStatus(overrides: {
   readonly latinAvailable?: string | null;
   readonly latinUpdate?: boolean;
   readonly downloadAvailable?: boolean;
+  readonly runtimeRestartRequired?: boolean;
+  readonly runtimePendingDelete?: boolean;
 } = {}) {
   const avail = overrides.downloadAvailable ?? false;
   const pack = (id: string, tier: 'mobile' | 'server', language: 'latin' | 'ch') => ({
@@ -37,6 +39,8 @@ function makeOnnxStatus(overrides: {
       pack('paddleocr-latin-server', 'server', 'latin'),
       pack('paddleocr-ch-server', 'server', 'ch'),
     ],
+    ...(overrides.runtimeRestartRequired ? { runtime_restart_required: true } : {}),
+    ...(overrides.runtimePendingDelete ? { runtime_pending_delete: true } : {}),
   };
 }
 
@@ -134,4 +138,23 @@ test('ONNX local ZIP import preserves checksum error, installs on retry, and del
   await expect(card).toContainText('未安装');
   expect(await page.evaluate(() =>
     window.testNative.calls.find((c) => c.command === 'ocr_onnx_delete')?.args)).toEqual({ kind: 'pack', id: 'rapidocr-latin-mobile' });
+});
+
+test('ONNX runtime update and loaded-runtime delete surface restart notices without dropping installed state', async ({ page }) => {
+  await nativeFixture(page, {
+    ocr_onnx_status: [{ value: makeOnnxStatus({ rtInstalled: '1.23.2', latinInstalled: '1.0.0' }) }],
+    ocr_onnx_import_zip: [{ value: makeOnnxStatus({ rtInstalled: '1.24.0', latinInstalled: '1.0.0', runtimeRestartRequired: true }) }],
+    ocr_onnx_delete: [{ value: makeOnnxStatus({ rtInstalled: '1.24.0', latinInstalled: '1.0.0', runtimePendingDelete: true }) }],
+  });
+  await page.goto('/');
+  await openSettings(page, 'ocr');
+  await page.getByRole('tab', { name: 'ONNX 模型', exact: true }).click();
+  const rtCard = page.locator('[data-onnx-item="onnxruntime-windows-x64"]');
+  await rtCard.getByRole('button', { name: '导入本地模型 ZIP', exact: true }).click();
+  await expect(rtCard).toContainText('已安装 v1.24.0');
+  await expect(page.locator('.onnx-model-settings')).toContainText('运行库已更新，重启 Lexique 后才会加载新版本。');
+
+  await rtCard.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(rtCard).toContainText('已安装 v1.24.0');
+  await expect(page.locator('.onnx-model-settings')).toContainText('已安排在下次重启后删除，当前会话内仍可使用。');
 });
