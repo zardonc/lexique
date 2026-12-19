@@ -29,7 +29,7 @@
 | 当前 S3 验收收尾：Windows x64 真实账号／多设备 | `985a8b6` 测试包已有用户验收通过记录；`2b3a848` 未重新执行真实账号／多设备验收。既有记录未附逐场景结果、日志及请求次数／字节数／耗时，完整验收证据仍待收口。 |
 | 独立平台验收：macOS／Keychain | macOS 属于 v1 桌面支持范围，已有 Keychain 凭据实现；实机运行与凭据存取仍需在 macOS 环境单独验收。 |
 | 正式发行门槛：干净机器与生产 OAuth | 干净机器依赖、签名／公证及公开用户所需的官方 OAuth 生产配置与 Google 审核仍待完成；开发与早期测试可使用测试用户白名单或 BYO。 |
-| 后续开发：OneDrive、浏览器同步、GC／设备退役 | 分别属于 M4-S4、M6、v1.1／M4-S5，不纳入当前 v1 交付范围。 |
+| 后续开发：OneDrive、浏览器同步、GC／设备退役 | 分别属于 M4-S4、M6、v1.1／M4-S5，不纳入 v1 交付范围；联合架构与四阶段实施切片已锁定于 [多网盘同步与 WASM 在线学习端分片实施计划](multi-cloud-and-wasm-web-plan.md)。 |
 
 上述待验项与后续里程碑分别记录，不作为同步功能漏实现的结论。
 完整音频继续按独立资源与发行门槛推进；工单状态不由本文自动更改。
@@ -151,6 +151,9 @@ flowchart LR
 
 ## 后续演进衔接（v1.1 与 M4-S4 / M6）
 
-- **v1.1（M4-S5）**：基于 v1 已预留的 `acks/`、`epoch`、`superseded_by` 与检查点内 `sync_tombstones`，增加客户端检查点 ack、设备退役流程与安全滚动 GC。
+2026-12-19 已完成下一阶段联合规划（见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[多网盘同步与 WASM 在线学习端分片实施计划](multi-cloud-and-wasm-web-plan.md)）：
+
+- **多网盘抽象（Schema 25）与 OneDrive（M4-S4）**：先解耦桌面 SQLite 中的 Google Drive 专属列与凭据槽，保持单活动云盘同步目标语义与云端 v1 文件协议不变；再基于 `Files.ReadWrite.AppFolder`（`/me/drive/special/approot` 一级子目录发现、4 MiB 阈值分流上传与回读字节 SHA-256 校验）在桌面端与在线端双端接入 OneDrive。
+- **WASM 在线学习端（M6）**：下沉纯 Rust 冲突合并与额度状态机编译至 `wasm32-unknown-unknown`，以 IndexedDB（`durability: "strict"`）为持久化宿主，配合同源零数据库控制面 BFF（`/api/auth/:provider/*`）与浏览器 CORS 直连网盘完成跨端会合。
+- **v1.1（M4-S5）**：基于 v1 已预留的 `acks/`、`epoch`、`superseded_by` 与检查点内 `sync_tombstones`，落地可读副本列表、显式手动退役失效浏览器／设备副本（推进 `epoch + 1`）与双检查点保留链安全滚动 GC。
 - **后续版本新增生词删除**：直接复用 v1 的 `vocab.delete` 操作类型与 `sync_tombstones` / `generation` 屏障，无需修改协议主版本。
-- **OneDrive（M4-S4）**：只需新增实现同一 `RemoteSyncStore` trait 与 Microsoft OAuth 的适配器，复用 S0–S2 全部协议与同步引擎。

@@ -161,7 +161,7 @@ schema 21 在独立的 `grammar_exchange_identities` 表中保存语法记录与
 
 2026-11-08：语音路径继续使用现有 Supertonic 3 CPU 主管，停止替代 TTS 模型测试，见 [ADR 0009](adr/0009-continue-with-supertonic-3.md)。沿用女声／男声、正常合成及音频版本／保护关系；共用播放偏好已接入 80–240 WPM，旧 normal／slow 读取为 180／100。新增系统选词、屏幕 OCR 与词频资源的接入边界见下文；正式许可与其他平台门槛见[准入清单](development-readiness.md)。
 
-2026-11-19 UTC，当前共享 schema 为 19。`QueueCache` 从短读快照批量读取 progress／设置／额度／位置，随后按持久修订日志只加载普通进度、音频及位置变更涉及的行；初次读取、上下文／集合改变及超过 1,024 条保留日志时重建元数据。必要日切／位置变更进入短立即事务，修订在该事务内取得，提交后更新缓存，避免自身位置写回造成下一次重建。SQLite `data_version` 变化触发有限重读，持续竞争返回真实错误；持久队列修订与连接的 `data_version` 分工明确。
+当前共享 schema 为 24（`QueueCache` 自 2026-11-19 schema 19 引入并延续至今；下一阶段多网盘抽象规划升级至 schema 25，见 [ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)）。`QueueCache` 从短读快照批量读取 progress／设置／额度／位置，随后按持久修订日志只加载普通进度、音频及位置变更涉及的行；初次读取、上下文／集合改变及超过 1,024 条保留日志时重建元数据。必要日切／位置变更进入短立即事务，修订在该事务内取得，提交后更新缓存，避免自身位置写回造成下一次重建。SQLite `data_version` 变化触发有限重读，持续竞争返回真实错误；持久队列修订与连接的 `data_version` 分工明确。
 
 桌面 `WindowValidator` 持有一个元数据缓存、两个固定文件校验 worker、最多八个在途 probe；从前 50 个候选中返回最多四张可展示卡，压缩字节缓存／响应上限 32 MiB，等待起点 75 ms。文件 worker 不持数据库连接；等待后重新计算已提交资格及选定版本，不再追加 probe 批次。IPC cursor 携带上次修订及最多四张卡的指纹，响应分别返回变更项、移除 ID、顺序和总准入摘要；未改变的条目与字节省略，修订缺口明确返回全窗口。前端保留当前 presentation，并可在评分成功后先提升已加载下一卡，再补窗口。窗口外 readiness 仍仅代表候选。Windows x64 本期实现、性能及生命周期证据见[实施记录](evidence/issue-24/continuation-2026-11-04.md)与[验收清单](evidence/issue-24/acceptance-matrix-2026-11-05.md)。
 
@@ -217,7 +217,7 @@ M1 请求由 Rust 严格反序列化，前端请求 / 响应由 Zod 校验。标
 
 ## 新增需求的接入边界
 
-共用 WPM、词频、系统选词与屏幕 OCR 在 schema 17 中接入 Windows x64；schema 19 增加语法笔记与共享分类，当前 schema 21 要求应用支持外部笔记及语法交换身份。其他平台执行按[新增交付计划](lookup-notes-speech-plan.md)另验。
+共用 WPM、词频、系统选词与屏幕 OCR 在 schema 17 中接入 Windows x64；schema 19 增加语法笔记与共享分类，schema 20–21 接入外部笔记与语法交换身份，schema 22–24 接入云端同步与本机同步诊断。其他平台执行按[新增交付计划](lookup-notes-speech-plan.md)另验。
 
 ### 生词笔记内容交换（#183）
 
@@ -291,11 +291,9 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 | 同步 | 业务写入事务内 outbox；独立协调逻辑注入网络 / 存储 | 身份、连续 frontier、因果冲突 / 删除、来源认证、检查点与可验证 GC |
 | Web 复习 / BFF | 第二阶段新增应用，复用已验证核心 | WASM 真正调度、认证、限流和 CSRF |
 
-暂不创建空 BFF 或假接口。当前没有 HTTP 服务，无需为了骨架引入账户、端点或密钥。未来新增端点必须同时带输入 schema、鉴权、限流与适用的 CSRF 防护。外部词典 HTML 不可直接渲染或获得原生权限。
+桌面同步已通过 `crates/storage`（schema 22–24）与 `crates/sync` 落地：在同一次 SQLite 立即事务中保存稳定操作、replica / seq 与 durable outbox，收到的远端操作与去重回执也原子应用且不再次发出；同步协调器通过平台边界处理 JSONL 封存、最后发布 JSON 清单、批量重试和冲突，不把云 API、路径或令牌放进纯调度核心，SQLite 文件 / WAL 不直接交给云盘客户端热复制。
 
-2026-11-02 同步规划：桌面继续使用 `crates/storage` 的真实业务事务，在同一次提交中保存稳定操作、replica / seq 与 durable outbox；收到的操作与去重回执也原子应用且不再次发出。同步协调器通过已有平台边界处理 JSONL 封存、最后发布 JSON 清单、批量重试和冲突，不把云 API、路径或令牌放进纯调度核心。SQLite 文件 / WAL 不直接交给云盘客户端热复制；快照来自一致视图。此处描述待接入边界，不表示已经增加迁移、crate 或网络权限。
-
-M6 推荐 IndexedDB 宿主将业务、outbox、序号及回执在同一事务中持久提交，完成后才确认；实际 WASM 只计算固定输入，不代替存储。多标签页通过事务分配身份及检查修订，网络任务限频并可恢复。服务特有的对象 ID / ETag / delta 位于 Drive / OneDrive 适配器，不能假定跨服务全局锁。检查点、成员 / epoch、GC、密钥与恢复准入详见[同步设计](sync-design.md)；当前 `RuntimeAdapter` 浏览器路径仍报告预览，尚无上述存储或同步实现。
+2026-12-19 确认的下一阶段多网盘与 M6 在线端架构边界（尚未合入运行时代码，详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[分片实施计划](multi-cloud-and-wasm-web-plan.md)）：先将冲突检测、HLC 设置合并与额度计算从 `crates/storage` 下沉至纯 Rust 模块编译进 `wasm32-unknown-unknown`，并通过桌面 Schema 25 解耦单活动云盘同步目标（为 OneDrive `Files.ReadWrite.AppFolder` 双端适配消除 Google 专属列）；在线端由 IndexedDB 单 `readwrite` 事务（`durability: "strict"`、`transaction.oncomplete` 确认）配合 `navigator.locks` 与 `BroadcastChannel` 承载本地持久化，控制面采用单套标准 Web Fetch / Web Crypto 零数据库无状态 BFF（`/api/auth/:provider/*`，Fail-Closed OIDC 白名单 + AEAD `__Host-` Cookie + 限流与四层 CSRF 防护，兼容 Cloudflare Workers Static Assets 与单容器 Docker），数据面由浏览器持内存短期 `access_token` 经 CORS 直连 Google Drive / OneDrive API。当前 `RuntimeAdapter` 浏览器路径仍为只读预览，待按上述四阶段切片实施。
 
 #48 的逐表达发音在每个独立显示表达上复用 `SpeechButton` 与 `RuntimeAdapter.previewSpeech`，完整文字送入既有 `speech_preview`；主语、代词和每份拼写／性数备选不拆分、不截断或合并为斜杠文本。沿用 NFC 后最多 200 个 Unicode 字符、无控制字符的原生语音输入校验，已保存声线、共用 WPM 播放、CPU 主管、内存音频副本、错误与临时版本保留。同表播放器共享当前取消回调，选择另一表达停止上项并忽略其迟到响应；选择另一词元会重新挂载表内播放器。重新查询或离开页面释放本页音频并通过请求编号忽略迟到响应，已提交的共享合成任务继续按现有生命周期完成和清理。查表不主动生成整表，也不保存笔记、建卡、更换词汇选定音频或改变学习进度；机器语音与 Supertonic 3 标识可见，模型通知随语音资源保留。没有新增 IPC、schema、资源格式或依赖，实际 Windows 合成／播放及保留证据见 [#48 证据](evidence/issue-48/README.md)，当前播放规则见 [#56](evidence/issue-56/README.md)。
 

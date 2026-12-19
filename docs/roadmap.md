@@ -1,6 +1,6 @@
 # 开发路线
 
-更新：2026-11-28 UTC。沿用用户确认的 M0–M6 阶段顺序；中间里程碑用于开发验收，桌面正式发行仍需满足默认词典、完整约定变位及四平台离线语音要求。每个平台同时提供内嵌模型的完整版和可由用户下载模型的 Lite 版，两版均使用 Supertonic 3，尚未正式发行。
+更新：2026-12-19。沿用用户确认的 M0–M6 阶段顺序；中间里程碑用于开发验收，桌面正式发行仍需满足默认词典、完整约定变位及四平台离线语音要求。每个平台同时提供内嵌模型的完整版和可由用户下载模型的 Lite 版，两版均使用 Supertonic 3，尚未正式发行。
 
 ## UI 重新设计与细化（2026-11-28 新增，2026-12-02 冻结规格）
 
@@ -21,9 +21,9 @@
 | 3：Windows x64 已验收，系统选词 | 应用内及其他应用选区 → 翻译模块核对 → 明确离线查词；前 5,000 字截断 | [#58 证据](evidence/issue-58/README.md)：真实全局键、网页／编辑器、焦点／保存保护及恢复；PDF API 不支持明确列出，其他平台执行暂缓 |
 | 4：Windows x64 已验收，屏幕 OCR | 其他应用框选 → 自动本地 OCR／预览 → 可编辑原文／选词 → 同一查词链路；UI Batch 2 移除图片上传／粘贴图片入口 | [#59 证据](evidence/issue-59/README.md)：固定完整运行库／法语数据、125%／175% 双屏与负坐标、禁网、错误／取消、快捷键保存及学习数据保持；Batch 2 原生窗口待复验，其他平台暂缓 |
 | 5：D1／D3 Windows x64 已验收，语法／分类已实现 | [#9 D1／D3](evidence/issue-9/README.md)：多 MDX 标签／按需正文、当前词典的显式动词原形选择；[语法与分类](grammar-notes-classification-design.md)已接入；D2 核心摘要／自选 CEFR 与 CSV／Markdown／ZIP 导入导出已接入 | D2 默认词典／CEFR 来源仍须准入；#9 保持 `needs-triage`，D4 已由 #21／#22 接入；C2 的语法／分类已批准，其余 C1–C4 范围未整体批准；例句朗读／摘录见 #64–#66 |
-| 6：M4 | DeepL 与 OpenAI 兼容翻译已接入；Google Drive 同步独立推进，不包含在本次发布分支 | 服务与同步可独立交付；JSONL／outbox 细节仍是提案，按下述 S0–S5 冻结和验证，应用内管理数据取代可人工编辑 Sheets |
+| 6：M4 | 免凭据微软／Google、DeepL 与共享多 Profile AI 翻译／OCR 已合入 `main`；Google Drive v1 同步（`schema 22–24`）已合入 `main` 并随 `v0.1.0-beta.4` 预发行 | 多网盘抽象（`Schema 25`）、OneDrive（M4-S4）与滚动 GC／副本退役（M4-S5）按 [四阶段分片实施计划](multi-cloud-and-wasm-web-plan.md) 推进 |
 | 7：M5 | Windows／macOS × x64／ARM64 × 完整版／Lite 共八种发行物，统一使用 Supertonic 3 | 本次首期输入、词频与 WPM 各目标实际验收；模型许可、完整资源、干净机器首装禁网、Lite 下载后禁网、签名／公证及依赖门槛 |
-| 8：M6 | 浏览器复习、实际 WASM／IndexedDB 持久化，再接同一同步协议 | 依赖桌面业务与已冻结协议；验证事务确认、强关恢复、配额、多标签页、OAuth／BFF 及跨端会合 |
+| 8：M6 | 浏览器轻量学习端、纯 Rust WASM + IndexedDB 严格事务持久化 + 同源零数据库控制面 BFF + 浏览器 CORS 直连多网盘会合 | 架构已锁定于 [WASM 在线端设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md) 与 [ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)；按 [四阶段分片实施计划](multi-cloud-and-wasm-web-plan.md) 先完成多网盘解耦再交付 M6 |
 
 新增范围及每片退出条件见[选词、OCR、词频与 WPM 交付计划](lookup-notes-speech-plan.md)。WPM、词频、系统选词、OCR 及 #9 D1／D3 已完成 Windows x64 检查；查词的当前边界见[有界切片](lookup-enhancement-slices.md)。2026-11-11，#64–#66 已接入学习例句朗读和逐句出处摘录，Windows x64 原生合成／缓存播放、旧库升级、真实保存与重启检查通过，见[#65](evidence/issue-65/README.md)及[#66](evidence/issue-66/README.md)。D2 继续保留资源准入门槛，#9 其他 C2 范围保持开放。其他平台测试按用户要求暂缓；此前 M1／M2／#24／变位 Windows 验收不变。
 
@@ -92,13 +92,15 @@ Q1–Q10、[正式规格](issue-24-spec.md)及[十子票依赖图](issue-24-tick
 
 2026-11-30：KittenTTS 2 Pico 替换已完成独立分支 Windows x64 开发集成与测试包；模型始终原速生成，仅播放器调整速度。八组合 Demo、自动检查和余下人工／发行门槛见 [Pico 交付记录](evidence/tts-generation/kitten-pico-integration-2026-11-30.md)。
 
-2026-12-01：第一版云端同步（仅 Google Drive）设计规格与分片实施计划已确认，覆盖 M4-S0 至 M4-S3 及只增不删的基础检查点（含后续删除与 GC 演进预留），自动滚动 GC 与设备退役排入 v1.1（M4-S5）；核心实现、设置页登录／自定义凭据 UI 与本地模拟验收已在同步分支推进，尚未合入正式发布分支，真实 Google 登录与跨设备验收按各自门槛完成。详见 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)、[v1 规格](google-drive-sync-v1-spec.md)与[分片实施计划](google-drive-sync-v1-plan.md)。
+2026-12-01：第一版云端同步（仅 Google Drive）设计规格与分片实施计划已确认，覆盖 M4-S0 至 M4-S3 及只增不删的基础检查点（含后续删除与 GC 演进预留），自动滚动 GC 与设备退役排入 v1.1（M4-S5）；核心实现、设置页登录／自定义凭据 UI 与自动化验收随后已合入 `main` 并包含于 `v0.1.0-beta.4` 预发行，真实 Google 登录与跨设备验收按各自门槛完成。详见 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)、[v1 规格](google-drive-sync-v1-spec.md)与[分片实施计划](google-drive-sync-v1-plan.md)。
 
 2026-12-11：用户确认源码 `985a8b6` 的 Windows x64 Lite 包多设备测试通过，
 M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验收记录](evidence/issue-238/multidevice-2026-12-11.md)。
 完整音频、其他平台、干净机器与正式发行继续按各自门槛验收；本次反馈不改变已公开版本的功能范围。
 
-2026-12-18：当前工作区补齐 Google Drive 断开失败的持久暂停与显式重试清理。标记写入本机元数据，清理失败保留绑定并阻止自动／手动同步和新授权；重启与整包恢复保持暂停，清理成功后重新登录恢复。此修复属于现有 M4-S3 恢复流程，不新增里程碑、schema 或云端协议；验证及平台限制见[待清理回归](verification.md#google-drive-待清理暂停与显式重试2026-12-18)，不替代已有测试包的实机验收。
+2026-12-18：`main` 补齐 Google Drive 断开失败的持久暂停与显式重试清理（PR #272）。标记写入本机元数据，清理失败保留绑定并阻止自动／手动同步和新授权；重启与整包恢复保持暂停，清理成功后重新登录恢复。此修复属于现有 M4-S3 恢复流程，不新增里程碑、schema 或云端协议；验证及平台限制见[待清理回归](verification.md#google-drive-待清理暂停与显式重试2026-12-18)，不替代已有测试包的实机验收。
+
+2026-12-19：完成多网盘同步与 WASM 在线学习端联合规划（Q1–Q17），锁定按 **阶段 1（纯 Rust 同步核心抽离 + 桌面 `Schema 25` 多网盘抽象）→ 阶段 2（WASM 在线学习端 + 同源零数据库控制面 BFF + Google Drive CORS 会合，M6）→ 阶段 3（桌面 + 在线双端接入 OneDrive `Files.ReadWrite.AppFolder`，M4-S4）→ 阶段 4（显式手动退役失效副本推进 `epoch + 1` + 双检查点保留链滚动 GC，M4-S5）** 顺序推进，共 9 个垂直切片。详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[四阶段分片实施计划](multi-cloud-and-wasm-web-plan.md)。
 
 2026-12-01：Pico FP32 原始孤立词仍读错，Mini 读音正确但女声普遍存在语调上扬（Chloe 略轻、Camille／Manon 始终上扬且与句号无关）；用户决定暂不替换语音模型、暂不混用 KittenTTS 与 Supertonic 3，仅保留本分支验证结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 
@@ -113,6 +115,6 @@ M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验�
 - **主题词汇（Topics，页面索引 `4`）**：`pending` — 尚未实现，左侧导航栏底部入口暂时隐藏；保留 `navigation.tsx` 索引与禁用保护、`icons` 及 `content.ts` 中的三语文案，以便后续继续开发。
 - **练习（Practice，页面索引 `6`）**：`pending` — 尚未实现，左侧导航栏底部入口暂时隐藏；保留 `navigation.tsx` 索引与禁用保护、`icons` 及 `content.ts` 中的三语文案，以便后续继续开发。
 
-## v0.1.0-beta.1 当前准备状态
+## 预发行准备状态（v0.1.0-beta.1 至 v0.1.0-beta.4）
 
-Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。
+Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立 `speech-assets-v1` 语音包已推进至 `v0.1.0-beta.4` 公开预发行（已包含 Google Drive 自定义凭据同步、查词／变位近似匹配与最近记录、免凭据微软／Google 翻译）；多引擎 OCR 与共享 LLM 提供商改造（PR #272、#273）、隐藏待开发侧栏入口（PR #274）及 `ocr-onnx-v1` 模型包工作流（PR #275）已合入 `main`。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖。主题词汇、练习、OneDrive 与在线学习端尚未发布。第三方资源许可、干净机器、签名与公证门槛继续保留。早期发布基线见[发布计划](release-prep-v0.1.0-beta.1.md)，验证汇总见[验证记录](verification.md)。

@@ -1,6 +1,6 @@
 # Google Drive 云端同步 v1 规格
 
-日期：2026-12-01。状态：已确认设计规格并发布父规格票 [#231](https://github.com/zardonc/lexique/issues/231)，待分片实施。对应 ADR 见 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)，实施与已发布子票见[分片实施计划](google-drive-sync-v1-plan.md)。
+日期：2026-12-01（2026-12-19 状态更新）。状态：v1 已在 `main` 完成实现（SQLite `schema 22–24`、学习快照 `v6` 及断开待清理恢复）并随 `v0.1.0-beta.4` 预发行；对应父规格票 [#231](https://github.com/zardonc/lexique/issues/231)、[ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md) 与[分片实施计划](google-drive-sync-v1-plan.md)。后续多网盘单活动目标抽象（`Schema 25`、OneDrive `Files.ReadWrite.AppFolder`）、WASM 在线学习端及 v1.1 滚动 GC／副本退役规划见 [ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[多网盘同步与 WASM 在线学习端分片实施计划](multi-cloud-and-wasm-web-plan.md)。
 
 本文冻结 Lexique 第一版云端同步（仅 Google Drive，多台桌面端双向同步）的协议、本地存储扩展、合并与冲突裁决、Google Drive 适配及桌面交互边界，并保持跨云与后续版本演进兼容。既有约束继续遵循 [ADR 0001](adr/0001-separate-bundled-resources-from-learning-data.md)、[ADR 0004](adr/0004-one-vocabulary-record-with-reference-digest-and-notes.md)、[ADR 0005](adr/0005-independent-progress-for-vocabulary-card-types.md)、[ADR 0006](adr/0006-learning-days-and-absolute-review-times.md)、[ADR 0010](adr/0010-grammar-record-identity-independent-of-title.md) 和 [ADR 0012](adr/0012-user-imported-cefr-grading-overlay.md)。
 
@@ -23,7 +23,7 @@
 
 ### 1.3 同步数据清单
 
-对照当前用户库 schema 21，v1 严格区分同步数据与设备本地数据：
+在 `schema 21` 基础上，v1 通过 `schema 22–24` 严格区分同步数据与设备本地数据：
 
 | 类别 | 包含项 | v1 处理 |
 | --- | --- | --- |
@@ -252,4 +252,4 @@ Lexique Sync/                             # 默认可见专用文件夹（支持
 - **v1 实机验收**：优先完成 Windows x64 实机与真实 Google Drive 测试账号验收；通过结论须对应实际测试的源码与交付包。当前验收状态及证据收尾见[实施计划](google-drive-sync-v1-plan.md#当前验收状态)。
 - **macOS 平台验收**：macOS 属于 v1 桌面支持范围，已有 Keychain 凭据实现；实机运行与凭据存取保留独立验收门槛。
 - **桌面正式发行门槛**：干净机器依赖、签名／公证与完整资源验收按[开发路线](roadmap.md)的发行门槛执行，与上述 Google 生产发布门槛分别收口。
-- **后续开发范围**：OneDrive（M4-S4）与浏览器 WASM / IndexedDB（M6）不纳入当前 v1 交付范围，按各自里程碑开发与验收。
+- **后续开发范围**：OneDrive（M4-S4）、浏览器 WASM / IndexedDB（M6）与滚动 GC／副本退役（M4-S5）不纳入 v1 交付范围；三者的联合架构与分片推进路线已于 2026-12-19 锁定，详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[多网盘同步与 WASM 在线学习端分片实施计划](multi-cloud-and-wasm-web-plan.md)。
