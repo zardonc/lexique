@@ -95,6 +95,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.10'
       - uses: actions/download-artifact@v4
         with:
           name: ocr-onnx-assets
@@ -106,12 +109,14 @@ jobs:
           CREATE_DRAFT: ${{ inputs.create_draft }}
         run: |
           set -euo pipefail
-          if existing="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>&1)"; then
+          assets_json="$(mktemp)"
+          trap 'rm -f "$assets_json"' EXIT
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets > "$assets_json" 2>&1; then
             release_exists=true
-          elif printf '%s' "$existing" | grep -qiE 'HTTP 404|release not found'; then
+          elif grep -qiE 'HTTP 404|release not found' "$assets_json"; then
             release_exists=false
           else
-            printf '%s\n' "$existing" >&2
+            cat "$assets_json" >&2
             exit 1
           fi
 
@@ -131,6 +136,25 @@ jobs:
             fi
             "${cmd[@]}" "${archives[@]}" "$manifest"
           else
+            unverified="$(python -B -X utf8 scripts/package_ocr_onnx.py verify-release-compat \
+              --manifest "$manifest" \
+              --existing-json "$assets_json")"
+            if [ -n "$unverified" ]; then
+              verify_dir="$(mktemp -d)"
+              trap 'rm -f "$assets_json"; rm -rf "$verify_dir"' EXIT
+              while IFS= read -r name; do
+                [ -z "$name" ] && continue
+                gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$verify_dir"
+                expected_sha="$(python -B -X utf8 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(next(e["sha256"] for e in (*m["runtimes"], *m["packs"]) if e["file"]==sys.argv[2]))' "$manifest" "$name")"
+                actual_sha="$(sha256sum "$verify_dir/$name" | awk '{print $1}')"
+                if [ "$actual_sha" != "$expected_sha" ]; then
+                  echo "Published asset SHA-256 mismatch for $name: remote $actual_sha, manifest $expected_sha" >&2
+                  exit 1
+                fi
+              done <<< "$unverified"
+            fi
+
+            existing="$(python -B -X utf8 -c 'import json,sys; print("\n".join(a["name"] for a in json.load(open(sys.argv[1])).get("assets", [])))' "$assets_json")"
             missing=()
             for file in "${archives[@]}"; do
               name="$(basename "$file")"

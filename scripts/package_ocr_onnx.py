@@ -70,13 +70,19 @@ def load_lockfile(path: Path) -> dict:
                 raise ValueError(f'Pack {pack_id} missing required file entry {req}')
         for fname, entry in files.items():
             _validate_sha256(entry.get('sha256', ''), f'pack:{pack_id}:{fname}')
+            if not isinstance(entry.get('size'), int) or entry['size'] <= 0:
+                raise ValueError(f'Invalid size for pack:{pack_id}:{fname}')
             _validate_https_url(entry.get('url', ''), f'pack:{pack_id}:{fname}')
             for url in entry.get('urls', []):
                 _validate_https_url(url, f'pack:{pack_id}:{fname}')
     return data
 
 
-def _write_deterministic_zip(archive: Path, entries: list[tuple[str, Path]]) -> tuple[str, int]:
+def _write_deterministic_zip(
+    archive: Path,
+    entries: list[tuple[str, Path]],
+    executable_entries: set[str] | frozenset[str] = frozenset(),
+) -> tuple[str, int]:
     sidecar = archive.with_suffix('.zip.sha256')
     if archive.exists() or sidecar.exists():
         raise FileExistsError(f'Preserving existing OCR archive: {archive}')
@@ -87,7 +93,8 @@ def _write_deterministic_zip(archive: Path, entries: list[tuple[str, Path]]) -> 
                 raise ValueError(f'Archive source must be a regular file (no symlinks): {src}')
             info = zipfile.ZipInfo(arcname, FIXED_ZIP_TIME)
             info.create_system = 3
-            mode = 0o755 if src.stat().st_mode & stat.S_IXUSR else 0o644
+            is_exec = arcname in executable_entries or bool(src.stat().st_mode & stat.S_IXUSR)
+            mode = 0o755 if is_exec else 0o644
             info.external_attr = (stat.S_IFREG | mode) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             zipped.writestr(info, src.read_bytes(), compresslevel=9)
@@ -124,8 +131,9 @@ def package_runtime(
     entries: list[tuple[str, Path]] = [(lib_name, lib_path)]
     entries.extend(_collect_licenses(license_dir, RUNTIME_LICENSE_FILES))
 
+    executable = {lib_name} if platform.startswith('macos-') else frozenset()
     archive = output_dir / f'Lexique-ocr-runtime-{platform}-v{version}.zip'
-    checksum, size = _write_deterministic_zip(archive, entries)
+    checksum, size = _write_deterministic_zip(archive, entries, executable_entries=executable)
     return {
         'id': f'onnxruntime-{platform}',
         'tier': None,
@@ -213,26 +221,27 @@ def validate_archive(
             raise ValueError(f'Archive SHA-256 mismatch: expected {expected_sha256}, got {actual}')
 
     names: set[str] = set()
+    modes: dict[str, int] = {}
     with zipfile.ZipFile(archive_path, 'r') as zf:
         for info in zf.infolist():
             name = info.filename
-            if name.startswith('/') or '\\' in name:
-                raise ValueError(f'Unsafe archive path: {name!r}')
-            parts = PurePosixPath(name).parts
-            if any(part in ('..', '') for part in parts):
-                raise ValueError(f'Path traversal in archive entry: {name!r}')
+            _validate_member_path(name)
             mode = info.external_attr >> 16
             if stat.S_ISLNK(mode):
                 raise ValueError(f'Symlink entry forbidden in archive: {name!r}')
             names.add(name)
+            modes[name] = mode
 
         if expected_kind == 'runtime':
             if platform not in PLATFORM_LIBRARIES:
                 raise ValueError(f'Platform required to validate runtime archive: {platform!r}')
-            required = {PLATFORM_LIBRARIES[platform]} | {f'licenses/{f}' for f in RUNTIME_LICENSE_FILES}
+            lib_name = PLATFORM_LIBRARIES[platform]
+            required = {lib_name} | {f'licenses/{f}' for f in RUNTIME_LICENSE_FILES}
             missing = sorted(required - names)
             if missing:
                 raise ValueError(f'Runtime archive missing required entries: {missing}')
+            if platform.startswith('macos-') and (modes[lib_name] & 0o111) == 0:
+                raise ValueError(f'macOS runtime library must be executable: {lib_name}')
         elif expected_kind == 'model':
             required = set(REQUIRED_MODEL_FILES) | {f'licenses/{f}' for f in MODEL_LICENSE_FILES}
             missing = sorted(required - names)
@@ -247,22 +256,30 @@ def validate_archive(
             raise ValueError(f'Unknown archive kind: {expected_kind!r}')
 
 
-def _normalize_base_urls(base_urls: list[str]) -> list[str]:
+def _normalize_https_urls(
+    urls: list[str],
+    *,
+    strip_trailing_slash: bool = True,
+    label: str = 'base_url',
+) -> list[str]:
     cleaned: list[str] = []
-    for raw in base_urls:
-        url = raw.strip().rstrip('/')
+    for raw in urls:
+        url = raw.strip()
+        if strip_trailing_slash:
+            url = url.rstrip('/')
         if not url:
             continue
-        _validate_https_url(url, 'base_url')
+        _validate_https_url(url, label)
         if url not in cleaned:
             cleaned.append(url)
     if not cleaned:
-        raise ValueError('At least one HTTPS base_url is required')
+        raise ValueError(f'At least one HTTPS {label} is required')
     return cleaned
 
 
-def probe_mirror_url(url: str, timeout: float = 10.0) -> bool:
+def probe_mirror_detail(url: str, timeout: float = 10.0) -> tuple[bool, str | None]:
     _validate_https_url(url, 'mirror_url')
+    last_reason = 'no probe response'
     for method, headers in (('HEAD', {}), ('GET', {'Range': 'bytes=0-0'})):
         req = Request(url, headers=headers, method=method)
         try:
@@ -270,27 +287,34 @@ def probe_mirror_url(url: str, timeout: float = 10.0) -> bool:
                 status = getattr(resp, 'status', 200)
                 final_url = resp.geturl()
                 if not final_url.startswith('https://'):
-                    return False
+                    return False, f'non-HTTPS redirect to {final_url}'
                 if status in (200, 206):
-                    return True
-                return False
+                    return True, None
+                last_reason = f'HTTP {status}'
+                return False, last_reason
         except HTTPError as err:
             err.close()
+            last_reason = f'HTTP {err.code} {err.reason}'.strip()
             if method == 'HEAD' and err.code in (405, 501):
                 continue
-            return False
-        except (URLError, OSError, TimeoutError):
-            return False
-    return False
+            return False, last_reason
+        except (URLError, OSError, TimeoutError) as err:
+            last_reason = f'{type(err).__name__}: {err}'
+            return False, last_reason
+    return False, last_reason
+
+
+def probe_mirror_url(url: str, timeout: float = 10.0) -> bool:
+    return probe_mirror_detail(url, timeout=timeout)[0]
 
 
 def resolve_base_urls(
     primary_url: str,
     mirror_url: str | None = None,
     expected_files: list[str] | tuple[str, ...] = (),
-    probe=probe_mirror_url,
+    probe=probe_mirror_detail,
 ) -> list[str]:
-    primary = _normalize_base_urls([primary_url])[0]
+    primary = _normalize_https_urls([primary_url], strip_trailing_slash=True, label='base_url')[0]
     if mirror_url is None or not mirror_url.strip():
         return [primary]
     mirror = mirror_url.strip().rstrip('/')
@@ -300,13 +324,45 @@ def resolve_base_urls(
     if expected_files and probe is not None:
         for filename in expected_files:
             candidate = f'{mirror}/{filename}'
-            if not probe(candidate):
+            result = probe(candidate)
+            ok, reason = result if isinstance(result, tuple) else (bool(result), None)
+            if not ok:
+                detail = f' ({reason})' if reason else ''
                 print(
-                    f'WARNING: Mirror URL unavailable ({candidate}); falling back to single source {primary}',
+                    f'WARNING: Mirror URL unavailable {candidate}{detail}; falling back to single source {primary}',
                     file=sys.stderr,
                 )
                 return [primary]
     return [primary, mirror]
+
+
+def verify_release_compatibility(manifest: dict, remote_assets: list[dict]) -> list[str]:
+    """Fail if any already-published release asset conflicts with manifest size/SHA-256.
+
+    Returns filenames whose remote metadata matched size but lacked a sha256 digest.
+    """
+    assets_by_name = {asset['name']: asset for asset in remote_assets if 'name' in asset}
+    unverified_digests: list[str] = []
+    for entry in (*manifest.get('runtimes', []), *manifest.get('packs', [])):
+        name = entry['file']
+        remote = assets_by_name.get(name)
+        if remote is None:
+            continue
+        remote_size = remote.get('size')
+        if remote_size != entry['size']:
+            raise ValueError(
+                f'Published asset size mismatch for {name}: remote {remote_size}, manifest {entry["size"]}'
+            )
+        digest_value = remote.get('digest')
+        if isinstance(digest_value, str) and digest_value.startswith('sha256:'):
+            remote_sha = digest_value[len('sha256:'):].lower()
+            if remote_sha != entry['sha256'].lower():
+                raise ValueError(
+                    f'Published asset SHA-256 mismatch for {name}: remote {remote_sha}, manifest {entry["sha256"]}'
+                )
+        else:
+            unverified_digests.append(name)
+    return unverified_digests
 
 
 def _validate_member_path(member_name: str) -> None:
@@ -362,7 +418,7 @@ def download_verified_file(
     timeout: float = 120.0,
 ) -> Path:
     _validate_sha256(expected_sha256, str(destination.name))
-    cleaned_urls = _normalize_base_urls(urls)
+    cleaned_urls = _normalize_https_urls(urls, strip_trailing_slash=False, label='download_url')
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.is_file():
@@ -504,7 +560,7 @@ def build_from_lock(
         primary_base_url,
         mirror_url=mirror_url,
         expected_files=expected_files,
-        probe=probe_mirror_url if probe_mirror else None,
+        probe=probe_mirror_detail if probe_mirror else None,
     )
     return generate_manifest(
         runtimes=runtimes,
@@ -524,7 +580,7 @@ def generate_manifest(
     base_urls: list[str],
     output_path: Path | None = None,
 ) -> dict:
-    cleaned_bases = _normalize_base_urls(base_urls)
+    cleaned_bases = _normalize_https_urls(base_urls, strip_trailing_slash=True, label='base_url')
 
     def _enrich(entry: dict) -> dict:
         enriched = dict(entry)
@@ -612,6 +668,10 @@ def main() -> None:
     val_cmd.add_argument('--manifest', type=Path)
     val_cmd.add_argument('--lockfile', type=Path)
 
+    compat_cmd = sub.add_parser('verify-release-compat')
+    compat_cmd.add_argument('--manifest', type=Path, required=True)
+    compat_cmd.add_argument('--existing-json', type=Path, required=True)
+
     manifest_cmd = sub.add_parser('generate-manifest')
     manifest_cmd.add_argument('--metadata', type=Path, nargs='+', required=True)
     manifest_cmd.add_argument('--version', required=True)
@@ -654,7 +714,7 @@ def main() -> None:
             args.base_url,
             mirror_url=args.mirror_url,
             expected_files=expected_files,
-            probe=probe_mirror_url if args.probe_mirror else None,
+            probe=probe_mirror_detail if args.probe_mirror else None,
         )
         manifest = generate_manifest(
             runtimes=runtimes,
@@ -665,6 +725,13 @@ def main() -> None:
             output_path=args.output,
         )
         print(json.dumps(manifest, indent=2))
+    elif args.command == 'verify-release-compat':
+        manifest = json.loads(args.manifest.read_text(encoding='utf-8'))
+        existing_data = json.loads(args.existing_json.read_text(encoding='utf-8'))
+        assets = existing_data.get('assets', existing_data) if isinstance(existing_data, dict) else existing_data
+        unverified = verify_release_compatibility(manifest, assets)
+        for name in unverified:
+            print(name)
     elif args.command == 'build-from-lock':
         platforms = tuple(p.strip() for p in args.platforms.split(',') if p.strip()) if args.platforms else None
         pack_ids = tuple(p.strip() for p in args.packs.split(',') if p.strip()) if args.packs else None

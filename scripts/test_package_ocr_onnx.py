@@ -22,11 +22,32 @@ from package_ocr_onnx import (
     load_lockfile,
     package_model_pack,
     package_runtime,
+    probe_mirror_detail,
     probe_mirror_url,
     resolve_base_urls,
     validate_archive,
     validate_manifest,
+    verify_release_compatibility,
 )
+
+
+class FakeHttpResponse:
+    def __init__(self, data=b'', url='', status=200):
+        self._stream = io.BytesIO(data)
+        self._url = url
+        self.status = status
+
+    def geturl(self):
+        return self._url
+
+    def read(self, size=-1):
+        return self._stream.read(size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOCKFILE_PATH = REPO_ROOT / 'resources' / 'ocr-onnx' / 'ocr-onnx-lock.json'
@@ -65,6 +86,8 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             self.assertTrue({'det.onnx', 'rec.onnx', 'keys.txt'}.issubset(pack['files'].keys()))
             for entry in pack['files'].values():
                 self.assertEqual(len(entry['sha256']), 64)
+                self.assertIsInstance(entry['size'], int)
+                self.assertGreater(entry['size'], 0)
                 self.assertTrue(entry['url'].startswith('https://'))
             for rel in pack['license']['files']:
                 self.assertTrue((REPO_ROOT / 'resources' / 'ocr-onnx' / rel).is_file(), rel)
@@ -174,6 +197,17 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_archive(missing_license, expected_kind='runtime', platform='windows-x64')
 
+            non_exec_mac = root / 'mac-no-exec.zip'
+            with zipfile.ZipFile(non_exec_mac, 'w') as zf:
+                info = zipfile.ZipInfo('libonnxruntime.dylib')
+                info.create_system = 3
+                info.external_attr = (stat.S_IFREG | 0o644) << 16
+                zf.writestr(info, b'dylib')
+                zf.writestr('licenses/onnxruntime-LICENSE.txt', b'MIT')
+                zf.writestr('licenses/ATTRIBUTION.md', b'notice')
+            with self.assertRaises(ValueError):
+                validate_archive(non_exec_mac, expected_kind='runtime', platform='macos-arm64')
+
     def test_manifest_generation_and_schema_validation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -260,14 +294,18 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             ],
         )
 
-        # Missing file on mirror falls back cleanly to single primary source
+        # Missing file on mirror falls back cleanly to single primary source with diagnostic reason
         stderr = io.StringIO()
         with patch('sys.stderr', stderr):
             fallback = resolve_base_urls(
-                primary, hf, files, probe=lambda url: url.endswith('/a.zip')
+                primary,
+                hf,
+                files,
+                probe=lambda url: (True, None) if url.endswith('/a.zip') else (False, 'HTTP 404 Not Found'),
             )
         self.assertEqual(fallback, [primary])
         self.assertIn('falling back to single source', stderr.getvalue())
+        self.assertIn('HTTP 404 Not Found', stderr.getvalue())
 
         # Insecure HTTP mirror must still raise loudly
         with self.assertRaises(ValueError):
@@ -276,34 +314,30 @@ class OcrOnnxPackagingTests(unittest.TestCase):
     def test_probe_mirror_url_retries_get_range_on_405_and_rejects_http_redirect(self):
         from urllib.error import HTTPError
 
-        class FakeResp:
-            def __init__(self, status, final_url):
-                self.status = status
-                self._url = final_url
-
-            def geturl(self):
-                return self._url
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
         calls = []
 
         def fake_urlopen(req, timeout=10.0):
             calls.append((req.get_method(), req.get_header('Range')))
             if req.get_method() == 'HEAD':
                 raise HTTPError(req.full_url, 405, 'Method Not Allowed', {}, None)
-            return FakeResp(206, req.full_url)
+            return FakeHttpResponse(b'', req.full_url, status=206)
 
         with patch('package_ocr_onnx.urlopen', side_effect=fake_urlopen):
             self.assertTrue(probe_mirror_url('https://huggingface.co/org/repo/resolve/main/a.zip'))
         self.assertEqual(calls, [('HEAD', None), ('GET', 'bytes=0-0')])
 
-        with patch('package_ocr_onnx.urlopen', return_value=FakeResp(200, 'http://insecure.example/a.zip')):
-            self.assertFalse(probe_mirror_url('https://huggingface.co/org/repo/resolve/main/a.zip'))
+        with patch('package_ocr_onnx.urlopen', return_value=FakeHttpResponse(b'', 'http://insecure.example/a.zip', status=200)):
+            ok, reason = probe_mirror_detail('https://huggingface.co/org/repo/resolve/main/a.zip')
+            self.assertFalse(ok)
+            self.assertIn('non-HTTPS redirect', reason)
+
+        with patch(
+            'package_ocr_onnx.urlopen',
+            side_effect=HTTPError('https://huggingface.co/org/repo/resolve/main/a.zip', 404, 'Not Found', {}, None),
+        ):
+            ok, reason = probe_mirror_detail('https://huggingface.co/org/repo/resolve/main/a.zip')
+            self.assertFalse(ok)
+            self.assertIn('404', reason)
 
     def test_extract_member_supports_zip_tgz_and_rejects_symlinks_or_traversal(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -329,6 +363,18 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             extract_member(tgz_path, 'pkg/lib/libonnxruntime.1.23.2.dylib', out_mac)
             self.assertEqual(out_mac.read_bytes(), b'mac-dylib')
 
+            # Packaging extracted macOS dylib must preserve 0o755 executable bit even via temp file
+            mac_entry = package_runtime(out_mac.parent, root / 'mac-dist', 'macos-arm64', '1.23.2', LICENSE_DIR)
+            with zipfile.ZipFile(root / 'mac-dist' / mac_entry['file']) as zf:
+                mode = (zf.getinfo('libonnxruntime.dylib').external_attr >> 16) & 0o777
+                self.assertEqual(mode, 0o755)
+            validate_archive(
+                root / 'mac-dist' / mac_entry['file'],
+                expected_kind='runtime',
+                expected_sha256=mac_entry['sha256'],
+                platform='macos-arm64',
+            )
+
             with self.assertRaises(ValueError):
                 extract_member(tgz_path, 'pkg/lib/link.dylib', root / 'out' / 'bad.dylib')
             with self.assertRaises(ValueError):
@@ -339,27 +385,10 @@ class OcrOnnxPackagingTests(unittest.TestCase):
         expected_sha = hashlib.sha256(payload).hexdigest()
         bad_payload = b'corrupted-bytes'
 
-        class FakeBytesResp:
-            def __init__(self, data, url):
-                self._stream = io.BytesIO(data)
-                self._url = url
-
-            def geturl(self):
-                return self._url
-
-            def read(self, size=-1):
-                return self._stream.read(size)
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
         def fake_urlopen(req, timeout=120.0):
             if 'bad-primary' in req.full_url:
-                return FakeBytesResp(bad_payload, req.full_url)
-            return FakeBytesResp(payload, req.full_url)
+                return FakeHttpResponse(bad_payload, req.full_url)
+            return FakeHttpResponse(payload, req.full_url)
 
         with tempfile.TemporaryDirectory() as temp:
             dest = Path(temp) / 'det.onnx'
@@ -378,7 +407,7 @@ class OcrOnnxPackagingTests(unittest.TestCase):
 
             # All mirrors failing raises RuntimeError and leaves no partial file
             missing_dest = Path(temp) / 'missing.onnx'
-            with patch('package_ocr_onnx.urlopen', return_value=FakeBytesResp(bad_payload, 'https://bad.example/m.onnx')):
+            with patch('package_ocr_onnx.urlopen', return_value=FakeHttpResponse(bad_payload, 'https://bad.example/m.onnx')):
                 with self.assertRaises(RuntimeError):
                     download_verified_file(['https://bad.example/m.onnx'], missing_dest, expected_sha, expected_size=len(payload))
             self.assertFalse(missing_dest.exists())
@@ -445,8 +474,8 @@ class OcrOnnxPackagingTests(unittest.TestCase):
                         'language': 'latin',
                         'version': '1.0.0',
                         'files': {
-                            'det.onnx': {'upstream_name': 'det.onnx', 'url': 'https://upstream.example/det.onnx', 'sha256': hashlib.sha256(det_bytes).hexdigest()},
-                            'rec.onnx': {'upstream_name': 'rec.onnx', 'url': 'https://upstream.example/rec.onnx', 'sha256': hashlib.sha256(rec_bytes).hexdigest()},
+                            'det.onnx': {'upstream_name': 'det.onnx', 'url': 'https://upstream.example/det.onnx', 'size': len(det_bytes), 'sha256': hashlib.sha256(det_bytes).hexdigest()},
+                            'rec.onnx': {'upstream_name': 'rec.onnx', 'url': 'https://upstream.example/rec.onnx', 'size': len(rec_bytes), 'sha256': hashlib.sha256(rec_bytes).hexdigest()},
                             'keys.txt': {'upstream_name': 'keys.txt', 'url': 'https://upstream.example/keys.txt', 'size': len(keys_bytes), 'sha256': hashlib.sha256(keys_bytes).hexdigest()},
                         },
                     }
@@ -455,29 +484,12 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             lock_path = root / 'lock.json'
             lock_path.write_text(json.dumps(lock), encoding='utf-8')
 
-            class FakeResp:
-                def __init__(self, data, url):
-                    self._stream = io.BytesIO(data)
-                    self._url = url
-
-                def geturl(self):
-                    return self._url
-
-                def read(self, size=-1):
-                    return self._stream.read(size)
-
-                def __enter__(self):
-                    return self
-
-                def __exit__(self, *args):
-                    return False
-
             def fake_urlopen(req, timeout=120.0):
-                return FakeResp(url_map[req.full_url], req.full_url)
+                return FakeHttpResponse(url_map[req.full_url], req.full_url)
 
             dist_dir = root / 'dist'
             with patch('package_ocr_onnx.urlopen', side_effect=fake_urlopen), patch(
-                'package_ocr_onnx.probe_mirror_url', return_value=False
+                'package_ocr_onnx.probe_mirror_detail', return_value=(False, 'HTTP 404 Not Found')
             ), patch('sys.stderr', io.StringIO()):
                 manifest = build_from_lock(
                     lockfile_path=lock_path,
@@ -514,6 +526,39 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             cli_manifest = json.loads(cli_out.read_text(encoding='utf-8'))
             validate_manifest(cli_manifest)
             self.assertEqual(len(cli_manifest['runtimes'][0]['urls']), 1)
+
+    def test_verify_release_compatibility_rejects_mismatched_existing_assets(self):
+        manifest = {
+            'runtimes': [{
+                'file': 'Lexique-ocr-runtime-windows-x64-v1.23.2.zip',
+                'size': 100,
+                'sha256': 'a' * 64,
+            }],
+            'packs': [{
+                'file': 'Lexique-ocr-rapidocr-latin-mobile-v1.0.0.zip',
+                'size': 200,
+                'sha256': 'b' * 64,
+            }],
+        }
+        matching = [
+            {'name': 'Lexique-ocr-runtime-windows-x64-v1.23.2.zip', 'size': 100, 'digest': 'sha256:' + 'a' * 64},
+        ]
+        self.assertEqual(verify_release_compatibility(manifest, matching), [])
+
+        with self.assertRaisesRegex(ValueError, 'size mismatch'):
+            verify_release_compatibility(manifest, [
+                {'name': 'Lexique-ocr-runtime-windows-x64-v1.23.2.zip', 'size': 99, 'digest': 'sha256:' + 'a' * 64},
+            ])
+
+        with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+            verify_release_compatibility(manifest, [
+                {'name': 'Lexique-ocr-runtime-windows-x64-v1.23.2.zip', 'size': 100, 'digest': 'sha256:' + 'c' * 64},
+            ])
+
+        unverified = verify_release_compatibility(manifest, [
+            {'name': 'Lexique-ocr-runtime-windows-x64-v1.23.2.zip', 'size': 100},
+        ])
+        self.assertEqual(unverified, ['Lexique-ocr-runtime-windows-x64-v1.23.2.zip'])
 
     def test_ocr_assets_workflow_has_only_manual_trigger(self):
         workflow = (REPO_ROOT / '.github' / 'workflows' / 'ocr-assets.yml').read_text(encoding='utf-8')
