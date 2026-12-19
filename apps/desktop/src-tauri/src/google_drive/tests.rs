@@ -751,9 +751,12 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
         assert_eq!(
             client.disconnect().await,
             Err(if clear_fails {
-                DriveError::DisconnectCleanup(Box::new(DriveError::CredentialReadFailed(
-                    "DPAPI cannot decrypt".to_owned().into(),
-                )))
+                DriveError::DisconnectCleanup {
+                    cause: Some(Box::new(DriveError::CredentialReadFailed(
+                        "DPAPI cannot decrypt".to_owned().into(),
+                    ))),
+                    cleanup: "credential slot cannot be cleared".to_owned().into(),
+                }
             } else {
                 DriveError::CredentialReadFailed("DPAPI cannot decrypt".to_owned().into())
             })
@@ -767,6 +770,37 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
     );
     assert!(malformed.read("google_drive_oauth").unwrap().is_none());
     assert_eq!(oauth(malformed).disconnect().await, Ok(()));
+}
+
+#[tokio::test]
+async fn disconnect_reports_cleanup_failure_even_without_a_revocation_error() {
+    struct LockedCredentials;
+    impl CredentialStore for LockedCredentials {
+        fn read(&self, _: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+        fn clear(&self, _: &str) -> Result<(), String> {
+            Err("credential store locked".into())
+        }
+    }
+    let client = OAuth::new(
+        OAuthConfig::byo("fixture.apps.googleusercontent.com".into()).unwrap(),
+        Arc::new(LockedCredentials),
+    )
+    .unwrap();
+    let error = client.disconnect().await.unwrap_err();
+    assert!(matches!(&error, DriveError::DisconnectCleanup { .. }));
+    assert_eq!(
+        std::error::Error::source(&error)
+            .unwrap()
+            .downcast_ref::<super::CredentialStoreError>(),
+        Some(&"credential store locked".to_owned().into())
+    );
+    assert!(!error.to_string().contains("credential store locked"));
+    assert!(!format!("{error:?}").contains("credential store locked"));
 }
 
 #[tokio::test]

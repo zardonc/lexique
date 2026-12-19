@@ -11,6 +11,22 @@ mod tests {
         assert!(unprotect(b"damaged", "deepl").is_err());
     }
 
+    #[test]
+    fn clearing_an_absent_slot_does_not_create_a_credentials_file() {
+        let root =
+            std::env::temp_dir().join(format!("lexique-absent-cleanup-{}", std::process::id()));
+        assert!(!root.exists());
+        std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
+        let store = WindowsCredentials::new(&root.join("Lexique-data/db/lexique.sqlite3")).unwrap();
+        store.clear("google_drive_oauth").unwrap();
+        let created = root
+            .join("Lexique-data/config/service-credentials.json")
+            .exists();
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(!created);
+    }
+
     #[tokio::test]
     async fn unreadable_drive_dpapi_tokens_preserve_read_error_and_local_data() {
         use crate::google_drive::{DriveError, OAuth, OAuthConfig};
@@ -251,9 +267,9 @@ impl WindowsCredentials {
         serde_json::from_slice(&content).map_err(|_| "Corrupt credentials file".into())
     }
 
-    fn load_for_update(&self) -> Result<BTreeMap<String, String>, String> {
+    fn load_for_update(&self) -> Result<(BTreeMap<String, String>, bool), String> {
         match self.load() {
-            Ok(slots) => Ok(slots),
+            Ok(slots) => Ok((slots, false)),
             Err(error) if error == "Corrupt credentials file" => {
                 let mut input_options = OpenOptions::new();
                 input_options.read(true).follow(FollowSymlinks::No);
@@ -313,7 +329,7 @@ impl WindowsCredentials {
                         error.raw_os_error()
                     )
                 })?;
-                Ok(BTreeMap::new())
+                Ok((BTreeMap::new(), true))
             }
             Err(error) => Err(error),
         }
@@ -390,7 +406,7 @@ impl CredentialStore for WindowsCredentials {
         valid_slot(slot)?;
         let encrypted = protect(secret.as_bytes(), slot)?;
         let _lock = crate::speech_cache::lock(&self.0)?;
-        let mut slots = self.load_for_update()?;
+        let (mut slots, _) = self.load_for_update()?;
         slots.insert(slot.into(), STANDARD.encode(encrypted));
         self.save(&slots)
     }
@@ -398,9 +414,11 @@ impl CredentialStore for WindowsCredentials {
     fn clear(&self, slot: &str) -> Result<(), String> {
         valid_slot(slot)?;
         let _lock = crate::speech_cache::lock(&self.0)?;
-        let mut slots = self.load_for_update()?;
-        slots.remove(slot);
-        self.save(&slots)
+        let (mut slots, needs_repair) = self.load_for_update()?;
+        if slots.remove(slot).is_some() || needs_repair {
+            self.save(&slots)?;
+        }
+        Ok(())
     }
 }
 

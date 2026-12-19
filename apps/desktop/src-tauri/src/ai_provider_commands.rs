@@ -195,6 +195,10 @@ fn delete_ai_provider_profile_impl(
     let current = load_ai_providers_with_maintenance(&tx, store, maintenance, true)?;
     let existed = current.profiles.iter().any(|item| item.id == profile_id);
     if !existed {
+        store.clear(&slot)?;
+        if profile_id == lexique_storage::DEFAULT_MIGRATED_PROFILE_ID {
+            store.clear("openai_compatible")?;
+        }
         tx.commit().map_err(|error| error.to_string())?;
         return Ok(build_profile_views(store, current));
     }
@@ -255,6 +259,47 @@ fn delete_ai_provider_profile_impl(
     Ok(build_profile_views(store, updated))
 }
 
+fn update_ai_provider_settings_impl(
+    connection: &rusqlite::Connection,
+    store: &dyn CredentialStore,
+    config: Option<&lexique_storage::AiProviderConfig>,
+    replacement: Option<&AiProviderKeyReplacement>,
+) -> Result<(), String> {
+    let transaction = if config.is_some() {
+        Some(
+            rusqlite::Transaction::new_unchecked(
+                connection,
+                rusqlite::TransactionBehavior::Immediate,
+            )
+            .map_err(|error| error.to_string())?,
+        )
+    } else {
+        None
+    };
+    if let Some(config) = config {
+        let current =
+            lexique_storage::ai_providers(connection).map_err(|error| error.to_string())?;
+        if current
+            .profiles
+            .iter()
+            .any(|profile| !config.profiles.iter().any(|item| item.id == profile.id))
+        {
+            return Err("AI provider profiles changed; reload settings before saving".into());
+        }
+    }
+    if let Some(replacement) = replacement {
+        let slot = ai_provider_slot(&replacement.profile_id)?;
+        store.write(&slot, &replacement.key)?;
+    }
+    if let Some(config) = config {
+        lexique_storage::set_ai_providers(connection, config).map_err(|error| error.to_string())?;
+    }
+    if let Some(transaction) = transaction {
+        transaction.commit().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) async fn ai_provider_settings(
     path: State<'_, DatabasePath>,
@@ -295,13 +340,13 @@ pub(crate) async fn ai_provider_settings(
         let (_admission, _reader) = (admission, reader);
         let connection = open(&path)?;
         let store = credentials(&path)?;
-        if let Some(replacement) = replacement {
-            let slot = ai_provider_slot(&replacement.profile_id)?;
-            store.write(&slot, &replacement.key)?;
-        }
+        update_ai_provider_settings_impl(
+            &connection,
+            store.as_ref(),
+            config.as_ref(),
+            replacement.as_ref(),
+        )?;
         let loaded = if let Some(config) = config {
-            lexique_storage::set_ai_providers(&connection, &config)
-                .map_err(|error| error.to_string())?;
             config
         } else {
             load_ai_providers_with_maintenance(
@@ -681,6 +726,193 @@ mod tests {
             },
         )
         .unwrap();
+    }
+
+    #[test]
+    fn saving_profiles_cannot_remove_existing_profiles_or_replace_their_keys() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        seed_two_profiles(&connection);
+        let previous = lexique_storage::ai_providers(&connection).unwrap();
+        let store = MapStore::with_entries(&[("ai_provider:second", "saved-key")], None);
+        let replacement = AiProviderKeyReplacement {
+            profile_id: "second".into(),
+            key: "replacement-key".into(),
+        };
+        for profiles in [vec![previous.profiles[0].clone()], vec![]] {
+            let result = update_ai_provider_settings_impl(
+                &connection,
+                &store,
+                Some(&lexique_storage::AiProviderConfig { profiles }),
+                Some(&replacement),
+            );
+            assert!(
+                result.is_err(),
+                "saving must reject implicit profile removal"
+            );
+            assert_eq!(
+                lexique_storage::ai_providers(&connection).unwrap(),
+                previous
+            );
+            assert_eq!(
+                store.get("ai_provider:second").as_deref(),
+                Some("saved-key")
+            );
+        }
+    }
+
+    #[test]
+    fn saving_profiles_locks_the_config_check_through_the_update() {
+        struct ConcurrentStore {
+            connection: rusqlite::Connection,
+            added: lexique_storage::AiProviderConfig,
+            blocked: std::cell::Cell<bool>,
+        }
+        impl CredentialStore for ConcurrentStore {
+            fn read(&self, _: &str) -> Result<Option<String>, String> {
+                Ok(None)
+            }
+            fn write(&self, _: &str, _: &str) -> Result<(), String> {
+                self.blocked
+                    .set(lexique_storage::set_ai_providers(&self.connection, &self.added).is_err());
+                Ok(())
+            }
+            fn clear(&self, _: &str) -> Result<(), String> {
+                unreachable!()
+            }
+        }
+        let path =
+            std::env::temp_dir().join(format!("lexique-ai-save-{}.sqlite", std::process::id()));
+        assert!(!path.exists());
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        seed_two_profiles(&connection);
+        let previous = lexique_storage::ai_providers(&connection).unwrap();
+        let mut added = previous.clone();
+        let mut third = added.profiles[1].clone();
+        third.id = "third".into();
+        added.profiles.push(third);
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let store = ConcurrentStore {
+            connection: other,
+            added,
+            blocked: std::cell::Cell::new(false),
+        };
+        update_ai_provider_settings_impl(
+            &connection,
+            &store,
+            Some(&previous),
+            Some(&AiProviderKeyReplacement {
+                profile_id: "second".into(),
+                key: "replacement-key".into(),
+            }),
+        )
+        .unwrap();
+        let blocked = store.blocked.get();
+        let saved = lexique_storage::ai_providers(&connection).unwrap();
+        lexique_storage::set_ai_providers(&store.connection, &store.added).unwrap();
+        let after = lexique_storage::ai_providers(&connection).unwrap();
+        let added = store.added.clone();
+        drop(store);
+        connection.close().unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(
+            blocked,
+            "a concurrent profile addition must not be silently overwritten"
+        );
+        assert_eq!(saved, previous);
+        assert_eq!(after, added);
+    }
+
+    #[test]
+    fn saving_profiles_allows_edits_additions_and_key_replacement() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        seed_two_profiles(&connection);
+        let store = MapStore::with_entries(&[("ai_provider:second", "saved-key")], None);
+        let mut updated = lexique_storage::ai_providers(&connection).unwrap();
+        updated.profiles[0].name = "Renamed".into();
+        let mut added = updated.profiles[1].clone();
+        added.id = "third".into();
+        updated.profiles.push(added);
+        update_ai_provider_settings_impl(
+            &connection,
+            &store,
+            Some(&updated),
+            Some(&AiProviderKeyReplacement {
+                profile_id: "third".into(),
+                key: "new-key".into(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(lexique_storage::ai_providers(&connection).unwrap(), updated);
+        assert_eq!(
+            store.get("ai_provider:second").as_deref(),
+            Some("saved-key")
+        );
+        assert_eq!(store.get("ai_provider:third").as_deref(), Some("new-key"));
+        update_ai_provider_settings_impl(
+            &connection,
+            &store,
+            None,
+            Some(&AiProviderKeyReplacement {
+                profile_id: "second".into(),
+                key: "updated-key".into(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            store.get("ai_provider:second").as_deref(),
+            Some("updated-key")
+        );
+    }
+
+    #[test]
+    fn deleting_missing_profile_clears_orphaned_keys_and_can_retry() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        lexique_storage::set_ai_providers(
+            &connection,
+            &lexique_storage::AiProviderConfig::default(),
+        )
+        .unwrap();
+        let maintenance = MaintenanceCoordinator::default();
+        let mut store = MapStore::with_entries(
+            &[
+                ("ai_provider:default-openai", "orphaned-primary"),
+                ("openai_compatible", "orphaned-legacy"),
+            ],
+            Some("ai_provider:default-openai"),
+        );
+        assert!(
+            delete_ai_provider_profile_impl(&connection, &store, &maintenance, "default-openai")
+                .is_err()
+        );
+        assert_eq!(
+            store.get("ai_provider:default-openai").as_deref(),
+            Some("orphaned-primary")
+        );
+        store.fail_clear_slot = Some("openai_compatible");
+        assert!(
+            delete_ai_provider_profile_impl(&connection, &store, &maintenance, "default-openai")
+                .is_err()
+        );
+        assert!(store.get("ai_provider:default-openai").is_none());
+        assert_eq!(
+            store.get("openai_compatible").as_deref(),
+            Some("orphaned-legacy")
+        );
+        store.fail_clear_slot = None;
+        for _ in 0..2 {
+            let result = delete_ai_provider_profile_impl(
+                &connection,
+                &store,
+                &maintenance,
+                "default-openai",
+            )
+            .unwrap();
+            assert!(result.profiles.is_empty());
+            assert!(store.get("ai_provider:default-openai").is_none());
+            assert!(store.get("openai_compatible").is_none());
+        }
     }
 
     #[test]

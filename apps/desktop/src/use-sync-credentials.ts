@@ -9,7 +9,7 @@ export type PendingCredentialSwitch =
   | { readonly kind: 'reset' };
 
 function needsInitialConfiguration(view: SyncController['view']): boolean {
-  if (!view) return false;
+  if (!view || view.cleanup_pending) return false;
   if (view.state === 'configuration_needed') return true;
   return !view.default_client_available && view.client_mode !== 'byo' && !isSyncConnected(view);
 }
@@ -75,7 +75,7 @@ function useCredentialActions({ sync, clientId, clientSecret, activeSession, app
   readonly setters: CredentialSetters;
 }) {
   const startLogin = useCallback(async () => {
-    if (!sync.view || sync.busy) return;
+    if (!sync.view || sync.busy || sync.view.cleanup_pending) return;
     const resolution = resolveLoginMode(sync.view, { clientId, clientSecret });
     if (resolution.kind === 'invalid_draft' || resolution.kind === 'configuration_required') {
       setters.setAdvancedOpen(true); setters.setSecretVisible(false);
@@ -95,7 +95,7 @@ function useCredentialActions({ sync, clientId, clientSecret, activeSession, app
   }, [sync, clientId, clientSecret, activeSession, applyClient, setters]);
 
   const requestSave = useCallback(async (loginAfter: boolean) => {
-    if (!sync.view || sync.busy) return;
+    if (!sync.view || sync.busy || sync.view.cleanup_pending) return;
     const checked = validateCredentialDraft({ clientId, clientSecret });
     if (!checked.ok) { setters.setSecretVisible(false); setters.setDraftError(checked.error); return; }
     if (activeSession) {
@@ -107,7 +107,7 @@ function useCredentialActions({ sync, clientId, clientSecret, activeSession, app
   }, [sync.view, sync.busy, clientId, clientSecret, activeSession, applyClient, setters]);
 
   const requestReset = useCallback(async () => {
-    if (!sync.view || sync.busy) return;
+    if (!sync.view || sync.busy || sync.view.cleanup_pending) return;
     if (activeSession) { setters.setSecretVisible(false); setters.setPendingSwitch({ kind: 'reset' }); return; }
     await applyClient(null, null, false);
   }, [sync.view, sync.busy, activeSession, applyClient, setters]);
@@ -133,12 +133,12 @@ export function useSyncCredentials({ sync, visible }: { readonly sync: SyncContr
   const actions = useCredentialActions({ sync, clientId, clientSecret, activeSession, applyClient, setters });
 
   const confirmSwitch = useCallback(async () => {
-    if (!pendingSwitch || sync.busy) return;
+    if (!pendingSwitch || sync.busy || sync.view?.cleanup_pending) return;
     const target = pendingSwitch;
     setPendingSwitch(null);
     if (target.kind === 'reset') await applyClient(null, null, false);
     else await applyClient(target.clientId, target.clientSecret, target.loginAfter);
-  }, [pendingSwitch, sync.busy, applyClient]);
+  }, [pendingSwitch, sync.busy, sync.view?.cleanup_pending, applyClient]);
 
   return {
     clientId, clientSecret, secretVisible, advancedOpen, draftError, pendingSwitch, activeSession,

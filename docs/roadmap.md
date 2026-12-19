@@ -98,6 +98,8 @@ Q1–Q10、[正式规格](issue-24-spec.md)及[十子票依赖图](issue-24-tick
 M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验收记录](evidence/issue-238/multidevice-2026-12-11.md)。
 完整音频、其他平台、干净机器与正式发行继续按各自门槛验收；本次反馈不改变已公开版本的功能范围。
 
+2026-12-18：当前工作区补齐 Google Drive 断开失败的持久暂停与显式重试清理。标记写入本机元数据，清理失败保留绑定并阻止自动／手动同步和新授权；重启与整包恢复保持暂停，清理成功后重新登录恢复。此修复属于现有 M4-S3 恢复流程，不新增里程碑、schema 或云端协议；验证及平台限制见[待清理回归](verification.md#google-drive-待清理暂停与显式重试2026-12-18)，不替代已有测试包的实机验收。
+
 2026-12-01：Pico FP32 原始孤立词仍读错，Mini 读音正确但女声普遍存在语调上扬（Chloe 略轻、Camille／Manon 始终上扬且与句号无关）；用户决定暂不替换语音模型、暂不混用 KittenTTS 与 Supertonic 3，仅保留本分支验证结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 
 2026-12-12：查词与变位近似匹配及查词页最近查询记录的五张垂直切片已在集成分支实现（[#248](https://github.com/zardonc/lexique/issues/248)、[#249](https://github.com/zardonc/lexique/issues/249)–[#253](https://github.com/zardonc/lexique/issues/253)）。Windows x64 当前源码便携包验证四类词典、格式 6 变位、最多 10 条历史及原生重启；真实 Larousse／Robert MDX 的冷／热 IPC 延迟满足 1,500／250 ms 预算，学习快照、整包恢复和同步检查点替换保持本机历史与标准词头身份。既有 M0–M6 范围与公开预发行内容保持；其他平台和正式发行门槛继续单独验收。详见[近似匹配与最近记录规格](approximate-lookup-recent-history-spec.md)、[分片实施计划](approximate-lookup-recent-history-plan.md)与[Windows 验收证据](evidence/issue-253/README.md)。

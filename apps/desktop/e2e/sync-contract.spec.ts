@@ -15,6 +15,9 @@ test('sync IPC rejects ambiguous resolutions and accepts stable branch selection
 test('sync status rejects unknown states and fields', () => {
   expect(syncViewSchema.safeParse({ state: 'pretend_success' }).success).toBe(false);
   expect(syncViewSchema.safeParse(syncView).success).toBe(true);
+  expect(syncViewSchema.safeParse({ ...syncView, cleanup_pending: true }).success).toBe(true);
+  expect(syncViewSchema.safeParse({ ...syncView, cleanup_pending: 'true' }).success).toBe(false);
+  expect(syncViewSchema.safeParse({ ...syncView, cleanup_pending: undefined }).success).toBe(false);
   expect(syncViewSchema.safeParse({ ...syncView, token: 'unexpected-field' }).success).toBe(false);
   expect(syncViewSchema.safeParse({ ...syncView, interval_minutes: 60 }).success).toBe(false);
 });

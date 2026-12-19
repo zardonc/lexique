@@ -4,7 +4,15 @@ import { useToast } from './components/ui/toast';
 import { Cloud } from 'lucide-react';
 import type { Locale } from './content';
 import type { SyncController } from './use-sync';
-import { syncMessages } from './sync-content';
+import { syncMessages, type SyncText } from './sync-content';
+
+function sidebarLabel(view: SyncController['view'], hasError: boolean, text: SyncText): string {
+  if (!view) return text.states.unavailable;
+  if (view.cleanup_pending) return text.cleanupPaused;
+  const state = hasError && view.state !== 'disconnected' ? text.states.unavailable : text.states[view.state];
+  if (view.conflicts) return `${text.conflicts} · ${view.conflicts}`;
+  return view.state === 'pending_upload' ? `${state} · ${view.pending}` : state;
+}
 
 export function SyncSidebar({ sync, locale, localeReady, disabled, onSettings, onConflicts }: {
   readonly sync: SyncController; readonly locale: Locale; readonly localeReady: boolean; readonly disabled?: boolean; readonly onSettings: () => void; readonly onConflicts: () => void;
@@ -17,9 +25,9 @@ export function SyncSidebar({ sync, locale, localeReady, disabled, onSettings, o
       notify(text.replicaHint);
     }
   }, [view, text.replicaHint, localeReady, notify]);
-  const state = view && !sync.error ? text.states[view.state] : text.states.unavailable;
-  const label = view?.conflicts ? `${text.conflicts} · ${view.conflicts}` : view?.state === 'pending_upload' ? `${state} · ${view.pending}` : state;
+  const label = sidebarLabel(view, Boolean(sync.error), text);
   function activate() {
+    if (view?.cleanup_pending) { onSettings(); return; }
     if (view?.conflicts) { onConflicts(); return; }
     if (view?.folder_id && ['synced', 'pending_upload', 'offline', 'syncing'].includes(view.state) && !sync.error) void sync.run({ action: 'manual' });
     else onSettings();

@@ -526,6 +526,7 @@ pub(crate) fn prepare_normal(
     lexique_storage::preserve_ocr_preferences(&old, &target).map_err(|error| error.to_string())?;
     lexique_storage::preserve_dictionary_recent_lookups(&old, &target)
         .map_err(|error| error.to_string())?;
+    crate::sync_runtime::preserve_cleanup_pending(&old, &target)?;
     old.close().map_err(|(_, error)| error.to_string())?;
     target.close().map_err(|(_, error)| error.to_string())?;
     observe("closing")?;

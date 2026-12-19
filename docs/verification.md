@@ -1,5 +1,68 @@
 # 骨架验证记录
 
+## 凭据清理修复再次审查（2026-12-18）
+
+Windows x64，审查基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。规范与需求分别审查本轮凭据清理、暂停和恢复差异；保留其他 OCR 工作区改动。
+清理错误链保留本地失败原因及可选的远端撤销失败，公开显示与调试文本继续脱敏；OAuth 配置不可用时的备用清理分支复用同一脱敏错误类型，保留原有配置失败状态；共享 AI 整份保存使用立即事务保护配置检查与更新，防止覆盖并发新增 Profile；Windows 在正常或缺失的凭据文件中清理不存在的槽不创建或重写文件，损坏文件仍按既有规则备份并重建。持久暂停、显式重试、整包恢复标记保留及远端撤销单独失败的行为保持。
+
+| 检查 | 结果 |
+| --- | --- |
+| 清理错误原因、并发 Profile 保存、不存在的凭据槽及备用清理错误脱敏回归（修复前） | 四项分别复现失败 |
+| 原生 OAuth／同步／AI／Windows DPAPI／整包恢复定向回归 | 103 项通过、1 项忽略：分别为 48／38／10／6／1 项通过；包含不存在槽、损坏文件恢复及备用清理错误脱敏 |
+| 全部同步界面 Playwright | 91 项通过 |
+| 格式、workspace 编译、lint、typecheck、build、文档链接与差异检查 | 通过；最后一次备用清理修正后再次检查 Rust 格式与 workspace 编译 |
+
+证据保留在 `target/sync-cleanup-review/`；原生测试预编译独立于硬 60 秒执行限时。
+共享 crates 未改动，沿用下节已通过的 429 项共享后端验证。真实 Google 撤销、Windows 系统清理失败及 macOS Keychain 实机仍未执行。
+
+## Google Drive 待清理暂停与显式重试（2026-12-18）
+
+本机 Windows x64 未提交工作区，基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。
+断开前提交本机 `sync-disconnect-pending` 标记；清理失败保留账号、目录绑定和缓存，并阻止自动／手动同步、授权、凭据切换和远端数据集操作／修复。标记在重启与整包恢复后保留，不进入学习快照或云端载荷。清理成功后事务删除连接状态与标记；提交失败可幂等重试，仅远端撤销失败时仍完成本地断开并显示错误。
+设置页与侧栏通过严格 `cleanup_pending` 字段显示暂停，提供“重试清理”；“重新加载”仅刷新状态，成功后须重新登录。
+
+| 检查 | 结果 |
+| --- | --- |
+| 新增持久清理标记回归（修复前） | 已复现：状态响应缺少 `cleanup_pending`，1 项失败 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过 |
+| `cargo test --locked --release -p lexique-desktop --lib --no-run` | 预编译通过 |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 37 项通过，覆盖文件重开、暂停准入、清理重试及事务提交失败 |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 48 项通过、1 项忽略 |
+| `node scripts/test-rust.mjs --desktop-lib ai_provider_commands:: --test-threads=1` | 9 项通过 |
+| `node scripts/test-rust.mjs --desktop-lib restore_tests::preparation_preserves_b_and_ordinary_startup_installs_verified_a --exact --test-threads=1` | 1 项通过，验证整包恢复保留标记与学习数据 |
+| Playwright 首条暂停／失败／重试回归 | 1 项通过，随后执行全部同步界面用例 |
+| `pnpm --filter @lexique/desktop test:e2e`（全部 `sync-*.spec.ts`） | 90 项通过；补充远端撤销提示后，对 `sync-cleanup`／`sync-sidebar`／`sync-contract` 复验 14 项通过 |
+| `cargo fmt --all --check`、`cargo check --locked --workspace`、`git diff --check` | 通过 |
+| `pnpm rust:test:build`、`pnpm test:rust` | 预编译及共享后端 429 项通过，保持既有 60 秒硬限；先前一轮超时记录保留于下节 |
+| `pnpm test:docs` | 通过 |
+
+本轮日志保留在 `target/sync-cleanup-pending/`，先预编译再按既有硬 60 秒限时执行 Rust 测试。
+原生回归使用真实 SQLite（含文件重开与延迟外键提交失败）及注入的凭据失败；Playwright 使用原生 IPC 夹具。
+忽略项 `compiled_default_resolves_without_runtime_configuration` 需要私有编译期 OAuth 配置。
+尚未实测真实 Google 撤销、Windows DPAPI 系统清理异常或 macOS Keychain；此修复不扩展已发布版本或平台验收结论。
+
+## 配置删除与凭据清理失败回归
+
+本机 Windows x64 未提交工作区，基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。
+共享 AI 配置的整份保存先检查已有 Profile 是否被遗漏，拒绝隐式删除且不写入替换密钥；
+显式删除继续复用 SQLite 事务，并在 Profile 已不存在时清理主槽与默认迁移 Profile 的旧槽，
+清理失败可再次重试。Google Drive 仅在本地 OAuth 凭据清理成功后删除账号、绑定和清单；
+本地清理失败保留绑定并返回错误，远端撤销失败但本地清理成功时仍完成本地断开。
+
+| 检查 | 结果 |
+| --- | --- |
+| `cargo fmt --all --check`、`git diff --check` | 通过 |
+| `cargo check --locked --workspace`、`pnpm test:docs` | 通过；文档检查覆盖 663 文档、5,048 本地链接 |
+| `pnpm rust:test:build`、`cargo test --locked --release -p lexique-desktop --lib --no-run` | 通过 |
+| `node scripts/test-rust.mjs --desktop-lib ai_provider_commands:: --test-threads=1` | 9 项通过 |
+| `node scripts/test-rust.mjs --desktop-lib google_drive:: --test-threads=1` | 48 项通过、1 项忽略 |
+| `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1` | 34 项通过 |
+| `pnpm test:rust` | 触发既有 60 秒硬超时，未取得全量通过结果；日志未见断言失败 |
+
+日志保留在 `target/credential-delete-fix/`。忽略项
+`compiled_default_resolves_without_runtime_configuration` 需要私有编译期 OAuth 配置。
+本轮使用真实 SQLite、原生 Rust 测试和注入的凭据存储失败，未实测 Windows DPAPI／macOS Keychain 的系统异常或真实 Google 授权。
+
 ## OCR 错误分类、设置同步与降级边界验证（2026-12-18）
 
 本机工作区，基线 `4e364b4cd5cf84b267d9f964d6b85afae76a6590`，Windows x64。

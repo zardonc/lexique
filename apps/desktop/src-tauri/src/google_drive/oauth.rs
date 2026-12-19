@@ -313,11 +313,14 @@ impl OAuth {
         let cleared = self
             .credentials
             .clear(SLOT)
-            .map_err(|_| DriveError::CredentialUnavailable);
+            .map_err(super::CredentialStoreError::from);
         *tokens = None;
         match (result, cleared) {
-            (Err(error), Err(_)) => Err(DriveError::DisconnectCleanup(Box::new(error))),
-            (Err(error), _) | (_, Err(error)) => Err(error),
+            (result, Err(cleanup)) => Err(DriveError::DisconnectCleanup {
+                cause: result.err().map(Box::new),
+                cleanup,
+            }),
+            (Err(error), Ok(())) => Err(error),
             _ => Ok(()),
         }
     }

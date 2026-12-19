@@ -261,6 +261,12 @@ fn preparation_preserves_b_and_ordinary_startup_installs_verified_a() {
         .unwrap()
         .record;
     storage::delete_grammar(&connection, deleted.id, deleted.revision).unwrap();
+    connection
+        .execute(
+            "INSERT INTO app_metadata(key,value) VALUES('sync-disconnect-pending','true')",
+            [],
+        )
+        .unwrap();
     connection.close().unwrap();
 
     let prepared = crate::restore::prepare_normal(
@@ -284,6 +290,16 @@ fn preparation_preserves_b_and_ordinary_startup_installs_verified_a() {
         outcome.state,
         crate::restore::StartupPhase::CleanupRequired,
         "{outcome:?}"
+    );
+    assert!(
+        Connection::open(&fixture.database.0)
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_metadata WHERE key='sync-disconnect-pending')",
+                [],
+                |r| r.get::<_, bool>(0),
+            )
+            .unwrap()
     );
     let restored =
         storage::get(&Connection::open(&fixture.database.0).unwrap(), original.id).unwrap();

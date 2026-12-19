@@ -96,6 +96,8 @@ Tauri 2 / TypeScript / Rust / SQLite 为已接受的暂定方案 A。这里选�
 
 2026-12-15 集成分支已完成多引擎 OCR 流水线与共享 LLM 提供商改造（[#261](https://github.com/zardonc/lexique/issues/261)、#262–#271）：在统一 Rust `OcrManager` 下接入优化版常驻 Web Worker（Windows 默认，Rust 预处理 + 随包 `fra + eng`）、macOS Apple Vision（代码已接入纯 Rust `objc2-vision`）、本地 ONNX（`ort` 动态加载 + RapidOCR／PaddleOCR `latin`／`ch` 按需下载或本地 ZIP 导入）、腾讯云 OCR（原生 TC3 v3）与 AI 视觉识别（4 项纯文本／Markdown／LaTeX／表格独立预设下拉 + SSE 流式 + 64×32 视觉测试），并在翻译页提供会话内跨截图保持、但不改写全局默认（且在设置页修改默认时自动同步）的快捷引擎一键重识别与默认关闭的单向离线降级；同时将 OpenAI 兼容配置抽离为独立的多 Profile 共享 `ai-providers` 并在首次读取时无损迁移旧翻译配置。`ai-providers` 与 `ocr-preferences` 保持本机隔离（不进入学习快照与云同步，整库恢复与检查点替换保留目标设备配置，schema 24 不变；回退旧版二进制前需从 `translation-preferences` 剥离 `profile_id`/`model_override` 或清空该键）。此变化尚未发布；自动化单元／回环／DPAPI／Playwright E2E 与 Windows x64 编译已通过，Windows 交互式便携包实机、云端／AI 实网烟测、真实 ONNX 权重推理与 macOS 实机验收仍按 [#271 证据](evidence/issue-271/README.md) 保留为独立门槛。设计见 [ADR 0015](adr/0015-unified-ocr-pipeline-and-shared-llm-provider.md) 与[规格](ocr-llm-redesign-spec.md)。
 
+2026-12-18 Google Drive 断开恢复：本地凭据清理失败时保留绑定并持久暂停同步，重启或整包恢复后仍等待用户点击“重试清理”。成功后完成断开，重新登录才恢复同步；仅远端撤销失败时完成本地断开并提示错误。本地学习与已有云端文件保持，暂停期间关闭登录、凭据切换和云端数据集操作入口。当前工作区实现与验证见[待清理回归](verification.md#google-drive-待清理暂停与显式重试2026-12-18)及[v1 规格](google-drive-sync-v1-spec.md#62-桌面界面入口)，已有发布和实机验收范围保持。
+
 ## v0.1.0-beta.1 发布准备
 
 发布准备与取词修复已合入 main，不包含 Google Drive 同步分支。Windows x64 便携 Lite／Full、macOS arm64／x64 未签名 Lite／Full DMG 和各平台独立语音 ZIP 已公开预发行。Windows 程序已人工验收，macOS 原生构建与法语 CPU 合成通过 CI，仍需 Mac GUI 和设备验收。Lite 只省略离线语音资源，词典、变位、词频和 OCR 与 Full 相同。固定 `speech-assets-v1` 的 ZIP 保持不可变；应用安装前验证构建固定的 SHA-256，不改写只读应用包。发布工作流仅手动触发，新增 Release 保持 Draft + Pre-release，已有 Release 只补充缺少的资产。详见[发布计划](release-prep-v0.1.0-beta.1.md)。
