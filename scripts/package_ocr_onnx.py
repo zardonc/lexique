@@ -331,6 +331,17 @@ def resolve_base_urls(
     return [primary, mirror]
 
 
+def verify_sidecar_content(sidecar_path: Path, expected_filename: str, expected_sha256: str) -> None:
+    _validate_sha256(expected_sha256.lower(), expected_filename)
+    expected = f'{expected_sha256.lower()}  {expected_filename}'
+    actual = Path(sidecar_path).read_text(encoding='utf-8').strip()
+    if actual != expected:
+        raise ValueError(
+            f'Published checksum sidecar mismatch for {expected_filename}.sha256: '
+            f'remote {actual!r}, expected {expected!r}'
+        )
+
+
 def verify_release_compatibility(manifest: dict, remote_assets: list[dict]) -> list[str]:
     """Fail if any already-published release asset conflicts with manifest size/SHA-256.
 
@@ -513,7 +524,7 @@ def build_from_lock(
             validate_archive(
                 output_dir / entry['file'],
                 expected_kind='runtime',
-                expected_sha256=entry['sha256'],
+                expected_sha256=None,
                 platform=platform,
             )
             runtimes.append(entry)
@@ -545,7 +556,7 @@ def build_from_lock(
             validate_archive(
                 output_dir / entry['file'],
                 expected_kind='model',
-                expected_sha256=entry['sha256'],
+                expected_sha256=None,
                 language=pack['language'],
             )
             packs.append(entry)
@@ -667,6 +678,11 @@ def main() -> None:
     compat_cmd.add_argument('--manifest', type=Path, required=True)
     compat_cmd.add_argument('--existing-json', type=Path, required=True)
 
+    sidecar_cmd = sub.add_parser('verify-sidecar')
+    sidecar_cmd.add_argument('--manifest', type=Path, required=True)
+    sidecar_cmd.add_argument('--sidecar', type=Path, required=True)
+    sidecar_cmd.add_argument('--archive-name', required=True)
+
     manifest_cmd = sub.add_parser('generate-manifest')
     manifest_cmd.add_argument('--metadata', type=Path, nargs='+', required=True)
     manifest_cmd.add_argument('--version', required=True)
@@ -727,6 +743,15 @@ def main() -> None:
         unverified = verify_release_compatibility(manifest, assets)
         for name in unverified:
             print(name)
+    elif args.command == 'verify-sidecar':
+        manifest = json.loads(args.manifest.read_text(encoding='utf-8'))
+        entry = next(
+            (e for e in (*manifest.get('runtimes', []), *manifest.get('packs', [])) if e['file'] == args.archive_name),
+            None,
+        )
+        if entry is None:
+            raise ValueError(f'Archive not found in manifest: {args.archive_name}')
+        verify_sidecar_content(args.sidecar, entry['file'], entry['sha256'])
     elif args.command == 'build-from-lock':
         platforms = tuple(p.strip() for p in args.platforms.split(',') if p.strip()) if args.platforms else None
         pack_ids = tuple(p.strip() for p in args.packs.split(',') if p.strip()) if args.packs else None

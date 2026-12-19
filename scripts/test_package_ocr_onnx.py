@@ -27,6 +27,7 @@ from package_ocr_onnx import (
     validate_archive,
     validate_manifest,
     verify_release_compatibility,
+    verify_sidecar_content,
 )
 
 
@@ -564,10 +565,27 @@ class OcrOnnxPackagingTests(unittest.TestCase):
         ])
         self.assertEqual(unverified, ['Lexique-ocr-runtime-windows-x64-v1.23.2.zip'])
 
+    def test_verify_sidecar_content_detects_mismatched_checksum_or_filename(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sidecar = Path(temp) / 'Lexique-ocr-runtime-windows-x64-v1.23.2.zip.sha256'
+            sha = 'a' * 64
+            name = 'Lexique-ocr-runtime-windows-x64-v1.23.2.zip'
+            sidecar.write_text(f'{sha}  {name}\n', encoding='utf-8')
+            verify_sidecar_content(sidecar, name, sha)
+
+            sidecar.write_text(f'{"b" * 64}  {name}\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'sidecar mismatch'):
+                verify_sidecar_content(sidecar, name, sha)
+
+            sidecar.write_text(f'{sha}  wrong.zip\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'sidecar mismatch'):
+                verify_sidecar_content(sidecar, name, sha)
+
     def test_ocr_assets_workflow_has_only_manual_trigger(self):
         workflow = (REPO_ROOT / '.github' / 'workflows' / 'ocr-assets.yml').read_text(encoding='utf-8')
         triggers = workflow.split('on:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['workflow_dispatch'])
+        self.assertIn('[ "$RELEASE_TAG" != "ocr-onnx-v1" ]', workflow)
 
 
 if __name__ == '__main__':

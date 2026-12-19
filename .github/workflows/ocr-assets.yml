@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Immutable OCR assets release tag (e.g. ocr-onnx-v1)
+        description: Immutable OCR assets release tag (must match client default_manifest_urls; currently ocr-onnx-v1)
         required: true
         default: ocr-onnx-v1
       huggingface_base_url:
@@ -47,8 +47,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if ! [[ "$RELEASE_TAG" =~ ^ocr-onnx-v[0-9]+(\.[0-9]+)*$ ]]; then
-            echo "Invalid OCR asset release tag: $RELEASE_TAG" >&2
+          if [ "$RELEASE_TAG" != "ocr-onnx-v1" ]; then
+            echo "Unsupported OCR asset release tag: $RELEASE_TAG (current clients only read ocr-onnx-v1/manifest.json; update model_manager.rs before bumping the tag)" >&2
             exit 1
           fi
       - name: Run ONNX packaging unit tests
@@ -136,12 +136,13 @@ jobs:
             fi
             "${cmd[@]}" "${archives[@]}" "$manifest"
           else
+            verify_dir="$(mktemp -d)"
+            trap 'rm -f "$assets_json"; rm -rf "$verify_dir"' EXIT
+
             unverified="$(python -B -X utf8 scripts/package_ocr_onnx.py verify-release-compat \
               --manifest "$manifest" \
               --existing-json "$assets_json")"
             if [ -n "$unverified" ]; then
-              verify_dir="$(mktemp -d)"
-              trap 'rm -f "$assets_json"; rm -rf "$verify_dir"' EXIT
               while IFS= read -r name; do
                 [ -z "$name" ] && continue
                 gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$verify_dir"
@@ -155,6 +156,18 @@ jobs:
             fi
 
             existing="$(python -B -X utf8 -c 'import json,sys; print("\n".join(a["name"] for a in json.load(open(sys.argv[1])).get("assets", [])))' "$assets_json")"
+            for sidecar in target/ocr-onnx-dist/*.zip.sha256; do
+              sidecar_name="$(basename "$sidecar")"
+              archive_name="${sidecar_name%.sha256}"
+              if printf '%s\n' "$existing" | grep -Fxq "$sidecar_name"; then
+                gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$sidecar_name" --dir "$verify_dir" --clobber
+                python -B -X utf8 scripts/package_ocr_onnx.py verify-sidecar \
+                  --manifest "$manifest" \
+                  --sidecar "$verify_dir/$sidecar_name" \
+                  --archive-name "$archive_name"
+              fi
+            done
+
             missing=()
             for file in "${archives[@]}"; do
               name="$(basename "$file")"

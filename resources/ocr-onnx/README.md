@@ -40,10 +40,10 @@
 
 ## 分发托管与镜像策略（`ocr-onnx-v1`）
 
-- **默认主源（独立不可变 GitHub Release tag）**：`https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1/`，与客户端默认清单地址（`manifest.json`）一致，独立于 `speech-assets-v1` 与应用版本 Release。
-- **第二镜像（HuggingFace 源，状态：Pending）**：HuggingFace 镜像仓库尚未创建，`LEXIQUE_OCR_HF_MIRROR_URL` 当前留空，默认仅使用 GitHub Release 链接。后续创建仓库并上传同名 ZIP 后，可通过手动工作流 [ocr-assets.yml](../../.github/workflows/ocr-assets.yml) 的 `huggingface_base_url` 输入、仓库变量 `LEXIQUE_OCR_HF_MIRROR_URL` 或 CLI `--mirror-url` 接入（例如 `https://huggingface.co/<owner>/<repo>/resolve/main/ocr-onnx-v1`）；GitHub Release 链接始终位于 `manifest.json` 的 `urls[0]` 优先使用。
+- **默认主源（独立不可变 GitHub Release tag `ocr-onnx-v1`）**：`https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1/`，与客户端默认清单地址（`manifest.json`）严格绑定，独立于 `speech-assets-v1` 与应用版本 Release。工作流仅允许发布 `ocr-onnx-v1`；后续若需升级至 `ocr-onnx-v2`，须先同步更新客户端 `apps/desktop/src-tauri/src/ocr/model_manager.rs` 中的 `default_manifest_urls()`。
+- **备用源（清单与压缩包镜像，状态：Pending）**：本次发行仅使用 GitHub Release 单一源，备用清单地址与 HuggingFace 压缩包镜像仓库均暂未创建并留空待后续补充。后续创建镜像并上传同名资产后，可通过手动工作流 [ocr-assets.yml](../../.github/workflows/ocr-assets.yml) 的 `huggingface_base_url` 输入、仓库变量 `LEXIQUE_OCR_HF_MIRROR_URL` 或 CLI `--mirror-url` 接入压缩包镜像（例如 `https://huggingface.co/<owner>/<repo>/resolve/main/ocr-onnx-v1`），并通过 `LEXIQUE_OCR_MANIFEST_URLS`（或客户端代码更新）补充备用清单地址；GitHub Release 链接始终位于 `manifest.json` 的 `urls[0]` 优先使用。
 - **缺失回退单一源**：当未配置镜像地址，或探测（`HEAD`，必要时回退 `Range: bytes=0-0`）发现任一资产在镜像上缺失/不可达时，告警并记录具体 HTTP 状态码或异常原因，仅写入 GitHub Release 单一源到 `manifest.json`，避免分发失效链接。
-- **发布产物与不可变校验**：3 个平台运行库 ZIP（macOS `libonnxruntime.dylib` 固定写入 `0o755` 可执行权限位）+ 4 个跨平台模型包 ZIP（共 7 个 ZIP 及对应 `.sha256`）+ `manifest.json`。扩展已有 Release 时会先运行 `verify-release-compat` 校验线上已有资产的 `size` 与 SHA-256 与新清单一致（若远端缺少 `digest` 则下载远端包核验），冲突即中止，绝不覆盖旧 ZIP 或写入失配清单。
+- **发布产物与不可变校验**：3 个平台运行库 ZIP（macOS `libonnxruntime.dylib` 固定写入 `0o755` 可执行权限位）+ 4 个跨平台模型包 ZIP（共 7 个 ZIP 及对应 `.sha256`）+ `manifest.json`。扩展已有 Release 时会先运行 `verify-release-compat` 校验线上已有资产的 `size` 与 SHA-256（远端缺 `digest` 时下载远端 ZIP 核验），并下载已有 `*.zip.sha256` 运行 `verify-sidecar` 核对校验文件内容，任一冲突即中止，绝不覆盖旧 ZIP 或保留失配校验文件。
 
 本地按锁文件复现构建（示例，不配置镜像则自动使用 GitHub 单一源）：
 

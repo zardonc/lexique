@@ -58,7 +58,7 @@ Windows 的选择获取、快捷键和区域截屏通过桌面平台边界接入
 
 - **优化版 Web Worker（`web_worker`，Windows 默认／macOS 离线兜底）**：Rust 预处理（小图 2× 放大、20 px 留白、暗色自动反色、灰度／可选二值化）+ 常驻懒加载 Tesseract.js 7.0.0 Worker + 随包 `fra`／`eng` + PSM 6／7，切换 30 秒后卸载、空闲默认 10 分钟释放。
 - **Apple Vision（`apple_vision`，macOS 默认）**：纯 Rust `objc2-vision` 调用 `VNRecognizeTextRequest`（macOS 12 优先语种、macOS 13+ 自动语种检测），缺少屏幕录制权限时返回 `permission_denied` 并提供直达系统隐私设置引导（实机待 macOS 设备验收）。
-- **本地 ONNX（`onnx_local`，可选离线）**：通过 `ort` 动态加载 `Lexique-data/resources/ocr/runtime/<ver>/` 中的 `onnxruntime` CPU 动态库，纯 Rust DBNet／可选 `cls`／CRNN CTC 支持 RapidOCR（轻量 `mobile`）与 PaddleOCR（高精度 `server`）的 `latin`（法语重音主力）与 `ch`（中英）模型包；零启动静默联网，仅在用户主动操作时拉取 `manifest.json`（ETag 缓存、主／镜像回退、HTTP `Range` 断点续传）或经原生选择器导入本地 ZIP，完整 SHA-256 与路径安全校验后原子切换版本。
+- **本地 ONNX（`onnx_local`，可选离线）**：通过 `ort` 动态加载 `Lexique-data/resources/ocr/runtime/<ver>/` 中的 `onnxruntime` CPU 动态库，纯 Rust DBNet／可选 `cls`／CRNN CTC 支持 RapidOCR（轻量 `mobile`）与 PaddleOCR（高精度 `server`）的 `latin`（法语重音主力）与 `ch`（中英）模型包；零启动静默联网，仅在用户主动操作时拉取 `manifest.json`（ETag 缓存、HTTP `Range` 断点续传；`ocr-onnx-v1` 当前默认仅使用 GitHub Release 单一源，备用清单／压缩包镜像留空待后续补充，客户端已支持多源回退）或经原生选择器导入本地 ZIP，完整 SHA-256 与路径安全校验后原子切换版本。
 - **腾讯云 OCR（`tencent_cloud`）**：纯 Rust TC3-HMAC-SHA256 v3 签名调用 `GeneralBasicOCR`／`GeneralAccurateOCR`，JPEG 有界压缩，凭据加密存 `tencent_ocr` 槽，设置页展示显式上传隐私声明与 64×32 `OK` 测试图校验。
 - **AI 视觉识别（`ai_vision`）**：经共享 `LlmProvider` 绑定「AI 与服务」中的命名 AI Provider Profile（支持视觉模型覆写），提供 4 项预设（纯文本 OCR 默认、结构化 Markdown、公式转 LaTeX、表格转 Markdown — 仅输出源码且自动跳过合并断行）+ 自定义 Prompt、默认开启 SSE 流式推送（5,000 字截断、`<think>` 剥离、编辑／取消即中止）与 64×32 `OK` 视觉能力测试。
 
