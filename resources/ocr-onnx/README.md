@@ -38,7 +38,23 @@
 
 完整下载 URL 与逐文件 SHA-256 见 [ocr-onnx-lock.json](ocr-onnx-lock.json)。
 
+## 分发托管与镜像策略（`ocr-onnx-v1`）
+
+- **主源（独立不可变 GitHub Release tag）**：`https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1/`，与客户端默认清单地址（`manifest.json`）一致，独立于 `speech-assets-v1` 与应用版本 Release。
+- **第二镜像（可选 HuggingFace 源，排在 GitHub 之后）**：通过手动工作流 [ocr-assets.yml](../../.github/workflows/ocr-assets.yml) 的 `huggingface_base_url` 输入、仓库变量 `LEXIQUE_OCR_HF_MIRROR_URL` 或 CLI `--mirror-url` 传入（例如 `https://huggingface.co/<owner>/<repo>/resolve/main/ocr-onnx-v1`）。GitHub Release 链接始终位于 `manifest.json` 的 `urls[0]` 优先使用。
+- **缺失回退单一源**：当未配置镜像地址，或探测（`HEAD`，必要时回退 `Range: bytes=0-0`）发现任一资产在镜像上缺失/不可达时，自动告警并仅写入 GitHub Release 单一源到 `manifest.json`，避免分发失效链接。
+- **发布产物**：3 个平台运行库 ZIP + 4 个跨平台模型包 ZIP（共 7 个 ZIP 及对应 `.sha256`）+ `manifest.json`。升级模型或运行库时保留旧 ZIP 不覆盖。
+
+本地按锁文件复现构建（示例，不配置镜像则自动使用单一源）：
+
+```sh
+python -B -X utf8 scripts/package_ocr_onnx.py build-from-lock \
+  --lockfile resources/ocr-onnx/ocr-onnx-lock.json \
+  --output target/ocr-onnx-dist \
+  --primary-base-url https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1
+```
+
 ## 当前验证状态与边界
 
-- 已完成：上游版本/提交固定、SHA-256 与体积登记、`ppocrv5_latin_dict.txt` 法语重音核验、MIT / Apache-2.0 完整许可文本归档，以及确定性 ZIP 打包与 `manifest.json` 校验脚本单测。
+- 已完成：上游版本/提交固定、SHA-256 与体积登记、`ppocrv5_latin_dict.txt` 法语重音核验、MIT / Apache-2.0 完整许可文本归档，确定性 ZIP 打包、单源／HuggingFace 镜像回退与 `manifest.json` 校验脚本及手动发布工作流（`ocr-assets.yml`）。
 - 应用内下载、断点续传和本地 ZIP 导入管理器（#269）及 `ort` 动态加载纯 Rust 推理引擎（#270）已实现；Windows/macOS 原生实机推理验收状态见 [#271 验证记录](../../docs/evidence/issue-271/README.md)。

@@ -1,0 +1,146 @@
+name: Manual ONNX OCR assets preparation
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Immutable OCR assets release tag (e.g. ocr-onnx-v1)
+        required: true
+        default: ocr-onnx-v1
+      huggingface_base_url:
+        description: Optional HTTPS HuggingFace mirror base URL (leave empty or unreachable to use single GitHub source)
+        type: string
+        default: ''
+      probe_mirror:
+        description: Verify every HuggingFace mirror file is reachable before adding it to manifest.json
+        type: boolean
+        default: true
+      manifest_version:
+        description: Version written to manifest.json
+        required: true
+        default: 1.0.0
+      publish_release:
+        description: Create or extend the GitHub Release for these OCR assets
+        type: boolean
+        default: false
+      create_draft:
+        description: Create a new release as Draft for manual review
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-ocr-assets
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.10'
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^ocr-onnx-v[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "Invalid OCR asset release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+      - name: Run ONNX packaging unit tests
+        run: python -B -X utf8 -m unittest discover -s scripts -p test_package_ocr_onnx.py -v
+      - name: Download, verify, package, and generate manifest
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          HF_MIRROR_URL: ${{ inputs.huggingface_base_url || vars.LEXIQUE_OCR_HF_MIRROR_URL }}
+          PROBE_MIRROR: ${{ inputs.probe_mirror }}
+          MANIFEST_VERSION: ${{ inputs.manifest_version }}
+        run: |
+          args=(
+            scripts/package_ocr_onnx.py build-from-lock
+            --lockfile resources/ocr-onnx/ocr-onnx-lock.json
+            --output target/ocr-onnx-dist
+            --licenses resources/ocr-onnx/licenses
+            --cache-dir target/ocr-onnx-cache
+            --primary-base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+            --manifest-version "$MANIFEST_VERSION"
+          )
+          if [ -n "$HF_MIRROR_URL" ]; then
+            args+=(--mirror-url "$HF_MIRROR_URL")
+          fi
+          if [ "$PROBE_MIRROR" != "true" ]; then
+            args+=(--no-probe-mirror)
+          fi
+          python -B -X utf8 "${args[@]}"
+          python -B -X utf8 scripts/package_ocr_onnx.py validate \
+            --lockfile resources/ocr-onnx/ocr-onnx-lock.json \
+            --manifest target/ocr-onnx-dist/manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocr-onnx-assets
+          path: |
+            target/ocr-onnx-dist/*.zip
+            target/ocr-onnx-dist/*.sha256
+            target/ocr-onnx-dist/manifest.json
+
+  publish:
+    needs: [build]
+    if: inputs.publish_release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ocr-onnx-assets
+          path: target/ocr-onnx-dist
+      - name: Create or extend immutable OCR assets release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CREATE_DRAFT: ${{ inputs.create_draft }}
+        run: |
+          set -euo pipefail
+          if existing="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>&1)"; then
+            release_exists=true
+          elif printf '%s' "$existing" | grep -qiE 'HTTP 404|release not found'; then
+            release_exists=false
+          else
+            printf '%s\n' "$existing" >&2
+            exit 1
+          fi
+
+          shopt -s nullglob
+          archives=(target/ocr-onnx-dist/*.zip target/ocr-onnx-dist/*.sha256)
+          manifest=target/ocr-onnx-dist/manifest.json
+          if [ "$release_exists" = "false" ]; then
+            cmd=(
+              gh release create "$RELEASE_TAG"
+              --repo "$GITHUB_REPOSITORY"
+              --target "$GITHUB_SHA"
+              --title "Lexique OCR ONNX Assets ($RELEASE_TAG)"
+              --notes-file resources/ocr-onnx/README.md
+            )
+            if [ "$CREATE_DRAFT" = "true" ]; then
+              cmd+=(--draft)
+            fi
+            "${cmd[@]}" "${archives[@]}" "$manifest"
+          else
+            missing=()
+            for file in "${archives[@]}"; do
+              name="$(basename "$file")"
+              if ! printf '%s\n' "$existing" | grep -Fxq "$name"; then
+                missing+=("$file")
+              fi
+            done
+            if [ "${#missing[@]}" -gt 0 ]; then
+              gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${missing[@]}"
+            fi
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "$manifest" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file resources/ocr-onnx/README.md
+          fi

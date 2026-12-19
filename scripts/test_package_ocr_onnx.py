@@ -1,17 +1,29 @@
 import hashlib
+import io
 import json
 from pathlib import Path
+import re
 import stat
+import subprocess
+import sys
+import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from package_ocr_onnx import (
+    DEFAULT_RELEASE_BASE_URL,
     REQUIRED_FRENCH_CHARS,
+    build_from_lock,
+    download_verified_file,
+    extract_member,
     generate_manifest,
     load_lockfile,
     package_model_pack,
     package_runtime,
+    probe_mirror_url,
+    resolve_base_urls,
     validate_archive,
     validate_manifest,
 )
@@ -199,16 +211,314 @@ class OcrOnnxPackagingTests(unittest.TestCase):
             self.assertEqual(loaded, manifest)
             validate_manifest(loaded)
 
-            # Mutating to HTTP URL or missing mirror must fail validation
+            # Mutating to HTTP URL or empty URL list must fail validation
             bad = json.loads(json.dumps(loaded))
             bad['packs'][0]['urls'] = ['http://insecure.example.com/a.zip']
             with self.assertRaises(ValueError):
                 validate_manifest(bad)
 
+            bad_empty = json.loads(json.dumps(loaded))
+            bad_empty['packs'][0]['urls'] = []
+            with self.assertRaises(ValueError):
+                validate_manifest(bad_empty)
+
             bad_sha = json.loads(json.dumps(loaded))
             bad_sha['runtimes'][0]['sha256'] = 'not-a-sha'
             with self.assertRaises(ValueError):
                 validate_manifest(bad_sha)
+
+            # Single-source manifest (GitHub Release only) must succeed
+            single = generate_manifest(
+                runtimes=[rt_entry],
+                packs=[model_entry],
+                version='1.0.0',
+                min_app_version='0.1.0-beta.4',
+                base_urls=[DEFAULT_RELEASE_BASE_URL],
+            )
+            self.assertEqual(single['runtimes'][0]['urls'], [f'{DEFAULT_RELEASE_BASE_URL}/{rt_entry["file"]}'])
+            self.assertEqual(single['packs'][0]['urls'], [f'{DEFAULT_RELEASE_BASE_URL}/{model_entry["file"]}'])
+            validate_manifest(single)
+
+    def test_resolve_base_urls_handles_hf_mirror_and_single_source_fallback(self):
+        primary = 'https://github.com/zardonc/lexique/releases/download/ocr-onnx-v1'
+        hf = 'https://huggingface.co/zardonc/lexique-ocr/resolve/main/ocr-onnx-v1/'
+        files = ['a.zip', 'b.zip']
+
+        self.assertEqual(resolve_base_urls(primary, None, files), [primary])
+        self.assertEqual(resolve_base_urls(primary, '   ', files), [primary])
+        self.assertEqual(resolve_base_urls(primary, primary + '/', files), [primary])
+
+        # Reachable mirror adds HuggingFace as second source
+        probed = []
+        result = resolve_base_urls(primary, hf, files, probe=lambda url: (probed.append(url), True)[1])
+        self.assertEqual(result, [primary, hf.rstrip('/')])
+        self.assertEqual(
+            probed,
+            [
+                'https://huggingface.co/zardonc/lexique-ocr/resolve/main/ocr-onnx-v1/a.zip',
+                'https://huggingface.co/zardonc/lexique-ocr/resolve/main/ocr-onnx-v1/b.zip',
+            ],
+        )
+
+        # Missing file on mirror falls back cleanly to single primary source
+        stderr = io.StringIO()
+        with patch('sys.stderr', stderr):
+            fallback = resolve_base_urls(
+                primary, hf, files, probe=lambda url: url.endswith('/a.zip')
+            )
+        self.assertEqual(fallback, [primary])
+        self.assertIn('falling back to single source', stderr.getvalue())
+
+        # Insecure HTTP mirror must still raise loudly
+        with self.assertRaises(ValueError):
+            resolve_base_urls(primary, 'http://huggingface.co/example', files)
+
+    def test_probe_mirror_url_retries_get_range_on_405_and_rejects_http_redirect(self):
+        from urllib.error import HTTPError
+
+        class FakeResp:
+            def __init__(self, status, final_url):
+                self.status = status
+                self._url = final_url
+
+            def geturl(self):
+                return self._url
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        calls = []
+
+        def fake_urlopen(req, timeout=10.0):
+            calls.append((req.get_method(), req.get_header('Range')))
+            if req.get_method() == 'HEAD':
+                raise HTTPError(req.full_url, 405, 'Method Not Allowed', {}, None)
+            return FakeResp(206, req.full_url)
+
+        with patch('package_ocr_onnx.urlopen', side_effect=fake_urlopen):
+            self.assertTrue(probe_mirror_url('https://huggingface.co/org/repo/resolve/main/a.zip'))
+        self.assertEqual(calls, [('HEAD', None), ('GET', 'bytes=0-0')])
+
+        with patch('package_ocr_onnx.urlopen', return_value=FakeResp(200, 'http://insecure.example/a.zip')):
+            self.assertFalse(probe_mirror_url('https://huggingface.co/org/repo/resolve/main/a.zip'))
+
+    def test_extract_member_supports_zip_tgz_and_rejects_symlinks_or_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            zip_path = root / 'rt.zip'
+            with zipfile.ZipFile(zip_path, 'w') as zf:
+                zf.writestr('pkg/lib/onnxruntime.dll', b'win-dll')
+            out_win = root / 'out' / 'onnxruntime.dll'
+            extract_member(zip_path, 'pkg/lib/onnxruntime.dll', out_win)
+            self.assertEqual(out_win.read_bytes(), b'win-dll')
+
+            tgz_path = root / 'rt.tgz'
+            with tarfile.open(tgz_path, 'w:gz') as tf:
+                payload = b'mac-dylib'
+                info = tarfile.TarInfo('pkg/lib/libonnxruntime.1.23.2.dylib')
+                info.size = len(payload)
+                tf.addfile(info, io.BytesIO(payload))
+                sym = tarfile.TarInfo('pkg/lib/link.dylib')
+                sym.type = tarfile.SYMTYPE
+                sym.linkname = '/etc/passwd'
+                tf.addfile(sym)
+            out_mac = root / 'out' / 'libonnxruntime.dylib'
+            extract_member(tgz_path, 'pkg/lib/libonnxruntime.1.23.2.dylib', out_mac)
+            self.assertEqual(out_mac.read_bytes(), b'mac-dylib')
+
+            with self.assertRaises(ValueError):
+                extract_member(tgz_path, 'pkg/lib/link.dylib', root / 'out' / 'bad.dylib')
+            with self.assertRaises(ValueError):
+                extract_member(zip_path, '../evil', root / 'out' / 'evil')
+
+    def test_download_verified_file_falls_back_and_rejects_sha_mismatch(self):
+        payload = b'verified-model-bytes'
+        expected_sha = hashlib.sha256(payload).hexdigest()
+        bad_payload = b'corrupted-bytes'
+
+        class FakeBytesResp:
+            def __init__(self, data, url):
+                self._stream = io.BytesIO(data)
+                self._url = url
+
+            def geturl(self):
+                return self._url
+
+            def read(self, size=-1):
+                return self._stream.read(size)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=120.0):
+            if 'bad-primary' in req.full_url:
+                return FakeBytesResp(bad_payload, req.full_url)
+            return FakeBytesResp(payload, req.full_url)
+
+        with tempfile.TemporaryDirectory() as temp:
+            dest = Path(temp) / 'det.onnx'
+            with patch('package_ocr_onnx.urlopen', side_effect=fake_urlopen):
+                download_verified_file(
+                    ['https://bad-primary.example/det.onnx', 'https://good-mirror.example/det.onnx'],
+                    dest,
+                    expected_sha,
+                    expected_size=len(payload),
+                )
+            self.assertEqual(dest.read_bytes(), payload)
+
+            # Reuse verified cached file without hitting network
+            with patch('package_ocr_onnx.urlopen', side_effect=AssertionError('should use cache')):
+                download_verified_file(['https://unused.example/det.onnx'], dest, expected_sha, expected_size=len(payload))
+
+            # All mirrors failing raises RuntimeError and leaves no partial file
+            missing_dest = Path(temp) / 'missing.onnx'
+            with patch('package_ocr_onnx.urlopen', return_value=FakeBytesResp(bad_payload, 'https://bad.example/m.onnx')):
+                with self.assertRaises(RuntimeError):
+                    download_verified_file(['https://bad.example/m.onnx'], missing_dest, expected_sha, expected_size=len(payload))
+            self.assertFalse(missing_dest.exists())
+
+    def test_build_from_lock_and_generate_manifest_cli_with_hf_fallback(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rt_buf = io.BytesIO()
+            with zipfile.ZipFile(rt_buf, 'w') as zf:
+                zf.writestr('ort/lib/onnxruntime.dll', b'ort-dll-bytes')
+            rt_bytes = rt_buf.getvalue()
+            det_bytes = b'det-bytes'
+            rec_bytes = b'rec-bytes'
+            keys_bytes = ('\n'.join(list('abc') + list(REQUIRED_FRENCH_CHARS)) + '\n').encode('utf-8')
+            url_map = {
+                'https://upstream.example/rt.zip': rt_bytes,
+                'https://upstream.example/det.onnx': det_bytes,
+                'https://upstream.example/rec.onnx': rec_bytes,
+                'https://upstream.example/keys.txt': keys_bytes,
+            }
+
+            lock = {
+                'schema_version': 1,
+                'min_app_version': '0.1.0-beta.4',
+                'runtimes': {
+                    'windows-x64': {
+                        'id': 'onnxruntime-windows-x64',
+                        'platform': 'windows-x64',
+                        'version': '1.23.2',
+                        'archive_name': 'rt.zip',
+                        'library_name': 'onnxruntime.dll',
+                        'library_member': 'ort/lib/onnxruntime.dll',
+                        'size': len(rt_bytes),
+                        'sha256': hashlib.sha256(rt_bytes).hexdigest(),
+                        'urls': ['https://upstream.example/rt.zip'],
+                    },
+                    'macos-arm64': {
+                        'id': 'onnxruntime-macos-arm64',
+                        'platform': 'macos-arm64',
+                        'version': '1.23.2',
+                        'archive_name': 'unused.tgz',
+                        'library_name': 'libonnxruntime.dylib',
+                        'library_member': 'unused',
+                        'size': 1,
+                        'sha256': '0' * 64,
+                        'urls': ['https://upstream.example/unused.tgz'],
+                    },
+                    'macos-x64': {
+                        'id': 'onnxruntime-macos-x64',
+                        'platform': 'macos-x64',
+                        'version': '1.23.2',
+                        'archive_name': 'unused.tgz',
+                        'library_name': 'libonnxruntime.dylib',
+                        'library_member': 'unused',
+                        'size': 1,
+                        'sha256': '0' * 64,
+                        'urls': ['https://upstream.example/unused.tgz'],
+                    },
+                },
+                'packs': {
+                    'rapidocr-latin-mobile': {
+                        'id': 'rapidocr-latin-mobile',
+                        'tier': 'mobile',
+                        'language': 'latin',
+                        'version': '1.0.0',
+                        'files': {
+                            'det.onnx': {'upstream_name': 'det.onnx', 'url': 'https://upstream.example/det.onnx', 'sha256': hashlib.sha256(det_bytes).hexdigest()},
+                            'rec.onnx': {'upstream_name': 'rec.onnx', 'url': 'https://upstream.example/rec.onnx', 'sha256': hashlib.sha256(rec_bytes).hexdigest()},
+                            'keys.txt': {'upstream_name': 'keys.txt', 'url': 'https://upstream.example/keys.txt', 'size': len(keys_bytes), 'sha256': hashlib.sha256(keys_bytes).hexdigest()},
+                        },
+                    }
+                },
+            }
+            lock_path = root / 'lock.json'
+            lock_path.write_text(json.dumps(lock), encoding='utf-8')
+
+            class FakeResp:
+                def __init__(self, data, url):
+                    self._stream = io.BytesIO(data)
+                    self._url = url
+
+                def geturl(self):
+                    return self._url
+
+                def read(self, size=-1):
+                    return self._stream.read(size)
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+            def fake_urlopen(req, timeout=120.0):
+                return FakeResp(url_map[req.full_url], req.full_url)
+
+            dist_dir = root / 'dist'
+            with patch('package_ocr_onnx.urlopen', side_effect=fake_urlopen), patch(
+                'package_ocr_onnx.probe_mirror_url', return_value=False
+            ), patch('sys.stderr', io.StringIO()):
+                manifest = build_from_lock(
+                    lockfile_path=lock_path,
+                    output_dir=dist_dir,
+                    license_dir=LICENSE_DIR,
+                    primary_base_url=DEFAULT_RELEASE_BASE_URL,
+                    mirror_url='https://huggingface.co/zardonc/lexique-ocr/resolve/main/ocr-onnx-v1',
+                    probe_mirror=True,
+                    platforms=('windows-x64',),
+                    pack_ids=('rapidocr-latin-mobile',),
+                )
+            self.assertTrue((dist_dir / 'manifest.json').is_file())
+            self.assertEqual(len(manifest['runtimes'][0]['urls']), 1)
+            self.assertEqual(len(manifest['packs'][0]['urls']), 1)
+            validate_manifest(manifest)
+
+            # Verify generate-manifest CLI emits single-source manifest when --mirror-url is blank
+            rt_meta = root / 'rt-meta.json'
+            pack_meta = root / 'pack-meta.json'
+            rt_meta.write_text(json.dumps(manifest['runtimes'][0]), encoding='utf-8')
+            pack_meta.write_text(json.dumps(manifest['packs'][0]), encoding='utf-8')
+            cli_out = root / 'cli-manifest.json'
+            subprocess.check_call([
+                sys.executable, '-B', '-X', 'utf8',
+                str(REPO_ROOT / 'scripts' / 'package_ocr_onnx.py'),
+                'generate-manifest',
+                '--metadata', str(rt_meta), str(pack_meta),
+                '--version', '1.0.0',
+                '--min-app-version', '0.1.0-beta.4',
+                '--base-url', DEFAULT_RELEASE_BASE_URL,
+                '--mirror-url', '',
+                '--output', str(cli_out),
+            ])
+            cli_manifest = json.loads(cli_out.read_text(encoding='utf-8'))
+            validate_manifest(cli_manifest)
+            self.assertEqual(len(cli_manifest['runtimes'][0]['urls']), 1)
+
+    def test_ocr_assets_workflow_has_only_manual_trigger(self):
+        workflow = (REPO_ROOT / '.github' / 'workflows' / 'ocr-assets.yml').read_text(encoding='utf-8')
+        triggers = workflow.split('on:\n', 1)[1].split('\npermissions:', 1)[0]
+        self.assertEqual(re.findall(r'^  (\w+):', triggers, re.M), ['workflow_dispatch'])
 
 
 if __name__ == '__main__':
