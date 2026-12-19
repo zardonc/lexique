@@ -36,7 +36,7 @@ try {
   assert.equal(status.version, '0.1.0-beta.1');
   const pack = await invoke('speech_pack_status');
   assert.equal(pack.installed, full); assert.equal(pack.source, full ? 'bundled' : null); assert.equal(pack.download_available, true);
-  for (const index of [4, 6]) await expect(page.locator(`.sidebar [data-page="${index}"]`)).toBeDisabled();
+  for (const index of [4, 6]) await expect(page.locator(`.sidebar [data-page="${index}"]`)).toHaveCount(0);
   await chooseInterface(page, 'locale', 'en');
   await page.locator('#dictionary-key').fill('école');
   await page.locator('.command-lookup').click();
@@ -54,7 +54,7 @@ try {
   await page.locator('.command-conjugation').click();
   await expect(page.locator('.conjugation-table')).toBeVisible();
   await capture('conjugation');
-  report.checks.push('Native version, nine lookups across all three bundled dictionaries, conjugation and disabled navigation');
+  report.checks.push('Native version, nine lookups across all three bundled dictionaries, conjugation and hidden pending navigation');
   if (full) {
     const audio = await invoke('speech_preview', { text: 'école', voice: 'female' });
     assert.equal(Buffer.from(audio.bytes).subarray(0, 4).toString(), 'OggS');

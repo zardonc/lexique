@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './components/ui/button';
 
 const icons = [BookOpen, TableProperties, BookMarked, Layers, Library, Languages, ListChecks, Settings] as const;
-const groups = [[0, 1, 5], [2, 3], [4, 6]] as const;
+// Pages 4 (Topics / 主题词汇) and 6 (Practice / 练习) are temporarily hidden (pending); keep indices, icons, and copy intact.
+const groups = [[0, 1, 5], [2, 3]] as const;
 
 interface NavigationProps {
   readonly text: Messages;

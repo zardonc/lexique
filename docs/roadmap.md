@@ -108,6 +108,11 @@ M4-S3 的 Windows x64 Google Drive 多设备测试包验收已完成，见[验�
 
 2026-12-15：集成分支已完成多引擎 OCR 流水线与共享 LLM 提供商改造的 10 张子票实现与自动化整体验收（[#261](https://github.com/zardonc/lexique/issues/261)、[#262](https://github.com/zardonc/lexique/issues/262)–[#271](https://github.com/zardonc/lexique/issues/271)）：包含统一 `OcrManager` 与前／后处理、常驻 `fra + eng` Web Worker、共享多 Profile `LlmProvider` 与旧翻译配置无损迁移、AI 视觉 SSE 流式与 Markdown／LaTeX／表格预设、腾讯云 TC3 v3 与 DPAPI／Keychain 凭据槽、macOS Apple Vision 代码接入与单向离线降级，以及 `onnxruntime`／RapidOCR／PaddleOCR 资源准入、断点续传／本地 ZIP 管理器和 `ort` 动态加载纯 Rust PP-OCR 推理引擎。Windows x64 自动化回归、DPAPI／回环／便携目录搬移、Playwright E2E 与二进制编译结果及剩余 Windows 实机交互／实网烟测／真实 ONNX 权重推理与 macOS 实机待验清单见 [#271 验收证据](evidence/issue-271/README.md)；规格与架构决策见[架构规格](ocr-llm-redesign-spec.md)、[实施计划](ocr-llm-redesign-plan.md)与 [ADR 0015](adr/0015-unified-ocr-pipeline-and-shared-llm-provider.md)。既有 M0–M6 范围与公开预发行内容保持，尚未发布。
 
+## 暂缓 / 待开发模块（`pending`）
+
+- **主题词汇（Topics，页面索引 `4`）**：`pending` — 尚未实现，左侧导航栏底部入口暂时隐藏；保留 `navigation.tsx` 索引与禁用保护、`icons` 及 `content.ts` 中的三语文案，以便后续继续开发。
+- **练习（Practice，页面索引 `6`）**：`pending` — 尚未实现，左侧导航栏底部入口暂时隐藏；保留 `navigation.tsx` 索引与禁用保护、`icons` 及 `content.ts` 中的三语文案，以便后续继续开发。
+
 ## v0.1.0-beta.1 当前准备状态
 
 Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。

@@ -77,7 +77,7 @@ Lite et Full contiennent les mêmes dictionnaires, conjugaisons, fréquences et 
 
 ## Limites actuelles
 
-Les rubriques Vocabulaire thématique et Exercices sont prévues ; leurs entrées restent désactivées. La synchronisation cloud est exclue de cette version. Les médias MDD personnalisés, le CECR par défaut et certaines traductions anglaises des verbes ont des limites de couverture distinctes. La validation sur Mac et sur machine vierge, la signature et la notarisation restent à réaliser. Voir les [vérifications](docs/verification.md).
+Les rubriques Vocabulaire thématique et Exercices sont marquées `pending` ; leurs entrées dans la barre latérale sont temporairement masquées tout en conservant les index et libellés pour la suite du développement. La synchronisation cloud est exclue de cette version. Les médias MDD personnalisés, le CECR par défaut et certaines traductions anglaises des verbes ont des limites de couverture distinctes. La validation sur Mac et sur machine vierge, la signature et la notarisation restent à réaliser. Voir les [vérifications](docs/verification.md).
 
 ## Technique et logiciel libre
 
