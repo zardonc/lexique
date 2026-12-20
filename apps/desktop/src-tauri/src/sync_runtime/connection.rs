@@ -103,7 +103,7 @@ pub(super) fn authorization_state(
                 SyncState::Synced
             };
             db.execute(
-                "UPDATE sync_state SET drive_folder_name=?1,status=?2 WHERE id=1",
+                "UPDATE sync_state SET remote_root_name=?1,status=?2 WHERE id=1",
                 params![root.name, state.as_str()],
             )?;
             return Ok(state);
@@ -133,6 +133,9 @@ pub(super) struct Backend {
 
 impl Backend {
     pub(super) fn google(&mut self) -> Result<GoogleDriveStore, SyncFailure> {
+        if read_view(&self.db, false)?.provider != wire::SyncProvider::GoogleDrive {
+            return Err("sync_provider_unavailable".into());
+        }
         if self.oauth.is_none() {
             let byo = read_oauth_config(self.credentials.as_ref())?;
             let config = OAuthConfig::resolve(byo).map_err(SyncFailure::from)?;
@@ -155,7 +158,7 @@ impl Backend {
         let folder: Option<String> = self
             .db
             .query_row(
-                "SELECT drive_folder_id FROM sync_state WHERE id=1",
+                "SELECT remote_root_id FROM sync_state WHERE id=1",
                 [],
                 |r| r.get(0),
             )
@@ -172,7 +175,7 @@ impl Backend {
         let metadata = initial_dataset_metadata(&self.db)?;
         {
             let _admission = self.maintenance.admit()?;
-            self.db.execute("UPDATE sync_state SET status='reauthorization_needed' WHERE id=1 AND drive_folder_id IS NOT NULL", [])?;
+            self.db.execute("UPDATE sync_state SET status='reauthorization_needed' WHERE id=1 AND remote_root_id IS NOT NULL", [])?;
         }
         self.google()?;
         let oauth = self.oauth.as_ref().ok_or("OAuth unavailable")?.clone();
@@ -238,7 +241,7 @@ impl Backend {
                 let remote = google.bind(&root.folder_id).map_err(SyncFailure::from)?;
                 if let Some(report) = bootstrap_empty_dataset(&mut self.db, &remote).await? {
                     if report.status == storage::SyncStatus::UpToDate {
-                        self.db.execute("UPDATE sync_state SET drive_folder_id=?1,drive_folder_name=?2 WHERE id=1",params![root.folder_id,root.name]).map_err(SyncFailure::from)?;
+                        self.db.execute("UPDATE sync_state SET remote_root_id=?1,remote_root_name=?2 WHERE id=1",params![root.folder_id,root.name]).map_err(SyncFailure::from)?;
                     }
                     self.refresh()?;
                     publish(&self.app, &self.view, |v| {
@@ -338,7 +341,7 @@ impl Backend {
         };
         let _admission = self.maintenance.admit()?;
         if report.status == storage::SyncStatus::UpToDate {
-            self.db.execute("UPDATE sync_state SET drive_folder_id=?1,drive_folder_name=?2,installation_id=?3 WHERE id=1", params![root.folder_id,root.name,installation]).map_err(SyncFailure::from)?;
+            self.db.execute("UPDATE sync_state SET remote_root_id=?1,remote_root_name=?2,installation_id=?3 WHERE id=1", params![root.folder_id,root.name,installation]).map_err(SyncFailure::from)?;
             self.db
                 .execute("DELETE FROM sync_media_anomalies", [])
                 .map_err(SyncFailure::from)?;

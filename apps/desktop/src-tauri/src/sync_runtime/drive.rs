@@ -6,8 +6,8 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-const INVENTORY_PREFIX: &str = "sync-drive-inventory:";
-pub(super) const INVENTORY_PATTERN: &str = "sync-drive-inventory:%";
+const INVENTORY_PREFIX: &str = "sync-inventory:google_drive:";
+pub(super) const INVENTORY_PATTERN: &str = "sync-inventory:google_drive:%";
 
 pub(super) fn clear_inventory(db: &rusqlite::Connection) -> Result<(), rusqlite::Error> {
     db.execute(
@@ -112,7 +112,7 @@ impl wire::RemoteSyncStore for DurableDrive {
             .map_err(|e| DurableError::Storage(e.to_string()))?;
         set_metadata(&tx, &key, &json).map_err(|e| DurableError::Storage(e.to_string()))?;
         tx.execute(
-            "UPDATE sync_state SET drive_changes_page_token=?1 WHERE id=1 AND drive_folder_id=?2",
+            "UPDATE sync_state SET remote_cursor=?1 WHERE id=1 AND provider='google_drive' AND remote_root_id=?2",
             params![inventory.token, self.folder],
         )
         .map_err(|e| DurableError::Storage(e.to_string()))?;
@@ -154,7 +154,7 @@ impl wire::RemoteSyncStore for DurableDrive {
         let existing = {
             let db = open_database(&self.database).map_err(DurableError::Storage)?;
             db.query_row(
-                "SELECT file_id FROM sync_upload_ids WHERE folder_id=?1 AND path=?2",
+                "SELECT json_extract(remote_handle_json,'$.file_id') FROM sync_upload_sessions WHERE provider='google_drive' AND root_id=?1 AND path=?2",
                 params![self.folder, path],
                 |r| r.get::<_, String>(0),
             )
@@ -170,7 +170,7 @@ impl wire::RemoteSyncStore for DurableDrive {
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|e| DurableError::Storage(e.to_string()))?;
             tx.execute(
-                "INSERT INTO sync_upload_ids(folder_id,path,file_id) VALUES(?1,?2,?3)",
+                "INSERT INTO sync_upload_sessions(provider,root_id,path,remote_handle_json) VALUES('google_drive',?1,?2,json_object('file_id',?3))",
                 params![self.folder, path, id],
             )
             .map_err(|e| DurableError::Storage(e.to_string()))?;

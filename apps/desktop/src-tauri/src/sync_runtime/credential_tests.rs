@@ -22,15 +22,83 @@ impl CredentialStore for Credentials {
         Ok(())
     }
     fn clear(&self, slot: &str) -> Result<(), String> {
-        if self.fail_write && slot == "google_drive_client" {
+        if self.fail_write && slot == "sync_client:google_drive" {
             return Err("fixture client clear failed".into());
         }
-        if self.fail_clear && slot == "google_drive_oauth" {
+        if self.fail_clear && slot == "sync_oauth:google_drive" {
             return Err("fixture clear failed".into());
         }
         self.slots.lock().unwrap().remove(slot);
         Ok(())
     }
+}
+
+#[test]
+fn legacy_google_client_moves_to_the_provider_slot_without_changing_configuration() {
+    let credentials = Credentials::default();
+    credentials
+        .write("google_drive_client", "fixture.apps.googleusercontent.com")
+        .unwrap();
+    assert_eq!(
+        read_client(&credentials).unwrap().as_deref(),
+        Some("fixture.apps.googleusercontent.com")
+    );
+    assert_eq!(
+        credentials
+            .read("sync_client:google_drive")
+            .unwrap()
+            .as_deref(),
+        Some("fixture.apps.googleusercontent.com")
+    );
+    assert!(credentials.read("google_drive_client").unwrap().is_none());
+}
+
+#[test]
+fn failed_legacy_client_migration_keeps_the_original_slot_for_retry() {
+    let credentials = Credentials {
+        fail_write: true,
+        ..Credentials::default()
+    };
+    credentials.slots.lock().unwrap().insert(
+        "google_drive_client".into(),
+        "fixture.apps.googleusercontent.com".into(),
+    );
+    assert!(read_client(&credentials).is_err());
+    assert_eq!(
+        credentials.read("google_drive_client").unwrap().as_deref(),
+        Some("fixture.apps.googleusercontent.com")
+    );
+    assert!(
+        credentials
+            .read("sync_client:google_drive")
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn legacy_google_tokens_continue_without_authorization_and_move_to_the_provider_slot() {
+    let credentials = Arc::new(Credentials::default());
+    let client = "fixture.apps.googleusercontent.com";
+    let tokens = serde_json::json!({"client_binding":wire::sha256(client.as_bytes()),"access_token":"retained-access","refresh_token":"retained-refresh","expires_at":4102444800_u64}).to_string();
+    credentials.write("google_drive_oauth", &tokens).unwrap();
+    let oauth = crate::google_drive::OAuth::new(
+        crate::google_drive::OAuthConfig::byo(client.into()).unwrap(),
+        credentials.clone(),
+    )
+    .unwrap();
+    assert_eq!(
+        oauth.access_token().await.unwrap().as_str(),
+        "retained-access"
+    );
+    assert_eq!(
+        credentials
+            .read("sync_oauth:google_drive")
+            .unwrap()
+            .as_deref(),
+        Some(tokens.as_str())
+    );
+    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
 }
 
 #[test]
@@ -41,7 +109,7 @@ fn saved_json_requires_a_valid_secret_but_legacy_id_remains_readable() {
     for secret in ["", "has space", "\n", &"s".repeat(4097)] {
         credentials
             .write(
-                "google_drive_client",
+                "sync_client:google_drive",
                 &serde_json::json!({
                     "client_id": "fixture.apps.googleusercontent.com", "client_secret": secret,
                 })
@@ -56,7 +124,10 @@ fn saved_json_requires_a_valid_secret_but_legacy_id_remains_readable() {
         assert!(!view.error.unwrap().contains(secret) || secret.is_empty());
     }
     credentials
-        .write("google_drive_client", "fixture.apps.googleusercontent.com")
+        .write(
+            "sync_client:google_drive",
+            "fixture.apps.googleusercontent.com",
+        )
         .unwrap();
     assert!(read_oauth_config(&credentials).unwrap().is_some());
 }
@@ -71,10 +142,10 @@ fn failed_client_save_preserves_previous_client_and_tokens() {
         };
         let original = BTreeMap::from([
             (
-                "google_drive_client".into(),
+                "sync_client:google_drive".into(),
                 "fixture.apps.googleusercontent.com".into(),
             ),
-            ("google_drive_oauth".into(), "retained-token".into()),
+            ("sync_oauth:google_drive".into(), "retained-token".into()),
         ]);
         *credentials.slots.lock().unwrap() = original.clone();
         let result = save_client(
@@ -111,6 +182,38 @@ fn saved_client_clears_stale_authorization_feedback_and_discovery() {
     assert_eq!(view.client_mode, ClientMode::Byo);
     assert!(view.error.is_none() && view.account_email.is_none());
     assert!(view.datasets.is_empty() && view.created_folder_id.is_none() && view.report.is_none());
+}
+
+#[tokio::test]
+async fn provider_switch_rejects_active_connections_and_cleanup_before_dispatch() {
+    for (connected, cleanup, code) in [
+        (true, false, "sync_provider_connected"),
+        (false, true, "sync_provider_cleanup_pending"),
+        (false, false, "sync_provider_unavailable"),
+    ] {
+        let db = Connection::open_in_memory().unwrap();
+        storage::initialize(&db).unwrap();
+        let mut view = read_view(&db, false).unwrap();
+        view.folder_id = connected.then(|| "google-root".into());
+        view.cleanup_pending = cleanup;
+        let (commands, _receiver) = mpsc::channel(1);
+        let (interrupt, _) = watch::channel(0);
+        let runtime = SyncRuntime {
+            view: Arc::new(Mutex::new(view)),
+            commands,
+            interrupt,
+            manual: Arc::new(AtomicBool::new(false)),
+            running: Arc::new(AtomicBool::new(false)),
+            stopped: Arc::new(AtomicBool::new(false)),
+            notify: Arc::new(Notify::new()),
+            thread: Mutex::new(None),
+        };
+        let action: SyncAction = serde_json::from_value(
+            serde_json::json!({ "action": "provider", "provider": "onedrive" }),
+        )
+        .unwrap();
+        assert_eq!(runtime.action(action).await.err().unwrap(), code);
+    }
 }
 
 #[tokio::test]

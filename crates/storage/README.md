@@ -165,7 +165,10 @@ same machine. Migration retains all learning, audio, settings and frozen batches
 Older application versions cannot open schema 24; retain a complete backup for
 rollback rather than downgrading this database in place.
 
-`sync_upload_ids` retains provider IDs before upload; `sync_cycle_history` and
+Schema 25 renames Google binding, cursor and frozen-file columns to provider-neutral
+fields, preserving all outbox rows, frozen manifests, cursors and cleanup state.
+`sync_upload_sessions(provider, root_id, path, remote_handle_json)` retains reserved
+Google IDs and future provider upload handles before upload; `sync_cycle_history` and
 `sync_media_anomalies` retain native diagnostics. Native retry timers and provider
 account email use device-only metadata, outside synchronization checkpoints.
 OAuth client configuration and tokens are never stored in these tables.

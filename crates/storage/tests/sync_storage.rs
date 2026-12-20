@@ -725,8 +725,8 @@ fn grammar_save_commits_one_durable_operation_and_retry_emits_nothing() {
 fn replacement_preserves_native_binding_and_reserved_retry_ids_before_next_network_await() {
     let mut live = Connection::open_in_memory().unwrap();
     initialize(&live).unwrap();
-    live.execute("UPDATE sync_state SET installation_id='installation',drive_folder_id='selected-folder',drive_folder_name='Selected'", []).unwrap();
-    live.execute("INSERT INTO sync_upload_ids VALUES('selected-folder','commits/reserved.json','reserved-provider-id')", []).unwrap();
+    live.execute("UPDATE sync_state SET installation_id='installation',remote_root_id='selected-folder',remote_root_name='Selected'", []).unwrap();
+    live.execute("INSERT INTO sync_upload_sessions VALUES('google_drive','selected-folder','commits/reserved.json',json_object('file_id','reserved-provider-id'))", []).unwrap();
     live.execute("INSERT INTO sync_cycle_history(started_at,finished_at,status,applied,published,pending) VALUES('start','end','offline',0,0,1)", []).unwrap();
     let mut remote = Connection::open_in_memory().unwrap();
     initialize(&remote).unwrap();
@@ -739,7 +739,7 @@ fn replacement_preserves_native_binding_and_reserved_retry_ids_before_next_netwo
     .unwrap();
     let binding: (String, String, String) = live
         .query_row(
-            "SELECT installation_id,drive_folder_id,drive_folder_name FROM sync_state",
+            "SELECT installation_id,remote_root_id,remote_root_name FROM sync_state",
             [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
@@ -753,9 +753,12 @@ fn replacement_preserves_native_binding_and_reserved_retry_ids_before_next_netwo
         )
     );
     assert_eq!(
-        live.query_row("SELECT file_id FROM sync_upload_ids", [], |r| r
-            .get::<_, String>(0))
-            .unwrap(),
+        live.query_row(
+            "SELECT json_extract(remote_handle_json,'$.file_id') FROM sync_upload_sessions",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
         "reserved-provider-id"
     );
     assert_eq!(

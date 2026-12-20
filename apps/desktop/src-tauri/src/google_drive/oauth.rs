@@ -1,6 +1,9 @@
 use super::DriveError;
 use super::http::{self, Http};
-use crate::translation_store::{CredentialStore, GOOGLE_DRIVE_OAUTH_SLOT as SLOT};
+use crate::translation_store::{
+    CredentialStore, GOOGLE_DRIVE_OAUTH_SLOT as SLOT, LEGACY_GOOGLE_OAUTH_SLOT, clear_google_oauth,
+    read_sync_credential,
+};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -257,11 +260,9 @@ impl OAuth {
     }
 
     fn load_optional(&self) -> Result<Option<Tokens>, DriveError> {
-        let Some(stored) = self
-            .credentials
-            .read(SLOT)
-            .map_err(|error| DriveError::CredentialReadFailed(error.into()))?
-            .map(Zeroizing::new)
+        let Some(stored) =
+            read_sync_credential(self.credentials.as_ref(), SLOT, LEGACY_GOOGLE_OAUTH_SLOT)
+                .map_err(|error| DriveError::CredentialReadFailed(error.into()))?
         else {
             return Ok(None);
         };
@@ -314,9 +315,7 @@ impl OAuth {
         } else {
             Ok(())
         };
-        let cleared = self
-            .credentials
-            .clear(SLOT)
+        let cleared = clear_google_oauth(self.credentials.as_ref())
             .map_err(super::CredentialStoreError::from);
         *tokens = None;
         match (result, cleared) {

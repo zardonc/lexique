@@ -35,7 +35,7 @@ fn disconnect_pending_survives_a_fresh_status_read() {
     let db = Connection::open(&path).unwrap();
     storage::initialize(&db).unwrap();
     db.execute(
-        "UPDATE sync_state SET drive_folder_id='folder',status='synced' WHERE id=1",
+        "UPDATE sync_state SET remote_root_id='folder',status='synced' WHERE id=1",
         [],
     )
     .unwrap();
@@ -131,12 +131,12 @@ fn disconnect_pending_remains_when_database_commit_fails_after_local_cleanup() {
     )
     .unwrap();
     db.execute(
-        "INSERT INTO app_metadata(key,value) VALUES('sync-drive-inventory:folder','{}')",
+        "INSERT INTO app_metadata(key,value) VALUES('sync-inventory:google_drive:folder','{}')",
         [],
     )
     .unwrap();
     db.execute(
-        "UPDATE sync_state SET drive_folder_id='folder',status='synced' WHERE id=1",
+        "UPDATE sync_state SET remote_root_id='folder',status='synced' WHERE id=1",
         [],
     )
     .unwrap();
@@ -194,11 +194,11 @@ async fn disconnect_cleanup_failure_preserves_the_saved_binding() {
     )
     .unwrap();
     db.execute(
-        "INSERT INTO app_metadata(key,value) VALUES('sync-drive-inventory:folder','{}')",
+        "INSERT INTO app_metadata(key,value) VALUES('sync-inventory:google_drive:folder','{}')",
         [],
     )
     .unwrap();
-    db.execute("UPDATE sync_state SET drive_folder_id='folder',drive_folder_name='Cloud',drive_changes_page_token='cursor',status='synced' WHERE id=1", []).unwrap();
+    db.execute("UPDATE sync_state SET remote_root_id='folder',remote_root_name='Cloud',remote_cursor='cursor',status='synced' WHERE id=1", []).unwrap();
     let credentials = Arc::new(LockedCredentials {
         locked: AtomicBool::new(true),
         saved: Mutex::new(Some("invalid-saved-token".into())),
@@ -217,7 +217,7 @@ async fn disconnect_cleanup_failure_preserves_the_saved_binding() {
     assert!(!view.can_sync());
     assert_eq!(
         db.query_row(
-            "SELECT drive_folder_id FROM sync_state WHERE id=1",
+            "SELECT remote_root_id FROM sync_state WHERE id=1",
             [],
             |r| r.get::<_, Option<String>>(0)
         )
@@ -265,7 +265,7 @@ fn disconnect_resets_the_binding_after_local_cleanup_even_if_revocation_fails() 
         )
         .unwrap();
         db.execute(
-            "UPDATE sync_state SET drive_folder_id='folder',status='synced' WHERE id=1",
+            "UPDATE sync_state SET remote_root_id='folder',status='synced' WHERE id=1",
             [],
         )
         .unwrap();
@@ -276,7 +276,7 @@ fn disconnect_resets_the_binding_after_local_cleanup_even_if_revocation_fails() 
         assert!(view.account_email.is_none());
         assert!(
             db.query_row(
-                "SELECT drive_folder_id FROM sync_state WHERE id=1",
+                "SELECT remote_root_id FROM sync_state WHERE id=1",
                 [],
                 |r| r.get::<_, Option<String>>(0)
             )
@@ -297,7 +297,7 @@ fn reauthorization_resumes_matching_binding_and_detaches_on_account_switch() {
         [ACCOUNT_EMAIL],
     )
     .unwrap();
-    db.execute("UPDATE sync_state SET drive_folder_id='existing',drive_folder_name='Existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
+    db.execute("UPDATE sync_state SET remote_root_id='existing',remote_root_name='Existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
     let root = crate::google_drive::DatasetRoot {
         folder_id: "existing".into(),
         name: "Existing".into(),
@@ -324,7 +324,7 @@ fn reauthorization_detaches_missing_or_changed_datasets_without_touching_outbox(
         storage::initialize(&db).unwrap();
         storage::create_category(&db, "Pending").unwrap();
         let pending = storage::sync_outbox(&db).unwrap();
-        db.execute("UPDATE sync_state SET drive_folder_id='existing',drive_folder_name='Existing',drive_changes_page_token='old-cursor' WHERE id=1", []).unwrap();
+        db.execute("UPDATE sync_state SET remote_root_id='existing',remote_root_name='Existing',remote_cursor='old-cursor' WHERE id=1", []).unwrap();
         db.execute(
             "INSERT INTO app_metadata(key,value) VALUES(?1,'first@example.test')",
             [ACCOUNT_EMAIL],
@@ -358,7 +358,7 @@ fn cancelled_reauthorization_keeps_reconnect_required_and_outbox() {
     storage::initialize(&db).unwrap();
     storage::create_category(&db, "Pending").unwrap();
     let pending = storage::sync_outbox(&db).unwrap();
-    db.execute("UPDATE sync_state SET drive_folder_id='existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
+    db.execute("UPDATE sync_state SET remote_root_id='existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
     for error in [
         SyncFailure::cancelled(),
         DriveError::AuthorizationDenied.into(),
@@ -382,7 +382,11 @@ fn missing_binding_never_autoconnects_a_newly_created_dataset() {
     let pending = storage::sync_outbox(&db).unwrap();
     assert!(connection::initial_dataset_metadata(&db).unwrap().is_some());
     assert_eq!(storage::sync_outbox(&db).unwrap(), pending);
-    db.execute("UPDATE sync_state SET drive_folder_id='deleted',status='reauthorization_needed' WHERE id=1", []).unwrap();
+    db.execute(
+        "UPDATE sync_state SET remote_root_id='deleted',status='reauthorization_needed' WHERE id=1",
+        [],
+    )
+    .unwrap();
     let root = crate::google_drive::DatasetRoot {
         folder_id: "new-folder".into(),
         name: "New".into(),
@@ -400,7 +404,7 @@ fn previously_authorized_empty_replica_requires_explicit_creation() {
     let mut db = Connection::open_in_memory().unwrap();
     storage::initialize(&db).unwrap();
     db.execute(
-        "UPDATE sync_state SET drive_folder_id='deleted' WHERE id=1",
+        "UPDATE sync_state SET remote_root_id='deleted' WHERE id=1",
         [],
     )
     .unwrap();
@@ -424,8 +428,8 @@ fn connection_reset_keeps_learning_and_rolls_back_metadata_on_failure() {
         [ACCOUNT_EMAIL],
     )
     .unwrap();
-    db.execute("INSERT INTO app_metadata(key,value) VALUES('sync-drive-inventory:folder','{}'),('other-setting','kept')", []).unwrap();
-    db.execute("UPDATE sync_state SET drive_folder_id='folder',drive_folder_name='Cloud',drive_changes_page_token='cursor' WHERE id=1", []).unwrap();
+    db.execute("INSERT INTO app_metadata(key,value) VALUES('sync-inventory:google_drive:folder','{}'),('other-setting','kept')", []).unwrap();
+    db.execute("UPDATE sync_state SET remote_root_id='folder',remote_root_name='Cloud',remote_cursor='cursor' WHERE id=1", []).unwrap();
     db.execute_batch("CREATE TEMP TRIGGER fail_connection_reset BEFORE UPDATE ON sync_state BEGIN SELECT RAISE(ABORT,'fixture reset failure'); END;").unwrap();
     let error = commands::reset_connection(&mut db, SyncState::Disconnected).unwrap_err();
     assert!(error.message.contains("fixture reset failure"));
@@ -452,7 +456,7 @@ fn connection_reset_keeps_learning_and_rolls_back_metadata_on_failure() {
             view.account_email.is_none() && view.folder_id.is_none() && view.folder_name.is_none()
         );
         assert_eq!(
-            db.query_row("SELECT drive_changes_page_token FROM sync_state", [], |r| r
+            db.query_row("SELECT remote_cursor FROM sync_state", [], |r| r
                 .get::<_, Option<String>>(0))
                 .unwrap(),
             None
@@ -631,25 +635,41 @@ fn unchanged_byo_client_keeps_tokens_and_reloads_after_restart() {
     let client = "fixture.apps.googleusercontent.com";
     assert!(save_client(&credentials, Some(client), Some("fixture-secret")).unwrap());
     credentials
-        .write("google_drive_oauth", "retained-token")
+        .write("sync_oauth:google_drive", "retained-token")
         .unwrap();
     assert_eq!(read_client(&credentials).unwrap().as_deref(), Some(client));
     assert!(!save_client(&credentials, Some(client), Some("fixture-secret")).unwrap());
     assert_eq!(
-        credentials.read("google_drive_oauth").unwrap().as_deref(),
+        credentials
+            .read("sync_oauth:google_drive")
+            .unwrap()
+            .as_deref(),
         Some("retained-token")
     );
     let config = read_oauth_config(&credentials).unwrap().unwrap();
     assert!(crate::google_drive::OAuth::new(config, Arc::new(Credentials::default())).is_ok());
     assert!(save_client(&credentials, Some(client), Some("")).is_err());
     assert_eq!(
-        credentials.read("google_drive_oauth").unwrap().as_deref(),
+        credentials
+            .read("sync_oauth:google_drive")
+            .unwrap()
+            .as_deref(),
         Some("retained-token")
     );
     assert!(save_client(&credentials, Some(client), Some("replacement-secret")).unwrap());
-    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+    assert!(
+        credentials
+            .read("sync_oauth:google_drive")
+            .unwrap()
+            .is_none()
+    );
     assert!(save_client(&credentials, None, None).unwrap());
-    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+    assert!(
+        credentials
+            .read("sync_oauth:google_drive")
+            .unwrap()
+            .is_none()
+    );
     assert!(read_client(&credentials).unwrap().is_none());
 }
 
@@ -768,13 +788,16 @@ fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recove
         .write("deepl", "retained-translation-key")
         .unwrap();
     credentials
-        .write("google_drive_client", "fixture.apps.googleusercontent.com")
+        .write(
+            "sync_client:google_drive",
+            "fixture.apps.googleusercontent.com",
+        )
         .unwrap();
     let file = root.join("Lexique-data/config/service-credentials.json");
     let mut slots: std::collections::BTreeMap<String, String> =
         serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     slots.insert(
-        "google_drive_client".into(),
+        "sync_client:google_drive".into(),
         base64::engine::general_purpose::STANDARD.encode(b"damaged DPAPI"),
     );
     std::fs::write(&file, serde_json::to_vec(&slots).unwrap()).unwrap();
@@ -1043,6 +1066,43 @@ struct BatchRemote {
     requests: AtomicUsize,
     uploads: AtomicUsize,
     fail_upload: AtomicBool,
+}
+
+#[tokio::test]
+async fn upgraded_google_connection_continues_its_frozen_batch_in_the_native_cycle() {
+    mod schema24 {
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../crates/storage/tests/fixtures/schema24.rs"
+        ));
+    }
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/storage/migrations");
+    let mut db = schema24::open_at(&root);
+    let remote = BatchRemote::default();
+    storage::synchronize(&mut db, &remote).await.unwrap();
+    storage::create_category(&db, "Saved before upgrading").unwrap();
+    let batch = storage::freeze_sync_batch(&mut db).unwrap().unwrap();
+    db.execute_batch("UPDATE sync_state SET drive_folder_id='old-google-root',drive_folder_name='My learning',drive_changes_page_token='old-cursor',status='pending_upload'; INSERT INTO app_metadata VALUES('sync-account-email','learner@example.test');").unwrap();
+    storage::initialize(&db).unwrap();
+    let before = read_view(&db, false).unwrap();
+    assert_eq!(before.provider, wire::SyncProvider::GoogleDrive);
+    assert_eq!(before.folder_id.as_deref(), Some("old-google-root"));
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    let report = native_cycle(&mut db, &remote, true, &mut cancellation)
+        .await
+        .unwrap();
+    assert_eq!(report.pending, 0);
+    let published = remote
+        .files
+        .lock()
+        .unwrap()
+        .get(&format!("commits/{}.json", batch.manifest.commit_id))
+        .unwrap()
+        .clone();
+    let manifest: wire::CommitManifest = wire::decode_json(published.as_slice()).unwrap();
+    assert_eq!(manifest, batch.manifest);
+    assert_eq!(read_view(&db, false).unwrap().state, SyncState::Synced);
 }
 
 #[tokio::test]
@@ -1462,7 +1522,7 @@ async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_up
         schedule.due(start + Duration::from_secs(50), false),
         Some(true)
     );
-    db.execute("UPDATE sync_state SET drive_folder_id='connected-folder',last_sync_at='2026-12-01T00:00:00Z' WHERE id=1", []).unwrap();
+    db.execute("UPDATE sync_state SET remote_root_id='connected-folder',last_sync_at='2026-12-01T00:00:00Z' WHERE id=1", []).unwrap();
     let uploads = remote.uploads.load(Ordering::SeqCst);
     let pulled = native_cycle(&mut db, &remote, false, &mut cancellation)
         .await
@@ -1560,7 +1620,7 @@ async fn durable_upload_id_and_batch_id_roll_back_together() {
     storage::initialize(&db).unwrap();
     storage::create_category(&db, "Pending upload").unwrap();
     let batch = storage::freeze_sync_batch(&mut db).unwrap().unwrap();
-    db.execute_batch("CREATE TRIGGER fail_batch_id BEFORE UPDATE OF drive_file_id ON sync_batches BEGIN SELECT RAISE(ABORT,'batch-id-fixture'); END;").unwrap();
+    db.execute_batch("CREATE TRIGGER fail_batch_id BEFORE UPDATE OF remote_file_id ON sync_batches BEGIN SELECT RAISE(ABORT,'batch-id-fixture'); END;").unwrap();
     let remote = drive::DurableDrive {
         store: crate::google_drive::tests::drive(&service)
             .bind("root")
@@ -1574,7 +1634,9 @@ async fn durable_upload_id_and_batch_id_roll_back_together() {
         .unwrap_err();
     assert!(error.to_string().contains("batch-id-fixture"));
     let ids: i64 = db
-        .query_row("SELECT count(*) FROM sync_upload_ids", [], |row| row.get(0))
+        .query_row("SELECT count(*) FROM sync_upload_sessions", [], |row| {
+            row.get(0)
+        })
         .unwrap();
     assert_eq!(
         ids, 0,

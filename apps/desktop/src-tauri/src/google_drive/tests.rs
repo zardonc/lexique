@@ -65,7 +65,7 @@ async fn settings_client_secret_is_sent_on_refresh() {
     assert!(requests[0].contains("grant_type=refresh_token"));
     assert!(
         !credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("settings-secret")
@@ -94,7 +94,7 @@ async fn unexpected_token_scopes_never_replace_the_saved_credentials() {
     response["scope"] = serde_json::json!("openid https://www.googleapis.com/auth/drive.file");
     let service = mock(vec![(200, "", response.to_string())]).await;
     let credentials = saved_tokens(0);
-    let original = credentials.read("google_drive_oauth").unwrap();
+    let original = credentials.read("sync_oauth:google_drive").unwrap();
     assert_eq!(
         oauth(credentials.clone())
             .with_endpoints(&service.url)
@@ -103,7 +103,10 @@ async fn unexpected_token_scopes_never_replace_the_saved_credentials() {
             .unwrap_err(),
         DriveError::InvalidResponse
     );
-    assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+    assert_eq!(
+        credentials.read("sync_oauth:google_drive").unwrap(),
+        original
+    );
 }
 
 #[tokio::test]
@@ -241,7 +244,7 @@ fn token(access: &str, refresh: Option<&str>) -> String {
 
 fn saved_tokens(expires_at: u64) -> Arc<Credentials> {
     let credentials = Arc::new(Credentials::default());
-    credentials.write("google_drive_oauth", &serde_json::json!({
+    credentials.write("sync_oauth:google_drive", &serde_json::json!({
         "client_binding": lexique_sync::sha256(b"fixture.apps.googleusercontent.com"), "access_token": "old-access",
         "refresh_token": "fixture-refresh", "expires_at": expires_at,
     }).to_string()).unwrap();
@@ -657,7 +660,7 @@ async fn unsafe_paths_are_rejected_before_any_google_request() {
 async fn drive_401_requires_reauthorization_and_preserves_credentials() {
     let service = mock(vec![(401, "", "{\"error\":\"fixture-access\"}".into())]).await;
     let credentials = saved_tokens(u64::MAX);
-    let original = credentials.read("google_drive_oauth").unwrap();
+    let original = credentials.read("sync_oauth:google_drive").unwrap();
     let store = GoogleDriveStore::new(Arc::new(
         oauth(credentials.clone()).with_endpoints(&service.url),
     ))
@@ -665,7 +668,10 @@ async fn drive_401_requires_reauthorization_and_preserves_credentials() {
     let error = store.account_email().await.unwrap_err();
     assert_eq!(error, DriveError::ReauthorizationNeeded);
     assert!(!format!("{error:?}: {error}").contains("fixture-access"));
-    assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+    assert_eq!(
+        credentials.read("sync_oauth:google_drive").unwrap(),
+        original
+    );
 }
 
 #[tokio::test]
@@ -682,7 +688,7 @@ async fn token_errors_preserve_credentials_and_distinguish_configuration_from_re
         )])
         .await;
         let credentials = saved_tokens(0);
-        let original = credentials.read("google_drive_oauth").unwrap();
+        let original = credentials.read("sync_oauth:google_drive").unwrap();
         let error = oauth(credentials.clone())
             .with_endpoints(&service.url)
             .access_token()
@@ -690,7 +696,10 @@ async fn token_errors_preserve_credentials_and_distinguish_configuration_from_re
             .unwrap_err();
         assert_eq!(error, expected);
         assert!(!error.to_string().contains("fixture-refresh"));
-        assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+        assert_eq!(
+            credentials.read("sync_oauth:google_drive").unwrap(),
+            original
+        );
     }
 }
 
@@ -711,7 +720,12 @@ async fn disconnect_revokes_the_refresh_token_and_clears_local_tokens_even_on_re
                 Err(DriveError::Http(400))
             }
         );
-        assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+        assert!(
+            credentials
+                .read("sync_oauth:google_drive")
+                .unwrap()
+                .is_none()
+        );
         let request = service.requests.lock().unwrap()[0].clone();
         assert!(request.starts_with("POST /revoke"));
         assert!(request.contains("token=fixture-refresh"));
@@ -768,7 +782,7 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
         oauth(malformed.clone()).disconnect().await,
         Err(DriveError::ReauthorizationNeeded)
     );
-    assert!(malformed.read("google_drive_oauth").unwrap().is_none());
+    assert!(malformed.read("sync_oauth:google_drive").unwrap().is_none());
     assert_eq!(oauth(malformed).disconnect().await, Ok(()));
 }
 
@@ -812,7 +826,12 @@ async fn disconnect_uses_cached_tokens_when_the_saved_slot_becomes_invalid() {
     *credentials.0.lock().unwrap() = Some("not-json".into());
     client.disconnect().await.unwrap();
     assert!(service.requests.lock().unwrap()[0].contains("token=fixture-refresh"));
-    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+    assert!(
+        credentials
+            .read("sync_oauth:google_drive")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -828,7 +847,7 @@ async fn packaged_default_and_byo_override_use_native_configuration_only() {
     assert!(service.requests.lock().unwrap()[0].contains("client_secret=packaged-secret"));
     assert!(
         !credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("packaged-secret")
@@ -1031,7 +1050,7 @@ async fn callback_state_duplicates_paths_and_denial_are_validated_before_token_e
     ] {
         let service = mock(vec![]).await;
         let credentials = saved_tokens(u64::MAX);
-        let original = credentials.read("google_drive_oauth").unwrap();
+        let original = credentials.read("sync_oauth:google_drive").unwrap();
         let oauth = oauth(credentials.clone()).with_endpoints(&service.url);
         let pending = oauth.begin().await.unwrap();
         let url = reqwest::Url::parse(pending.authorization_url()).unwrap();
@@ -1077,7 +1096,10 @@ async fn callback_state_duplicates_paths_and_denial_are_validated_before_token_e
             }
         );
         browser.await.unwrap();
-        assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+        assert_eq!(
+            credentials.read("sync_oauth:google_drive").unwrap(),
+            original
+        );
         assert!(service.requests.lock().unwrap().is_empty());
     }
 }
@@ -1175,7 +1197,10 @@ async fn external_client_secrets_are_read_at_exchange_time_and_never_persisted()
         .unwrap()
         .with_endpoints(&service.url);
     assert!(oauth.access_token().await.is_ok());
-    let stored = credentials.read("google_drive_oauth").unwrap().unwrap();
+    let stored = credentials
+        .read("sync_oauth:google_drive")
+        .unwrap()
+        .unwrap();
     assert!(!stored.contains("external-secret"));
     assert!(!stored.contains("client_secret"));
     assert!(!stored.contains("fixture.apps.googleusercontent.com"));
@@ -1213,7 +1238,7 @@ async fn expired_authorization_refreshes_and_preserves_the_refresh_token_across_
     assert!(request.contains("refresh_token=fixture-refresh"));
     assert!(
         credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("fixture-refresh")
@@ -1263,7 +1288,7 @@ async fn loopback_authorization_exchanges_pkce_and_saves_only_native_credentials
     );
     assert!(
         credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("fixture-refresh")
@@ -1316,7 +1341,7 @@ async fn refresh_rate_limits_respect_retry_after_without_losing_the_refresh_toke
     assert!(start.elapsed() >= std::time::Duration::from_secs(1));
     assert!(
         credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("fixture-refresh")
@@ -1450,7 +1475,7 @@ async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
         let credentials = Arc::new(Credentials::default());
         credentials
             .write(
-                "google_drive_oauth",
+                "sync_oauth:google_drive",
                 &serde_json::json!({
                     "client_binding": lexique_sync::sha256(b"fixture.apps.googleusercontent.com"),
                     "access_token": "expired-access",
@@ -1530,7 +1555,7 @@ async fn disconnect_clears_local_tokens_even_when_revoke_endpoint_is_invalid() {
     let credentials = saved_tokens(u64::MAX);
     let client = oauth(Arc::clone(&credentials)).with_endpoints("http://example.com");
     assert_eq!(client.disconnect().await, Err(DriveError::InvalidInput));
-    assert_eq!(credentials.read("google_drive_oauth").unwrap(), None);
+    assert_eq!(credentials.read("sync_oauth:google_drive").unwrap(), None);
 
     let failing_credentials = Arc::new(FailingClear(saved_tokens(u64::MAX)));
     let failing_client = OAuth::new(

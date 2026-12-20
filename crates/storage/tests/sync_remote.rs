@@ -1,6 +1,11 @@
 use lexique_storage::*;
 use lexique_sync as wire;
 use rusqlite::Connection;
+#[path = "fixtures/schema24.rs"]
+mod schema24;
+fn legacy_database() -> Connection {
+    schema24::open_at(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations"))
+}
 use std::{
     collections::BTreeMap,
     future::Future,
@@ -95,6 +100,75 @@ fn repeat_last_outbox_operation(db: &mut Connection, count: u64) {
     )
     .unwrap();
     tx.commit().unwrap();
+}
+
+#[test]
+fn schema24_category_batch_is_published_with_its_original_manifest() {
+    let mut db = legacy_database();
+    let remote = MemoryStore::default();
+    run(synchronize(&mut db, &remote)).unwrap();
+    create_category(&db, "Saved before upgrading").unwrap();
+    let batch = freeze_sync_batch(&mut db).unwrap().unwrap();
+    db.execute(
+        "UPDATE sync_state SET drive_folder_id='old-google-root',status='pending_upload'",
+        [],
+    )
+    .unwrap();
+    initialize(&db).unwrap();
+    let report = run(synchronize(&mut db, &remote)).unwrap();
+    let files = remote.files.lock().unwrap();
+    let path = format!("commits/{}.json", batch.manifest.commit_id);
+    assert!(
+        files.contains_key(&path),
+        "report: {report:?}; published paths: {:?}",
+        files.keys().collect::<Vec<_>>()
+    );
+    let published: wire::CommitManifest = wire::decode_json(files[&path].as_slice()).unwrap();
+    assert_eq!(published, batch.manifest);
+}
+
+#[test]
+fn schema24_frozen_google_batch_resumes_with_original_ids_and_v1_protocol() {
+    let mut db = legacy_database();
+    let remote = MemoryStore::default();
+    run(synchronize(&mut db, &remote)).unwrap();
+    note(&db, "old-note", "Old Google device");
+    let batch = freeze_sync_batch(&mut db).unwrap().unwrap();
+    db.execute("UPDATE sync_state SET drive_folder_id='old-google-root',drive_changes_page_token='old-cursor'",[]).unwrap();
+    db.execute("UPDATE sync_batches SET drive_file_id='old-object-id',commit_drive_file_id='old-commit-id' WHERE batch_id=?1",[&batch.batch_id]).unwrap();
+    let pending = sync_outbox(&db).unwrap();
+    initialize(&db).unwrap();
+    let resumed = freeze_sync_batch(&mut db).unwrap().unwrap();
+    assert_eq!(resumed.manifest, batch.manifest);
+    assert_eq!(sync_outbox(&db).unwrap(), pending);
+    assert_eq!(
+        db.query_row(
+            "SELECT remote_file_id,commit_remote_file_id FROM sync_batches WHERE batch_id=?1",
+            [&batch.batch_id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        )
+        .unwrap(),
+        ("old-object-id".into(), "old-commit-id".into())
+    );
+    let report = run(synchronize(&mut db, &remote)).unwrap();
+    assert_eq!(report.pending, 0);
+    assert!(report.published > 0);
+    let metadata = remote
+        .files
+        .lock()
+        .unwrap()
+        .get("dataset.json")
+        .unwrap()
+        .clone();
+    let metadata: wire::DatasetMetadata = wire::decode_json(metadata.as_slice()).unwrap();
+    assert_eq!(metadata.protocol_version, 1);
+    let mut peer = replica();
+    bind_sync_dataset(&mut peer, &metadata.dataset_id, 1).unwrap();
+    run(synchronize(&mut peer, &remote)).unwrap();
+    assert_eq!(
+        list_grammar(&peer, "", "created-asc").unwrap()[0].title,
+        "Old Google device"
+    );
 }
 
 #[test]
@@ -922,7 +996,7 @@ fn reserved_drive_ids_follow_the_frozen_object_and_commit_paths() {
     let batch = freeze_sync_batch(&mut db).unwrap().unwrap();
     let read = || {
         db.query_row(
-            "SELECT drive_file_id,commit_drive_file_id FROM sync_batches WHERE batch_id=?1",
+            "SELECT remote_file_id,commit_remote_file_id FROM sync_batches WHERE batch_id=?1",
             [&batch.manifest.commit_id],
             |r| {
                 Ok((

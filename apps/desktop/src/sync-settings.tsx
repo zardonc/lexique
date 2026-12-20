@@ -17,6 +17,23 @@ import { SyncMedia } from './sync-media';
 import type { SyncController } from './use-sync';
 import { type PendingCredentialSwitch, useSyncCredentials } from './use-sync-credentials';
 
+function providerError(message: string, text: SyncText): string {
+  const errors: Readonly<Record<string, string>> = { sync_provider_connected: text.providerSwitchConnected,
+    sync_provider_cleanup_pending: text.providerCleanupPending, sync_provider_unavailable: text.providerUnavailable };
+  return errors[message] ?? message;
+}
+
+function SyncProviderSelect({ sync, text }: { readonly sync: SyncController; readonly text: SyncText }) {
+  const view = sync.view;
+  if (!view) return null;
+  const providers = view.available_providers.includes(view.provider) ? view.available_providers : [view.provider, ...view.available_providers];
+  return <label className="field">{text.provider}<select aria-label={text.provider} value={view.provider}
+    disabled={sync.busy || view.cleanup_pending || isSyncConnected(view) || view.state === 'authorizing'}
+    onChange={(event) => { const provider = event.target.value; if (provider === 'google_drive' || provider === 'onedrive') void sync.run({ action: 'provider', provider }); }}>
+    {providers.map((provider) => <option key={provider} value={provider} disabled={!view.available_providers.includes(provider)}>{provider === 'google_drive' ? 'Google Drive' : 'OneDrive'}</option>)}
+  </select></label>;
+}
+
 type CredentialsHandle = ReturnType<typeof useSyncCredentials>;
 
 const warningStates = new Set(['quarantined', 'upgrade_required', 'configuration_needed', 'reauthorization_needed', 'unavailable']);
@@ -76,8 +93,8 @@ function heroIntroText(view: SyncView | null | undefined, text: SyncText): strin
 function SyncAlerts({ sync, locale }: { readonly sync: SyncController; readonly locale: Locale }) {
   const text = syncMessages[locale], alerts = collectAlerts(sync.view, text);
   return <>
-    {sync.error && <p role="alert" className="sync-alert">{sync.error}<Button variant="outline" onClick={sync.retry}>{text.retry}</Button></p>}
-    {alerts.map((message) => <p key={message} role="alert" className="sync-alert">{message}</p>)}
+    {sync.error && <p role="alert" className="sync-alert">{providerError(sync.error, text)}<Button variant="outline" onClick={sync.retry}>{text.retry}</Button></p>}
+    {alerts.map((message) => <p key={message} role="alert" className="sync-alert">{providerError(message, text)}</p>)}
     {sync.view?.replica_rotated && <p className="sync-hint">{text.replicaHint}</p>}
   </>;
 }
@@ -244,6 +261,7 @@ export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
   }, [visible, view?.state, view?.cleanup_pending]);
   return <section className="sync-settings" aria-labelledby="sync-settings-heading">
     <h3 id="sync-settings-heading">{text.title}</h3>
+    <SyncProviderSelect sync={sync} text={text} />
     <SyncHeroCard sync={sync} credentials={credentials} locale={locale} onDataset={() => setDialog('connect')} onConflicts={onConflicts} />
     <SyncDetailsCard runtime={runtime} sync={sync} locale={locale} onNewDataset={() => setDialog('repair')} />
     <SyncAdvancedCard sync={sync} credentials={credentials} locale={locale} />

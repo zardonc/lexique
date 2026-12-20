@@ -268,6 +268,9 @@ fn migrate(connection: &Connection, version: u32) -> Result<u32, StorageError> {
     if version < 24 {
         transaction.execute_batch(include_str!("../migrations/0024_sync_runtime.sql"))?;
     }
+    if version < 25 {
+        transaction.execute_batch(include_str!("../migrations/0025_sync_providers.sql"))?;
+    }
     if transaction
         .prepare("PRAGMA foreign_key_check")?
         .exists([])?
