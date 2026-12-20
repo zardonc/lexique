@@ -17,6 +17,15 @@ SQLite 在原迁移事务中升级至 Schema 25，Google 目录、游标及冻�
 云端协议 v1 与学习快照 v6 不变；旧版应用按高版本保护拒绝打开 Schema 25，
 回退使用升级前备份及独立数据目录，保留新库及其学习备份。验证范围见 [验证记录](verification.md)。
 
+## 在线端控制面 BFF（#284）
+
+`apps/bff` 以同一 Fetch Handler 承载 Google Drive 机密客户端授权、PKCE／OIDC 校验、默认拒绝的
+账号白名单、HKDF／AES-GCM 密封会话及 CSRF；Workers Static Assets 与 Node 24 Docker 只装配静态
+目录和限流边界。`PUBLIC_ORIGIN` 为唯一公开回调／Origin 来源。长期令牌仅进入 HttpOnly 密封 Cookie，
+短期令牌只通过禁止缓存的 token JSON 返回；无服务端会话数据库，也不代理同步文件。
+配置、Cookie 轮换与 API 契约见 [BFF 自部署说明](../apps/bff/README.md)。独立 HTML／WASM 夹具用于
+控制面验证，正式在线学习端与真实账号／移动端验收由后续装配任务交付。
+
 ## 多引擎 OCR 流水线与共享 LLM 提供商（#261–#271）
 
 桌面 `apps/desktop/src-tauri/src/ocr/` 与 `apps/desktop/src-tauri/src/llm/` 建立统一

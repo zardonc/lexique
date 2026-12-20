@@ -1,0 +1,14 @@
+services:
+  lexique:
+    build:
+      context: ../..
+      dockerfile: apps/bff/Dockerfile
+    env_file: .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Mount the assembled Web app from #286 here:
+    # volumes: ["../desktop/dist-web:/srv/static:ro"]

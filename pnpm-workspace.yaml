@@ -1,5 +1,7 @@
 packages:
   - apps/desktop
+  - apps/bff
 allowBuilds:
   esbuild: true
   tesseract.js: false
+  workerd: true

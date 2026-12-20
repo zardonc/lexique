@@ -6,6 +6,13 @@
   "packageManager": "pnpm@11.25.0",
   "engines": { "node": ">=22.12.0" },
   "scripts": {
+    "bff:build": "pnpm --filter @lexique/bff build",
+    "bff:typecheck": "pnpm --filter @lexique/bff typecheck",
+    "bff:lint": "pnpm --filter @lexique/bff lint",
+    "bff:test": "pnpm --filter @lexique/bff test",
+    "bff:start": "pnpm --filter @lexique/bff start",
+    "bff:dev:worker": "pnpm --filter @lexique/bff dev:worker",
+    "bff:deploy:worker": "pnpm --filter @lexique/bff deploy:worker",
     "dev": "pnpm --filter @lexique/desktop dev",
     "desktop": "pnpm --filter @lexique/desktop tauri dev",
     "desktop:build": "node scripts/build-desktop.mjs",

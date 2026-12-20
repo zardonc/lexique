@@ -26,6 +26,19 @@ Windows x64，功能分支 `t3/schema25-multicloud-providers`，实现基线
 移动端及发布验收尚未执行。OneDrive 适配器属于后续任务；本阶段仅公布 Google Drive 可用。
 完整集成测试由集成分支另行串行执行。
 
+## 私有在线端控制面 BFF（#284，2026-12-19）
+
+`apps/bff` 新增 Google Drive 授权／准入／续期／退出及 Workers／Node 24 Docker 共用 Fetch Handler。
+Windows x64 定向验证覆盖实际回环 OAuth／RSA OIDC 服务与 HTTP Cookie 往返：签名及声明拒绝、
+默认拒绝与已验证邮箱白名单、单次 consent 重试、刷新令牌轮换、Cookie 篡改／跨名移植、CSRF、
+限流与 sealing key 轮换；临时上游故障保留已有会话并显示真实错误。
+
+两种部署包装均通过相同 HTTP 授权流程及静态 HTML／实际 WASM 实例化；本机 Wrangler／workerd
+实际启动后通过同源静态资源、禁止缓存的 providers 与缺白名单拒绝检查。
+命令与平台证据由本任务 `target/issue-284/` 保留。Docker 镜像构建／容器执行、真实 Google 账号、
+托管 Workers 域名及移动浏览器 HTTPS Cookie 验收尚未完成；CI 已配置 Docker 构建与容器烟测。
+这些结果不替代 IndexedDB／同步数据面、原生存储或正式发行验收。
+
 ## 凭据清理修复再次审查（2026-12-18）
 
 Windows x64，审查基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。规范与需求分别审查本轮凭据清理、暂停和恢复差异；保留其他 OCR 工作区改动。

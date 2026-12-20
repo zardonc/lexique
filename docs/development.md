@@ -33,6 +33,7 @@ scripts/                  60 秒后端测试限制、WASM 实际执行检查
 pnpm lint
 pnpm typecheck
 pnpm build
+pnpm bff:lint && pnpm bff:typecheck && pnpm bff:build && pnpm bff:test
 pnpm test:docs           # 跟踪文档的格式与仓库链接；本机证据链接单独计数
 pnpm test:docs:validator # 隔离 Git fixture 验证文档检查的成功及失败路径
 pnpm --filter @lexique/desktop exec playwright install chromium
@@ -59,6 +60,8 @@ cargo test --locked --release -p lexique-desktop --test speech_cache --lib --no-
 pnpm test:speech:cache   # Windows 缓存发布 / 并发 / 重解析点；执行硬限 60 秒
 pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序九次执行测试，每次硬限 60 秒
 ```
+
+私有在线端控制面支持 Workers 与 Node 24 Docker，配置和定向验证见 [BFF 说明](../apps/bff/README.md)。
 
 GitHub Actions 的 `scaffold checks` 在 PR（含草稿）创建、重新打开或收到新提交时自动运行。合并或直接推送到 `main` 后，CI 检查 `main` 上的新提交。尚未开 PR 的分支可手动运行 `scaffold checks`。详见 [CI 工作流](../.github/workflows/ci.yml)。
 
