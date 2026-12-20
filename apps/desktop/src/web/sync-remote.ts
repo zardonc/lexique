@@ -1,6 +1,6 @@
 import { paths, DriveError } from './google-drive';
-import { ReloginRequired } from './google-auth';
-import type { GoogleDrive } from './google-drive';
+import { ReloginRequired } from './cloud-auth';
+import type { RemoteDrive } from './remote-drive';
 import type { WebContext } from './state';
 import type { Binding, Directory, Manifest, OperationRecord, WireRecord } from './sync-types';
 import { sha256 } from './sync-types';
@@ -15,18 +15,18 @@ const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).de
 export function bindingMatches(a: Binding, b: Binding) {
   return a.provider === b.provider && a.account_sub === b.account_sub && a.dataset_id === b.dataset_id && a.remote_root_id === b.remote_root_id && a.epoch === b.epoch;
 }
-export async function datasets(context: WebContext, drive: GoogleDrive): Promise<SyncView['datasets']> {
-  const files = await drive.list("name = 'dataset.json' and trashed = false"), found: SyncView['datasets'][number][] = [];
+export async function datasets(context: WebContext, drive: RemoteDrive): Promise<SyncView['datasets']> {
+  const files = await drive.find({ name: 'dataset.json' }), found: SyncView['datasets'][number][] = [];
   for (const file of files) {
     if (file.parents.length !== 1) continue;
     const metadata = context.core.bytes<Metadata>(15, await drive.bytes(file.id));
-    const folder = (await drive.list(`mimeType = 'application/vnd.google-apps.folder' and trashed = false`)).find((row) => row.id === file.parents[0]);
+    const folder = (await drive.find({ folders: true })).find((row) => row.id === file.parents[0]);
     if (!folder) throw new Error('Dataset root folder is missing');
     found.push({ folder_id: folder.id, name: folder.name, dataset_id: metadata.dataset_id, modified_time: file.modifiedTime ?? null });
   }
   return found;
 }
-export async function readRemote(context: WebContext, drive: GoogleDrive, input: { readonly binding: Binding; readonly previous?: Directory }): Promise<Remote> {
+export async function readRemote(context: WebContext, drive: RemoteDrive, input: { readonly binding: Binding; readonly previous?: Directory }): Promise<Remote> {
   const { binding } = input, directory = await drive.directory(binding.remote_root_id, input.previous), files = paths(directory, binding.remote_root_id);
   const metadataFile = files.get('dataset.json'); if (!metadataFile) throw new Error('Remote dataset metadata is missing');
   const metadata = context.core.bytes<Metadata>(15, await drive.bytes(metadataFile.id));
@@ -49,7 +49,7 @@ export async function readRemote(context: WebContext, drive: GoogleDrive, input:
 function fatalMediaError(cause: unknown) {
   return cause instanceof ReloginRequired || cause instanceof DriveError && cause.status !== 404 || /Unsupported.*version|Unsupported.*encryption/.test(String(cause));
 }
-async function readManifest(context: WebContext, drive: GoogleDrive, input: { id: string; path: string; binding: Binding }) {
+async function readManifest(context: WebContext, drive: RemoteDrive, input: { id: string; path: string; binding: Binding }) {
   const manifest = context.core.bytes<Manifest>(4, await drive.bytes(input.id));
   if (manifest.dataset_id !== input.binding.dataset_id || manifest.epoch !== input.binding.epoch || input.path !== `commits/${manifest.commit_id}.json`) throw new Error('Commit identity does not match its dataset or path');
   return manifest;
@@ -58,7 +58,7 @@ function batchBase(manifest: Manifest) {
   const start = manifest.objects[0]?.start_seq; if (!start) throw new Error('Oplog manifest has no sequence start');
   return { ...manifest.covered_frontier, [manifest.replica_id]: String(BigInt(start) - 1n) };
 }
-async function objectsFor(drive: GoogleDrive, input: { readonly manifest: Manifest; readonly files: ReturnType<typeof paths> }): Promise<string[]> {
+async function objectsFor(drive: RemoteDrive, input: { readonly manifest: Manifest; readonly files: ReturnType<typeof paths> }): Promise<string[]> {
   const objects: string[] = [];
   for (const descriptor of input.manifest.objects) {
     const file = input.files.get(descriptor.path); if (!file) throw new Error(`Missing committed object: ${descriptor.path}`);

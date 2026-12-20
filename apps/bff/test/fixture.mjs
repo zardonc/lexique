@@ -81,7 +81,7 @@ function authorize(url, codes) {
 
 async function grant(req, state) {
   const params = await readForm(req);
-  if (params.get('client_secret') !== environment.GOOGLE_CLIENT_SECRET) return Response.json({ error: 'invalid_client' }, { status: 401 });
+  if (params.get('client_secret') !== state.clientSecret) return Response.json({ error: 'invalid_client' }, { status: 401 });
   if (params.get('grant_type') === 'refresh_token') return refresh(params, state);
   const authorization = state.codes.get(params.get('code'));
   state.codes.delete(params.get('code'));
@@ -90,7 +90,7 @@ async function grant(req, state) {
     return Response.json({ error: 'invalid_grant' }, { status: 400 });
   }
   const now = Math.floor(Date.now() / 1000);
-  const claims = { iss: state.issuer, aud: environment.GOOGLE_CLIENT_ID, sub: 'learner-1',
+  const claims = { iss: state.tokenIssuer ?? state.issuer, aud: state.clientId, sub: 'learner-1',
     iat: now, exp: now + 3600, nonce: authorization.nonce, email: 'learner@example.com', email_verified: true, ...state.claims };
   const refresh_token = state.omitRefresh ? undefined : `refresh-${crypto.randomUUID()}${state.largeRefresh ? 'x'.repeat(4000) : ''}`;
   if (refresh_token) state.refreshTokens.add(refresh_token);
@@ -104,7 +104,7 @@ async function refresh(params, state) {
   const next = `refresh-${crypto.randomUUID()}${state.largeRefresh ? 'x'.repeat(4000) : ''}`;
   state.refreshTokens.add(next);
   const now = Math.floor(Date.now() / 1000);
-  const idToken = state.refreshClaims ? await signJwt(state.key, { iss: state.issuer, aud: environment.GOOGLE_CLIENT_ID,
+  const idToken = state.refreshClaims ? await signJwt(state.key, { iss: state.tokenIssuer ?? state.issuer, aud: state.clientId,
     sub: 'learner-1', exp: now + 3600, iat: now, email: 'learner@example.com', email_verified: true,
     ...state.refreshClaims }, state.fault) : undefined;
   return Response.json({ access_token: 'renewed-fixture', token_type: 'Bearer',
@@ -115,7 +115,8 @@ export async function identityProvider() {
   const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048,
     publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const jwk = await crypto.subtle.exportKey('jwk', keys.publicKey);
-  const state = { codes: new Map(), refreshTokens: new Set(), revoked: [], key: keys.privateKey, claims: {}, fault: null };
+  const state = { codes: new Map(), refreshTokens: new Set(), revoked: [], key: keys.privateKey, claims: {}, fault: null,
+    clientId: environment.GOOGLE_CLIENT_ID, clientSecret: environment.GOOGLE_CLIENT_SECRET };
   const server = await listen(createServer(async (req, res) => {
     const url = new URL(req.url, state.issuer);
     if (url.pathname === '/token' && state.truncatedResponse) {
@@ -138,7 +139,7 @@ export async function identityProvider() {
 async function idpResponse({ req, url, state, jwk }) {
   if (state.unavailable) return Response.json({ error: 'temporarily_unavailable' }, { status: 503 });
   if (url.pathname === '/authorize') return authorize(url, state.codes);
-  if (url.pathname === '/jwks') return Response.json({ keys: [{ ...jwk, kid: 'fixture', alg: 'RS256', use: 'sig' }] });
+  if (url.pathname === '/jwks') return Response.json({ keys: [{ ...jwk, kid: 'fixture', alg: 'RS256', use: 'sig', ...state.jwkIssuer ? { issuer: state.jwkIssuer } : {} }] });
   if (url.pathname === '/token') return grant(req, state);
   if (url.pathname === '/revoke') {
     const params = await readForm(req);
@@ -159,8 +160,23 @@ export async function setup(t, options = {}) {
   return { app, idp, jar: new CookieJar() };
 }
 
+export async function microsoftSetup(t, options = {}) {
+  const idp = await identityProvider(); t.after(idp.close);
+  const tenant = '9188040d-6c67-4c5b-b112-36a304b66dad';
+  idp.state.clientId = '11111111-2222-4333-8444-555555555555';
+  idp.state.tokenIssuer = `https://login.microsoftonline.com/${tenant}/v2.0`;
+  idp.state.jwkIssuer = 'https://login.microsoftonline.com/{tenantid}/v2.0';
+  idp.state.claims = { tid: tenant, email_verified: undefined, ...options.claims };
+  const app = await serve(createBff({ ...environment, MICROSOFT_CLIENT_ID: idp.state.clientId,
+    MICROSOFT_CLIENT_SECRET: idp.state.clientSecret, ALLOWED_MICROSOFT_SUBS: `${tenant}:learner-1`, ...options.env }, {
+    google: idp.metadata, microsoft: { ...idp.metadata, issuer: 'https://login.microsoftonline.com/{tenantid}/v2.0' },
+    insecureLoopback: true, ...options.dependencies,
+  })); t.after(app.close);
+  return { app, idp, jar: new CookieJar(), provider: 'onedrive', subject: `${tenant}:learner-1` };
+}
+
 export async function login(fixture) {
-  const response = await fetch(`${fixture.app.url}/api/auth/google_drive/login`, {
+  const response = await fetch(`${fixture.app.url}/api/auth/${fixture.provider ?? 'google_drive'}/login`, {
     redirect: 'manual', headers: { cookie: fixture.jar.header() },
   });
   fixture.jar.apply(response);
@@ -178,7 +194,7 @@ export async function callback(fixture, authorizationResponse) {
 }
 
 export async function post(fixture, action = 'token', headers = {}) {
-  const response = await fetch(`${fixture.app.url}/api/auth/google_drive/${action}`, { method: 'POST',
+  const response = await fetch(`${fixture.app.url}/api/auth/${fixture.provider ?? 'google_drive'}/${action}`, { method: 'POST',
     headers: { cookie: fixture.jar.header(), origin: publicOrigin, 'sec-fetch-site': 'same-origin', 'x-lexique-csrf': '1', ...headers } });
   fixture.jar.apply(response);
   return response;

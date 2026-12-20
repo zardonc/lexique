@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '../components/ui/button';
 import { useSync } from '../use-sync';
 import { useSyncConflicts } from '../use-sync-conflicts';
@@ -10,14 +10,16 @@ import type { WebRuntimeAdapter } from './runtime';
 import type { Locale } from '../content';
 import type { SyncController } from '../use-sync';
 import type { SyncView } from '../platform/sync';
+import { WebProviderControl } from './provider-control';
 
 const labels = {
-  en: { load: 'Load Google datasets', merge: 'Merge libraries', replace: 'Use cloud library', create: 'Create new dataset', hint: 'Use the same Google project as your desktop app.' },
-  zh: { load: '读取 Google 数据集', merge: '合并学习库', replace: '使用云端学习库', create: '新建数据集', hint: '请使用与桌面应用相同的 Google 项目。' },
-  fr: { load: 'Charger les jeux Google', merge: 'Fusionner les bibliothèques', replace: 'Utiliser la bibliothèque cloud', create: 'Créer un jeu de données', hint: 'Utilisez le même projet Google que votre application de bureau.' },
+  en: { load: 'Load cloud datasets', merge: 'Merge libraries', replace: 'Use cloud library', create: 'Create new dataset', hint: 'Use the same Google project or Microsoft Application ID as your desktop app.' },
+  zh: { load: '读取云端数据集', merge: '合并学习库', replace: '使用云端学习库', create: '新建数据集', hint: '请使用与桌面应用相同的 Google 项目或 Microsoft 应用 ID。' },
+  fr: { load: 'Charger les jeux cloud', merge: 'Fusionner les bibliothèques', replace: 'Utiliser la bibliothèque cloud', create: 'Créer un jeu de données', hint: 'Utilisez le même projet Google ou ID d’application Microsoft que sur votre ordinateur.' },
 };
 function useConnection(host: WebRuntimeAdapter, sync: SyncController) {
   const [folder, setFolder] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [replacement, setReplacement] = useState<Replacement | null>(null);
+  useEffect(() => { setFolder(''); }, [sync.view?.provider]);
   async function connect(choice: 'merge' | 'replace_local' | 'new_dataset') {
     setBusy(true); setError('');
     try {
@@ -30,6 +32,7 @@ function useConnection(host: WebRuntimeAdapter, sync: SyncController) {
 export function WebSyncPanel({ host, locale }: { readonly host: WebRuntimeAdapter; readonly locale: Locale }) {
   const sync = useSync(host.adapter, () => {}), editor = useSyncConflicts(host.adapter, sync), text = syncMessages[locale], label = labels[locale], connection = useConnection(host, sync);
   return <section aria-label={text.title}><h2>{text.title}</h2><p>{label.hint}</p>
+    <WebProviderControl sync={sync} locale={locale} />
     <SyncStatus view={sync.view} locale={locale} /><ConnectionControls sync={sync} busy={connection.busy} locale={locale} />
     <FirstConnection view={sync.view} connection={connection} busy={sync.busy} locale={locale} />
     {connection.replacement && <OverwriteFlow host={host} locale={locale} replacement={connection.replacement} close={() => connection.setReplacement(null)} />}

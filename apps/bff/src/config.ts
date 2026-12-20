@@ -4,6 +4,10 @@ export interface BffEnvironment {
   readonly GOOGLE_CLIENT_SECRET?: string;
   readonly ALLOWED_GOOGLE_SUBS?: string;
   readonly ALLOWED_GOOGLE_EMAILS?: string;
+  readonly MICROSOFT_CLIENT_ID?: string;
+  readonly MICROSOFT_CLIENT_SECRET?: string;
+  readonly ALLOWED_MICROSOFT_SUBS?: string;
+  readonly ALLOWED_MICROSOFT_EMAILS?: string;
   readonly COOKIE_SEALING_KEY: string;
   readonly COOKIE_SEALING_KID?: string;
   readonly PREVIOUS_COOKIE_SEALING_KEYS?: string;
@@ -27,7 +31,11 @@ export interface BffConfig {
   readonly allowedEmails: ReadonlySet<string>;
   readonly sessionTtl: number;
   readonly connectSources: readonly string[];
+  readonly microsoft: ProviderConfig;
 }
+
+export type Provider = 'google_drive' | 'onedrive';
+export type ProviderConfig = Pick<BffConfig, 'clientId' | 'clientSecret' | 'allowedSubs' | 'allowedEmails'>;
 
 function list(value = ''): readonly string[] {
   return value.split(/[\s,]+/u).filter(Boolean);
@@ -67,6 +75,9 @@ export function configure(env: BffEnvironment): BffConfig {
     allowedSubs: new Set(list(env.ALLOWED_GOOGLE_SUBS)),
     allowedEmails: new Set(list(env.ALLOWED_GOOGLE_EMAILS).map((email) => email.toLowerCase())),
     connectSources: connectSources(env.EXTRA_CONNECT_SRC),
+    microsoft: { clientId: env.MICROSOFT_CLIENT_ID?.trim() ?? '', clientSecret: env.MICROSOFT_CLIENT_SECRET ?? '',
+      allowedSubs: new Set(list(env.ALLOWED_MICROSOFT_SUBS)),
+      allowedEmails: new Set(list(env.ALLOWED_MICROSOFT_EMAILS).map((email) => email.toLowerCase())) },
   };
 }
 
@@ -79,6 +90,7 @@ export interface Identity {
   readonly sub: string;
   readonly email?: string;
   readonly email_verified: boolean;
+  readonly tenant_id?: string;
 }
 
 export function admitted(config: BffConfig, identity: Identity): boolean {

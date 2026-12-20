@@ -18,7 +18,7 @@ export interface GoogleDependencies {
   readonly fetch?: typeof fetch;
 }
 
-async function boundedFetch(input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1], network: typeof fetch) {
+export async function boundedFetch(input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1], network: typeof fetch) {
   let response: Response;
   try { response = await network(input, { ...init, redirect: 'manual', signal: AbortSignal.timeout(15_000) }); }
   catch { throw new BffError('provider_unavailable', 503); }
@@ -70,7 +70,7 @@ function identity(result: oauth.TokenEndpointResponse): Identity {
     email_verified: claims.email_verified === true };
 }
 
-function requireLifetime(tokens: oauth.TokenEndpointResponse): void {
+export function requireLifetime(tokens: oauth.TokenEndpointResponse): void {
   if (!Number.isSafeInteger(tokens.expires_in) || !tokens.expires_in || tokens.expires_in < 1) {
     throw new BffError('invalid_provider_response', 502);
   }

@@ -1,8 +1,9 @@
-import { authorizedFetch, ReloginRequired } from './google-auth';
+import { authorizedFetch, ReloginRequired } from './cloud-auth';
 import { commitWrites, readStores } from './database';
 import { readState } from './state';
 import type { WebContext } from './state';
 import type { Binding, Directory, DriveFile } from './sync-types';
+import type { FileQuery, RemoteDrive } from './remote-drive';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -16,8 +17,13 @@ function file(value: unknown): DriveFile {
     row.trashed !== undefined && typeof row.trashed !== 'boolean') throw new Error('Invalid Drive file metadata');
   return row;
 }
-export class GoogleDrive {
+export class GoogleDrive implements RemoteDrive {
   constructor(private readonly context: WebContext, readonly sub: string) {}
+  async find({ parent, name, folders }: FileQuery) {
+    const query = ['trashed = false', ...parent ? [`'${parent.replaceAll("'", "\\'")}' in parents`] : [],
+      ...name ? [`name = '${name.replaceAll("'", "\\'")}'`] : [], ...folders ? [`mimeType = '${FOLDER}'`] : []];
+    return this.list(query.join(' and '));
+  }
   private async json(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
     const response = await authorizedFetch(`${API}/${path}`, init, this.sub);
     if (!response.ok) throw new DriveError(response.status, `Google Drive request failed (${response.status})`);

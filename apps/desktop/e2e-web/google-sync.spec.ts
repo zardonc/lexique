@@ -72,7 +72,7 @@ test('cloud replacement requires the shared backup flow and preserves data on a 
     const root = [...drive.files.values()].find((row) => row.parents[0] === 'root')!;
     const bypass = await runtimeCall(other, 'syncAction', { action: 'connect', choice: 'replace_local', folder_id: root.id }); expect(bypass.ok).toBe(false);
     await other.getByRole('button', { name: 'Settings', exact: true }).click();
-    await other.getByRole('button', { name: 'Load Google datasets', exact: true }).click();
+    await other.getByRole('button', { name: 'Load cloud datasets', exact: true }).click();
     await other.getByLabel('Dataset', { exact: true }).selectOption(root.id);
     await other.getByRole('button', { name: 'Use cloud library', exact: true }).click();
     await expect(other.getByRole('dialog')).toBeVisible();

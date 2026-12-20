@@ -30,6 +30,8 @@ export function WebDevicePanel({ host, locale, blocked = false }: { readonly hos
   const [replacement, setReplacement] = useState<Replacement | null>(null), [error, setError] = useState(''), [temporary, setTemporary] = useState(false);
   const label = text[locale];
   const [counts, setCounts] = useState<Awaited<ReturnType<WebRuntimeAdapter['replacementCounts']>> | null>(null);
+  const [login, setLogin] = useState('/api/auth/google_drive/login');
+  useEffect(() => { void host.authProvider().then((provider) => setLogin(`/api/auth/${provider}/login`)).catch(() => {}); }, [host]);
   useEffect(() => { void host.temporaryMode().then(setTemporary); }, [host]);
   useEffect(() => { if (blocked) void host.replacementCounts().then(setCounts).catch(() => {}); }, [host, blocked]);
   async function prepare(mode: 'clear' | 'logout' | 'temporary') {
@@ -42,7 +44,7 @@ export function WebDevicePanel({ host, locale, blocked = false }: { readonly hos
       <DeviceCounts counts={counts} />
       <Button onClick={() => { void prepare('clear'); }}>{label.clear}</Button>
       {host.blocked.startsWith('Local data cleared') && <RetryLogout host={host} />}
-      <a href="/api/auth/google_drive/login">Sign in to the original account</a></>}
+      <a href={login}>Sign in to the original account</a></>}
     {!blocked && <><Button onClick={() => { void prepare('logout'); }}>{label.logout}</Button>
       <Button onClick={() => { void prepare('temporary'); }}>{label.temporary}</Button>
       <Button onClick={() => { void host.requestPersistence().then(() => window.location.reload()).catch((cause: unknown) => setError(String(cause))); }}>{label.persistent}</Button>

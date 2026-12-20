@@ -7,7 +7,8 @@ export type HistoryRecord = z.infer<typeof syncCardHistorySchema>;
 export interface OperationRecord extends Oplog { readonly protocol_version: number; readonly dataset_id: string; readonly epoch: number;
   readonly replica_id: string; readonly tx_group_id: string; readonly entity: Entity | null; readonly created_at: string;
   readonly operation: { readonly op_type: string; readonly payload: Record<string, unknown> } }
-export interface Binding { readonly provider: 'google_drive'; readonly account_sub: string; readonly account_email: string;
+export type CloudProvider = 'google_drive' | 'onedrive';
+export interface Binding { readonly provider: CloudProvider; readonly account_sub: string; readonly account_email: string;
   readonly dataset_id: string; readonly remote_root_id: string; readonly name: string; readonly epoch: number }
 export interface Descriptor { readonly role: 'oplog' | 'snapshot'; readonly path: string; readonly sha256: string;
   readonly bytes: number; readonly record_count: number; readonly start_seq: string | null; readonly end_seq: string | null }

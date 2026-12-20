@@ -1,30 +1,35 @@
 import { callback, login, logout, rate, token, currentSession } from './auth.ts';
 import type { AuthContext } from './auth.ts';
 import { BffError, configure } from './config.ts';
-import type { BffEnvironment, BffConfig } from './config.ts';
+import type { BffEnvironment, BffConfig, Provider } from './config.ts';
 import { clearCookies, createCookies } from './cookies.ts';
 import { createGoogle } from './google.ts';
 import type { GoogleDependencies } from './google.ts';
+import { createMicrosoft } from './microsoft.ts';
+import type { MicrosoftDependencies } from './microsoft.ts';
 import { memoryRateLimit } from './rate-limit.ts';
 import type { RateLimit } from './rate-limit.ts';
 import { checkCsrf, secureResponse } from './security.ts';
 
 export type { BffEnvironment } from './config.ts';
 export interface RequestContext { readonly ip?: string }
-export interface BffDependencies extends GoogleDependencies {
+export interface BffDependencies extends GoogleDependencies, MicrosoftDependencies {
   readonly assets?: (request: Request) => Promise<Response>;
   readonly rateLimit?: RateLimit;
 }
 
 interface HandlerContext extends AuthContext {
   readonly assets: (request: Request) => Promise<Response>;
+  readonly microsoft: ReturnType<typeof createMicrosoft>;
 }
 
 function providers(config: BffConfig): Response {
-  const available = !!(config.clientId && config.clientSecret);
-  return Response.json({ providers: available ? [{ provider: 'google_drive',
-    client_id_hint: `${config.clientId.slice(0, 4)}…${config.clientId.slice(-8)}`,
-    login_enabled: !!(config.allowedSubs.size || config.allowedEmails.size) }] : [] });
+  return Response.json({ providers: (['google_drive', 'onedrive'] as const).flatMap((provider) => {
+    const selected = provider === 'onedrive' ? config.microsoft : config;
+    return selected.clientId && selected.clientSecret ? [{ provider,
+      client_id_hint: `${selected.clientId.slice(0, 4)}…${selected.clientId.slice(-8)}`,
+      login_enabled: !!(selected.allowedSubs.size || selected.allowedEmails.size) }] : [];
+  }) });
 }
 
 async function staticResponse(context: HandlerContext, request: Request): Promise<Response> {
@@ -42,10 +47,13 @@ async function staticResponse(context: HandlerContext, request: Request): Promis
   return response;
 }
 
-async function authAction(context: AuthContext, request: Request, ip: string): Promise<Response> {
-  const match = /^\/api\/auth\/google_drive\/(login|callback|token|logout|session)$/u.exec(new URL(request.url).pathname);
+async function authAction(parent: HandlerContext, request: Request, ip: string): Promise<Response> {
+  const match = /^\/api\/auth\/(google_drive|onedrive)\/(login|callback|token|logout|session)$/u.exec(new URL(request.url).pathname);
   if (!match) throw new BffError('not_found', 404);
-  const action = match[1];
+  const provider = match[1] as Provider, action = match[2];
+  const context: AuthContext = { ...parent, provider,
+    config: provider === 'onedrive' ? { ...parent.config, ...parent.config.microsoft } : parent.config,
+    oauth: provider === 'onedrive' ? parent.microsoft : parent.oauth };
   const method = ['login', 'callback', 'session'].includes(action) ? 'GET' : 'POST';
   if (request.method !== method) throw new BffError('method_not_allowed', 405);
   if (action === 'logout') return logout(context, request);
@@ -75,13 +83,14 @@ function errorResponse(error: unknown, api: boolean): Response {
 
 export function createBff(env: BffEnvironment, dependencies: BffDependencies = {}) {
   const config = configure(env);
-  const context: HandlerContext = { config, cookies: createCookies(env), google: createGoogle(config, dependencies),
+  const context: HandlerContext = { config, cookies: createCookies(env), provider: 'google_drive', oauth: createGoogle(config, dependencies),
+    microsoft: createMicrosoft({ ...config, ...config.microsoft }, dependencies),
     limit: dependencies.rateLimit ?? memoryRateLimit(),
     assets: dependencies.assets ?? (async () => new Response(null, { status: 404 })) };
   return async (request: Request, requestContext: RequestContext = {}): Promise<Response> => {
     const api = new URL(request.url).pathname.startsWith('/api/');
     try { return secureResponse(await route(context, request, requestContext.ip ?? 'unknown'), config, api); }
-    catch (error) { const sessionRead = new URL(request.url).pathname === '/api/auth/google_drive/session';
+    catch (error) { const sessionRead = /^\/api\/auth\/(google_drive|onedrive)\/session$/u.test(new URL(request.url).pathname);
       return secureResponse(errorResponse(error, api && !sessionRead), config, api); }
   };
 }

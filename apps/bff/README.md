@@ -1,9 +1,12 @@
 # Private authentication BFF
 
-The Fetch handler provides Google Drive login, OIDC account admission, sealed refresh sessions,
+The Fetch handler provides Google Drive and OneDrive login, OIDC account admission, sealed refresh sessions,
 token renewal and logout. Workers Static Assets and Node 24 Docker serve the same handler and
 static application on one HTTPS origin. Learning data travels directly between the browser and
-Google Drive; this service has no session database or file proxy.
+the selected cloud provider; this service has no session database or file proxy.
+
+For Microsoft configuration, personal/organization account admission, same-Application-ID desktop
+interoperability and transfer policy, see [OneDrive deployment](../../docs/onedrive-web-deployment.md).
 
 ## Configuration
 
@@ -47,12 +50,13 @@ revoking the Google grant. Zero-database sessions do not support a server-side s
 
 | Route | Behavior |
 | --- | --- |
-| `GET /api/auth/providers` | `{ providers: [{ provider, client_id_hint, login_enabled }] }`; only configured Google Drive is listed. |
+| `GET /api/auth/providers` | `{ providers: [{ provider, client_id_hint, login_enabled }] }`; configured Google Drive and OneDrive are listed with masked public identifiers. |
 | `GET /api/auth/google_drive/login` | Redirect to Google with PKCE S256, nonce, state and offline access. |
 | `GET /api/auth/google_drive/callback` | Validate state, OIDC RS256 signature, issuer, audience, expiry, nonce and admission, then redirect to `/`. Missing first-session refresh token triggers `prompt=consent` once. |
 | `POST /api/auth/google_drive/token` | Return `{ access_token, expires_in, sub, email? }` and replace the sealed cookie if Google rotates its refresh token. |
 | `GET /api/auth/google_drive/session` | Return the admitted `{ provider, sub, email }` without refreshing or disclosing tokens; no-store and no cookie changes on failure. |
 | `POST /api/auth/google_drive/logout` | Best-effort remote revocation, clear OAuth and session cookies, return 204. |
+| `/api/auth/onedrive/{login,callback,token,session,logout}` | Same methods and control-plane contract as Google; confidential `/common` authorization, tenant-scoped signature/admission, sealed refresh rotation and local logout. |
 
 All POST API requests require exact `Origin: PUBLIC_ORIGIN`, `Sec-Fetch-Site: same-origin`
 and `X-Lexique-CSRF: 1`. Cross-origin CORS access is disabled. Responses are `no-store`.

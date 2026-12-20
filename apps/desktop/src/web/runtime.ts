@@ -17,11 +17,11 @@ import { RatingRejected } from '../platform/review-data';
 import { exportSnapshot, readSnapshot, restoreSnapshot } from './snapshot';
 import type { LearningSnapshot } from './snapshot';
 import { BrowserSpeech } from './speech';
-import { GoogleSync } from './sync';
+import { CloudSync } from './sync';
 import { AutomaticSync } from './automatic-sync';
 import { deviceDatabase, markTemporary, TEMPORARY_SESSION } from './device-session';
-import { accountSession, forgetGoogleSession, ReloginRequired, AccountUnavailable } from './google-auth';
-import type { Binding } from './sync-types';
+import { accountSession, forgetCloudSession, ReloginRequired, AccountUnavailable } from './cloud-auth';
+import type { Binding, CloudProvider } from './sync-types';
 
 const mutations = new Set(['saveVocabulary', 'saveGrammar', 'saveGrammarCard', 'deleteGrammar', 'createCategory', 'renameCategory',
   'deleteCategory', 'bulkClassify', 'addReview', 'rateReview', 'undoReview', 'reviewSettings', 'reviewAutoEnroll', 'reviewPause', 'reviewScope', 'restoreLearningSnapshot']);
@@ -29,7 +29,7 @@ const mutations = new Set(['saveVocabulary', 'saveGrammar', 'saveGrammarCard', '
 export class WebRuntimeAdapter {
   readonly adapter: RuntimeAdapter;
   readonly speech: BrowserSpeech;
-  readonly sync: GoogleSync;
+  readonly sync: CloudSync;
   private automatic: AutomaticSync | undefined;
   private readonly channel = new BroadcastChannel('lexique-state');
   private readonly listeners = new Set<() => void>();
@@ -41,7 +41,7 @@ export class WebRuntimeAdapter {
       .then(async (db) => { try { return { db, core: await LearningCore.load() }; } catch (cause) { db.close(); throw cause; } });
     this.ready = this.database.then(async (value) => { await this.checkAccount(); return value; });
     void this.ready.catch(() => {});
-    this.sync = new GoogleSync(() => this.context());
+    this.sync = new CloudSync(() => this.context());
     this.speech = new BrowserSpeech((input) => this.preference('browser_speech', input, { enabled: false, voice: null }), () => this.notify());
     this.channel.onmessage = (event) => { if (event.data?.type === 'account-blocked') this.block(event.data.message); else this.notify(); };
     const supported = this.supported();
@@ -129,15 +129,15 @@ export class WebRuntimeAdapter {
     return { pending: rows.length, ratings: rows.filter((row) => row.operation.op_type === 'card.rate').length,
       signature: rows.map((row) => row.op_id).join(',') };
   }
-  private block(message: string) { this.blocked = message; forgetGoogleSession(); this.automatic?.close(); this.speech?.cancel(); this.onStatus(message); }
+  private block(message: string) { this.blocked = message; forgetCloudSession(); this.automatic?.close(); this.speech?.cancel(); this.onStatus(message); }
   async checkAccount() {
     if (this.blocked) throw new ReloginRequired(this.blocked);
     const { db } = await this.database, rows = await readStores(db, ['metadata']);
     const binding = (rows.get('metadata') as { key: string; value: Binding }[]).find((row) => row.key === 'sync_binding')?.value;
     if (!binding || !navigator.onLine) return;
     try {
-      const session = await accountSession();
-      if (binding.provider !== 'google_drive' || binding.account_sub !== session.sub) {
+      const session = await accountSession(binding.provider);
+      if (binding.provider !== session.provider || binding.account_sub !== session.sub) {
         throw new ReloginRequired('The signed-in account differs from this device library. Protect your data before clearing or switching accounts.');
       }
     } catch (cause) {
@@ -157,21 +157,32 @@ export class WebRuntimeAdapter {
   async exportSnapshot() { return exportSnapshot({ ...await this.database, changed: this.changed }); }
   async clearDevice(revision: number, mode: 'clear' | 'logout' | 'temporary') {
     const { db } = await this.database;
+    const provider = await this.authProvider();
     const current = await readState(db);
     if (current.local.revision !== revision) throw new Error('Library changed. Cancel and prepare again.');
     await commitWrites(db, revision, [{ store: 'metadata', value: { ...current.local, revision: revision + 1, cleanup_pending: true } }]);
     this.block('Device cleanup in progress. Learning data is isolated.');
     db.close(); await deleteDatabase((message) => this.block(message));
-    sessionStorage.removeItem(TEMPORARY_SESSION); forgetGoogleSession();
+    sessionStorage.removeItem(TEMPORARY_SESSION); forgetCloudSession();
     if (mode === 'temporary') { const fresh = await openDatabase(this.onStatus); try { await markTemporary(fresh); } finally { fresh.close(); } }
     if (mode === 'logout') {
-      try { await this.finishLogout(); }
+      try { await this.finishLogout(provider); }
       catch (cause) { const message = 'Local data cleared. Server sign out failed; retry when online.'; this.block(message); throw new Error(message, { cause }); }
     }
   }
-  async finishLogout() {
-    forgetGoogleSession();
-    const response = await fetch('/api/auth/google_drive/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+  async authProvider(): Promise<CloudProvider> {
+    const rows = (await readStores((await this.database).db, ['metadata'])).get('metadata') as { key: string; value: unknown }[];
+    const binding = rows.find((row) => row.key === 'sync_binding')?.value as Binding | undefined;
+    return binding?.provider ?? (rows.find((row) => row.key === 'sync_provider')?.value === 'onedrive' ? 'onedrive' : 'google_drive');
+  }
+  async finishLogout(provider?: CloudProvider) {
+    forgetCloudSession();
+    if (!provider) { provider = await this.authProvider().catch(() => 'google_drive' as const);
+      const { db } = await this.database;
+      try { const state = await readState(db); await commitWrites(db, state.local.revision, [{ store: 'sync_upload_sessions', clear: true }]); }
+      catch (cause) { if (!(cause instanceof DOMException && cause.name === 'InvalidStateError')) throw cause; }
+    }
+    const response = await fetch(`/api/auth/${provider}/logout`, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
       headers: { 'x-lexique-csrf': '1' }, redirect: 'error' });
     if (!response.ok) throw new Error(`Server sign out failed (${response.status}).`);
   }

@@ -4,7 +4,7 @@ import { nowSeconds, randomId, readState } from './state';
 import type { WebContext } from './state';
 import type { Batch, Binding, Descriptor, Manifest, OperationRecord, WireRecord } from './sync-types';
 import { jsonl, sha256 } from './sync-types';
-import type { GoogleDrive } from './google-drive';
+import type { RemoteDrive } from './remote-drive';
 import { bindingMatches } from './sync-remote';
 import { exportSnapshot } from './snapshot';
 import { wireSnapshot } from './sync-snapshot';
@@ -54,7 +54,7 @@ export async function freeze(context: WebContext, binding: Binding, captured?: C
   const batch: Batch = { key: commit, binding, manifest, objects, op_ids: operations.map((op) => op.op_id) };
   await commitWrites(context.db, state.local.revision, [{ store: 'sync_batches', value: batch }]); return batch;
 }
-export async function publish(context: WebContext, drive: GoogleDrive, batch: Batch) {
+export async function publish(context: WebContext, drive: RemoteDrive, batch: Batch) {
   for (const object of batch.objects) await drive.upload(batch.binding, object.path, object.text);
   await drive.upload(batch.binding, `commits/${batch.manifest.commit_id}.json`, JSON.stringify(batch.manifest));
   const rows = await readStores(context.db, STORES), state = await readState(context.db, rows), current = metadata<Binding>(rows, 'sync_binding');
@@ -69,7 +69,7 @@ export async function publish(context: WebContext, drive: GoogleDrive, batch: Ba
     { store: 'metadata', value: { key: 'sync_checkpoint_progress', value: { operations: progress.operations + batch.op_ids.length, segments: progress.segments + batch.objects.length } } });
   await commitWrites(context.db, state.local.revision, writes); context.changed();
 }
-export async function checkpoint(context: WebContext, drive: GoogleDrive, binding: Binding) {
+export async function checkpoint(context: WebContext, drive: RemoteDrive, binding: Binding) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), snapshot = await exportSnapshot(context, captured);
   await publishCaptured(context, drive, { binding, captured });
   const covered = frontier(captured); covered[state.sync.replica_id] = String(BigInt(state.sync.next_seq) - 1n);
@@ -85,7 +85,7 @@ export async function checkpoint(context: WebContext, drive: GoogleDrive, bindin
   const frozen: Batch = { key: id, binding, manifest, objects: [{ path, text }], op_ids: [], checkpoint_progress: progress };
   await saveMetadata(context, 'sync_checkpoint_batch', frozen); await publishCheckpoint(context, drive, frozen);
 }
-async function publishCaptured(context: WebContext, drive: GoogleDrive, { binding, captured }: { binding: Binding; captured: Capture }) {
+async function publishCaptured(context: WebContext, drive: RemoteDrive, { binding, captured }: { binding: Binding; captured: Capture }) {
   const original = captured.get('sync_outbox') as OperationRecord[], included = new Set(original.map((row) => row.op_id));
   for (;;) {
     const latest = await readStores(context.db, STORES), pending = (latest.get('sync_outbox') as OperationRecord[]).filter((row) => included.has(row.op_id));
@@ -96,7 +96,7 @@ async function publishCaptured(context: WebContext, drive: GoogleDrive, { bindin
   }
 }
 function metadataHeads(rows: Capture) { return metadata<string[]>(rows, 'sync_heads') ?? []; }
-export async function publishCheckpoint(context: WebContext, drive: GoogleDrive, batch: Batch) {
+export async function publishCheckpoint(context: WebContext, drive: RemoteDrive, batch: Batch) {
   if (batch.manifest.commit_type !== 'checkpoint') throw new Error('Expected a frozen checkpoint');
   for (const object of batch.objects) await drive.upload(batch.binding, object.path, object.text);
   await drive.upload(batch.binding, `commits/${batch.manifest.commit_id}.json`, JSON.stringify(batch.manifest));
