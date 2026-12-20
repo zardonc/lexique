@@ -44,6 +44,8 @@ pub enum SyncStatus {
     WaitingForCompleteBatch,
     NeedsFirstConnect,
     Quarantined,
+    ReplicaRetired,
+    MembershipChanged,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncReport {
@@ -128,13 +130,14 @@ fn frozen(db: &Connection, id: &str) -> Result<FrozenSyncBatch, StorageError> {
         let records = rows
             .iter()
             .map(|r| {
-                wire::decode_json::<wire::OplogRecord>(r.as_bytes()).map_err(sync::protocol_error)
+                wire::decode_current_json::<wire::OplogRecord>(r.as_bytes())
+                    .map_err(sync::protocol_error)
             })
             .collect::<Result<Vec<_>, _>>()?;
         wire::encode_jsonl(&records, ObjectRole::Oplog).map_err(sync::protocol_error)?
     };
     let manifest: CommitManifest = if let Some(json) = json {
-        wire::decode_json(json.as_bytes()).map_err(sync::protocol_error)?
+        wire::decode_current_json(json.as_bytes()).map_err(sync::protocol_error)?
     } else {
         let (start,end,count,len,hash,commit):(i64,i64,u32,u32,String,Option<String>)=db.query_row("SELECT start_seq,end_seq,record_count,byte_len,sha256,commit_id FROM sync_batches WHERE batch_id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))?;
         let start = u64::try_from(start)
@@ -214,7 +217,9 @@ fn manifest(
         .collect::<Result<Vec<_>, _>>()?;
     let manifests = receipts
         .iter()
-        .map(|j| wire::decode_json::<CommitManifest>(j.as_bytes()).map_err(sync::protocol_error))
+        .map(|j| {
+            wire::decode_current_json::<CommitManifest>(j.as_bytes()).map_err(sync::protocol_error)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let ancestors = manifests
         .iter()
@@ -226,7 +231,7 @@ fn manifest(
         .map(|m| m.commit_id.clone())
         .collect();
     Ok(CommitManifest {
-        protocol_version: 1,
+        protocol_version: if state.epoch > 1 { 2 } else { 1 },
         dataset_id: state.dataset_id,
         epoch: state.epoch,
         commit_id: id,
@@ -282,7 +287,7 @@ fn freeze_through(
     let mut size = 0;
     for row in rows {
         let op: wire::OplogRecord =
-            wire::decode_json(row.as_bytes()).map_err(sync::protocol_error)?;
+            wire::decode_current_json(row.as_bytes()).map_err(sync::protocol_error)?;
         if records
             .first()
             .is_some_and(|first| first.replica_id != op.replica_id)
@@ -464,7 +469,7 @@ fn refresh_checkpoint_counts(db: &Connection) -> Result<(), StorageError> {
     let checkpoint:Option<String>=db.query_row("SELECT manifest_json FROM sync_verified_commits WHERE commit_id=(SELECT last_checkpoint_id FROM sync_state WHERE id=1)",[],|r|r.get(0)).optional()?;
     let covered = checkpoint
         .map(|j| {
-            wire::decode_json::<CommitManifest>(j.as_bytes())
+            wire::decode_current_json::<CommitManifest>(j.as_bytes())
                 .map(|m| m.covered_frontier)
                 .map_err(sync::protocol_error)
         })
@@ -482,7 +487,8 @@ fn refresh_checkpoint_counts(db: &Connection) -> Result<(), StorageError> {
         .collect::<Result<Vec<_>, _>>()?;
     let mut segments = 0;
     for row in rows {
-        let m: CommitManifest = wire::decode_json(row.as_bytes()).map_err(sync::protocol_error)?;
+        let m: CommitManifest =
+            wire::decode_current_json(row.as_bytes()).map_err(sync::protocol_error)?;
         if m.commit_type == CommitType::OplogBatch {
             segments += m
                 .objects
@@ -545,6 +551,43 @@ pub async fn synchronize_with_upload<R: RemoteSyncStore>(
     upload: bool,
 ) -> Result<SyncReport, SyncError<R::Error>> {
     match synchronize_inner(db, remote, upload).await {
+        Ok(report) => {
+            if upload
+                && (report.status == SyncStatus::UpToDate
+                    || report.status == SyncStatus::PendingUpload)
+            {
+                crate::sync_membership::acknowledge(
+                    db,
+                    remote,
+                    report.applied > 0 || report.published > 0,
+                )
+                .await?;
+            }
+            Ok(report)
+        }
+        Err(
+            error @ SyncError::Protocol(
+                wire::ProtocolError::UnsupportedVersion(_)
+                | wire::ProtocolError::UnsupportedEncryption(_),
+            ),
+        ) => {
+            db.execute(
+                "UPDATE sync_state SET status='upgrade_required' WHERE id=1",
+                [],
+            )?;
+            Err(error)
+        }
+        Err(
+            error @ SyncError::Protocol(
+                wire::ProtocolError::MembershipFork | wire::ProtocolError::IncompleteBatch(_),
+            ),
+        ) => {
+            db.execute(
+                "UPDATE sync_state SET status='membership_changed' WHERE id=1",
+                [],
+            )?;
+            Err(error)
+        }
         Err(error @ (SyncError::Protocol(_) | SyncError::Storage(_))) => {
             if let Err(retain) =
                 db.execute("UPDATE sync_state SET status='quarantined' WHERE id=1", [])
@@ -592,13 +635,16 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         publish(db, remote, &batch).await?;
         return report(db, SyncStatus::UpToDate, 0, 1, None).map_err(Into::into);
     }
-    let metadata: wire::DatasetMetadata = wire::decode_json(
+    let mut metadata: wire::DatasetMetadata = wire::decode_json(
         remote
             .get("dataset.json", wire::MAX_LINE_BYTES + 1)
             .await
             .map_err(SyncError::Remote)?
             .as_slice(),
     )?;
+    if let Some(blocked) = crate::sync_membership::prepare(db, remote, &all, &mut metadata).await? {
+        return Ok(blocked);
+    }
     let state = sync::sync_state(db)?;
     let known = db
         .prepare("SELECT commit_id,manifest_json FROM sync_verified_commits")?
@@ -612,7 +658,18 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             .any(|(id, _)| object.path == format!("commits/{id}.json"));
         match crate::sync_download::read_manifest(remote, &object.path, &metadata, verified).await?
         {
-            crate::sync_download::ReadResult::Complete(manifest) => manifests.push(manifest),
+            crate::sync_download::ReadResult::Complete(manifest) => {
+                if manifest.epoch < metadata.epoch {
+                    continue;
+                }
+                if manifest.epoch != metadata.epoch {
+                    return Err(wire::ProtocolError::IncompleteBatch(
+                        "Membership transition is missing".into(),
+                    )
+                    .into());
+                }
+                manifests.push(manifest);
+            }
             crate::sync_download::ReadResult::Incomplete(detail) => waiting = Some(detail),
             crate::sync_download::ReadResult::Invalid(detail) => {
                 return quarantine(db, detail).map_err(Into::into);
@@ -623,7 +680,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         return quarantine(db, "Remote dataset metadata changed".into()).map_err(Into::into);
     }
     for (id, json) in &known {
-        let old: CommitManifest = wire::decode_json(json.as_bytes())?;
+        let old: CommitManifest = wire::decode_current_json(json.as_bytes())?;
         if !manifests.iter().any(|m| m == &old) {
             return quarantine(db, format!("Remote commit {id} changed or was deleted"))
                 .map_err(Into::into);

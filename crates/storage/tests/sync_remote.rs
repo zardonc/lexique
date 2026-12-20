@@ -1249,7 +1249,11 @@ fn unsupported_protocol_encryption_and_changed_dataset_metadata_preserve_pending
             a.query_row("SELECT status FROM sync_state", [], |r| r
                 .get::<_, String>(0))
                 .unwrap(),
-            "quarantined"
+            if mutation == "created_at" {
+                "quarantined"
+            } else {
+                "upgrade_required"
+            }
         );
     }
 }
@@ -1641,7 +1645,19 @@ fn cloned_pending_operations_already_published_by_original_are_not_republished()
         report.published, 0,
         "a remotely confirmed copied operation is not pending"
     );
-    assert_eq!(*remote.files.lock().unwrap(), files);
+    let current = remote.files.lock().unwrap();
+    assert!(
+        files
+            .iter()
+            .all(|(path, bytes)| current.get(path) == Some(bytes))
+    );
+    assert!(
+        current
+            .keys()
+            .filter(|path| !files.contains_key(*path))
+            .all(|path| path.starts_with("acks/")),
+        "only the rotated replica acknowledgment may be added"
+    );
     assert_eq!(sync_outbox(&clone).unwrap(), pending);
     assert_eq!(report.pending, 0);
 }

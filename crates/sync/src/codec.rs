@@ -37,6 +37,18 @@ pub fn encode_json<T: ProtocolRecord>(record: &T) -> Result<Vec<u8>, ProtocolErr
 }
 
 pub fn decode_json<T: ProtocolRecord>(input: impl Read) -> Result<T, ProtocolError> {
+    decode_versioned_json(input, 1)
+}
+
+/// Current readers accept v2; `decode_json` retains the released v1 boundary.
+pub fn decode_current_json<T: ProtocolRecord>(input: impl Read) -> Result<T, ProtocolError> {
+    decode_versioned_json(input, 2)
+}
+
+fn decode_versioned_json<T: ProtocolRecord>(
+    input: impl Read,
+    version: u64,
+) -> Result<T, ProtocolError> {
     let mut bytes = Vec::new();
     input
         .take((MAX_LINE_BYTES + 2) as u64)
@@ -46,13 +58,13 @@ pub fn decode_json<T: ProtocolRecord>(input: impl Read) -> Result<T, ProtocolErr
         return Err(ProtocolError::LimitExceeded("1 MiB JSON line"));
     }
     let value = parse_strict(content)?;
-    check_supported_header(&value)?;
+    check_supported_header(&value, version)?;
     let record: T = serde_json::from_value(value)?;
     record.validate()?;
     Ok(record)
 }
 
-fn check_supported_header(value: &Value) -> Result<(), ProtocolError> {
+fn check_supported_header(value: &Value, supported: u64) -> Result<(), ProtocolError> {
     let header = if value.get("record_type").and_then(Value::as_str) == Some("header") {
         value
             .get("payload")
@@ -62,7 +74,7 @@ fn check_supported_header(value: &Value) -> Result<(), ProtocolError> {
         value
     };
     if let Some(version) = header.get("protocol_version").and_then(Value::as_u64)
-        && version > 1
+        && version > supported
     {
         return Err(ProtocolError::UnsupportedVersion(version));
     }
@@ -96,6 +108,21 @@ pub fn decode_jsonl<T: ProtocolRecord>(
     input: impl Read,
     role: ObjectRole,
 ) -> Result<Vec<T>, ProtocolError> {
+    decode_versioned_jsonl(input, role, 1)
+}
+
+pub fn decode_current_jsonl<T: ProtocolRecord>(
+    input: impl Read,
+    role: ObjectRole,
+) -> Result<Vec<T>, ProtocolError> {
+    decode_versioned_jsonl(input, role, 2)
+}
+
+fn decode_versioned_jsonl<T: ProtocolRecord>(
+    input: impl Read,
+    role: ObjectRole,
+    version: u64,
+) -> Result<Vec<T>, ProtocolError> {
     let limit = object_limit(role);
     let mut reader = BufReader::new(input.take((limit + 1) as u64));
     let mut total = 0;
@@ -126,7 +153,7 @@ pub fn decode_jsonl<T: ProtocolRecord>(
                 "JSONL requires nonempty LF-only lines".into(),
             ));
         }
-        records.push(decode_json(line.as_slice())?);
+        records.push(decode_versioned_json(line.as_slice(), version)?);
     }
     if records.is_empty() {
         return Err(ProtocolError::Invalid("empty JSONL object".into()));

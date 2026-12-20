@@ -2,17 +2,20 @@
 
 mod checkpoint;
 mod codec;
+mod membership;
 pub mod merge;
 mod model;
 mod remote;
 
 pub use checkpoint::*;
 pub use codec::*;
+pub use membership::*;
 pub use model::*;
 pub use remote::*;
 
 #[derive(Debug)]
 pub enum ProtocolError {
+    MembershipFork,
     Invalid(String),
     Json(serde_json::Error),
     Io(std::io::Error),
@@ -26,6 +29,10 @@ pub enum ProtocolError {
 impl std::fmt::Display for ProtocolError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::MembershipFork => write!(
+                f,
+                "Concurrent membership transitions require resolution; publication stopped"
+            ),
             Self::Invalid(message) => write!(f, "Invalid sync protocol: {message}"),
             Self::Json(error) => write!(f, "Invalid sync JSON: {error}"),
             Self::Io(error) => write!(f, "Sync input failed: {error}"),

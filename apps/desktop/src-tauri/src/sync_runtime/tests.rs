@@ -23,6 +23,60 @@ use std::{
 
 struct PendingRemote(AtomicUsize);
 
+#[test]
+fn replica_retirement_ipc_requires_confirmation_and_a_canonical_replica_identity() {
+    let confirmed = SyncAction::RetireReplica {
+        replica_id: "a".repeat(32),
+        confirmed: true,
+    };
+    assert!(confirmed.validate().is_ok());
+    assert!(
+        SyncAction::RetireReplica {
+            replica_id: "a".repeat(32),
+            confirmed: false
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        SyncAction::RetireReplica {
+            replica_id: "machine/path".into(),
+            confirmed: true
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(serde_json::from_str::<SyncAction>(r#"{"action":"retire_replica","replica_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","confirmed":true,"hostname":"private"}"#).is_err());
+}
+
+#[test]
+fn released_decoder_membership_upgrade_maps_to_upgrade_required_without_quarantine() {
+    let protocol =
+        wire::decode_json::<wire::CommitManifest>(br#"{"protocol_version":2}"#.as_slice())
+            .unwrap_err();
+    assert!(matches!(
+        protocol,
+        wire::ProtocolError::UnsupportedVersion(2)
+    ));
+    let failure = SyncFailure::from(storage::SyncError::<std::io::Error>::Protocol(protocol));
+    assert_eq!(failure.state, SyncState::UpgradeRequired);
+}
+
+#[test]
+fn replica_settings_view_exposes_epoch_and_anonymous_identity() {
+    let db = fixture_database::open();
+    let view = read_view(&db, false).unwrap();
+    assert_eq!(view.epoch, 1);
+    assert!(
+        view.replicas
+            .iter()
+            .any(|r| r.replica_id == view.replica_id && r.active)
+    );
+    let json = serde_json::to_value(view).unwrap();
+    assert!(json["replicas"][0].get("hostname").is_none());
+    assert!(json["replicas"][0].get("path").is_none());
+}
+
 #[tokio::test]
 async fn onedrive_lost_intermediate_response_queries_ranges_after_416_and_verifies_completion() {
     use wire::RemoteSyncStore;

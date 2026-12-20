@@ -15,6 +15,7 @@ import { syncDate, type SyncText } from './sync-content';
 import { SyncConnectDialog } from './sync-connect';
 import { isSyncConnected } from './sync-credentials';
 import { SyncMedia } from './sync-media';
+import { ReplicaRoster } from './replica-roster';
 import type { SyncController } from './use-sync';
 import { type PendingCredentialSwitch, useSyncCredentials } from './use-sync-credentials';
 
@@ -37,7 +38,7 @@ function SyncProviderSelect({ sync, text }: { readonly sync: SyncController; rea
 
 type CredentialsHandle = ReturnType<typeof useSyncCredentials>;
 
-const warningStates = new Set(['quarantined', 'upgrade_required', 'configuration_needed', 'reauthorization_needed', 'unavailable']);
+const warningStates = new Set(['quarantined', 'upgrade_required', 'configuration_needed', 'reauthorization_needed', 'unavailable', 'replica_retired', 'membership_changed']);
 const neutralStates = new Set(['disconnected', 'cancelled', 'offline']);
 
 function statusTone(view: SyncView | null | undefined, hasError: boolean): StatusTone {
@@ -269,6 +270,7 @@ export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
     <p className="sync-hint">{providerSwitchHint(locale)}</p>
     <SyncHeroCard sync={sync} credentials={credentials} locale={locale} onDataset={() => setDialog('connect')} onConflicts={onConflicts} />
     <SyncDetailsCard runtime={runtime} sync={sync} locale={locale} onNewDataset={() => setDialog('repair')} />
+    <ReplicaRoster sync={sync} locale={locale} />
     <SyncAdvancedCard sync={sync} credentials={credentials} locale={locale} />
     <CredentialSwitchDialog pending={cleanupPending ? null : credentials.pendingSwitch} locale={locale} provider={view?.provider} busy={sync.busy}
       onConfirm={() => { void credentials.confirmSwitch(); }} onCancel={credentials.cancelSwitch} />

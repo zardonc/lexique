@@ -9,11 +9,14 @@ export const syncProviderSchema = z.enum(['google_drive', 'onedrive']);
 export type SyncProvider = z.infer<typeof syncProviderSchema>;
 const remoteRootId = z.string().min(1).max(256).regex(/^[A-Za-z0-9_.:!-]+$/);
 const dataset = z.object({ folder_id: remoteRootId, name: z.string(), dataset_id: syncIdentity, modified_time: syncIso.nullable() }).strict().readonly();
-const report = z.object({ status: z.enum(['up_to_date', 'pending_upload', 'waiting_for_complete_batch', 'needs_first_connect', 'quarantined']),
+const report = z.object({ status: z.enum(['up_to_date', 'pending_upload', 'waiting_for_complete_batch', 'needs_first_connect', 'quarantined', 'replica_retired', 'membership_changed']),
   applied: count, published: count, pending: count, conflicts: count, detail: z.string().nullable() }).strict().readonly();
 const state = z.enum(['disconnected', 'needs_first_connect', 'authorizing', 'syncing', 'synced', 'pending_upload', 'waiting_for_complete_batch',
-  'quarantined', 'upgrade_required', 'cancelled', 'configuration_needed', 'reauthorization_needed', 'offline', 'unavailable']);
+  'quarantined', 'upgrade_required', 'cancelled', 'configuration_needed', 'reauthorization_needed', 'offline', 'unavailable', 'replica_retired', 'membership_changed']);
+const replica = z.object({ replica_id: syncIdentity, platform: z.enum(['windows', 'macos', 'web']).nullable(),
+  first_sync_at: syncIso.nullable(), last_sync_at: syncIso.nullable(), active: z.boolean() }).strict().readonly();
 export const syncViewSchema = z.object({ state, cleanup_pending: z.boolean(), pending: count, conflicts: count, interval_minutes: interval,
+  epoch: z.number().int().positive().default(1), replicas: z.array(replica).readonly().default([]),
   provider: syncProviderSchema, available_providers: z.array(syncProviderSchema).nonempty().readonly(),
   dataset_id: syncIdentity, replica_id: syncIdentity, folder_id: remoteRootId.nullable(), folder_name: z.string().nullable(), account_email: z.string().nullable(),
   last_sync_at: syncIso.nullable(), replica_rotated: z.boolean(), client_mode: z.enum(['external', 'byo']),
@@ -35,6 +38,7 @@ const clientConfiguration = z.union([
   z.object({ action: z.literal('client'), client_id: z.null(), client_secret: z.null() }).strict().readonly(),
 ]);
 export const syncActionSchema = z.union([
+  z.object({ action: z.literal('retire_replica'), replica_id: syncIdentity, confirmed: z.boolean() }).strict().readonly(),
   z.object({ action: z.literal('provider'), provider: syncProviderSchema }).strict().readonly(),
   ...(['manual', 'oauth_start', 'oauth_cancel', 'disconnect', 'datasets', 'create_dataset', 'conflicts', 'media_anomalies'] as const).map((action) => z.object({ action: z.literal(action) }).strict().readonly()),
   z.object({ action: z.literal('preview'), folder_id: remoteRootId.nullable() }).strict().readonly(),
@@ -69,7 +73,7 @@ export const syncRuntime = {
     if (!isTauri()) throw new Error('Google Drive synchronization is available in the desktop app only');
     const request = syncActionSchema.parse(action);
     const response = syncResponseSchema.parse(await invoke('sync_action', { action: request }));
-    const expected = { provider: 'status', manual: 'accepted', oauth_start: 'accepted', oauth_cancel: 'accepted', datasets: 'datasets', preview: 'preview', history: 'history', conflicts: 'conflicts', card_history: 'card_history', resolve: 'resolution', media_anomalies: 'media_anomalies', disconnect: 'status', create_dataset: 'status', connect: 'status', interval: 'status', client: 'status', repair: 'status' }[request.action];
+    const expected = { retire_replica: 'status', provider: 'status', manual: 'accepted', oauth_start: 'accepted', oauth_cancel: 'accepted', datasets: 'datasets', preview: 'preview', history: 'history', conflicts: 'conflicts', card_history: 'card_history', resolve: 'resolution', media_anomalies: 'media_anomalies', disconnect: 'status', create_dataset: 'status', connect: 'status', interval: 'status', client: 'status', repair: 'status' }[request.action];
     if (response.kind !== expected) throw new Error('Unexpected synchronization response kind');
     if (request.action === 'resolve' && response.kind === 'resolution' && response.data.operation.payload.conflict_id !== request.conflict_id) throw new Error('Resolution response identity differs from the request');
     return response;

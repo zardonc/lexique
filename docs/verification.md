@@ -1,5 +1,25 @@
 # 骨架验证记录
 
+## 持久副本确认与显式退役（#291，2026-12-20）
+
+Windows x64 的共享协议／SQLite 检查覆盖不可变 v2 升级、实际 v1 decoder 的
+`UnsupportedVersion(2)`、持久确认、幽灵浏览器副本、长期离线仍活跃、手动退役、
+上传失败、缺口及成员分叉。Google 和 OneDrive 均使用注入的远端存储故障边界。
+检查点和确认后的 SQLite 记录通过关闭／重开数据库验证；Rust 测试先独立预编译，
+定向执行复用既有硬 60 秒 runner，不修改 V03 工作负载或门槛。
+
+实际 Chromium 使用 IndexedDB 和编译的共享 WASM，通过模拟 Google／Graph 验证
+三副本确认、设置中的二次升级确认、活动副本的 epoch 2／序号重置、不可变 `dataset.json`
+及晚归编辑保留；两种提供商的成员清单上传失败均保留原 epoch、成员和学习数据。
+强制中止检查点事务时没有副本 ack。桌面设置浏览器检查验证同一个确认组件和 IPC 请求；
+这不等于实际桌面 WebView UI 验收。原生 IPC 参数和状态映射另作定向检查。
+
+命令、退出码、精确 SHA／tree、实际与模拟边界及原始证据由共享 `issue-291.md` 记录，
+本票原始日志保留在工作树 `target/issue-291`。完整集成套件与独立复核由父任务执行。
+真实网盘授权、物理 Windows／macOS／移动设备、Safari、托管服务和 Docker 验收仍按
+#287／#294 单独执行；没有启用 GC。活动旧 epoch 待发编辑须显式重配后继续发布，
+晚归重配操作由 #292 完成。
+
 ## Web OneDrive 与机密 BFF（#290，2026-12-20）
 
 Windows x64／PowerShell 7／Edge，浏览器使用实际 IndexedDB、共享 WASM 和生产 Node BFF。

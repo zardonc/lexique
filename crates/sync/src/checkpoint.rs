@@ -406,7 +406,7 @@ pub fn verify_checkpoint(
     let mut records = Vec::new();
     for (object, bytes) in manifest.objects.iter().zip(objects) {
         verify_object(object, bytes)?;
-        records.extend(decode_jsonl::<SnapshotRecord>(
+        records.extend(crate::decode_current_jsonl::<SnapshotRecord>(
             *bytes,
             ObjectRole::Snapshot,
         )?);
@@ -574,7 +574,7 @@ pub fn verify_oplog_batch(
     let mut groups = BTreeSet::new();
     for (object, bytes) in manifest.objects.iter().zip(objects) {
         verify_object(object, bytes)?;
-        let segment: Vec<OplogRecord> = decode_jsonl(*bytes, ObjectRole::Oplog)?;
+        let segment: Vec<OplogRecord> = crate::decode_current_jsonl(*bytes, ObjectRole::Oplog)?;
         if segment.first().map(|record| record.seq) != object.start_seq
             || segment.last().map(|record| record.seq) != object.end_seq
         {

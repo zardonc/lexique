@@ -1,0 +1,500 @@
+use crate::{StorageError, SyncError, SyncReport, SyncStatus, sync};
+use lexique_sync::{self as wire, ProtocolRecord};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+
+const MEMBERSHIP: &str = "sync-replica-membership";
+const ACKS: &str = "sync-replica-acks";
+
+fn read<T: serde::de::DeserializeOwned>(
+    db: &Connection,
+    key: &str,
+) -> Result<Option<T>, StorageError> {
+    let json: Option<String> = db
+        .query_row("SELECT value FROM app_metadata WHERE key=?1", [key], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    json.map(|j| serde_json::from_str(&j).map_err(Into::into))
+        .transpose()
+}
+fn save(db: &Connection, key: &str, value: &impl serde::Serialize) -> Result<(), StorageError> {
+    db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,serde_json::to_string(value)?])?;
+    Ok(())
+}
+pub fn sync_membership(
+    db: &Connection,
+) -> Result<Option<wire::MembershipTransition>, StorageError> {
+    read(db, MEMBERSHIP)
+}
+pub fn sync_replica_roster(db: &Connection) -> Result<Vec<wire::ReplicaSummary>, StorageError> {
+    let state = sync::sync_state(db)?;
+    let mut known = vec![state.replica_id];
+    let creator: String = db.query_row(
+        "SELECT created_by_replica FROM sync_state WHERE id=1",
+        [],
+        |r| r.get(0),
+    )?;
+    known.push(creator);
+    let receipts = db
+        .prepare("SELECT manifest_json FROM sync_verified_commits")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for json in receipts {
+        known.push(
+            wire::decode_current_json::<wire::CommitManifest>(json.as_bytes())
+                .map_err(sync::protocol_error)?
+                .replica_id,
+        );
+    }
+    Ok(wire::replica_roster(
+        known,
+        &read::<Vec<wire::ReplicaAck>>(db, ACKS)?.unwrap_or_default(),
+        sync_membership(db)?.as_ref(),
+    ))
+}
+
+pub(crate) async fn transitions<R: wire::RemoteSyncStore>(
+    remote: &R,
+    all: &[wire::RemoteObject],
+) -> Result<Vec<wire::MembershipTransition>, SyncError<R::Error>> {
+    let mut nodes = Vec::new();
+    for file in all.iter().filter(|f| f.path.starts_with("commits/")) {
+        let bytes = remote
+            .get(&file.path, wire::MAX_LINE_BYTES + 1)
+            .await
+            .map_err(SyncError::Remote)?;
+        let value: serde_json::Value = match serde_json::from_slice(&bytes) {
+            Ok(value) => value,
+            Err(error) if error.is_eof() => continue,
+            Err(error) => return Err(wire::ProtocolError::Json(error).into()),
+        };
+        if value.get("checkpoint").is_some() {
+            let node: wire::MembershipTransition = wire::decode_current_json(bytes.as_slice())?;
+            if file.path != format!("commits/{}.json", node.commit_id) {
+                return Err(wire::ProtocolError::Invalid("Membership path mismatch".into()).into());
+            }
+            nodes.push(node);
+        } else if value
+            .get("protocol_version")
+            .and_then(|v| v.as_u64())
+            .is_some_and(|v| v > 2)
+        {
+            return Err(wire::ProtocolError::UnsupportedVersion(
+                value["protocol_version"].as_u64().unwrap(),
+            )
+            .into());
+        }
+    }
+    Ok(nodes)
+}
+
+pub(crate) async fn prepare<R: wire::RemoteSyncStore>(
+    db: &mut Connection,
+    remote: &R,
+    all: &[wire::RemoteObject],
+    metadata: &mut wire::DatasetMetadata,
+) -> Result<Option<SyncReport>, SyncError<R::Error>> {
+    let nodes = transitions(remote, all).await?;
+    let selected = wire::select_membership(&metadata.dataset_id, &nodes)?;
+    let mut acks = Vec::new();
+    for file in all.iter().filter(|f| f.path.starts_with("acks/")) {
+        let bytes = remote
+            .get(&file.path, wire::MAX_LINE_BYTES + 1)
+            .await
+            .map_err(SyncError::Remote)?;
+        let ack: wire::ReplicaAck = wire::decode_current_json(bytes.as_slice())?;
+        if ack.dataset_id != metadata.dataset_id || file.path != ack.path() {
+            return Err(wire::ProtocolError::Invalid(
+                "Replica acknowledgment identity mismatch".into(),
+            )
+            .into());
+        }
+        acks.push(ack);
+    }
+    save(db, ACKS, &acks)?;
+    if let Some(node) = selected {
+        let state = sync::sync_state(db)?;
+        if node.retired_replicas.contains(&state.replica_id) {
+            db.execute(
+                "UPDATE sync_state SET status='replica_retired' WHERE id=1",
+                [],
+            )?;
+            return Ok(Some(crate::sync_remote::report(db,SyncStatus::ReplicaRetired,0,0,Some("This replica was retired. Local learning and pending edits were retained; reconnect with a new identity.".into()))?));
+        }
+        if state.epoch < node.epoch {
+            let beyond_checkpoint = crate::sync_frontier(db)?
+                .iter()
+                .any(|(r, s)| *s > node.previous_frontier.get(r).copied().unwrap_or_default());
+            if beyond_checkpoint
+                || db
+                    .prepare("SELECT 1 FROM sync_outbox WHERE published_at IS NULL LIMIT 1")?
+                    .exists([])?
+            {
+                return Ok(Some(crate::sync_remote::report(db,SyncStatus::MembershipChanged,0,0,Some("Membership changed while local edits were pending. Learning and edits were retained; reconnect before publishing.".into()))?));
+            }
+            let objects =
+                match crate::sync_download::read_objects(remote, &node.checkpoint, all, false)
+                    .await?
+                {
+                    crate::sync_download::ReadResult::Complete(objects) => objects,
+                    crate::sync_download::ReadResult::Incomplete(detail) => {
+                        return Ok(Some(crate::sync_remote::report(
+                            db,
+                            SyncStatus::WaitingForCompleteBatch,
+                            0,
+                            0,
+                            Some(detail),
+                        )?));
+                    }
+                    crate::sync_download::ReadResult::Invalid(detail) => {
+                        return Err(wire::ProtocolError::Invalid(detail).into());
+                    }
+                };
+            let verified = wire::verify_checkpoint(
+                &node.checkpoint,
+                &objects.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+            )?;
+            let mut records = verified.records().to_vec();
+            // Reconcile the covered state at the current epoch; epoch installation is atomic below.
+            if let wire::SnapshotRecord::Header(header) = &mut records[0] {
+                header.metadata.epoch = state.epoch;
+                header.covered_frontier = node.previous_frontier.clone();
+            }
+            crate::reconcile_sync_checkpoint(
+                db,
+                crate::sync_checkpoint::stage_sync_records(
+                    &records,
+                    crate::SnapshotIdentities::default(),
+                )?,
+            )?;
+            if !crate::sync_conflicts(db)?.is_empty() {
+                return Ok(Some(crate::sync_remote::report(
+                    db,
+                    SyncStatus::MembershipChanged,
+                    0,
+                    0,
+                    Some(
+                        "Resolve local conflicts before installing the membership checkpoint"
+                            .into(),
+                    ),
+                )?));
+            }
+            install(db, node)?;
+        } else if state.epoch != node.epoch {
+            return Err(wire::ProtocolError::Invalid(
+                "Local membership epoch is ahead of remote".into(),
+            )
+            .into());
+        }
+        save(db, MEMBERSHIP, node)?;
+        db.execute(
+            "UPDATE sync_state SET created_at=?1,created_by_replica=?2 WHERE id=1",
+            params![metadata.created_at, metadata.created_by_replica],
+        )?;
+        metadata.epoch = node.epoch;
+    } else if sync::sync_state(db)?.epoch > 1 {
+        return Err(wire::ProtocolError::Invalid(
+            "Remote membership transition was removed".into(),
+        )
+        .into());
+    }
+    Ok(None)
+}
+
+fn install(db: &mut Connection, node: &wire::MembershipTransition) -> Result<(), StorageError> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if tx
+        .prepare("SELECT 1 FROM sync_outbox WHERE published_at IS NULL LIMIT 1")?
+        .exists([])?
+    {
+        return Err(sync::invalid(
+            "Local learning changed while membership was being installed; pending edits were retained",
+        ));
+    }
+    // Published history stays in the operation journal and review history, outside epoch counters.
+    tx.execute("DELETE FROM sync_outbox WHERE published_at IS NOT NULL", [])?;
+    for table in [
+        "sync_remote_frontiers",
+        "sync_applied_ops",
+        "sync_verified_commits",
+        "sync_batches",
+    ] {
+        tx.execute(&format!("DELETE FROM {table}"), [])?;
+    }
+    tx.execute("UPDATE sync_state SET epoch=?1,next_seq=1,last_checkpoint_id=?2,write_group_id=NULL,ops_since_checkpoint=0,segments_since_checkpoint=0 WHERE id=1",params![node.epoch,node.commit_id])?;
+    tx.execute(
+        "INSERT INTO sync_verified_commits(commit_id,manifest_json) VALUES(?1,?2)",
+        params![
+            node.commit_id,
+            String::from_utf8(wire::encode_json(&node.checkpoint).map_err(sync::protocol_error)?)
+                .expect("JSON UTF-8")
+        ],
+    )?;
+    save(&tx, MEMBERSHIP, node)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) async fn acknowledge<R: wire::RemoteSyncStore>(
+    db: &mut Connection,
+    remote: &R,
+    progressed: bool,
+) -> Result<(), SyncError<R::Error>> {
+    let state = sync::sync_state(db)?;
+    let Some(json)=db.query_row("SELECT manifest_json FROM sync_verified_commits WHERE commit_id=(SELECT last_checkpoint_id FROM sync_state WHERE id=1)",[],|r|r.get::<_,String>(0)).optional()? else{return Ok(());};
+    let manifest: wire::CommitManifest = wire::decode_current_json(json.as_bytes())?;
+    let frontier = crate::sync_frontier(db)?;
+    if manifest.epoch != state.epoch
+        || manifest
+            .covered_frontier
+            .iter()
+            .any(|(r, s)| frontier.get(r).copied().unwrap_or_default() < *s)
+        || !crate::sync_conflicts(db)?.is_empty()
+    {
+        return Ok(());
+    }
+    let mut acks = read::<Vec<wire::ReplicaAck>>(db, ACKS)?.unwrap_or_default();
+    if !progressed
+        && acks.iter().any(|a| {
+            a.replica_id == state.replica_id
+                && a.epoch == state.epoch
+                && a.checkpoint_id == manifest.commit_id
+                && a.covered_frontier == manifest.covered_frontier
+        })
+    {
+        return Ok(());
+    }
+    let now: String = db.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+        r.get(0)
+    })?;
+    let first = acks
+        .iter()
+        .filter(|a| a.replica_id == state.replica_id)
+        .map(|a| a.first_sync_at.clone())
+        .min()
+        .unwrap_or_else(|| now.clone());
+    let ack = wire::ReplicaAck {
+        protocol_version: if state.epoch > 1 { 2 } else { 1 },
+        dataset_id: state.dataset_id,
+        epoch: state.epoch,
+        replica_id: state.replica_id,
+        ack_id: db.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?,
+        checkpoint_id: manifest.commit_id,
+        covered_frontier: manifest.covered_frontier,
+        platform: if cfg!(target_os = "macos") {
+            wire::ReplicaPlatform::Macos
+        } else {
+            wire::ReplicaPlatform::Windows
+        },
+        first_sync_at: first,
+        last_sync_at: now,
+    };
+    let bytes = wire::encode_json(&ack)?;
+    let path = ack.path();
+    remote
+        .put_immutable(&path, &bytes)
+        .await
+        .map_err(SyncError::Remote)?;
+    if remote
+        .get(&path, wire::MAX_LINE_BYTES + 1)
+        .await
+        .map_err(SyncError::Remote)?
+        != bytes
+    {
+        return Err(wire::ProtocolError::HashMismatch.into());
+    }
+    acks.push(ack);
+    save(db, ACKS, &acks)?;
+    Ok(())
+}
+
+/// Explicit confirmation is required by both IPC and Web; this function never performs GC.
+pub async fn retire_sync_replica<R: wire::RemoteSyncStore>(
+    db: &mut Connection,
+    remote: &R,
+    replica_id: &str,
+    confirmed: bool,
+) -> Result<wire::MembershipTransition, SyncError<R::Error>> {
+    wire::validate_identity(replica_id)?;
+    if !confirmed {
+        return Err(crate::sync::invalid(
+            "Confirm retirement and the required upgrade for older v1 clients",
+        )
+        .into());
+    }
+    let report = crate::synchronize(db, remote).await?;
+    if report.status != SyncStatus::UpToDate || report.pending > 0 || report.conflicts > 0 {
+        return Err(crate::sync::invalid(
+            "Retirement requires complete catch-up, no pending operations and no conflicts",
+        )
+        .into());
+    }
+    let caught = crate::synchronize_with_upload(db, remote, false).await?;
+    if caught.status != SyncStatus::UpToDate || caught.pending > 0 || caught.conflicts > 0 {
+        return Err(crate::sync::invalid("Retirement catch-up did not complete").into());
+    }
+    let state = sync::sync_state(db)?;
+    let roster = sync_replica_roster(db)?;
+    if replica_id == state.replica_id
+        || !roster
+            .iter()
+            .any(|r| r.replica_id == replica_id && r.active)
+    {
+        return Err(crate::sync::invalid("Choose another active replica to retire").into());
+    }
+    let before = crate::sync_remote::list_all(remote, "").await?;
+    let known = db
+        .prepare("SELECT commit_id FROM sync_verified_commits")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+    let metadata = sync::sync_dataset_metadata(db)?;
+    for file in before.iter().filter(|f| f.path.starts_with("commits/")) {
+        if known
+            .iter()
+            .any(|id| file.path == format!("commits/{id}.json"))
+        {
+            continue;
+        }
+        match crate::sync_download::read_manifest(remote, &file.path, &metadata, false).await? {
+            crate::sync_download::ReadResult::Complete(manifest)
+                if manifest.epoch < state.epoch => {}
+            _ => {
+                return Err(wire::ProtocolError::IncompleteBatch(
+                    "New visible commits require catch-up before retirement".into(),
+                )
+                .into());
+            }
+        }
+    }
+    let previous = sync_membership(db)?;
+    let id: String = db.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+    let epoch = state
+        .epoch
+        .checked_add(1)
+        .ok_or_else(|| sync::invalid("Membership epoch overflow"))?;
+    let mut records = crate::export_sync_checkpoint(db, &id)?;
+    let wire::SnapshotRecord::Header(header) = &mut records[0] else {
+        unreachable!()
+    };
+    let previous_frontier = header.covered_frontier.clone();
+    header.metadata.protocol_version = 2;
+    header.metadata.epoch = epoch;
+    header.covered_frontier.clear();
+    let mut chunks = vec![Vec::new()];
+    for record in &records {
+        let line = wire::encode_json(record)?;
+        if chunks.last().unwrap().len() + line.len() > wire::MAX_CHECKPOINT_CHUNK_BYTES {
+            chunks.push(Vec::new());
+        }
+        chunks.last_mut().unwrap().extend(line);
+    }
+    let objects = chunks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| wire::ObjectDescriptor {
+            role: wire::ObjectRole::Snapshot,
+            path: format!("snapshots/{id}-{i}.jsonl"),
+            sha256: wire::sha256(b),
+            bytes: b.len() as u32,
+            record_count: b.iter().filter(|b| **b == b'\n').count() as u32,
+            start_seq: None,
+            end_seq: None,
+        })
+        .collect();
+    let checkpoint = wire::CommitManifest {
+        protocol_version: 2,
+        dataset_id: state.dataset_id.clone(),
+        epoch,
+        commit_id: id.clone(),
+        commit_type: wire::CommitType::Checkpoint,
+        replica_id: state.replica_id,
+        created_at: db.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+            r.get(0)
+        })?,
+        parent_commit_ids: vec![],
+        covered_frontier: Default::default(),
+        objects,
+        superseded_by: None,
+    };
+    let mut retired = previous
+        .as_ref()
+        .map(|m| m.retired_replicas.clone())
+        .unwrap_or_default();
+    retired.insert(replica_id.into());
+    let node = wire::MembershipTransition {
+        protocol_version: 2,
+        dataset_id: state.dataset_id,
+        epoch,
+        commit_id: id,
+        previous_epoch: state.epoch,
+        parent_transition_id: previous.map(|m| m.commit_id),
+        previous_frontier,
+        active_replicas: roster
+            .into_iter()
+            .filter(|r| r.active && r.replica_id != replica_id)
+            .map(|r| r.replica_id)
+            .collect(),
+        retired_replicas: retired,
+        checkpoint,
+    };
+    node.validate()?;
+    wire::verify_checkpoint(
+        &node.checkpoint,
+        &chunks.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+    )?;
+    for (descriptor, bytes) in node.checkpoint.objects.iter().zip(&chunks) {
+        remote
+            .put_immutable(&descriptor.path, bytes)
+            .await
+            .map_err(SyncError::Remote)?;
+        let actual = remote
+            .get(&descriptor.path, wire::object_limit(descriptor.role))
+            .await
+            .map_err(SyncError::Remote)?;
+        wire::verify_object(descriptor, &actual)?;
+    }
+    let current = crate::sync_remote::list_all(remote, "").await?;
+    let commits = |all: &[wire::RemoteObject]| {
+        all.iter()
+            .filter(|f| f.path.starts_with("commits/"))
+            .map(|f| f.path.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    if commits(&before) != commits(&current) {
+        return Err(wire::ProtocolError::IncompleteBatch(
+            "Remote commits changed during retirement; synchronize and retry".into(),
+        )
+        .into());
+    }
+    let latest = sync::sync_state(db)?;
+    if latest.next_seq != state.next_seq
+        || latest.epoch != state.epoch
+        || !crate::sync_conflicts(db)?.is_empty()
+    {
+        return Err(sync::invalid(
+            "Local learning changed during retirement; synchronize and retry",
+        )
+        .into());
+    }
+    let json = wire::encode_json(&node)?;
+    let path = format!("commits/{}.json", node.commit_id);
+    remote
+        .put_immutable(&path, &json)
+        .await
+        .map_err(SyncError::Remote)?;
+    if remote
+        .get(&path, wire::MAX_LINE_BYTES + 1)
+        .await
+        .map_err(SyncError::Remote)?
+        != json
+    {
+        return Err(wire::ProtocolError::HashMismatch.into());
+    }
+    let visible = transitions(remote, &crate::sync_remote::list_all(remote, "").await?).await?;
+    if wire::select_membership(&node.dataset_id, &visible)? != Some(&node) {
+        return Err(wire::ProtocolError::MembershipFork.into());
+    }
+    install(db, &node)?;
+    acknowledge(db, remote, true).await?;
+    Ok(node)
+}

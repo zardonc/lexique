@@ -120,6 +120,8 @@ const en = {
   resolveError: 'Resolution failed',
   states: {
     upgrade_required: 'App upgrade required',
+    replica_retired: 'Replica retired — reconnect to synchronize',
+    membership_changed: 'Membership changed — synchronization paused',
     disconnected: 'Not signed in',
     needs_first_connect: 'Choose a dataset',
     authorizing: 'Signing in…',
@@ -268,6 +270,8 @@ export const syncMessages: Readonly<Record<Locale, SyncText>> = {
     resolveError: '冲突裁决失败',
     states: {
       upgrade_required: '需要升级应用',
+      replica_retired: '副本已退役，请重新配对',
+      membership_changed: '成员已变更，同步已暂停',
       disconnected: '未登录',
       needs_first_connect: '请选择数据集',
       authorizing: '正在登录…',
@@ -411,6 +415,8 @@ export const syncMessages: Readonly<Record<Locale, SyncText>> = {
     resolveError: 'Échec de la résolution',
     states: {
       upgrade_required: 'Mise à jour requise',
+      replica_retired: 'Réplique retirée — reconnectez-la',
+      membership_changed: 'Membres modifiés — synchronisation suspendue',
       disconnected: 'Non connecté',
       needs_first_connect: 'Choisir un jeu de données',
       authorizing: 'Connexion…',

@@ -26,6 +26,10 @@ Build with `pnpm learning:build` and run the native and actual WebAssembly fixtu
 | 14 | Eight-byte little-endian signed capture time, followed by raw JSON or desktop Stored ZIP bytes | 64 MiB | 64 MiB |
 | 15 | Dataset metadata, validated with the shared protocol decoder | 1 MiB | 2 MiB |
 | 16 | `{manifest, objects, base}` for complete immutable oplog-batch verification | 64 MiB | 64 MiB |
+| 17 | Immutable v2 membership transition and checkpoint manifest | 1 MiB | 2 MiB |
+| 18 | `{dataset_id, transitions}` for membership chain selection | 1 MiB | 2 MiB |
+| 19 | Durable replica acknowledgment | 1 MiB | 2 MiB |
+| 20 | `{known, acks, membership}` for the replica roster | 1 MiB | 2 MiB |
 
 Entry 6 actions are `conflict`, `headword_conflict`, `clock`, `delete`, `plan`, `history`, `identity`, `deletion_conflict`, `deleted_conflict` and `resolve`. Merge requests validate operations, ancestry and retained history before making decisions. Checkpoint and batch objects are JSONL strings; the aggregate request limit applies after JSON escaping. Objects are verified against the manifest before selection or application, including sequence and transaction-group completeness. Entry 12 uses the supplied host ID and Unix time, validates the operation, and supplies its protocol header and creation timestamp.
 

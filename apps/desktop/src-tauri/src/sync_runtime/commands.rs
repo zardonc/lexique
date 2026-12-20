@@ -63,6 +63,18 @@ impl Backend {
         cancelled: &AtomicBool,
     ) -> Result<SyncResponse, SyncFailure> {
         match action {
+            SyncAction::RetireReplica {
+                replica_id,
+                confirmed,
+            } => {
+                let _admission = self.maintenance.admit()?;
+                let remote = self.bound()?;
+                storage::retire_sync_replica(&mut self.db, &remote, &replica_id, confirmed)
+                    .await
+                    .map_err(|error| super::state::retain_sync_error(&self.db, error))?;
+                self.refresh()?;
+                self.status_response()
+            }
             SyncAction::Provider { provider } => {
                 let _admission = self.maintenance.admit()?;
                 let tx = self

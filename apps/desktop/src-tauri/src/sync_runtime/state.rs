@@ -21,6 +21,8 @@ pub(crate) enum SyncState {
     ReauthorizationNeeded,
     Offline,
     Unavailable,
+    ReplicaRetired,
+    MembershipChanged,
 }
 
 impl SyncState {
@@ -44,6 +46,8 @@ impl SyncState {
             Self::ReauthorizationNeeded => "reauthorization_needed",
             Self::Offline => "offline",
             Self::Unavailable => "unavailable",
+            Self::ReplicaRetired => "replica_retired",
+            Self::MembershipChanged => "membership_changed",
         }
     }
 }
@@ -165,6 +169,10 @@ impl<E: std::fmt::Display + Into<SyncFailure>> From<storage::SyncError<E>> for S
         let state = match error {
             storage::SyncError::Remote(error) => error.into().state,
             storage::SyncError::Protocol(
+                lexique_sync::ProtocolError::MembershipFork
+                | lexique_sync::ProtocolError::IncompleteBatch(_),
+            ) => SyncState::MembershipChanged,
+            storage::SyncError::Protocol(
                 lexique_sync::ProtocolError::UnsupportedVersion(_)
                 | lexique_sync::ProtocolError::UnsupportedEncryption(_),
             ) => SyncState::UpgradeRequired,
@@ -184,6 +192,8 @@ impl<E: std::fmt::Display + Into<SyncFailure>> From<storage::SyncError<E>> for S
 
 #[derive(Clone, Serialize)]
 pub(crate) struct SyncView {
+    pub epoch: u32,
+    pub replicas: Vec<lexique_sync::ReplicaSummary>,
     pub provider: lexique_sync::SyncProvider,
     pub available_providers: Vec<lexique_sync::SyncProvider>,
     pub state: SyncState,
@@ -234,7 +244,10 @@ impl SyncView {
             && self.folder_id.is_some()
             && !matches!(
                 self.state,
-                SyncState::UpgradeRequired | SyncState::ReauthorizationNeeded
+                SyncState::UpgradeRequired
+                    | SyncState::ReauthorizationNeeded
+                    | SyncState::ReplicaRetired
+                    | SyncState::MembershipChanged
             )
     }
 
@@ -305,6 +318,8 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         )
         .optional()?;
     Ok(SyncView {
+        epoch: state.epoch,
+        replicas: storage::sync_replica_roster(db)?,
         provider,
         available_providers: vec![
             lexique_sync::SyncProvider::GoogleDrive,
@@ -412,5 +427,7 @@ pub(super) fn status_name(status: storage::SyncStatus) -> SyncState {
         storage::SyncStatus::WaitingForCompleteBatch => SyncState::WaitingForCompleteBatch,
         storage::SyncStatus::NeedsFirstConnect => SyncState::NeedsFirstConnect,
         storage::SyncStatus::Quarantined => SyncState::Quarantined,
+        storage::SyncStatus::ReplicaRetired => SyncState::ReplicaRetired,
+        storage::SyncStatus::MembershipChanged => SyncState::MembershipChanged,
     }
 }

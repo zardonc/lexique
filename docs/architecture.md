@@ -1,5 +1,30 @@
 # 架构与开发边界
 
+## 持久副本确认与显式退役（#291）
+
+`lexique-sync` 定义匿名平台标签、不可变 `ReplicaAck`、`MembershipTransition` 和成员链选取。
+`acks/<replica_id>/<checkpoint_id>-<ack_id>.json` 携带 dataset、epoch、检查点覆盖边界及首次／最近
+确认 UTC，不接收主机名或本机路径。SQLite 在持久应用检查点后确认；Web 只有严格 IndexedDB
+事务完成后才上传 ack。设置中的副本清单复用同一个三语组件，长期离线不会自动退役。
+
+手动退役须先选择副本，再明确确认旧版 v1 客户端需要升级。同步引擎先追平全部可见提交、
+上传待发操作，且没有未决冲突、缺口或成员分叉，随后写入新检查点对象，最后发布
+`commits/<commit_id>.json` 的不可变 v2 成员转换。转换顶层包含 `protocol_version: 2`、
+`previous_epoch`、`parent_transition_id`、旧覆盖边界、活跃／退役身份集合及新 epoch 的
+`checkpoint` 清单。`dataset.json` 和历史对象保留；新检查点保留学习身份、评分、撤销和
+额度历史，新 epoch 的操作覆盖边界为空，活动副本从序号 1 继续。
+
+同一成员父节点出现两个转换时没有自动胜者，整个成员链停止发布；缺失父节点同样停止。
+成功上传、回读校验和本机安装后才显示退役完成。失败保留已有成员和本机学习；已退役身份
+拒绝任何自动或手动上传，保留晚归编辑供 #292 重配。活动副本带旧 epoch 待发编辑时也停止
+发布，要求先重配，避免旧序号进入新 epoch。此切片不删除远端对象。
+
+保留的 `decode_json`／`decode_jsonl` 是实际 v1 reader 边界；新 reader 显式调用
+`decode_current_json`／`decode_current_jsonl`。v1 reader 在解析清单字段前返回
+`UnsupportedVersion(2)`，映射为 `upgrade_required` 三语升级提示，不进入 `quarantined`。
+协议实现参考 MIT 许可的 [Automerge Repo](https://github.com/automerge/automerge-repo)，
+事务确认边界遵循 [IndexedDB 标准](https://www.w3.org/TR/IndexedDB/)，没有复制代码或新增依赖。
+
 ## Web 自动同步、账号隔离与 PWA（#286）
 
 `AutomaticSync` 订阅已提交的 outbox 变化，15 秒空闲、10 次待发评分或实际队列完成触发上传。

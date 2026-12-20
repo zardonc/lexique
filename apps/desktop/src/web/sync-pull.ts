@@ -22,26 +22,47 @@ export async function applyRemote(context: WebContext, remote: Remote, options: 
 }
 async function prepare(context: WebContext, remote: Remote, options: { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number }) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), prior = await exportSnapshot(context, captured), binding = options.binding;
+  const epochChanged = state.sync.epoch !== binding.epoch;
   if (options.revision !== undefined && options.revision !== state.local.revision) throw new StalePreparation('Library changed. Prepare the replacement again.');
-  const checkpoint = selectCheckpoint(context, remote), old = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record);
+  const checkpoint = selectCheckpoint(context, remote), old = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record).filter((op) => op.epoch === binding.epoch);
+  validateEpochCheckpoint(epochChanged, checkpoint, remote);
   const pending = (captured.get('sync_outbox') as OperationRecord[]).map((op) => ({ ...op, dataset_id: binding.dataset_id, epoch: binding.epoch }));
   const { exchange, covered } = buildExchange(context, { prior, state, binding, checkpoint, old, pending, remote, first: options.first, captured });
   const incoming = applyCommits(exchange, remote, covered);
   exchange.rows = exchange.rows.map((row) => exchange.reference(row));
   if (options.first === 'replace_local' && incoming.waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
   const snapshot = learningSnapshot(exchange.rows, options.first === 'replace_local' ? empty(prior) : prior, context.core);
-  const sync = options.first === 'replace_local' ? { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: randomId(), next_seq: '1' }
-    : { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch };
-  const extra = projectionWrites({ captured, remote, incoming, binding, covered, exchange });
+  const sync = projectedSync(state, binding, options.first);
+  const extra = projectionWrites({ captured, remote, incoming, binding, covered, exchange, epochChanged });
+  extra.unshift(...epochReset(epochChanged));
+  extra.push(...membershipWrites({ remote, checkpoint, incoming, covered }));
   if (options.first === 'merge') for (const op of pending) extra.push({ store: 'sync_outbox', value: op });
   await installSyncedSnapshot(context, snapshot, { revision: state.local.revision, sync, extra, replace: options.first === 'replace_local' });
   return { applied: incoming.applied, waiting: incoming.waiting, conflicts: exchange.rows.filter((row) => row.record_type === 'conflict').length };
 }
+function validateEpochCheckpoint(changed: boolean, checkpoint: ReturnType<typeof selectCheckpoint>, remote: Remote) {
+  if (changed && (!checkpoint || remote.anomalies.length)) throw new Error('Membership checkpoint is incomplete. Local learning was retained.');
+}
+function projectedSync(state: State, binding: Binding, first: 'merge' | 'replace_local' | undefined) {
+  const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch };
+  if (first === 'replace_local') return { ...sync, replica_id: randomId(), next_seq: '1' };
+  return state.sync.epoch !== binding.epoch ? { ...sync, next_seq: '1' } : sync;
+}
+function membershipWrites({ remote, checkpoint, incoming, covered }: { remote: Remote; checkpoint: ReturnType<typeof selectCheckpoint>;
+  incoming: ReturnType<typeof applyCommits>; covered: Record<string, string> }): Write[] {
+  const writes: Write[] = [{ store: 'metadata', value: { key: 'sync_membership', value: remote.membership ?? null } }, { store: 'metadata', value: { key: 'sync_acks', value: remote.acks ?? [] } }];
+  if (checkpoint && !incoming.waiting && !remote.anomalies.length && Object.entries(checkpoint.manifest.covered_frontier).every(([r, s]) => BigInt(covered[r] ?? '0') >= BigInt(s))) {
+    writes.push({ store: 'metadata', value: { key: 'sync_durable_checkpoint', value: checkpoint.manifest } });
+  }
+  return writes;
+}
+function epochReset(changed: boolean): Write[] { return changed ? [{ store: 'sync_applied_ops', clear: true }, { store: 'sync_batches', clear: true },
+  { store: 'metadata', value: { key: 'sync_checkpoint_batch', value: undefined } }] : []; }
 function buildExchange(context: WebContext, input: { prior: LearningSnapshot; state: State; binding: Binding; checkpoint: ReturnType<typeof selectCheckpoint>;
   old: OperationRecord[]; pending: OperationRecord[]; remote: Remote; first?: 'merge' | 'replace_local'; captured: Awaited<ReturnType<typeof readStores>> }) {
   const { prior, state, binding, checkpoint, old, pending, remote, first, captured } = input;
   validateReplacement(first, remote, checkpoint);
-  const { rebase, covered, base } = exchangeBase({ first, checkpoint, covered: frontier(captured), localRows: wireSnapshot(prior, state, binding) });
+  const { rebase, covered, base } = exchangeBase({ first, checkpoint, epochChanged: state.sync.epoch !== binding.epoch, covered: frontier(captured), localRows: wireSnapshot(prior, state, binding) });
   const operations = first === 'replace_local' ? [] : [...old, ...pending];
   const exchange = new Exchange(context.core, { rows: base, operations });
   if (first === 'merge' && checkpoint) mergeCheckpoint(exchange, checkpoint.rows, binding);
@@ -51,8 +72,8 @@ function buildExchange(context: WebContext, input: { prior: LearningSnapshot; st
 function validateReplacement(first: 'merge' | 'replace_local' | undefined, remote: Remote, checkpoint: ReturnType<typeof selectCheckpoint>) {
   if (first === 'replace_local' && (!checkpoint || remote.anomalies.length)) throw new Error('Remote library is incomplete or damaged. Local learning and outbox were retained.');
 }
-function exchangeBase(input: { first?: 'merge' | 'replace_local'; checkpoint: ReturnType<typeof selectCheckpoint>; covered: Record<string, string>; localRows: WireRecord[] }) {
-  const { first, checkpoint, localRows } = input, rebase = needsCheckpoint(first, checkpoint, input.covered);
+function exchangeBase(input: { first?: 'merge' | 'replace_local'; checkpoint: ReturnType<typeof selectCheckpoint>; covered: Record<string, string>; localRows: WireRecord[]; epochChanged: boolean }) {
+  const { first, checkpoint, localRows } = input, rebase = input.epochChanged || needsCheckpoint(first, checkpoint, input.covered);
   return { rebase, covered: checkpoint && (first || rebase) ? { ...checkpoint.manifest.covered_frontier } : input.covered,
     base: checkpoint && rebase ? checkpoint.rows.filter((row) => row.record_type !== 'header') : localRows };
 }
@@ -100,9 +121,9 @@ function checkSequence(sequences: Map<string, string>, op: OperationRecord) {
   sequences.set(key, op.op_id);
 }
 function projectionWrites(input: { captured: Awaited<ReturnType<typeof readStores>>; remote: Remote; incoming: ReturnType<typeof applyCommits>; binding: Binding;
-  covered: Record<string, string>; exchange: Exchange }): Write[] {
+  covered: Record<string, string>; exchange: Exchange; epochChanged: boolean }): Write[] {
   const { captured, remote, incoming, binding, covered, exchange } = input;
-  const progress = metadata<{ operations: number; segments: number }>(captured, 'sync_checkpoint_progress') ?? { operations: 0, segments: 0 };
+  const progress = input.epochChanged ? { operations: 0, segments: 0 } : metadata<{ operations: number; segments: number }>(captured, 'sync_checkpoint_progress') ?? { operations: 0, segments: 0 };
   const writes: Write[] = [{ store: 'metadata', value: { key: 'sync_binding', value: binding } }, { store: 'metadata', value: { key: 'sync_directory', value: remote.directory } },
     { store: 'metadata', value: { key: 'sync_anomalies', value: remote.anomalies } }, { store: 'sync_remote_frontiers', value: { key: 'frontier', frontier: covered } },
     { store: 'metadata', value: { key: 'sync_heads', value: remoteHeads(input) } },
@@ -111,10 +132,10 @@ function projectionWrites(input: { captured: Awaited<ReturnType<typeof readStore
   for (const row of exchange.rows.filter((row) => row.record_type === 'settings')) { const p = payload<{ setting: { key: string }; clock: object }>(row); writes.push({ store: 'sync_settings_clock', value: { key: p.setting.key, ...p.clock } }); }
   return writes;
 }
-function remoteHeads(input: { captured: Awaited<ReturnType<typeof readStores>>; remote: Remote; incoming: ReturnType<typeof applyCommits>; covered: Record<string, string> }) {
+function remoteHeads(input: { captured: Awaited<ReturnType<typeof readStores>>; remote: Remote; incoming: ReturnType<typeof applyCommits>; covered: Record<string, string>; epochChanged: boolean }) {
   const { captured, remote, incoming, covered } = input, admitted = [...remote.commits.filter((row) => incoming.seen.has(row.manifest.commit_id)),
     ...remote.checkpoints.filter((row) => Object.entries(row.manifest.covered_frontier).every(([replica, seq]) => BigInt(seq) <= BigInt(covered[replica] ?? '0')))];
-  const heads = new Set([...(metadata<string[]>(captured, 'sync_heads') ?? []), ...admitted.map((row) => row.manifest.commit_id)]);
+  const heads = new Set([...(input.epochChanged ? [] : metadata<string[]>(captured, 'sync_heads') ?? []), ...admitted.map((row) => row.manifest.commit_id)]);
   for (const row of admitted) for (const parent of row.manifest.parent_commit_ids) heads.delete(parent); return [...heads].sort();
 }
 export async function cachedDirectory(context: WebContext): Promise<Directory | undefined> {

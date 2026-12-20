@@ -3,7 +3,7 @@ use super::*;
 pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
     remote: &R,
 ) -> Result<Option<StagedSyncCheckpoint>, crate::SyncError<R::Error>> {
-    let metadata: wire::DatasetMetadata = wire::decode_json(
+    let mut metadata: wire::DatasetMetadata = wire::decode_json(
         remote
             .get("dataset.json", wire::MAX_LINE_BYTES + 1)
             .await
@@ -12,6 +12,10 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
     )?;
     let mut checkpoints = Vec::new();
     let discovered = crate::sync_remote::list_all(remote, "").await?;
+    let transitions = crate::sync_membership::transitions(remote, &discovered).await?;
+    if let Some(member) = wire::select_membership(&metadata.dataset_id, &transitions)? {
+        metadata.epoch = member.epoch;
+    }
     for object in discovered.iter().filter(|o| o.path.starts_with("commits/")) {
         let manifest =
             match crate::sync_download::read_manifest(remote, &object.path, &metadata, false)
@@ -23,7 +27,8 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
                     return Err(invalid(&detail).into());
                 }
             };
-        if manifest.commit_type != wire::CommitType::Checkpoint {
+        if manifest.epoch != metadata.epoch || manifest.commit_type != wire::CommitType::Checkpoint
+        {
             continue;
         }
         let objects = match crate::sync_download::read_objects(

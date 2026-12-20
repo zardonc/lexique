@@ -60,8 +60,12 @@ pub(crate) fn capture_sync_checkpoint(
     tx: &Connection,
     checkpoint_id: &str,
 ) -> Result<Vec<SnapshotRecord>, StorageError> {
+    let mut metadata = sync::sync_dataset_metadata(tx)?;
+    if metadata.epoch > 1 {
+        metadata.protocol_version = 2;
+    }
     let mut records = vec![SnapshotRecord::Header(wire::SnapshotHeader {
-        metadata: sync::sync_dataset_metadata(tx)?,
+        metadata,
         checkpoint_id: checkpoint_id.into(),
         covered_frontier: sync_frontier(tx)?,
     })];

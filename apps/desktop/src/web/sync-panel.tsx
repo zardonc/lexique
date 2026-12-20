@@ -11,6 +11,7 @@ import type { Locale } from '../content';
 import type { SyncController } from '../use-sync';
 import type { SyncView } from '../platform/sync';
 import { WebProviderControl } from './provider-control';
+import { ReplicaRoster } from '../replica-roster';
 
 const labels = {
   en: { load: 'Load cloud datasets', merge: 'Merge libraries', replace: 'Use cloud library', create: 'Create new dataset', hint: 'Use the same Google project or Microsoft Application ID as your desktop app.' },
@@ -35,6 +36,7 @@ export function WebSyncPanel({ host, locale }: { readonly host: WebRuntimeAdapte
     <WebProviderControl sync={sync} locale={locale} />
     <SyncStatus view={sync.view} locale={locale} /><ConnectionControls sync={sync} busy={connection.busy} locale={locale} />
     <FirstConnection view={sync.view} connection={connection} busy={sync.busy} locale={locale} />
+    <ReplicaRoster sync={sync} locale={locale} />
     {connection.replacement && <OverwriteFlow host={host} locale={locale} replacement={connection.replacement} close={() => connection.setReplacement(null)} />}
     <SyncConflicts runtime={host.adapter} sync={sync} editor={editor} locale={locale} beforeChange={(run) => run()} />
     <SyncError connection={connection.error} sync={sync} />
@@ -43,6 +45,7 @@ export function WebSyncPanel({ host, locale }: { readonly host: WebRuntimeAdapte
 function SyncStatus({ view, locale }: { readonly view: SyncView | null | undefined; readonly locale: Locale }) {
   const text = syncMessages[locale];
   return <><p role="status" data-testid="web-sync-status">{view ? text.states[view.state] : text.loading} · {text.pending}: {view?.pending ?? 0}</p>
+    {view?.state === 'upgrade_required' && <p role="alert">{text.upgradeHint}</p>}
     {view?.account_email && <p>{text.email}: {view.account_email}</p>}</>;
 }
 function ConnectionControls({ sync, busy, locale }: { readonly sync: SyncController; readonly busy: boolean; readonly locale: Locale }) {

@@ -47,7 +47,7 @@ export async function freeze(context: WebContext, binding: Binding, captured?: C
     const path = `oplogs/${state.sync.replica_id}/${commit}-${index}.jsonl`, text = jsonl(segment);
     objects.push({ path, text }); descriptors.push(await describe(path, text, { start: segment[0].seq, end: segment.at(-1)!.seq }));
   }
-  const manifest: Manifest = { protocol_version: 1, dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: commit,
+  const manifest: Manifest = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: commit,
     commit_type: 'oplog_batch', replica_id: state.sync.replica_id, created_at: new Date().toISOString(), parent_commit_ids: metadata<string[]>(rows, 'sync_heads') ?? [],
     covered_frontier: { ...frontier(rows), [state.sync.replica_id]: operations.at(-1)!.seq }, objects: descriptors, superseded_by: null };
   context.core.call(16, { manifest, objects: objects.map((row) => row.text), base: frontier(rows) });
@@ -73,11 +73,11 @@ export async function checkpoint(context: WebContext, drive: RemoteDrive, bindin
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), snapshot = await exportSnapshot(context, captured);
   await publishCaptured(context, drive, { binding, captured });
   const covered = frontier(captured); covered[state.sync.replica_id] = String(BigInt(state.sync.next_seq) - 1n);
-  const id = randomId(), rows = wireSnapshot(snapshot, state, binding), info = { protocol_version: 1, dataset_id: binding.dataset_id, epoch: binding.epoch,
+  const id = randomId(), rows = wireSnapshot(snapshot, state, binding), info = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch,
     encryption: 'none', created_at: new Date().toISOString(), created_by_replica: state.sync.replica_id };
   const header: WireRecord = { record_type: 'header', payload: { metadata: info, checkpoint_id: id, covered_frontier: covered } };
   const path = `snapshots/${id}.jsonl`, text = jsonl([header, ...rows]), descriptor = await describe(path, text);
-  const manifest: Manifest = { protocol_version: 1, dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: id, commit_type: 'checkpoint', replica_id: state.sync.replica_id,
+  const manifest: Manifest = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: id, commit_type: 'checkpoint', replica_id: state.sync.replica_id,
     created_at: new Date(nowSeconds() * 1000).toISOString(), parent_commit_ids: metadataHeads(await readStores(context.db, ['metadata'])),
     covered_frontier: covered, objects: [descriptor], superseded_by: null };
   context.core.call(9, { manifest, objects: [text] });
@@ -106,6 +106,7 @@ export async function publishCheckpoint(context: WebContext, drive: RemoteDrive,
   const progress = metadata<{ segments: number }>(rows, 'sync_checkpoint_progress');
   const segments = batch.checkpoint_progress ? Math.max(0, (progress?.segments ?? 0) - batch.checkpoint_progress.segments) : remaining.length ? 1 : 0;
   await commitWrites(context.db, state.local.revision, [
+    { store: 'metadata', value: { key: 'sync_durable_checkpoint', value: batch.manifest } },
     { store: 'metadata', value: { key: 'sync_heads', value: [...new Set([...metadataHeads(rows), batch.manifest.commit_id])] } },
     { store: 'metadata', value: { key: 'sync_checkpoint_progress', value: { operations: remaining.length, segments } } },
     { store: 'metadata', value: { key: 'sync_checkpoint_batch', value: null } }]); context.changed();

@@ -12,6 +12,7 @@ import type { Metadata } from './sync-remote';
 import { metadata, saveMetadata, freeze, publish, checkpoint, publishCheckpoint } from './sync-batches';
 import { applyRemote, cachedDirectory, resolveConflict } from './sync-pull';
 import { exportSnapshot } from './snapshot';
+import { effectiveBinding, roster, acknowledge, retire, installRetirement, ReplicaRetired, MembershipChanged } from './sync-membership';
 
 export class CloudSync {
   private readonly listeners = new Map<(view: SyncView) => void, (cause: unknown) => void>();
@@ -23,7 +24,7 @@ export class CloudSync {
     const conflicts = (rows.get('sync_conflicts') as { resolved_by_op: string | null }[]).filter((row) => row.resolved_by_op === null).length;
     const pending = await countRecords(context.db, 'sync_outbox');
     return syncViewSchema.parse({ state: binding ? 'pending_upload' : 'disconnected', cleanup_pending: false, pending,
-      conflicts, interval_minutes: 0, provider: selectedProvider(metadata, binding), available_providers: ['google_drive', 'onedrive'], dataset_id: state.sync.dataset_id,
+      conflicts, interval_minutes: 0, epoch: state.sync.epoch, replicas: metadata.find((row) => row.key === 'sync_replicas')?.value ?? [], provider: selectedProvider(metadata, binding), available_providers: ['google_drive', 'onedrive'], dataset_id: state.sync.dataset_id,
       replica_id: state.sync.replica_id, ...connectionFields(binding), last_sync_at: null, replica_rotated: false, client_mode: 'external',
       default_client_available: true, datasets: [], created_folder_id: null, report: null, error: null, ...saved,
       ...pendingState(saved, pending) });
@@ -54,7 +55,7 @@ export class CloudSync {
   private async guard<T>(run: () => Promise<T>): Promise<T> {
     try { return await run(); }
     catch (cause) {
-      const state = cause instanceof ReloginRequired ? 'reauthorization_needed' : /Unsupported.*version|Unsupported.*encryption/.test(String(cause)) ? 'upgrade_required' : 'unavailable';
+      const state = cause instanceof ReplicaRetired ? 'replica_retired' : cause instanceof MembershipChanged || /Concurrent membership transitions|Membership (epoch|parent) gap/.test(String(cause)) ? 'membership_changed' : cause instanceof ReloginRequired ? 'reauthorization_needed' : /Unsupported.*version|Unsupported.*encryption/.test(String(cause)) ? 'upgrade_required' : 'unavailable';
       await this.transition({ state, error: String(cause) }); throw cause;
     }
   }
@@ -86,9 +87,11 @@ export class CloudSync {
         dataset_id: info.dataset_id, remote_root_id: folder, name: found.name, epoch: info.epoch };
       if (auth.binding && !bindingMatches(auth.binding, binding)) throw new Error('This library already has an active cloud target');
       const remote = await readRemote(auth.context, auth.drive, { binding });
-      const result = await applyRemote(auth.context, remote, { binding, first: choice, revision });
+      const effective = await effectiveBinding(auth.context, remote, binding);
+      const result = await applyRemote(auth.context, remote, { binding: effective, first: choice, revision });
       if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return this.status(); }
-      await checkpoint(auth.context, auth.drive, binding); await this.finish(result, 0); return this.status();
+      await saveMetadata(auth.context, 'sync_replicas', roster(auth.context, remote));
+      await checkpoint(auth.context, auth.drive, effective); await this.confirm(); await this.finish(result, 0); return this.status();
   }
   private async create(auth: Awaited<ReturnType<CloudSync['authorized']>>) {
     const { context, drive, session } = auth, captured = await readStores(context.db, STORES), state = await readState(context.db, captured);
@@ -106,7 +109,7 @@ export class CloudSync {
     await drive.upload(binding, 'dataset.json', JSON.stringify(draft.info));
     const ready = metadata<Batch>(await readStores(context.db, ['metadata']), 'sync_checkpoint_batch');
     if (ready) await publishCheckpoint(context, drive, ready); else await checkpoint(context, drive, binding);
-    await saveMetadata(context, 'sync_new_dataset', null); await this.finish({ applied: 0, waiting: false }, 0);
+    await saveMetadata(context, 'sync_new_dataset', null); await this.confirm(); await this.finish({ applied: 0, waiting: false }, 0);
   }
   async manual() {
     return this.lock(() => this.guard(async () => {
@@ -114,11 +117,7 @@ export class CloudSync {
       if (!auth.binding) throw new Error('Connect this library to a cloud dataset first');
       const draft = metadata<unknown>(await readStores(auth.context.db, ['metadata']), 'sync_new_dataset');
       if (draft) { await this.create(auth); return; }
-      const remote = await readRemote(auth.context, auth.drive, { binding: auth.binding, previous: await cachedDirectory(auth.context) });
-      const result = await applyRemote(auth.context, remote, { binding: auth.binding });
-      if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return; }
-      await this.publishPending(auth);
-      await this.finish(result, 0);
+      await this.catchUp(auth);
     }));
   }
   async upload() {
@@ -126,8 +125,39 @@ export class CloudSync {
       const auth = await this.authorized(false);
       if (!auth.binding) return;
       await this.transition({ state: 'syncing', error: null });
-      await this.publishPending(auth);
-      await this.finish({ applied: 0, waiting: false }, 0);
+      await this.catchUp(auth);
+    }));
+  }
+  private async catchUp(auth: Awaited<ReturnType<CloudSync['authorized']>>) {
+    if (!auth.binding) throw new Error('Connect this library first');
+    const remote = await readRemote(auth.context, auth.drive, { binding: auth.binding, previous: await cachedDirectory(auth.context) });
+    auth.binding = await effectiveBinding(auth.context, remote, auth.binding);
+    const result = await applyRemote(auth.context, remote, { binding: auth.binding });
+    await saveMetadata(auth.context, 'sync_replicas', roster(auth.context, remote));
+    if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return; }
+    await this.publishPending(auth); await this.confirm(); await this.finish(result, 0);
+  }
+  private async confirm() {
+    const auth = await this.authorized(false);
+    if (auth.binding) await acknowledge(auth.context, auth.drive, auth.binding);
+  }
+  private async retireReplica(replica_id: string, confirmed: boolean) {
+    return this.lock(() => this.guard(async () => {
+      if (!confirmed) throw new Error('Confirm retirement and the required upgrade for older v1 clients.');
+      const auth = await this.authorized(); await this.catchUp(auth);
+      if (!auth.binding) throw new Error('Connect this library first');
+      const view = await this.status();
+      if (view.state !== 'synced' || view.pending || view.conflicts) throw new Error('Retirement requires complete catch-up and resolved conflicts.');
+      const remote = await readRemote(auth.context, auth.drive, { binding: auth.binding });
+      auth.binding = await effectiveBinding(auth.context, remote, auth.binding);
+      const caught = await applyRemote(auth.context, remote, { binding: auth.binding });
+      if ([caught.waiting, remote.anomalies.length].some(Boolean)) throw new Error('Retirement catch-up did not complete. Local learning was retained.');
+      const result = await retire(auth.context, auth.drive, { binding: auth.binding, remote, replica: replica_id, confirmed });
+      const visible = await readRemote(auth.context, auth.drive, { binding: result.binding });
+      if (visible.membership?.commit_id !== result.member.commit_id || visible.anomalies.length) throw new Error('Membership transition was not completely published. Local learning was retained.');
+      await installRetirement(auth.context, result);
+      await saveMetadata(auth.context, 'sync_replicas', roster(auth.context, visible));
+      await this.confirm(); await this.finish({ applied: 0, waiting: false }, 0); return this.status();
     }));
   }
   private async publishPending(auth: Awaited<ReturnType<CloudSync['authorized']>>) {
@@ -144,6 +174,7 @@ export class CloudSync {
   }
   async action(input: SyncAction): Promise<SyncResponse> {
     const request = syncActionSchema.parse(input);
+    if (request.action === 'retire_replica') return { kind: 'status', data: await this.retireReplica(request.replica_id, request.confirmed) };
     if (request.action === 'manual') { await this.manual(); return { kind: 'accepted', data: { started: true } }; }
     if (request.action === 'datasets') return { kind: 'datasets', data: await this.discover() };
     if (request.action === 'connect') return { kind: 'status', data: await this.connect(request.choice, request.folder_id) };

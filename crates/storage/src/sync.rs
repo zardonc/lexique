@@ -197,7 +197,7 @@ pub(crate) fn enqueue_identified(
     let state = sync_state(connection)?;
     let (op_id, group, at): (String, String, String) = connection.prepare_cached("SELECT lower(hex(randomblob(16))),write_group_id,strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM sync_state WHERE id=1")?.query_row([], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
     let record = OplogRecord {
-        protocol_version: 1,
+        protocol_version: if state.epoch > 1 { 2 } else { 1 },
         dataset_id: state.dataset_id,
         epoch: state.epoch,
         replica_id: state.replica_id,

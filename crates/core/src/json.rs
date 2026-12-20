@@ -7,7 +7,7 @@ use serde_json::Value;
 pub fn input_limit(entry: u32) -> Option<usize> {
     match entry {
         1..=3 | 11 | 13 => Some(16 * 1024),
-        4 | 12 | 15 => Some(1024 * 1024),
+        4 | 12 | 15 | 17..=20 => Some(1024 * 1024),
         5 | 6 => Some(16 * 1024 * 1024),
         7..=10 | 14 | 16 => Some(64 * 1024 * 1024),
         _ => None,
@@ -17,7 +17,7 @@ pub fn output_limit(entry: u32) -> Option<usize> {
     match entry {
         1 | 11 | 13 => Some(64 * 1024),
         2 | 3 => Some(1024 * 1024),
-        4 | 12 | 15 => Some(2 * 1024 * 1024),
+        4 | 12 | 15 | 17..=20 => Some(2 * 1024 * 1024),
         5 | 6 => Some(32 * 1024 * 1024),
         7..=10 | 14 | 16 => Some(64 * 1024 * 1024),
         _ => None,
@@ -57,11 +57,15 @@ pub fn execute_json(entry: u32, input: &[u8]) -> Vec<u8> {
         2 => learning::usage_json(input).into_bytes(),
         3 => learning::queue_json(input).into_bytes(),
         4 => encode(
-            wire::decode_json::<wire::CommitManifest>(input.as_bytes()).map_err(|e| e.to_string()),
+            wire::decode_current_json::<wire::CommitManifest>(input.as_bytes())
+                .map_err(|e| e.to_string()),
         ),
         5 => encode(
-            wire::decode_jsonl::<wire::OplogRecord>(input.as_bytes(), wire::ObjectRole::Oplog)
-                .map_err(|e| e.to_string()),
+            wire::decode_current_jsonl::<wire::OplogRecord>(
+                input.as_bytes(),
+                wire::ObjectRole::Oplog,
+            )
+            .map_err(|e| e.to_string()),
         ),
         6 => encode(parse::<MergeRequest>(input).and_then(merge)),
         7 => portable::snapshot_read_json(input).into_bytes(),
@@ -80,6 +84,32 @@ pub fn execute_json(entry: u32, input: &[u8]) -> Vec<u8> {
             wire::select_checkpoint(&references)
                 .map(|selected| selected.map(|c| c.manifest().commit_id.clone()))
                 .map_err(|e| e.to_string())
+        })),
+        17 => encode(
+            wire::decode_current_json::<wire::MembershipTransition>(input.as_bytes())
+                .map_err(|e| e.to_string()),
+        ),
+        18 => encode(parse::<MembershipRequest>(input).and_then(|r| {
+            wire::select_membership(&r.dataset_id, &r.transitions)
+                .map(|m| m.cloned())
+                .map_err(|e| e.to_string())
+        })),
+        19 => encode(
+            wire::decode_current_json::<wire::ReplicaAck>(input.as_bytes())
+                .map_err(|e| e.to_string()),
+        ),
+        20 => encode(parse::<RosterRequest>(input).and_then(|r| {
+            for ack in &r.acks {
+                ack.validate().map_err(|e| e.to_string())?;
+            }
+            if let Some(m) = &r.membership {
+                m.validate().map_err(|e| e.to_string())?;
+            }
+            Ok(wire::replica_roster(
+                r.known,
+                &r.acks,
+                r.membership.as_ref(),
+            ))
         })),
         11 => encode(parse::<HostContext>(input).and_then(|host| {
             host.validate()?;
@@ -125,6 +155,19 @@ impl HostContext {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct MembershipRequest {
+    dataset_id: String,
+    transitions: Vec<wire::MembershipTransition>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RosterRequest {
+    known: Vec<String>,
+    acks: Vec<wire::ReplicaAck>,
+    membership: Option<wire::MembershipTransition>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OperationRequest {
     host: HostContext,
     dataset_id: String,
@@ -143,7 +186,7 @@ impl OperationRequest {
             .ok_or("Invalid host time")?
             .to_rfc3339();
         let record = wire::OplogRecord {
-            protocol_version: 1,
+            protocol_version: if self.epoch > 1 { 2 } else { 1 },
             dataset_id: self.dataset_id,
             epoch: self.epoch,
             replica_id: self.replica_id,

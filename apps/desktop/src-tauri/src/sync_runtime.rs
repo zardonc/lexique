@@ -40,6 +40,10 @@ pub(crate) enum SyncAction {
         provider: wire::SyncProvider,
     },
     Manual {},
+    RetireReplica {
+        replica_id: String,
+        confirmed: bool,
+    },
     #[serde(rename = "oauth_start")]
     OAuthStart {},
     #[serde(rename = "oauth_cancel")]
@@ -130,6 +134,10 @@ impl SyncAction {
 
     fn validate(&self) -> Result<(), String> {
         let valid = match self {
+            Self::RetireReplica {
+                replica_id,
+                confirmed,
+            } => *confirmed && wire::validate_identity(replica_id).is_ok(),
             Self::Interval { minutes } => matches!(minutes, 0 | 5 | 15 | 30),
             Self::History { limit } => (1..=100).contains(limit),
             Self::Preview { folder_id } => folder_id.as_deref().is_none_or(valid_remote_root_id),
