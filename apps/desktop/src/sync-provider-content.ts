@@ -11,7 +11,6 @@ const oneDrive = {
     configHint: '请填写有效的 Microsoft Entra Application ID，并核对桌面公开客户端注册。',
     invalidId: '请填写 UUID 格式的 Microsoft Entra Application ID。', secret: 'OneDrive 桌面公开客户端仅使用 Application ID。',
     admin: '组织管理员尚未允许此应用访问 OneDrive。请让管理员为应用授予应用文件夹权限，再重新登录。',
-    large: '此版本的 OneDrive 同步支持不超过 4 MiB 的对象。请保留本地数据，等待支持大对象续传的版本。',
     switchHint: '切换云盘会进入首次连接引导。请选择合并、新建数据集或备份后替换本机数据。',
   },
   en: { connect: 'Sign in with OneDrive', client: 'Application (client) ID', email: 'OneDrive account',
@@ -22,7 +21,6 @@ const oneDrive = {
     configHint: 'Enter a valid Microsoft Entra Application ID and check the desktop public-client registration.',
     invalidId: 'Enter a UUID Microsoft Entra Application ID.', secret: 'The OneDrive desktop public client uses only an Application ID.',
     admin: 'Your organization has not allowed this app to access OneDrive. Ask an administrator to grant its app-folder permission, then sign in again.',
-    large: 'This version supports OneDrive objects up to 4 MiB. Keep your local data until a version with large-object resume is available.',
     switchHint: 'Changing clouds starts first-connect setup. Choose merge, a new dataset, or backup before replacing this device.',
   },
   fr: { connect: 'Se connecter à OneDrive', client: 'Application (client) ID', email: 'Compte OneDrive',
@@ -33,7 +31,6 @@ const oneDrive = {
     configHint: 'Saisissez un Application ID Microsoft Entra valide et vérifiez l’inscription du client public de bureau.',
     invalidId: 'Saisissez un Application ID Microsoft Entra au format UUID.', secret: 'Le client public OneDrive de bureau utilise uniquement un Application ID.',
     admin: 'Votre organisation n’a pas autorisé cette application à accéder à OneDrive. Demandez à un administrateur d’accorder l’accès au dossier d’application, puis reconnectez-vous.',
-    large: 'Cette version prend en charge les objets OneDrive jusqu’à 4 Mio. Conservez vos données locales en attendant une version avec reprise des gros objets.',
     switchHint: 'Changer de cloud ouvre la configuration initiale. Choisissez la fusion, un nouveau jeu de données ou une sauvegarde avant de remplacer cet appareil.',
   },
 };
@@ -55,8 +52,7 @@ export function providerSyncText(locale: Locale, provider?: SyncProvider): SyncT
 export function providerSyncError(message: string, locale: Locale, provider?: SyncProvider): string {
   const cloud = oneDrive[locale];
   const errors: Readonly<Record<string, string>> = { sync_onedrive_invalid_client_id: cloud.invalidId,
-    sync_onedrive_secret_forbidden: cloud.secret, sync_onedrive_admin_consent: cloud.admin,
-    sync_onedrive_large_object: cloud.large };
+    sync_onedrive_secret_forbidden: cloud.secret, sync_onedrive_admin_consent: cloud.admin };
   if (errors[message]) return errors[message];
   if (provider === 'onedrive') return message.replaceAll('Google Drive', 'OneDrive').replaceAll('Google', 'Microsoft');
   return message;

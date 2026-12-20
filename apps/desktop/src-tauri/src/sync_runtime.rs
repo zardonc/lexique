@@ -17,6 +17,7 @@ mod commands;
 mod connection;
 mod credentials;
 mod drive;
+mod onedrive;
 mod state;
 mod worker;
 

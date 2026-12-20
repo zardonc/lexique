@@ -4,7 +4,7 @@
 
 `lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
 
-## 桌面 OneDrive 小对象同步（#288）
+## 桌面 OneDrive 同步与持久续传（#288、#289）
 
 桌面同步使用 `sync_runtime/cloud.rs` 的提供商枚举，把 Google Drive 和 OneDrive
 连接到同一首次连接、备份后替换、批次发布、冲突裁决和工作线程。OneDrive 位于
@@ -19,17 +19,26 @@ Entra `/common` 的公开授权码流请求 `Files.ReadWrite.AppFolder` 和
 数据和事务 outbox；Microsoft 服务端的应用授权由账号管理界面管理。
 
 approot 的一级子目录通过受限、已校验的 `dataset.json` 发现数据集。对象目录
-递归分页列举，授权分页 URL 限于同一 Graph 来源。上传上限为 4 MiB（含边界），
-统一创建 JSON `@microsoft.graph.conflictBehavior: fail` 上传会话，整对象提交。
+递归分页列举，授权分页 URL 限于同一 Graph 来源。上传统一创建 JSON
+`@microsoft.graph.conflictBehavior: fail` 会话；不超过 4 MiB（含边界）整对象提交，
+更大对象顺序提交 3,276,800 字节片段，除末片外按 320 KiB 对齐。
 预签名上传及下载请求不携带 bearer；409/412、响应丢失和成功响应均回读实际字节，
 由 SHA-256 和长度确认不可变对象相等。已有异内容及缺失对象沿用原生异常隔离。
-大对象、持久分块续传和 delta 游标属于 #289。
+会话 URL、有效期、缺失范围及预期长度／摘要按 Schema 25 的提供商、根目录与路径
+持久保存；重开先查询缺失范围，过期或 404／410 后重新创建。预签名 URL 不进入日志
+及学习快照，断开清除会话和游标，保留学习数据及 outbox。限流及服务故障沿用
+`Retry-After` 重试；未完成或错误对象不能发布提交。
+
+原生目录缓存按对象 ID 与父 ID 重建路径，完整消费 delta 分页后才在同一 SQLite
+事务保存清单及游标；名称变化与缺少名称的删除记录均按 ID 应用。410 先完整扫描，
+再重新枚举 delta 建立新游标；中途失败保留上次完整清单、游标和 outbox。
 
 接口依据 [Graph AppFolder](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder)、
-[上传会话](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)
+[上传会话](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)、
+[delta](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0)
 与 [Entra 授权码流](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)；
 实现参考 MIT 的 [oxalica/onedrive-api 固定源码](https://github.com/oxalica/onedrive-api/blob/531423a909bc09589d9743448452cfafb23d730a/src/onedrive.rs)。
-本地回环验证及实网／平台门槛见 [验证记录](verification.md#桌面-onedrive-小对象同步288)。
+本地回环验证及实网／平台门槛见 [验证记录](verification.md)。
 
 ## 单活动云盘目标与 Schema 25（#279）
 

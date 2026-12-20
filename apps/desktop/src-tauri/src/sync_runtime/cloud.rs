@@ -88,7 +88,11 @@ impl NativeCloud {
                 folder,
                 database,
             }),
-            Self::OneDrive(store) => DurableCloud::OneDrive { store, database },
+            Self::OneDrive(store) => DurableCloud::OneDrive {
+                store,
+                folder,
+                database,
+            },
         }
     }
 }
@@ -125,6 +129,7 @@ pub(super) enum DurableCloud {
     Google(DurableDrive),
     OneDrive {
         store: onedrive::OneDriveStore,
+        folder: String,
         database: PathBuf,
     },
 }
@@ -155,7 +160,11 @@ impl RemoteSyncStore for DurableCloud {
     ) -> Result<wire::RemotePage, Self::Error> {
         match self {
             Self::Google(store) => store.list(prefix, cursor).await,
-            Self::OneDrive { store, .. } => store.list(prefix, cursor).await.map_err(Into::into),
+            Self::OneDrive {
+                store,
+                folder,
+                database,
+            } => super::onedrive::list(store, folder, database, prefix).await,
         }
     }
     async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
@@ -171,8 +180,39 @@ impl RemoteSyncStore for DurableCloud {
     ) -> Result<wire::PutOutcome, Self::Error> {
         match self {
             Self::Google(store) => store.put_immutable(path, bytes).await,
-            Self::OneDrive { store, .. } => {
-                self.retain(path, store.put_immutable(path, bytes).await)
+            Self::OneDrive {
+                store,
+                folder,
+                database,
+            } => {
+                use rusqlite::{OptionalExtension, params};
+                let json: Option<zeroize::Zeroizing<String>> = {
+                    let db = super::connection::open_database(database)
+                        .map_err(DurableError::Storage)?;
+                    db.query_row("SELECT remote_handle_json FROM sync_upload_sessions WHERE provider='onedrive' AND root_id=?1 AND path=?2",
+                        params![folder, path], |row| row.get::<_, String>(0)).optional()
+                        .map_err(|error| DurableError::Storage(error.to_string()))?.map(zeroize::Zeroizing::new)
+                };
+                let saved: Option<onedrive::Upload> = json
+                    .as_deref()
+                    .map(|json| serde_json::from_str(json))
+                    .transpose()
+                    .map_err(|_| DurableError::Storage("Invalid OneDrive upload state".into()))?;
+                let result = store.put_resumable::<DurableError>(path, bytes, saved, |upload| {
+                    let db = super::connection::open_database(database).map_err(DurableError::Storage)?;
+                    match upload {
+                        Some(upload) => {
+                            let json = zeroize::Zeroizing::new(serde_json::to_string(upload).map_err(|_| DurableError::Storage("Could not encode OneDrive upload state".into()))?);
+                            db.execute("INSERT INTO sync_upload_sessions(provider,root_id,path,remote_handle_json) VALUES('onedrive',?1,?2,?3) ON CONFLICT(provider,root_id,path) DO UPDATE SET remote_handle_json=excluded.remote_handle_json", params![folder,path,json.as_str()])
+                        }
+                        None => db.execute("DELETE FROM sync_upload_sessions WHERE provider='onedrive' AND root_id=?1 AND path=?2", params![folder,path]),
+                    }.map_err(|error| DurableError::Storage(error.to_string()))?;
+                    Ok(())
+                }).await;
+                match result {
+                    Err(DurableError::Drive(error)) => self.retain(path, Err(error)),
+                    other => other,
+                }
             }
         }
     }

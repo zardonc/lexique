@@ -11,9 +11,785 @@ use crate::{
 };
 use lexique_sync as wire;
 use rusqlite::Connection;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{
+    collections::BTreeSet,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 struct PendingRemote(AtomicUsize);
+
+#[tokio::test]
+async fn onedrive_lost_intermediate_response_queries_ranges_after_416_and_verifies_completion() {
+    use wire::RemoteSyncStore;
+    let (database, _db) = onedrive_database("lost-fragment");
+    let bytes = "a".repeat(4_194_305);
+    let service = crate::google_drive::tests::mock(vec![
+        (404, "", "{}".into()),
+        (200, "", r#"{"uploadUrl":"$BASE/upload","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (0, "", "".into()),
+        (416, "", "{}".into()),
+        (404, "", "{}".into()),
+        (200, "", r#"{"nextExpectedRanges":["3276800-"],"expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (201, "", "{}".into()),
+        (200, "", r#"{"id":"large","name":"large.json","size":4194305,"file":{},"@microsoft.graph.downloadUrl":"$BASE/download"}"#.into()),
+        (200, "", bytes.clone()),
+    ]).await;
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database);
+    assert_eq!(
+        durable
+            .put_immutable("large.json", bytes.as_bytes())
+            .await
+            .unwrap(),
+        wire::PutOutcome::Created
+    );
+    let requests = service.requests.lock().unwrap();
+    assert!(requests[2].contains("content-range: bytes 0-3276799/4194305"));
+    assert!(requests[3].contains("content-range: bytes 0-3276799/4194305"));
+    assert!(requests[5].starts_with("GET /upload "));
+    assert!(requests[6].contains("content-range: bytes 3276800-4194304/4194305"));
+    assert!(
+        requests
+            .iter()
+            .filter(|request| request.starts_with("PUT ") || request.starts_with("GET /upload "))
+            .all(|request| !request.to_ascii_lowercase().contains("authorization:"))
+    );
+}
+
+#[tokio::test]
+async fn onedrive_upload_handles_are_isolated_by_root_and_path_after_restart() {
+    use wire::RemoteSyncStore;
+    let (database, _db) = onedrive_database("upload-scopes");
+    let scopes = [
+        ("root", "a.json", "abc"),
+        ("other", "a.json", "defg"),
+        ("root", "b.json", "xyz12"),
+    ];
+    let mut replies = Vec::new();
+    for (_, _, bytes) in scopes {
+        replies.extend([
+            (404, "", "{}".into()),
+            (200, "", serde_json::json!({"uploadUrl":format!("$BASE/session-{}",bytes.len()),"expirationDateTime":"2100-01-01T00:00:00Z"}).to_string()),
+            (503, "Retry-After: 30\r\n", "{}".into()),
+        ]);
+    }
+    for (_, path, bytes) in scopes {
+        replies.extend([
+            (404, "", "{}".into()),
+            (200, "", r#"{"nextExpectedRanges":["0-"],"expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+            (201, "", "{}".into()),
+            (200, "", serde_json::json!({"id":"verified","name":path,"size":bytes.len(),"file":{},"@microsoft.graph.downloadUrl":"$BASE/download"}).to_string()),
+            (200, "", bytes.into()),
+        ]);
+    }
+    let service = crate::google_drive::tests::mock(replies).await;
+    for (root, path, bytes) in scopes {
+        let durable = cloud::NativeCloud::OneDrive(
+            crate::onedrive::tests::remote(&service).bind(root).unwrap(),
+        )
+        .durable(root.into(), database.clone());
+        assert!(
+            tokio::time::timeout(
+                Duration::from_millis(750),
+                durable.put_immutable(path, bytes.as_bytes())
+            )
+            .await
+            .is_err()
+        );
+    }
+    for (index, (root, path, bytes)) in scopes.into_iter().enumerate() {
+        let durable = cloud::NativeCloud::OneDrive(
+            crate::onedrive::tests::remote(&service).bind(root).unwrap(),
+        )
+        .durable(root.into(), database.clone());
+        assert_eq!(
+            durable.put_immutable(path, bytes.as_bytes()).await.unwrap(),
+            wire::PutOutcome::Created
+        );
+        assert!(
+            service.requests.lock().unwrap()[10 + index * 5]
+                .starts_with(&format!("GET /session-{} ", bytes.len()))
+        );
+    }
+}
+
+#[tokio::test]
+async fn onedrive_bad_large_checkpoint_never_publishes_a_commit_or_drops_pending_learning() {
+    use wire::RemoteSyncStore;
+    let (database, mut db) = onedrive_database("bad-checkpoint");
+    for index in 0..80 {
+        storage::save_grammar(
+            &db,
+            &storage::GrammarSaveRequest {
+                operation: format!("bad-large-{index}"),
+                id: None,
+                revision: None,
+                title: format!("Large {index}"),
+                body: "语".repeat(20_000),
+                category_ids: vec![],
+            },
+            100,
+        )
+        .unwrap();
+    }
+    let graph = crate::onedrive::tests::GraphFixture::start().await;
+    let dataset = graph
+        .remote()
+        .create_dataset(&storage::sync_dataset_metadata(&db).unwrap())
+        .await
+        .unwrap();
+    db.execute(
+        "UPDATE sync_state SET remote_root_id=?1 WHERE id=1",
+        [&dataset.folder_id],
+    )
+    .unwrap();
+    let durable = cloud::NativeCloud::OneDrive(graph.remote().bind(&dataset.folder_id).unwrap())
+        .durable(dataset.folder_id.clone(), database.clone());
+    graph.faults.lock().unwrap().corrupt_large = true;
+    assert!(
+        storage::connect_sync_dataset(
+            &mut db,
+            &durable,
+            storage::FirstConnectChoice::NewDataset,
+            |_| Ok(())
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        durable
+            .list("commits/", None)
+            .await
+            .unwrap()
+            .objects
+            .is_empty()
+    );
+    let pending = serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap();
+    assert!(!storage::sync_outbox(&db).unwrap().is_empty());
+    drop(durable);
+    drop(db);
+    let mut db = Connection::open(&database).unwrap();
+    storage::initialize(&db).unwrap();
+    graph.faults.lock().unwrap().corrupt_large = false;
+    let durable = cloud::NativeCloud::OneDrive(graph.remote().bind(&dataset.folder_id).unwrap())
+        .durable(dataset.folder_id, database);
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    assert!(
+        native_cycle(&mut db, &durable, true, &mut cancellation)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap(),
+        pending
+    );
+    assert!(
+        durable
+            .list("commits/", None)
+            .await
+            .unwrap()
+            .objects
+            .is_empty()
+    );
+    let notes = storage::list_grammar(&db, "", "created-asc").unwrap();
+    assert_eq!(notes.len(), 80);
+    assert!(notes.iter().all(|note| note.body == "语".repeat(20_000)));
+    assert!(graph.violations.lock().unwrap().is_empty());
+}
+
+fn onedrive_database(name: &str) -> (std::path::PathBuf, Connection) {
+    let path = std::env::current_dir()
+        .unwrap()
+        .join("target/issue-289")
+        .join(format!(
+            "{name}-{}.sqlite",
+            credentials::random_id().unwrap()
+        ));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let db = Connection::open(&path).unwrap();
+    storage::initialize(&db).unwrap();
+    db.execute(
+        "UPDATE sync_state SET provider='onedrive',remote_root_id='root' WHERE id=1",
+        [],
+    )
+    .unwrap();
+    (path, db)
+}
+
+#[tokio::test]
+async fn onedrive_delta_410_scans_reseeds_and_folder_renames_update_cached_descendants() {
+    use wire::RemoteSyncStore;
+    let (database, db) = onedrive_database("delta-410");
+    storage::create_category(&db, "Pending rescan").unwrap();
+    let outbox = serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap();
+    let service=crate::google_drive::tests::mock(vec![
+        (200,"",r#"{"value":[{"id":"old","name":"old.json","file":{},"parentReference":{"id":"root"}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=old"}"#.into()),
+        (410,"Location: $BASE/v1.0/me/drive/items/root/delta?token=rescan\r\n","{}".into()),
+        (200,"",r#"{"value":[{"id":"folder","name":"snapshots","folder":{}},{"id":"gone","name":"dataset.json","file":{}}]}"#.into()),
+        (200,"",r#"{"value":[{"id":"new","name":"new.json","size":9,"file":{}}]}"#.into()),
+        (200,"",r#"{"value":[{"id":"folder","name":"snapshots","folder":{},"parentReference":{"id":"root"}},{"id":"new","name":"new.json","size":9,"file":{},"parentReference":{"id":"folder"}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=reseed"}"#.into()),
+        (200,"",r#"{"value":[{"id":"folder","name":"archive","folder":{},"parentReference":{"id":"root"}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=renamed"}"#.into()),
+    ]).await;
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database);
+    durable.list("", None).await.unwrap();
+    assert_eq!(
+        durable
+            .list("", None)
+            .await
+            .unwrap()
+            .objects
+            .iter()
+            .map(|object| object.path.as_str())
+            .collect::<Vec<_>>(),
+        vec!["snapshots/new.json"]
+    );
+    assert_eq!(
+        durable
+            .list("", None)
+            .await
+            .unwrap()
+            .objects
+            .iter()
+            .map(|object| object.path.as_str())
+            .collect::<Vec<_>>(),
+        vec!["archive/new.json"]
+    );
+    assert_eq!(
+        serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap(),
+        outbox
+    );
+    let requests = service.requests.lock().unwrap();
+    assert!(requests[2].starts_with("GET /v1.0/me/drive/items/root/children?"));
+    assert!(requests[3].starts_with("GET /v1.0/me/drive/items/folder/children?"));
+    assert!(requests[5].contains("token=reseed"));
+}
+
+#[tokio::test]
+async fn onedrive_retry_after_and_failed_delta_page_keep_the_durable_cursor_and_outbox() {
+    use wire::RemoteSyncStore;
+    let (database, db) = onedrive_database("delta-retry");
+    storage::create_category(&db, "Pending retry").unwrap();
+    let outbox = serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap();
+    let service=crate::google_drive::tests::mock(vec![
+        (503,"Retry-After: 2\r\n","{}".into()),
+        (200,"",r#"{"value":[{"id":"a","name":"a.json","file":{},"parentReference":{"id":"root"}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=seed"}"#.into()),
+        (200,"",r#"{"value":[{"id":"a","name":"partial.json","file":{},"parentReference":{"id":"root"}}],"@odata.nextLink":"$BASE/v1.0/me/drive/items/root/delta?page=2"}"#.into()),
+        (429,"Retry-After: 0\r\n","{}".into()),(429,"Retry-After: 0\r\n","{}".into()),
+        (429,"Retry-After: 0\r\n","{}".into()),(429,"Retry-After: 0\r\n","{}".into()),
+        (200,"",r#"{"value":[],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=complete"}"#.into()),
+    ]).await;
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database.clone());
+    let started = std::time::Instant::now();
+    durable.list("", None).await.unwrap();
+    assert!(started.elapsed() >= Duration::from_secs(2));
+    assert!(durable.list("", None).await.is_err());
+    assert_eq!(
+        serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap(),
+        outbox
+    );
+    drop(durable);
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database);
+    assert_eq!(
+        durable.list("", None).await.unwrap().objects[0].path,
+        "a.json"
+    );
+    assert!(service.requests.lock().unwrap()[7].contains("token=seed"));
+}
+
+#[tokio::test]
+async fn onedrive_invalid_delta_pages_never_replace_the_last_complete_inventory() {
+    use wire::RemoteSyncStore;
+    for invalid in [
+        r#"{"value":[],"@odata.nextLink":"https://invalid.example/v1.0/me/drive/root/delta"}"#,
+        r#"{"value":[{"id":"broken","name":"broken.json","file":{}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=bad"}"#,
+    ] {
+        let (database, _db) = onedrive_database("delta-invalid");
+        let service=crate::google_drive::tests::mock(vec![
+            (200,"",r#"{"value":[{"id":"a","name":"a.json","file":{},"parentReference":{"id":"root"}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=seed"}"#.into()),
+            (200,"",invalid.into()),
+            (200,"",r#"{"value":[],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=good"}"#.into()),
+        ]).await;
+        let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+            .durable("root".into(), database);
+        durable.list("", None).await.unwrap();
+        assert!(durable.list("", None).await.is_err());
+        assert_eq!(
+            durable.list("", None).await.unwrap().objects[0].path,
+            "a.json"
+        );
+        assert!(service.requests.lock().unwrap()[2].contains("token=seed"));
+    }
+}
+
+#[tokio::test]
+async fn onedrive_cancelled_upload_reopens_and_expired_sessions_restart_without_overwrite() {
+    use wire::RemoteSyncStore;
+    let (database, mut db) = onedrive_database("cancelled-upload");
+    let bytes = "a".repeat(4_194_305);
+    let service=crate::google_drive::tests::mock(vec![
+        (404,"","{}".into()),
+        (200,"",r#"{"uploadUrl":"$BASE/upload","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (202,"",r#"{"nextExpectedRanges":["3276800-"],"expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (503,"Retry-After: 30\r\n","{}".into()),
+        (404,"","{}".into()),(410,"","{}".into()),
+        (200,"",r#"{"uploadUrl":"$BASE/recreated","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (202,"",r#"{"nextExpectedRanges":["3276800-"],"expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (201,"","{}".into()),
+        (200,"",r#"{"id":"large","name":"large.json","size":4194305,"file":{},"@microsoft.graph.downloadUrl":"$BASE/download"}"#.into()),
+        (200,"",bytes.clone()),
+    ]).await;
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database.clone());
+    assert!(
+        tokio::time::timeout(
+            Duration::from_millis(750),
+            durable.put_immutable("large.json", bytes.as_bytes())
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(service.requests.lock().unwrap().len(), 4);
+    assert!(
+        !serde_json::to_string(&storage::export_learning_snapshot(&mut db, 100).unwrap())
+            .unwrap()
+            .contains("/upload")
+    );
+    drop(db);
+    drop(durable);
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database);
+    assert!(
+        durable
+            .put_immutable("large.json", "b".repeat(4_194_305).as_bytes())
+            .await
+            .is_err()
+    );
+    assert_eq!(service.requests.lock().unwrap().len(), 4);
+    assert_eq!(
+        durable
+            .put_immutable("large.json", bytes.as_bytes())
+            .await
+            .unwrap(),
+        wire::PutOutcome::Created
+    );
+    let requests = service.requests.lock().unwrap();
+    assert!(requests[5].starts_with("GET /upload "));
+    assert!(requests[7].contains("content-range: bytes 0-3276799/4194305"));
+    assert!(requests[8].contains("content-range: bytes 3276800-4194304/4194305"));
+    assert!(
+        requests
+            .iter()
+            .filter(|request| request.starts_with("PUT "))
+            .all(|request| !request.to_ascii_lowercase().contains("authorization:"))
+    );
+}
+
+#[tokio::test]
+async fn onedrive_disconnect_clears_upload_handles_and_cursor_without_erasing_pending_learning() {
+    use wire::RemoteSyncStore;
+    let (database, mut db) = onedrive_database("disconnect-upload");
+    storage::create_category(&db, "Keep after disconnect").unwrap();
+    let outbox = serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap();
+    let service=crate::google_drive::tests::mock(vec![
+        (200,"",r#"{"value":[],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=old"}"#.into()),
+        (404,"","{}".into()),(200,"",r#"{"uploadUrl":"$BASE/upload","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (503,"Retry-After: 30\r\n","{}".into()),
+        (404,"","{}".into()),(200,"",r#"{"uploadUrl":"$BASE/fresh","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (201,"","{}".into()),(200,"",r#"{"id":"a","name":"a.json","size":3,"file":{},"@microsoft.graph.downloadUrl":"$BASE/download"}"#.into()),(200,"","abc".into()),
+        (200,"",r#"{"value":[],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=fresh"}"#.into()),
+    ]).await;
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database.clone());
+    durable.list("", None).await.unwrap();
+    assert!(
+        tokio::time::timeout(
+            Duration::from_millis(750),
+            durable.put_immutable("a.json", b"abc")
+        )
+        .await
+        .is_err()
+    );
+    commands::reset_connection(&mut db, SyncState::Disconnected).unwrap();
+    assert_eq!(
+        serde_json::to_value(storage::sync_outbox(&db).unwrap()).unwrap(),
+        outbox
+    );
+    assert_eq!(
+        storage::learning_categories(&db).unwrap()[0].name,
+        "Keep after disconnect"
+    );
+    drop(durable);
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database);
+    durable.put_immutable("a.json", b"abc").await.unwrap();
+    durable.list("", None).await.unwrap();
+    assert!(service.requests.lock().unwrap()[5].starts_with("POST "));
+    assert!(!service.requests.lock().unwrap()[9].contains("token=old"));
+}
+
+#[tokio::test]
+async fn onedrive_large_checkpoint_preserves_google_disconnect_history_and_two_native_replicas() {
+    use wire::RemoteSyncStore;
+    let root = std::env::current_dir()
+        .unwrap()
+        .join("target/issue-289")
+        .join(credentials::random_id().unwrap());
+    std::fs::create_dir_all(root.join("a")).unwrap();
+    std::fs::create_dir_all(root.join("b")).unwrap();
+    let path_a = root.join("a/learning.sqlite3");
+    let path_b = root.join("b/learning.sqlite3");
+    let mut a = Connection::open(&path_a).unwrap();
+    storage::initialize(&a).unwrap();
+    let category = storage::create_category(&a, "Google history").unwrap();
+    let note = storage::save_grammar(
+        &a,
+        &storage::GrammarSaveRequest {
+            operation: "cloud-history-note".into(),
+            id: None,
+            revision: None,
+            title: "Le subjonctif".into(),
+            body: "Après bien que".into(),
+            category_ids: vec![category.id],
+        },
+        100,
+    )
+    .unwrap()
+    .record;
+    storage::save_grammar_card(
+        &a,
+        &storage::GrammarCardRequest {
+            operation: "cloud-history-card".into(),
+            id: note.id,
+            revision: note.revision,
+            question: "Quel mode après bien que ?".into(),
+            answer: "Le subjonctif".into(),
+        },
+        101,
+    )
+    .unwrap();
+    let card = storage::get_grammar(&a, note.id).unwrap().card.unwrap().id;
+    storage::rate_card(
+        &mut a,
+        &storage::RatingRequest {
+            operation: "google-rating".into(),
+            card_id: card,
+            expected_revision: 0,
+            rating: storage::Rating::Good,
+            now: 1_800_000_100,
+            timezone: "UTC".into(),
+        },
+    )
+    .unwrap();
+    storage::undo_rating(&mut a, "google-undo", "google-rating").unwrap();
+    let revision = storage::review_progress(&a, card).unwrap().revision;
+    storage::rate_card(
+        &mut a,
+        &storage::RatingRequest {
+            operation: "google-rerating".into(),
+            card_id: card,
+            expected_revision: revision,
+            rating: storage::Rating::Good,
+            now: 1_800_000_101,
+            timezone: "UTC".into(),
+        },
+    )
+    .unwrap();
+    for index in 0..80 {
+        storage::save_grammar(
+            &a,
+            &storage::GrammarSaveRequest {
+                operation: format!("large-note-{index}"),
+                id: None,
+                revision: None,
+                title: format!("Large note {index}"),
+                body: "语".repeat(20_000),
+                category_ids: vec![category.id],
+            },
+            100,
+        )
+        .unwrap();
+    }
+    // The shared engine first publishes the Google-bound library; Google HTTP has its own regression group.
+    let google = BatchRemote::default();
+    storage::synchronize(&mut a, &google).await.unwrap();
+    a.execute("UPDATE sync_state SET provider='google_drive',remote_root_id='google-root',status='synced' WHERE id=1",[]).unwrap();
+    storage::create_category(&a, "Pending before disconnect").unwrap();
+    let before = storage::export_learning_snapshot(&mut a, 100).unwrap();
+    assert_eq!(before.grammar_records.len(), 81);
+    assert_eq!(before.ratings.len(), 2);
+    assert_eq!(
+        before.ratings[0].undo_operation.as_deref(),
+        Some("google-undo")
+    );
+    let history = &before.sync_learning.as_ref().unwrap().history;
+    assert_eq!(history.len(), 3);
+    let undo_id = match &history
+        .iter()
+        .find(|entry| entry.local_operation == "google-undo")
+        .unwrap()
+        .record
+    {
+        wire::SnapshotRecord::Undo(row) => row.op_id.clone(),
+        _ => panic!("Expected undo history"),
+    };
+    let rating_id = match &history
+        .iter()
+        .find(|entry| entry.local_operation == "google-rerating")
+        .unwrap()
+        .record
+    {
+        wire::SnapshotRecord::Rating(row) => row.op_id.clone(),
+        _ => panic!("Expected rating history"),
+    };
+    commands::reset_connection(&mut a, SyncState::Disconnected).unwrap();
+    a.execute("UPDATE sync_state SET provider='onedrive' WHERE id=1", [])
+        .unwrap();
+    let graph = crate::onedrive::tests::GraphFixture::start().await;
+    let dataset = graph
+        .remote()
+        .create_dataset(&storage::sync_dataset_metadata(&a).unwrap())
+        .await
+        .unwrap();
+    a.execute(
+        "UPDATE sync_state SET remote_root_id=?1 WHERE id=1",
+        [&dataset.folder_id],
+    )
+    .unwrap();
+    let remote_a = cloud::NativeCloud::OneDrive(graph.remote().bind(&dataset.folder_id).unwrap())
+        .durable(dataset.folder_id.clone(), path_a.clone());
+    graph.faults.lock().unwrap().fail_large = true;
+    assert!(
+        storage::connect_sync_dataset(
+            &mut a,
+            &remote_a,
+            storage::FirstConnectChoice::NewDataset,
+            |_| Ok(())
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        remote_a
+            .list("commits/", None)
+            .await
+            .unwrap()
+            .objects
+            .is_empty()
+    );
+    assert!(!storage::sync_outbox(&a).unwrap().is_empty());
+    assert_eq!(
+        storage::export_learning_snapshot(&mut a, 100)
+            .unwrap()
+            .grammar_records
+            .len(),
+        81
+    );
+    drop(remote_a);
+    drop(a);
+    graph.faults.lock().unwrap().fail_large = false;
+    let mut a = Connection::open(&path_a).unwrap();
+    storage::initialize(&a).unwrap();
+    let remote_a = cloud::NativeCloud::OneDrive(graph.remote().bind(&dataset.folder_id).unwrap())
+        .durable(dataset.folder_id.clone(), path_a);
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    native_cycle(&mut a, &remote_a, true, &mut cancellation)
+        .await
+        .unwrap();
+    let mut b = Connection::open(&path_b).unwrap();
+    storage::initialize(&b).unwrap();
+    b.execute(
+        "UPDATE sync_state SET provider='onedrive',remote_root_id=?1 WHERE id=1",
+        [&dataset.folder_id],
+    )
+    .unwrap();
+    let remote_b = cloud::NativeCloud::OneDrive(graph.remote().bind(&dataset.folder_id).unwrap())
+        .durable(dataset.folder_id, path_b);
+    let report = storage::connect_sync_dataset(
+        &mut b,
+        &remote_b,
+        storage::FirstConnectChoice::Merge,
+        |_| Ok(()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.status, storage::SyncStatus::UpToDate);
+    let imported = storage::export_learning_snapshot(&mut b, 100).unwrap();
+    assert_eq!(imported.grammar_records.len(), 81);
+    assert_eq!(imported.grammar_records.iter().filter(|note| note.title.starts_with("Large note ") && note.body=="语".repeat(20_000)).count(),80);
+    assert_eq!(imported.ratings.len(), 2);
+    assert_eq!(
+        imported.ratings[0].undo_operation.as_deref(),
+        Some(undo_id.as_str())
+    );
+    assert_eq!(imported.sync_learning.as_ref().unwrap().history.len(), 3);
+    assert_eq!(
+        imported
+            .categories
+            .iter()
+            .map(|category| category.name.as_str())
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["Google history", "Pending before disconnect"])
+    );
+    let note_b = storage::list_grammar(&b, "Le subjonctif", "updated-desc")
+        .unwrap()
+        .remove(0);
+    assert_eq!(note_b.body, "Après bien que");
+    assert_eq!(note_b.category_ids.len(), 1);
+    let card_b = note_b.card.unwrap().id;
+    assert_eq!(
+        serde_json::to_value(storage::review_progress(&a, card).unwrap().card).unwrap(),
+        serde_json::to_value(storage::review_progress(&b, card_b).unwrap().card).unwrap()
+    );
+    storage::undo_rating(&mut b, "onedrive-undo", &rating_id).unwrap();
+    native_cycle(&mut b, &remote_b, true, &mut cancellation)
+        .await
+        .unwrap();
+    native_cycle(&mut a, &remote_a, true, &mut cancellation)
+        .await
+        .unwrap();
+    assert!(
+        storage::review_progress(&a, card)
+            .unwrap()
+            .card
+            .last_review_at
+            .is_none()
+    );
+    assert_eq!(
+        serde_json::to_value(storage::review_progress(&a, card).unwrap().card).unwrap(),
+        serde_json::to_value(storage::review_progress(&b, card_b).unwrap().card).unwrap()
+    );
+    let history = |db: &mut Connection| {
+        let snapshot = storage::export_learning_snapshot(db, 100).unwrap();
+        let mut records = snapshot
+            .sync_learning
+            .unwrap()
+            .history
+            .into_iter()
+            .map(|entry| serde_json::to_string(&entry.record).unwrap())
+            .collect::<Vec<_>>();
+        records.sort();
+        records
+    };
+    assert_eq!(history(&mut a), history(&mut b));
+    assert_eq!(history(&mut a).len(), 4);
+    let faults = graph.faults.lock().unwrap();
+    assert!(
+        faults
+            .chunks
+            .iter()
+            .any(|(start, _, total)| *start == 3_276_800 && *total > 4_194_304)
+    );
+    assert!(graph.violations.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn onedrive_delta_pages_survive_reopening_and_apply_renames_and_business_deletes() {
+    use wire::RemoteSyncStore;
+    let database = std::env::temp_dir().join(format!(
+        "lexique-onedrive-delta-{}.sqlite",
+        credentials::random_id().unwrap()
+    ));
+    let db = Connection::open(&database).unwrap();
+    storage::initialize(&db).unwrap();
+    drop(db);
+    let service = crate::google_drive::tests::mock(vec![
+        (200, "", r#"{"value":[{"id":"a","name":"a.json","size":3,"file":{},"parentReference":{"id":"root"}}],"@odata.nextLink":"$BASE/v1.0/me/drive/items/root/delta?page=2"}"#.into()),
+        (200, "", r#"{"value":[{"id":"b","name":"b.json","size":5,"file":{},"parentReference":{"id":"root"}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=first"}"#.into()),
+        (200, "", r#"{"value":[{"id":"a","name":"a2.json","size":6,"file":{},"parentReference":{"id":"root"}},{"id":"b","deleted":{}}],"@odata.deltaLink":"$BASE/v1.0/me/drive/items/root/delta?token=second"}"#.into()),
+    ]).await;
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database.clone());
+    let first = durable.list("", None).await.unwrap();
+    assert_eq!(
+        first
+            .objects
+            .iter()
+            .map(|object| (object.path.as_str(), object.bytes.0))
+            .collect::<Vec<_>>(),
+        vec![("a.json", 3), ("b.json", 5)]
+    );
+    assert!(
+        service.requests.lock().unwrap()[0].starts_with("GET /v1.0/me/drive/items/root/delta?")
+    );
+    drop(durable);
+    let reopened = Connection::open(&database).unwrap();
+    storage::initialize(&reopened).unwrap();
+    drop(reopened);
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
+        .durable("root".into(), database);
+    let second = durable.list("", None).await.unwrap();
+    assert_eq!(
+        second
+            .objects
+            .iter()
+            .map(|object| (object.path.as_str(), object.bytes.0))
+            .collect::<Vec<_>>(),
+        vec![("a2.json", 6)]
+    );
+    assert!(
+        service.requests.lock().unwrap()[2]
+            .starts_with("GET /v1.0/me/drive/items/root/delta?token=first ")
+    );
+}
+
+#[tokio::test]
+async fn onedrive_reopens_durable_upload_and_queries_missing_ranges_before_resuming() {
+    use wire::RemoteSyncStore;
+    let database = std::env::temp_dir().join(format!(
+        "lexique-onedrive-resume-{}-{}.sqlite",
+        std::process::id(),
+        credentials::random_id().unwrap()
+    ));
+    let db = Connection::open(&database).unwrap();
+    storage::initialize(&db).unwrap();
+    drop(db);
+    let bytes = "a".repeat(4_194_305);
+    let first = crate::google_drive::tests::mock(vec![
+        (404, "", "{}".into()),
+        (200, "", r#"{"uploadUrl":"$BASE/upload","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (202, "", r#"{"nextExpectedRanges":["3276800-"],"expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (503, "Retry-After: 0\r\n", "{}".into()), (503, "Retry-After: 0\r\n", "{}".into()),
+        (503, "Retry-After: 0\r\n", "{}".into()), (503, "Retry-After: 0\r\n", "{}".into()),
+        (404, "", "{}".into()),
+        (200, "", r#"{"nextExpectedRanges":["3276800-"],"expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
+        (201, "", "{}".into()),
+        (200, "", r#"{"id":"large","name":"large.json","size":4194305,"file":{},"@microsoft.graph.downloadUrl":"$BASE/download"}"#.into()),
+        (200, "", bytes.clone()),
+    ]).await;
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&first))
+        .durable("root".into(), database.clone());
+    assert!(
+        durable
+            .put_immutable("large.json", bytes.as_bytes())
+            .await
+            .is_err()
+    );
+    drop(durable);
+    let mut reopened = Connection::open(&database).unwrap();
+    storage::initialize(&reopened).unwrap();
+    assert!(
+        !serde_json::to_string(&storage::export_learning_snapshot(&mut reopened, 100).unwrap())
+            .unwrap()
+            .contains("/upload")
+    );
+    drop(reopened);
+    let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&first))
+        .durable("root".into(), database);
+    assert_eq!(
+        durable
+            .put_immutable("large.json", bytes.as_bytes())
+            .await
+            .unwrap(),
+        wire::PutOutcome::Created
+    );
+    let requests = first.requests.lock().unwrap();
+    assert!(requests[8].starts_with("GET /upload "));
+    assert!(requests[9].contains("content-range: bytes 3276800-4194304/4194305"));
+    assert!(!requests[9].to_ascii_lowercase().contains("authorization:"));
+}
 
 #[test]
 fn fallback_cleanup_failure_redacts_store_details() {

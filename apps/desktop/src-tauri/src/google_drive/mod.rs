@@ -29,7 +29,6 @@ pub(crate) enum DriveError {
     LimitExceeded,
     BrowserUnavailable,
     AdministratorConsentRequired,
-    LargeObjectUnsupported,
 }
 
 impl std::fmt::Display for DriveError {
@@ -57,7 +56,6 @@ impl std::fmt::Display for DriveError {
             Self::LimitExceeded => "Google response exceeds the allowed size",
             Self::BrowserUnavailable => "Could not open the system browser",
             Self::AdministratorConsentRequired => "sync_onedrive_admin_consent",
-            Self::LargeObjectUnsupported => "sync_onedrive_large_object",
         })
     }
 }

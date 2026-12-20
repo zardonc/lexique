@@ -33,9 +33,16 @@ fn authorized() -> Arc<Credentials> {
     credentials
 }
 
-struct GraphFixture {
+#[derive(Default)]
+pub(crate) struct GraphFaults {
+    pub fail_large: bool,
+    pub corrupt_large: bool,
+    pub chunks: Vec<(usize, usize, usize)>,
+}
+pub(crate) struct GraphFixture {
     url: String,
-    violations: Arc<Mutex<Vec<String>>>,
+    pub violations: Arc<Mutex<Vec<String>>>,
+    pub faults: Arc<Mutex<GraphFaults>>,
     task: tokio::task::JoinHandle<()>,
 }
 impl Drop for GraphFixture {
@@ -44,7 +51,7 @@ impl Drop for GraphFixture {
     }
 }
 impl GraphFixture {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         use tokio::{
             io::{AsyncReadExt, AsyncWriteExt},
             net::TcpListener,
@@ -54,10 +61,12 @@ impl GraphFixture {
         let base = url.clone();
         let violations = Arc::new(Mutex::new(Vec::new()));
         let errors = violations.clone();
+        let faults = Arc::new(Mutex::new(GraphFaults::default()));
+        let fault_state = faults.clone();
         let task = tokio::spawn(async move {
             let mut files = BTreeMap::<String, Vec<u8>>::new();
             let mut folders = BTreeMap::from([("root".to_string(), String::new())]);
-            let mut sessions = BTreeMap::<String, String>::new();
+            let mut sessions = BTreeMap::<String, (String, Vec<u8>)>::new();
             let mut lose_upload_response = true;
             loop {
                 let (mut socket, _) = listener.accept().await.unwrap();
@@ -103,6 +112,7 @@ impl GraphFixture {
                         .push(format!("Unexpected authorization on {path}"));
                 }
                 let mut status = 200;
+                let mut retry_after = "";
                 let mut body = Vec::new();
                 let item = |name: &str, path: &str, content: &[u8]| {
                     let mut download = reqwest::Url::parse(&format!("{base}/download")).unwrap();
@@ -119,20 +129,96 @@ impl GraphFixture {
                         .1;
                     body = files.get(key.as_ref()).unwrap().clone();
                 } else if let Some(session) = path.strip_prefix("/upload/") {
-                    let key = sessions.get(session).unwrap().clone();
-                    if files.contains_key(&key) {
+                    let (key, uploaded) = sessions.get_mut(session).unwrap();
+                    if method == "GET" {
+                        body = serde_json::json!({"expirationDateTime":"2100-01-01T00:00:00Z", "nextExpectedRanges":[format!("{}-", uploaded.len())]}).to_string().into_bytes();
+                    } else if files.contains_key(key.as_str()) {
                         status = 409;
                     } else {
-                        files.insert(key, data.to_vec());
-                        status = 201;
-                        if lose_upload_response {
-                            lose_upload_response = false;
-                            continue;
+                        let range = header
+                            .lines()
+                            .find_map(|line| {
+                                let (key, value) = line.split_once(':')?;
+                                key.eq_ignore_ascii_case("content-range")
+                                    .then_some(value.trim())
+                            })
+                            .unwrap();
+                        let (span, total) = range
+                            .strip_prefix("bytes ")
+                            .unwrap()
+                            .split_once('/')
+                            .unwrap();
+                        let (start, end) = span.split_once('-').unwrap();
+                        let start: usize = start.parse().unwrap();
+                        let end: usize = end.parse().unwrap();
+                        let total: usize = total.parse().unwrap();
+                        let fail = {
+                            let mut state = fault_state.lock().unwrap();
+                            state.chunks.push((start, data.len(), total));
+                            state.fail_large && total > 4_194_304 && start > 0
+                        };
+                        if fail {
+                            status = 503;
+                            retry_after = "Retry-After: 0\r\n";
+                        } else if start != uploaded.len() {
+                            status = 416;
+                        } else {
+                            assert_eq!(end + 1 - start, data.len());
+                            if end + 1 < total && data.len() % 327_680 != 0 {
+                                errors.lock().unwrap().push("Unaligned fragment".into());
+                            }
+                            uploaded.extend_from_slice(data);
+                            if uploaded.len() == total {
+                                let mut actual = uploaded.clone();
+                                if total > 4_194_304 && fault_state.lock().unwrap().corrupt_large {
+                                    actual[0] ^= 1;
+                                }
+                                files.insert(key.clone(), actual);
+                                status = 201;
+                                if lose_upload_response {
+                                    lose_upload_response = false;
+                                    continue;
+                                }
+                            } else {
+                                status = 202;
+                                body = serde_json::json!({"expirationDateTime":"2100-01-01T00:00:00Z", "nextExpectedRanges":[format!("{}-", uploaded.len())]}).to_string().into_bytes();
+                            }
                         }
                     }
-                    body = b"{}".to_vec();
+                    if body.is_empty() {
+                        body = b"{}".to_vec();
+                    }
                 } else if let Some(rest) = path.strip_prefix("/v1.0/me/drive/items/") {
-                    if let Some(parent) = rest.strip_suffix("/children") {
+                    if let Some(root) = rest.strip_suffix("/delta") {
+                        let prefix = folders.get(root).unwrap();
+                        let mut entries = Vec::new();
+                        for (id, directory) in &folders {
+                            if directory.starts_with(prefix) && directory != prefix {
+                                let directory = directory.trim_end_matches('/');
+                                let (parent_path, name) = directory
+                                    .rsplit_once('/')
+                                    .map(|(p, n)| (format!("{p}/"), n))
+                                    .unwrap_or_else(|| (String::new(), directory));
+                                let parent =
+                                    folders.iter().find(|(_, p)| **p == parent_path).unwrap().0;
+                                entries.push(serde_json::json!({"id":id,"name":name,"folder":{},"parentReference":{"id":parent}}));
+                            }
+                        }
+                        for (key, content) in &files {
+                            if key.starts_with(prefix) {
+                                let (parent_path, name) = key
+                                    .rsplit_once('/')
+                                    .map(|(p, n)| (format!("{p}/"), n))
+                                    .unwrap_or_else(|| (String::new(), key.as_str()));
+                                let parent =
+                                    folders.iter().find(|(_, p)| **p == parent_path).unwrap().0;
+                                let mut value = item(name, key, content);
+                                value["parentReference"] = serde_json::json!({"id":parent});
+                                entries.push(value);
+                            }
+                        }
+                        body = serde_json::json!({"value":entries,"@odata.deltaLink":format!("{base}/v1.0/me/drive/items/{root}/delta?token=current")}).to_string().into_bytes();
+                    } else if let Some(parent) = rest.strip_suffix("/children") {
                         let prefix = folders.get(parent).unwrap().clone();
                         if method == "POST" {
                             let value: serde_json::Value = serde_json::from_slice(data).unwrap();
@@ -195,8 +281,8 @@ impl GraphFixture {
                                 body = b"{}".to_vec();
                             } else {
                                 let session = sessions.len().to_string();
-                                sessions.insert(session.clone(), key);
-                                body = serde_json::json!({"uploadUrl":format!("{base}/upload/{session}")}).to_string().into_bytes();
+                                sessions.insert(session.clone(), (key, Vec::new()));
+                                body = serde_json::json!({"uploadUrl":format!("{base}/upload/{session}"), "expirationDateTime":"2100-01-01T00:00:00Z"}).to_string().into_bytes();
                             }
                         } else {
                             let key = format!("{prefix}{}", rest.strip_suffix(':').unwrap());
@@ -218,7 +304,7 @@ impl GraphFixture {
                     status = 404;
                 }
                 let header = format!(
-                    "HTTP/1.1 {status} Mock\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status} Mock\r\n{retry_after}Content-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
                 socket.write_all(header.as_bytes()).await.unwrap();
@@ -228,10 +314,11 @@ impl GraphFixture {
         Self {
             url,
             violations,
+            faults,
             task,
         }
     }
-    fn remote(&self) -> OneDriveStore {
+    pub(crate) fn remote(&self) -> OneDriveStore {
         OneDriveStore::new(Arc::new(OAuth::new(CLIENT.into(), authorized()).unwrap()))
             .with_endpoints(&self.url)
             .bind("root")
@@ -424,19 +511,62 @@ async fn localhost_authorization_exchanges_pkce_and_rejects_wrong_state() {
 }
 
 #[tokio::test]
-async fn large_immutable_objects_fail_before_network_or_credentials() {
-    let oauth = Arc::new(OAuth::new(CLIENT.into(), Arc::new(Credentials::default())).unwrap());
-    let remote = OneDriveStore::new(oauth).bind("root").unwrap();
-    assert_eq!(
-        remote
-            .put_immutable("dataset.json", &vec![0; 4 * 1024 * 1024 + 1])
-            .await
-            .err(),
-        Some(DriveError::LargeObjectUnsupported)
+async fn exact_four_mib_and_larger_objects_upload_and_read_actual_bytes() {
+    let graph = GraphFixture::start().await;
+    for (path, size) in [("boundary.json", 4_194_304), ("large.json", 4_194_305)] {
+        let bytes = vec![b'a'; size];
+        graph.remote().put_immutable(path, &bytes).await.unwrap();
+        assert_eq!(graph.remote().get(path, size).await.unwrap(), bytes);
+        assert!(matches!(
+            graph.remote().put_immutable(path, &vec![b'b'; size]).await,
+            Err(DriveError::Conflict)
+        ));
+    }
+    let faults = graph.faults.lock().unwrap();
+    assert!(
+        faults
+            .chunks
+            .iter()
+            .filter(|(_, _, size)| *size == 4_194_304)
+            .all(|(start, len, _)| *start == 0 && *len == 4_194_304)
     );
+    assert!(faults.chunks.contains(&(0, 3_276_800, 4_194_305)));
+    assert!(faults.chunks.contains(&(3_276_800, 917_505, 4_194_305)));
+    assert!(graph.violations.lock().unwrap().is_empty());
 }
 
-fn remote(service: &crate::google_drive::tests::Mock) -> OneDriveStore {
+#[tokio::test]
+async fn expired_session_is_recreated_and_malformed_ranges_stop_uploading() {
+    let bytes = "a".repeat(4_194_305);
+    let service = crate::google_drive::tests::mock(vec![
+        (404, "", "{}".into()),
+        (
+            200,
+            "",
+            r#"{"uploadUrl":"$BASE/expired","expirationDateTime":"2000-01-01T00:00:00Z"}"#.into(),
+        ),
+        (
+            200,
+            "",
+            r#"{"uploadUrl":"$BASE/fresh","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into(),
+        ),
+        (202, "", r#"{"nextExpectedRanges":["1-"]}"#.into()),
+    ])
+    .await;
+    assert_eq!(
+        remote(&service)
+            .put_immutable("large.json", bytes.as_bytes())
+            .await,
+        Err(DriveError::InvalidResponse)
+    );
+    let requests = service.requests.lock().unwrap();
+    assert_eq!(requests.len(), 4);
+    assert!(requests[2].starts_with("POST "));
+    assert!(requests[3].starts_with("PUT /fresh "));
+    assert!(!requests[3].to_ascii_lowercase().contains("authorization:"));
+}
+
+pub(crate) fn remote(service: &crate::google_drive::tests::Mock) -> OneDriveStore {
     let oauth = Arc::new(
         OAuth::new(CLIENT.into(), authorized())
             .unwrap()

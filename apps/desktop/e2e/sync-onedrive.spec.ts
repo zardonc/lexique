@@ -8,20 +8,18 @@ const onedrive: SyncView = { ...syncView, provider: 'onedrive', available_provid
   state: 'disconnected', folder_id: null, folder_name: null, account_email: null, default_client_available: false };
 const client = '12345678-1234-1234-1234-123456789abc';
 
-for (const [locale, admin, large] of [
-  ['zh', '组织管理员尚未允许此应用访问 OneDrive。', '此版本的 OneDrive 同步支持不超过 4 MiB 的对象。'],
-  ['en', 'Your organization has not allowed this app to access OneDrive.', 'This version supports OneDrive objects up to 4 MiB.'],
-  ['fr', 'Votre organisation n’a pas autorisé cette application à accéder à OneDrive.', 'Cette version prend en charge les objets OneDrive jusqu’à 4 Mio.'],
+for (const [locale, admin] of [
+  ['zh', '组织管理员尚未允许此应用访问 OneDrive。'],
+  ['en', 'Your organization has not allowed this app to access OneDrive.'],
+  ['fr', 'Votre organisation n’a pas autorisé cette application à accéder à OneDrive.'],
 ] as const) {
-  test(`${locale} OneDrive consent and large-object errors explain recovery`, async ({ page }) => {
+  test(`${locale} OneDrive consent errors explain recovery`, async ({ page }) => {
     await nativeFixture(page, { interface_preferences: [{ value: { locale, theme: 'neo_ink' } }],
       sync_status: [{ value: { ...onedrive, error: 'sync_onedrive_admin_consent' } }] });
     await page.goto('/');
     await page.locator('.sidebar > button[data-page="7"]').click();
     await page.getByRole('tab', { name: syncMessages[locale].title, exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: admin })).toBeVisible();
-    await page.evaluate((view) => window.testNative.emit('lexique-sync-status', view), { ...onedrive, error: 'sync_onedrive_large_object' });
-    await expect(page.getByRole('alert').filter({ hasText: large })).toBeVisible();
   });
 }
 

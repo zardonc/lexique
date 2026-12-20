@@ -2,10 +2,14 @@ use super::OAuth;
 use crate::google_drive::{DatasetDiscovery, DatasetRoot, DriveError, http};
 use lexique_sync::{self as wire, RemoteSyncStore};
 use reqwest::{Method, Response, Url};
-use serde::Deserialize;
-use std::{collections::BTreeSet, sync::Arc};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 pub(crate) const SMALL_OBJECT_LIMIT: usize = 4 * 1024 * 1024;
+const CHUNK_BYTES: usize = 10 * 327_680;
 const ITEM_FIELDS: &str =
     "id,name,size,folder,file,parentReference,lastModifiedDateTime,@microsoft.graph.downloadUrl";
 
@@ -13,11 +17,13 @@ const ITEM_FIELDS: &str =
 #[serde(rename_all = "camelCase")]
 struct Item {
     id: String,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     size: u64,
     folder: Option<serde_json::Value>,
     file: Option<serde_json::Value>,
+    deleted: Option<serde_json::Value>,
     parent_reference: Option<Parent>,
     last_modified_date_time: Option<String>,
     #[serde(rename = "@microsoft.graph.downloadUrl")]
@@ -27,17 +33,111 @@ struct Item {
 #[serde(rename_all = "camelCase")]
 struct Parent {
     drive_id: Option<String>,
+    id: Option<String>,
 }
 #[derive(Deserialize)]
 struct Page {
     value: Vec<Item>,
     #[serde(rename = "@odata.nextLink")]
     next: Option<String>,
+    #[serde(rename = "@odata.deltaLink")]
+    token: Option<String>,
 }
-#[derive(Deserialize)]
-struct Upload {
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct DeltaEntry {
+    pub id: String,
+    pub name: String,
+    pub parent: Option<String>,
+    pub size: u64,
+    pub folder: bool,
+    pub file: bool,
+    pub deleted: bool,
+}
+pub(crate) struct DeltaPage {
+    pub entries: Vec<DeltaEntry>,
+    pub next: Option<String>,
+    pub token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Upload {
     #[serde(rename = "uploadUrl")]
     url: zeroize::Zeroizing<String>,
+    #[serde(default, rename = "expirationDateTime")]
+    expires: Option<String>,
+    #[serde(default, rename = "nextExpectedRanges")]
+    ranges: Vec<String>,
+    #[serde(default)]
+    size: usize,
+    #[serde(default)]
+    sha256: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    next_expected_ranges: Vec<String>,
+    expiration_date_time: Option<String>,
+}
+
+impl Upload {
+    fn expired(&self) -> Result<bool, DriveError> {
+        self.expires
+            .as_deref()
+            .map(|value| {
+                let date = chrono::DateTime::parse_from_rfc3339(value)
+                    .map_err(|_| DriveError::InvalidResponse)?;
+                Ok(date.timestamp()
+                    <= chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
+                        .timestamp())
+            })
+            .transpose()
+            .map(|value| value.unwrap_or(false))
+    }
+    fn update(&mut self, progress: Progress) -> Result<(), DriveError> {
+        self.ranges = progress.next_expected_ranges;
+        if let Some(expires) = progress.expiration_date_time {
+            self.expires = Some(expires);
+        }
+        self.fragment()?;
+        self.expired()?;
+        Ok(())
+    }
+    fn fragment(&self) -> Result<(usize, usize), DriveError> {
+        let mut ranges = Vec::new();
+        for range in &self.ranges {
+            let (start, end) = range.split_once('-').ok_or(DriveError::InvalidResponse)?;
+            let start = start
+                .parse::<usize>()
+                .map_err(|_| DriveError::InvalidResponse)?;
+            let end = if end.is_empty() {
+                self.size
+            } else {
+                end.parse::<usize>()
+                    .ok()
+                    .and_then(|n| n.checked_add(1))
+                    .ok_or(DriveError::InvalidResponse)?
+            };
+            if start >= end || end > self.size {
+                return Err(DriveError::InvalidResponse);
+            }
+            ranges.push((start, end));
+        }
+        let (start, limit) = ranges
+            .into_iter()
+            .min()
+            .ok_or(DriveError::InvalidResponse)?;
+        let end = if self.size <= SMALL_OBJECT_LIMIT {
+            limit
+        } else {
+            (start + CHUNK_BYTES).min(limit)
+        };
+        if self.size > SMALL_OBJECT_LIMIT
+            && (start % 327_680 != 0 || (end < self.size && (end - start) % 327_680 != 0))
+        {
+            return Err(DriveError::InvalidResponse);
+        }
+        Ok((start, end))
+    }
 }
 
 pub(crate) struct OneDriveStore {
@@ -153,6 +253,146 @@ impl OneDriveStore {
                 .transpose()?;
         }
         Ok(items)
+    }
+    fn graph_url(&self, raw: &str) -> Result<Url, DriveError> {
+        let url = Url::parse(raw).map_err(|_| DriveError::InvalidResponse)?;
+        let base = self.endpoint("me/drive/")?;
+        if url.origin() != base.origin()
+            || !url.path().starts_with(base.path())
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return Err(DriveError::InvalidResponse);
+        }
+        Ok(url)
+    }
+    pub(crate) async fn delta(&self, cursor: Option<&str>) -> Result<DeltaPage, DriveError> {
+        let root = self.root.as_deref().ok_or(DriveError::InvalidInput)?;
+        let url = match cursor {
+            Some(cursor) => self.graph_url(cursor)?,
+            None => {
+                let mut url = self.endpoint(&format!("me/drive/items/{root}/delta"))?;
+                url.query_pairs_mut().append_pair(
+                    "$select",
+                    "id,name,size,folder,file,parentReference,deleted",
+                );
+                url
+            }
+        };
+        let page: Page = http::json(self.request(Method::GET, url, None).await?).await?;
+        if page.next.is_some() == page.token.is_some() {
+            return Err(DriveError::InvalidResponse);
+        }
+        for link in [&page.next, &page.token].into_iter().flatten() {
+            self.graph_url(link)?;
+        }
+        let mut entries = Vec::new();
+        for item in page.value {
+            if !valid_id(&item.id) {
+                return Err(DriveError::InvalidResponse);
+            }
+            if item.id == root {
+                continue;
+            }
+            let deleted = item.deleted.is_some();
+            let parent = item.parent_reference.and_then(|parent| parent.id);
+            if !deleted {
+                wire::validate_relative_path(&item.name)
+                    .map_err(|_| DriveError::InvalidResponse)?;
+                if item.name.contains('/')
+                    || parent.as_deref().is_none_or(|id| !valid_id(id))
+                    || item.folder.is_none() == item.file.is_none()
+                {
+                    return Err(DriveError::InvalidResponse);
+                }
+            }
+            entries.push(DeltaEntry {
+                id: item.id,
+                name: item.name,
+                parent,
+                size: item.size,
+                folder: item.folder.is_some(),
+                file: item.file.is_some(),
+                deleted,
+            });
+        }
+        Ok(DeltaPage {
+            entries,
+            next: page.next,
+            token: page.token,
+        })
+    }
+    pub(crate) async fn scan_entries(&self) -> Result<BTreeMap<String, DeltaEntry>, DriveError> {
+        let root = self.root.clone().ok_or(DriveError::InvalidInput)?;
+        let mut pending = vec![root];
+        let mut visited = BTreeSet::new();
+        let mut entries = BTreeMap::new();
+        while let Some(parent) = pending.pop() {
+            if !visited.insert(parent.clone()) {
+                return Err(DriveError::InvalidResponse);
+            }
+            for item in self.children(&parent).await? {
+                wire::validate_relative_path(&item.name)
+                    .map_err(|_| DriveError::InvalidResponse)?;
+                if item.name.contains('/') {
+                    return Err(DriveError::InvalidResponse);
+                }
+                if item.folder.is_some() {
+                    pending.push(item.id.clone());
+                }
+                entries.insert(
+                    item.id.clone(),
+                    DeltaEntry {
+                        id: item.id,
+                        name: item.name,
+                        parent: Some(parent.clone()),
+                        size: item.size,
+                        folder: item.folder.is_some(),
+                        file: item.file.is_some(),
+                        deleted: false,
+                    },
+                );
+            }
+        }
+        Ok(entries)
+    }
+    pub(crate) fn inventory_objects(
+        &self,
+        entries: &BTreeMap<String, DeltaEntry>,
+    ) -> Result<Vec<wire::RemoteObject>, DriveError> {
+        let root = self.root.as_deref().ok_or(DriveError::InvalidInput)?;
+        let mut objects = Vec::new();
+        for entry in entries.values().filter(|entry| entry.file) {
+            let mut names = vec![entry.name.as_str()];
+            let mut parent = entry.parent.as_deref();
+            let mut seen = BTreeSet::from([entry.id.as_str()]);
+            while let Some(id) = parent.filter(|id| *id != root) {
+                if !seen.insert(id) {
+                    return Err(DriveError::InvalidResponse);
+                }
+                let Some(folder) = entries.get(id) else {
+                    break;
+                };
+                if !folder.folder {
+                    return Err(DriveError::InvalidResponse);
+                }
+                names.push(folder.name.as_str());
+                parent = folder.parent.as_deref();
+            }
+            if parent != Some(root) {
+                continue;
+            }
+            names.reverse();
+            let path = names.join("/");
+            wire::validate_relative_path(&path).map_err(|_| DriveError::InvalidResponse)?;
+            objects.push(wire::RemoteObject {
+                path,
+                object_id: entry.id.clone(),
+                bytes: wire::Counter(entry.size),
+            });
+        }
+        objects.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(objects)
     }
     pub(crate) async fn account_email(&self) -> Result<String, DriveError> {
         let root = self.item("me/drive/special/approot").await?;
@@ -270,15 +510,168 @@ impl OneDriveStore {
         path: &str,
         bytes: &[u8],
     ) -> Result<Option<wire::PutOutcome>, DriveError> {
-        match self.get(path, SMALL_OBJECT_LIMIT).await {
+        match self.get(path, bytes.len()).await {
             Ok(actual)
                 if actual.len() == bytes.len() && wire::sha256(&actual) == wire::sha256(bytes) =>
             {
                 Ok(Some(wire::PutOutcome::AlreadyPresent))
             }
             Ok(_) => Err(DriveError::Conflict),
+            Err(DriveError::LimitExceeded) => Err(DriveError::Conflict),
             Err(DriveError::NotFound) => Ok(None),
             Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) async fn put_resumable<E: From<DriveError>>(
+        &self,
+        path: &str,
+        bytes: &[u8],
+        mut saved: Option<Upload>,
+        mut persist: impl FnMut(Option<&Upload>) -> Result<(), E>,
+    ) -> Result<wire::PutOutcome, E> {
+        if bytes.is_empty() {
+            return Err(DriveError::InvalidInput.into());
+        }
+        let target = self.item_path(path)?;
+        let hash = wire::sha256(bytes);
+        if saved
+            .as_ref()
+            .is_some_and(|upload| upload.size != bytes.len() || upload.sha256 != hash)
+        {
+            return Err(DriveError::Conflict.into());
+        }
+        if let Some(outcome) = self.existing(path, bytes).await? {
+            persist(None)?;
+            return Ok(outcome);
+        }
+        self.ensure_parents(path).await?;
+        let mut creations = 0;
+        let mut uncertain = 0;
+        let mut query_status = saved.is_some();
+        loop {
+            if saved
+                .as_ref()
+                .map(Upload::expired)
+                .transpose()?
+                .unwrap_or(false)
+            {
+                saved = None;
+                persist(None)?;
+            }
+            if saved.is_none() {
+                if creations >= 2 {
+                    return Err(DriveError::InvalidResponse.into());
+                }
+                creations += 1;
+                let response = self.request(Method::POST, self.endpoint(&format!("{target}/createUploadSession"))?,
+                    Some(serde_json::json!({"item": {"@microsoft.graph.conflictBehavior": "fail", "name": path.rsplit('/').next().ok_or(DriveError::InvalidInput)?}}))).await?;
+                if matches!(response.status().as_u16(), 409 | 412) {
+                    let outcome = self
+                        .existing(path, bytes)
+                        .await?
+                        .ok_or(DriveError::Conflict)?;
+                    persist(None)?;
+                    return Ok(outcome);
+                }
+                let mut upload: Upload = http::json(response).await?;
+                signed_url(&upload.url)?;
+                upload.size = bytes.len();
+                upload.sha256 = hash.clone();
+                upload.ranges = vec!["0-".into()];
+                upload.expired()?;
+                persist(Some(&upload))?;
+                saved = Some(upload);
+                query_status = false;
+            }
+            let upload = saved.as_mut().ok_or(DriveError::InvalidResponse)?;
+            if upload.expired()? {
+                continue;
+            }
+            let url = signed_url(&upload.url)?;
+            if query_status {
+                let response = self
+                    .oauth
+                    .http
+                    .send(self.oauth.http.client.get(url.clone()), true)
+                    .await?;
+                if matches!(response.status().as_u16(), 404 | 410) {
+                    saved = None;
+                    persist(None)?;
+                    continue;
+                }
+                upload.update(http::json(response).await?)?;
+                persist(Some(upload))?;
+                if upload.expired()? {
+                    continue;
+                }
+            }
+            let (start, end) = upload.fragment()?;
+            let result = self
+                .oauth
+                .http
+                .send(
+                    self.oauth
+                        .http
+                        .client
+                        .put(url)
+                        .header("Content-Type", "application/octet-stream")
+                        .header(
+                            "Content-Range",
+                            format!("bytes {start}-{}/{}", end - 1, bytes.len()),
+                        )
+                        .body(bytes[start..end].to_vec()),
+                    true,
+                )
+                .await;
+            let status = result
+                .as_ref()
+                .map(|response| response.status().as_u16())
+                .ok();
+            if status.is_some_and(|status| status == 429 || status >= 500) {
+                return Err(DriveError::Http(status.ok_or(DriveError::InvalidResponse)?).into());
+            }
+            if status == Some(202) {
+                upload.update(http::json(result.map_err(E::from)?).await?)?;
+                if upload.fragment()?.0 <= start {
+                    return Err(DriveError::InvalidResponse.into());
+                }
+                persist(Some(upload))?;
+                query_status = false;
+                uncertain = 0;
+                continue;
+            }
+            match self.existing(path, bytes).await? {
+                Some(_) => {
+                    persist(None)?;
+                    return Ok(if matches!(status, Some(200 | 201)) {
+                        wire::PutOutcome::Created
+                    } else {
+                        wire::PutOutcome::AlreadyPresent
+                    });
+                }
+                None => match result {
+                    Ok(response) if matches!(response.status().as_u16(), 404 | 410) => {
+                        saved = None;
+                        persist(None)?;
+                    }
+                    Ok(response) if response.status().as_u16() == 416 => {
+                        uncertain += 1;
+                        if uncertain > 3 {
+                            return Err(DriveError::InvalidResponse.into());
+                        }
+                        query_status = true;
+                    }
+                    Ok(response) if matches!(response.status().as_u16(), 409 | 412) => {
+                        return Err(DriveError::Conflict.into());
+                    }
+                    Ok(response) if response.status().is_success() => {
+                        return Err(DriveError::InvalidResponse.into());
+                    }
+                    Ok(response) => return Err(DriveError::Http(response.status().as_u16()).into()),
+                    Err(error) => return Err(error.into()),
+                },
+            }
         }
     }
 }
@@ -328,9 +721,6 @@ impl RemoteSyncStore for OneDriveStore {
         if item.file.is_none() {
             return Err(DriveError::Conflict);
         }
-        if item.size > SMALL_OBJECT_LIMIT as u64 {
-            return Err(DriveError::LargeObjectUnsupported);
-        }
         if item.size > max as u64 {
             return Err(DriveError::LimitExceeded);
         }
@@ -346,7 +736,7 @@ impl RemoteSyncStore for OneDriveStore {
             .http
             .send(self.oauth.http.client.get(url), true)
             .await?;
-        let bytes = http::bytes(response_ok(response)?, max.min(SMALL_OBJECT_LIMIT)).await?;
+        let bytes = http::bytes(response_ok(response)?, max).await?;
         if bytes.len() as u64 != item.size {
             return Err(DriveError::Conflict);
         }
@@ -357,61 +747,7 @@ impl RemoteSyncStore for OneDriveStore {
         path: &str,
         bytes: &[u8],
     ) -> Result<wire::PutOutcome, DriveError> {
-        if bytes.len() > SMALL_OBJECT_LIMIT {
-            return Err(DriveError::LargeObjectUnsupported);
-        }
-        if bytes.is_empty() {
-            return Err(DriveError::InvalidInput);
-        }
-        let target = self.item_path(path)?;
-        if let Some(outcome) = self.existing(path, bytes).await? {
-            return Ok(outcome);
-        }
-        self.ensure_parents(path).await?;
-        let response = self.request(Method::POST, self.endpoint(&format!("{target}/createUploadSession"))?,
-            Some(serde_json::json!({"item": {"@microsoft.graph.conflictBehavior": "fail", "name": path.rsplit('/').next().ok_or(DriveError::InvalidInput)?}}))).await?;
-        if matches!(response.status().as_u16(), 409 | 412) {
-            return self
-                .existing(path, bytes)
-                .await?
-                .ok_or(DriveError::Conflict);
-        }
-        let upload: Upload = http::json(response).await?;
-        let url = signed_url(&upload.url)?;
-        let result = self
-            .oauth
-            .http
-            .send(
-                self.oauth
-                    .http
-                    .client
-                    .put(url)
-                    .header("Content-Type", "application/octet-stream")
-                    .header(
-                        "Content-Range",
-                        format!("bytes 0-{}/{}", bytes.len() - 1, bytes.len()),
-                    )
-                    .body(bytes.to_vec()),
-                true,
-            )
-            .await;
-        let status = result.as_ref().map(|r| r.status().as_u16()).ok();
-        match self.existing(path, bytes).await {
-            Ok(Some(_)) => Ok(if matches!(status, Some(200 | 201)) {
-                wire::PutOutcome::Created
-            } else {
-                wire::PutOutcome::AlreadyPresent
-            }),
-            Ok(None) => match result {
-                Err(error) => Err(error),
-                Ok(response) if matches!(response.status().as_u16(), 409 | 412) => {
-                    Err(DriveError::Conflict)
-                }
-                Ok(response) if response.status().is_success() => Err(DriveError::InvalidResponse),
-                Ok(response) => Err(DriveError::Http(response.status().as_u16())),
-            },
-            Err(error) => Err(error),
-        }
+        self.put_resumable(path, bytes, None, |_| Ok(())).await
     }
 }
 

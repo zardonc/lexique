@@ -14,6 +14,10 @@ pub(super) fn clear_inventory(db: &rusqlite::Connection) -> Result<(), rusqlite:
         "DELETE FROM app_metadata WHERE key LIKE ?1",
         [INVENTORY_PATTERN],
     )?;
+    db.execute(
+        "DELETE FROM app_metadata WHERE key LIKE 'sync-inventory:onedrive:%'",
+        [],
+    )?;
     Ok(())
 }
 
