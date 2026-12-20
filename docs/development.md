@@ -126,6 +126,8 @@ pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序九次执行�
 ```
 
 私有在线端控制面支持 Workers 与 Node 24 Docker，配置和定向验证见 [BFF 说明](../apps/bff/README.md)。
+同项目 Google 双客户端、HTTPS 自部署、密钥轮换及学习备份恢复见
+[操作指南](google-web-self-deployment.md)，实际服务／平台门槛见[#287 验收记录](evidence/issue-287/README.md)。
 
 GitHub Actions 的 `scaffold checks` 在 PR（含草稿）创建、重新打开或收到新提交时自动运行。合并或直接推送到 `main` 后，CI 检查 `main` 上的新提交。尚未开 PR 的分支可手动运行 `scaffold checks`。详见 [CI 工作流](../.github/workflows/ci.yml)。
 
