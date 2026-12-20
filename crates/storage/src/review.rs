@@ -244,7 +244,7 @@ pub fn queue_audio_metadata(
         next_due: None,
     };
     let scope = crate::review_scope(connection)?;
-    let mut query=connection.prepare(&format!("SELECT c.id,c.vocabulary_id,json_extract(p.state,'$.due_at'),COALESCE(v.sealed=1 AND v.gc_state='live' AND v.verification IN ('unverified','verified'),0),EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id),EXISTS(SELECT 1 FROM sync_locked_cards l WHERE l.card_id=c.id) FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id LEFT JOIN word_audio_selections s USING(vocabulary_id) LEFT JOIN speech_versions v ON v.locator=s.current_version WHERE c.kind='listening' ORDER BY c.id"))?;
+    let mut query=connection.prepare("SELECT c.id,c.vocabulary_id,json_extract(p.state,'$.due_at'),COALESCE(v.sealed=1 AND v.gc_state='live' AND v.verification IN ('unverified','verified'),0),EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id),EXISTS(SELECT 1 FROM sync_locked_cards l WHERE l.card_id=c.id) FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id LEFT JOIN word_audio_selections s USING(vocabulary_id) LEFT JOIN speech_versions v ON v.locator=s.current_version WHERE c.kind='listening' ORDER BY c.id")?;
     for row in query.query_map([], |r| {
         Ok((
             r.get::<_, i64>(0)?,

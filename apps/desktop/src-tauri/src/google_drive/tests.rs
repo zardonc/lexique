@@ -3,7 +3,7 @@ use crate::translation_store::CredentialStore;
 use lexique_sync::{PutOutcome, RemoteSyncStore};
 use std::sync::{Arc, Mutex};
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn retry_after_http_dates_are_honored() {
     let retry_at = chrono::DateTime::<chrono::Utc>::from(
         std::time::SystemTime::now() + std::time::Duration::from_secs(3),
@@ -21,7 +21,7 @@ async fn retry_after_http_dates_are_honored() {
         ),
     ])
     .await;
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert!(drive(&service).account_email().await.is_ok());
     assert!(start.elapsed() >= std::time::Duration::from_secs(2));
 }
@@ -898,7 +898,7 @@ async fn packaged_default_and_byo_override_use_native_configuration_only() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn retry_after_is_respected_when_reading_the_account_email() {
     let service = mock(vec![
         (429, "Retry-After: 1\r\n", "{}".into()),
@@ -909,7 +909,7 @@ async fn retry_after_is_respected_when_reading_the_account_email() {
         ),
     ])
     .await;
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert_eq!(
         drive(&service).account_email().await.unwrap(),
         "fixture@example.org"
@@ -919,7 +919,7 @@ async fn retry_after_is_respected_when_reading_the_account_email() {
     assert!(request.contains("user%28emailAddress%29"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn server_errors_use_backoff_and_stop_after_the_retry_budget() {
     let service = mock(vec![
         (503, "", "{}".into()),
@@ -930,15 +930,17 @@ async fn server_errors_use_backoff_and_stop_after_the_retry_budget() {
         ),
     ])
     .await;
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert!(drive(&service).account_email().await.is_ok());
     assert!(start.elapsed() >= std::time::Duration::from_millis(500));
     let service = mock(vec![(503, "", "{}".into()); 4]).await;
+    let start = tokio::time::Instant::now();
     assert_eq!(
         drive(&service).account_email().await.unwrap_err(),
         DriveError::Http(503)
     );
     assert_eq!(service.requests.lock().unwrap().len(), 4);
+    assert!(start.elapsed() >= std::time::Duration::from_millis(3500));
 }
 
 #[tokio::test]
@@ -1323,7 +1325,7 @@ async fn settings_configuration_requires_both_values_and_overrides_same_id_defau
     assert!(service.requests.lock().unwrap()[0].contains("client_secret=fixture-client-secret"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn refresh_rate_limits_respect_retry_after_without_losing_the_refresh_token() {
     let service = mock(vec![
         (429, "Retry-After: 1\r\n", "{}".into()),
@@ -1331,7 +1333,7 @@ async fn refresh_rate_limits_respect_retry_after_without_losing_the_refresh_toke
     ])
     .await;
     let credentials = saved_tokens(0);
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert_eq!(
         *oauth(credentials.clone())
             .with_endpoints(&service.url)
@@ -1448,7 +1450,7 @@ async fn loopback_callback_response_sets_security_headers_and_rejects_non_https_
     assert!(response.contains("X-Content-Type-Options: nosniff"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
     let secret = "super-secret-oauth-client-secret";
     let refresh = "super-secret-refresh-token";

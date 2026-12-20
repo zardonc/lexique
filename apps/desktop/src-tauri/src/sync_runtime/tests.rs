@@ -265,7 +265,7 @@ async fn onedrive_delta_410_scans_reseeds_and_folder_renames_update_cached_desce
     assert!(requests[5].contains("token=reseed"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn onedrive_retry_after_and_failed_delta_page_keep_the_durable_cursor_and_outbox() {
     use wire::RemoteSyncStore;
     let (database, db) = onedrive_database("delta-retry");
@@ -281,7 +281,7 @@ async fn onedrive_retry_after_and_failed_delta_page_keep_the_durable_cursor_and_
     ]).await;
     let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&service))
         .durable("root".into(), database.clone());
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     durable.list("", None).await.unwrap();
     assert!(started.elapsed() >= Duration::from_secs(2));
     assert!(durable.list("", None).await.is_err());
@@ -430,7 +430,7 @@ async fn onedrive_disconnect_clears_upload_handles_and_cursor_without_erasing_pe
     assert!(!service.requests.lock().unwrap()[9].contains("token=old"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn onedrive_large_checkpoint_preserves_google_disconnect_history_and_two_native_replicas() {
     use wire::RemoteSyncStore;
     let root = std::env::current_dir()
@@ -561,6 +561,7 @@ async fn onedrive_large_checkpoint_preserves_google_disconnect_history_and_two_n
     let remote_a = cloud::NativeCloud::OneDrive(graph.remote().bind(&dataset.folder_id).unwrap())
         .durable(dataset.folder_id.clone(), path_a.clone());
     graph.faults.lock().unwrap().fail_large = true;
+    let interrupted_at = tokio::time::Instant::now();
     assert!(
         storage::connect_sync_dataset(
             &mut a,
@@ -580,6 +581,7 @@ async fn onedrive_large_checkpoint_preserves_google_disconnect_history_and_two_n
             .is_empty()
     );
     assert!(!storage::sync_outbox(&a).unwrap().is_empty());
+    assert!(interrupted_at.elapsed() >= Duration::from_millis(3500));
     assert_eq!(
         storage::export_learning_snapshot(&mut a, 100)
             .unwrap()
@@ -735,7 +737,7 @@ async fn onedrive_delta_pages_survive_reopening_and_apply_renames_and_business_d
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn onedrive_reopens_durable_upload_and_queries_missing_ranges_before_resuming() {
     use wire::RemoteSyncStore;
     let database = std::env::temp_dir().join(format!(
