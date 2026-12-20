@@ -94,7 +94,7 @@ function ratingRow(state: State, rating: Rating, { identities, histories }: { re
   const original = histories.find((row) => row.local_operation === rating.operation && row.record.record_type === 'rating');
   const undo = histories.find((row) => row.local_operation === rating.undo_operation && row.record.record_type === 'undo');
   const oplog = (item: History): Oplog => ({ op_id: item.record.payload.op_id, seq: item.record.payload.seq, replica_id: item.record.payload.replica_id,
-    entity: { ...identity.entity, parent_op_id: item.record.payload.parent_op_id }, operation: { op_type: `card.${item.record.record_type === 'rating' ? 'rate' : 'undo'}`,
+    entity: { ...identity.entity, sync_id: item.record.payload.card_sync_id, parent_op_id: item.record.payload.parent_op_id }, operation: { op_type: `card.${item.record.record_type === 'rating' ? 'rate' : 'undo'}`,
       payload: item.record.payload.rating ?? item.record.payload.undo } });
   const legacy = legacyHistory(state, rating, identity);
   return { ...legacy, active: rating.undo_operation !== null || (original?.record.payload.active ?? true),
@@ -168,7 +168,7 @@ export async function restoreSnapshot(context: WebContext, snapshot: LearningSna
   for (const identity of identities) put('sync_identities', identity);
   for (const record of snapshot.grammar_records) if (!snapshot.grammar_exchange_identities.some((item) => item.record_id === record.id)) put('metadata', {
     key: `grammar-exchange:${record.id}`, record_id: record.id, exchange_id: identities.find((identity) => identity.key === `grammar:${record.id}`)!.entity.sync_id });
-  installRecords(snapshot, put); installOperations(snapshot, put); installHistory(snapshot, state, { put, identities }); installPreferences(snapshot, { put, replica });
+  installRecords(snapshot, put); installOperations(snapshot, put); installHistory(snapshot, { ...state, sync: { ...state.sync, replica_id: replica } }, { put, identities }); installPreferences(snapshot, { put, replica });
   put('metadata', { key: 'state', ...watermarks(snapshot), revision: expectedRevision + 1, rating_order: snapshot.ratings.reduce((max, row) => Math.max(max, row.sequence), 0), undo_blocked: snapshot.preferences.undo_blocked });
   put('sync_state', { key: 'local', dataset_id: randomId(), replica_id: replica, epoch: 1, next_seq: '1' });
   await commitWrites(context.db, expectedRevision, writes); context.listening?.cancel(); context.changed();

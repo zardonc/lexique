@@ -18,6 +18,7 @@ for (const name of ['desktop-stored-backup.lexique-backup', 'documented-stored-b
 }
 cases.push({ name: 'unknown-version', bytes: Buffer.from(JSON.stringify({ ...empty, snapshot_version: 7 })), error: true });
 cases.push({ name: 'corrupt-json', bytes: Buffer.from('{broken'), error: true });
+for (const json of ['null', '[]', '"text"']) cases.push({ name: `non-object-${json}`, bytes: Buffer.from(json), error: true });
 const valid = cases.find(row => row.name === 'documented-stored-backup.lexique-backup').bytes;
 const central = valid.indexOf(Buffer.from('PK\x01\x02'));
 for (const offset of [14, 30, central + 10, central + 8, central + 42]) {

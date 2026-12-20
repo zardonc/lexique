@@ -82,6 +82,9 @@ fn public_backup_boundary_rejects_corruption_ambiguity_compression_and_unknown_v
         b"{broken".to_vec(),
         b"{\"snapshot_version\":6,\"snapshot_version\":6}".to_vec(),
         include_bytes!("fixtures/ambiguous-stored-backup.lexique-backup").to_vec(),
+        b"null".to_vec(),
+        b"[]".to_vec(),
+        b"\"text\"".to_vec(),
     ] {
         assert!(read(&bytes)["Err"].is_string());
     }

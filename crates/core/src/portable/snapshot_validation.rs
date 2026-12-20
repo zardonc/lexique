@@ -1062,6 +1062,7 @@ pub fn read_learning_snapshot(
     captured_at: i64,
 ) -> Result<LearningSnapshot, StorageError> {
     let mut value = unique_json(reader)?;
+    require(value.is_object(), "snapshot must be an object")?;
     if value["snapshot_version"] == 6 {
         required(
             &value,

@@ -40,7 +40,17 @@ BroadcastChannel 只广播已提交变化；另一标签页重载列表，脏编
 
 五项全局调度设置逐字段调用共享 Rust HLC，`sync_settings_clock`、偏好值及
 `settings.set_scheduling` 原子提交。用户暂停是持久业务操作；默认听力延后和本次跳过只作为
-队列请求事实，不写暂停状态。快照交换由 #282 接入。
+队列请求事实，不写暂停状态。
+
+Web 备份（#282）在同一 IndexedDB 读取事务中捕获全部学习存储，再调用共享 WASM 入口 8
+构造完整 v6。入口 14 严格读取旧 JSON 或桌面 Stored ZIP（包括 ZIP64 条目尺寸），接受
+`snapshot.json`／`learning-snapshot.json`，丢弃音频字节并归一化 Included 引用；不引入解压依赖。
+备份不包含凭据、账号绑定、outbox 或实际本机界面／浏览器声音偏好；默认桌面元数据由 Rust 补齐。
+导入沿用同一共享校验器，保留原始数值领域时间和字符串 wire 时间、历史 operation ID、类别与稳定身份。
+恢复在 strict 写事务中核对预览时的全局修订，再替换业务与同步存储，生成新 dataset／replica、序号 1，
+清空 outbox／远端状态；事务失败保留原库。保留本机 `interface`／`browser_speech`，成功后取消旧播放会话。
+`OverwriteFlow` 接受计数与带修订的替换操作，可供后续换号或退役重配复用；下载后须用户确认已保存，
+无完成备份路径的直接覆盖须勾选。桌面裸 JSON 通过已有 owned staging、import/readback 和恢复 journal 切换。
 
 `BrowserSpeech`（#283）持有浏览器系统语音列表、当前卡片与当前 utterance 会话；
 `metadata[browser_speech]` 只保存本机开关和 voice URI，不产生同步 outbox。

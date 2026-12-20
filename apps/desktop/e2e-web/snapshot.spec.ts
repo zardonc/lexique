@@ -26,11 +26,17 @@ test('restores original grammar ratings, latest undo, categories and saved-opera
   expect(exported.ok, exported.detail).toBe(true);
   const snapshot = exported.result as { ratings: unknown[]; sync_learning: { history: unknown[] } };
   expect(snapshot.ratings).toHaveLength(1); expect(snapshot.sync_learning.history).toHaveLength(1);
+  const wire = snapshot.sync_learning.history[0] as { record: { payload: { card_sync_id: string } } }, alias = 'f'.repeat(32);
+  const learning = snapshot.sync_learning as typeof snapshot.sync_learning & { aliases: unknown[] };
+  learning.aliases = [{ entity_kind: 'card', alias_sync_id: alias, canonical_sync_id: wire.record.payload.card_sync_id, generation: '1' }];
+  wire.record.payload.card_sync_id = alias;
   const revision = (before.metadata.find((row) => (row as { key: string }).key === 'state') as { revision: number }).revision;
   expect((await runtimeCall(page, 'restoreLearningSnapshot', JSON.stringify(snapshot), revision)).ok).toBe(true);
   const after = await stored(page);
   expect(after.sync_state[0]).toMatchObject({ next_seq: '1' }); expect(after.sync_state[0]).not.toEqual(before.sync_state[0]);
   expect(after.sync_outbox).toHaveLength(0);
+  const restoredSnapshot = await runtimeCall(page, 'exportLearningSnapshot'); expect(restoredSnapshot.ok, restoredSnapshot.detail).toBe(true);
+  expect((restoredSnapshot.result as typeof snapshot).sync_learning.history).toEqual(snapshot.sync_learning.history);
   expect((await runtimeCall(page, 'undoTarget')).result).toBe('original-rating');
   expect((await runtimeCall(page, 'undoReview', 'restored-undo', 'original-rating')).ok).toBe(true);
   expect((await runtimeCall(page, 'reviewProgress', 1)).result).toMatchObject({ revision: 2, card: { phase: 'new' } });
@@ -44,6 +50,7 @@ test('failed admission and strict replacement preserve both learning records and
   const exported = await runtimeCall(page, 'exportLearningSnapshot'), before = await stored(page);
   const revision = (before.metadata.find((row) => (row as { key: string }).key === 'state') as { revision: number }).revision;
   expect((await runtimeCall(page, 'restoreLearningSnapshot', '{broken', revision)).ok).toBe(false);
+  expect((await runtimeCall(page, 'restoreLearningSnapshot', '[]', revision)).ok).toBe(false);
   expect((await runtimeCall(page, 'restoreLearningSnapshot', JSON.stringify({ ...exported.result as object, snapshot_version: 7 }), revision)).ok).toBe(false);
   expect(await stored(page)).toEqual(before);
   for (const fault of ['abort', 'quota', 'unwritable'] as const) {
@@ -51,6 +58,22 @@ test('failed admission and strict replacement preserve both learning records and
     expect((await runtimeCall(page, 'restoreLearningSnapshot', JSON.stringify(exported.result), revision)).ok).toBe(false);
     expect(await stored(page)).toEqual(before);
   }
+});
+
+test('legacy nonempty grammar snapshot seeds portable history and supports undo after restore', async ({ page }) => {
+  await start(page); await grammar(page, 'Legacy');
+  expect((await runtimeCall(page, 'rateReview', { operation: 'legacy-rating', card_id: 1, expected_revision: 0, rating: 'good', timezone: 'UTC' })).ok).toBe(true);
+  const exported = await runtimeCall(page, 'exportLearningSnapshot'); expect(exported.ok, exported.detail).toBe(true);
+  const snapshot = { ...exported.result as Record<string, unknown>, snapshot_version: 5 };
+  delete snapshot.sync_learning;
+  const rows = await stored(page), revision = (rows.metadata.find((row) => (row as { key: string }).key === 'state') as { revision: number }).revision;
+  expect((await runtimeCall(page, 'restoreLearningSnapshot', JSON.stringify(snapshot), revision)).ok).toBe(true);
+  expect((await runtimeCall(page, 'undoTarget')).result).toBe('legacy-rating');
+  const seeded = await runtimeCall(page, 'exportLearningSnapshot'); expect(seeded.ok, seeded.detail).toBe(true);
+  expect((seeded.result as Record<string, unknown>).ratings).toEqual(snapshot.ratings);
+  expect((await runtimeCall(page, 'undoReview', 'legacy-undo', 'legacy-rating')).ok).toBe(true);
+  const undone = await runtimeCall(page, 'exportLearningSnapshot'); expect(undone.ok, undone.detail).toBe(true);
+  expect((undone.result as { sync_learning: { history: unknown[] } }).sync_learning.history).toHaveLength(2);
 });
 
 test('restored Unicode records and duplicate grammar titles remain editable with original single-level undo', async ({ page }) => {
@@ -96,6 +119,23 @@ test('real JSON download and nonempty overwrite cancel, acknowledgment and backu
   await dialog.getByRole('button', { name: 'I saved the downloaded backup — continue' }).click();
   await expect(page.getByText('Library restored', { exact: true })).toBeVisible();
   expect((await stored(page)).sync_outbox).toHaveLength(0);
+});
+
+test('restoring learning keeps device interface and browser speech preferences out of the download', async ({ page }) => {
+  await start(page); await create(page, 'local'); await save(page);
+  expect((await runtimeCall(page, 'interfacePreferences', { locale: 'en', theme: 'gray_eink' })).ok).toBe(true);
+  const prepared = await page.evaluate(async () => {
+    const path = '/src/web/runtime.ts', { WebRuntimeAdapter } = await import(path);
+    const host = new WebRuntimeAdapter(() => {});
+    try { await host.speech.choose({ enabled: false, voice: 'device-only-voice' });
+      return { snapshot: await host.exportSnapshot(), counts: await host.replacementCounts() };
+    } finally { await host.close(); }
+  });
+  expect(JSON.stringify(prepared.snapshot)).not.toContain('device-only-voice');
+  expect(JSON.stringify(prepared.snapshot)).not.toContain('browser_speech');
+  expect((await runtimeCall(page, 'restoreLearningSnapshot', JSON.stringify(prepared.snapshot), prepared.counts.revision)).ok).toBe(true);
+  expect((await runtimeCall(page, 'interfacePreferences')).result).toEqual({ locale: 'en', theme: 'gray_eink' });
+  expect((await stored(page)).metadata.find((row) => (row as { key: string }).key === 'browser_speech')).toMatchObject({ value: { enabled: false, voice: 'device-only-voice' } });
 });
 
 test('deleted grammar retains history, consumed quota, watermarks and save barriers through restore', async ({ page }) => {

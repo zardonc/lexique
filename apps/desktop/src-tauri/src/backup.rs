@@ -2447,7 +2447,7 @@ mod tests {
         fs::write(&source, empty).unwrap();
         let stage = crate::backup_preview::prepare_preview(
             &source,
-            &directory.0,
+            database.0.parent().unwrap(),
             true,
             &AtomicBool::new(false),
             |_| {},
@@ -2469,7 +2469,7 @@ mod tests {
             assert!(
                 crate::backup_preview::prepare_preview(
                     &source,
-                    &directory.0,
+                    database.0.parent().unwrap(),
                     true,
                     &AtomicBool::new(false),
                     |_| {}

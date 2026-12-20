@@ -47,7 +47,18 @@ IndexedDB 元数据，不写同步操作或用户暂停。规范化语言标签�
 `fr-FR`／`fr_FR`。无声音、权限拒绝及播放错误如实显示；声音可能由浏览器调用系统或远程服务，
 不保证断网可用。点击重播后，仅当前卡片、当前播放会话的 `onstart` 开放评分；排队不解锁，
 取消、失败、切卡及新会话清除资格。评分、撤销仍使用同一 WASM 和 strict 事务。
-快照交换（#282）与云同步由后续切片提供。桌面词典、OCR、原生权限与适配器不进入此产物。
+设置中的备份入口完全在前端下载 LearningSnapshot v6 JSON。可导入裸 JSON v1–v6 和桌面
+Stored `.lexique-backup`；音频字节不进入浏览器，Included 引用转为缺失状态。非空库先显示
+记录及待同步操作数，提供下载备份后确认继续；直接覆盖须明确勾选，取消及事务失败保留原库和 outbox。
+恢复保留稳定记录／卡片、历史、删除屏障和水位，生成新的同步副本及序号；本机界面和浏览器声音设置保持。
+桌面备份预览的选择器也支持无 Included 音频载荷的裸 `.json`，沿用隔离暂存、回读和可恢复切换。
+云同步由后续切片提供。桌面词典、OCR、原生权限与适配器不进入此产物。
+
+`pnpm learning:build` 后运行 `pnpm test:learning:backups`，执行真实原生／WASM 的完整结果对照。
+真实浏览器／原生交换检查需先单独预编译 release 桌面 lib 测试程序，再以
+`LEXIQUE_SNAPSHOT_NATIVE_EXECUTABLE` 指定该程序并运行 `pnpm test:web snapshot.spec.ts`。
+`WEB_PORT` 可指定本次测试独占端口（默认 1430）；Playwright 启动并关闭自己的服务。
+此原生 fixture 使用隔离临时学习目录，不代表物理桌面文件选择器或 GUI 验收。
 
 ## 仓库结构
 

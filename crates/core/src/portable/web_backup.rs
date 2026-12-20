@@ -15,7 +15,10 @@ pub fn read_web_backup(bytes: &[u8], captured_at: i64) -> Result<LearningSnapsho
     };
     let mut value = snapshot_validation::unique_json(json.as_slice())?;
     for field in ["audio_versions", "legacy_audio"] {
-        if let Some(rows) = value[field].as_array_mut() {
+        if let Some(rows) = value
+            .get_mut(field)
+            .and_then(serde_json::Value::as_array_mut)
+        {
             for row in rows {
                 if row["payload_status"] == "included" {
                     row["payload_status"] = "source_missing".into();
@@ -131,11 +134,7 @@ fn archive_snapshot(bytes: &[u8]) -> Result<Vec<u8>, LearningError> {
         }
         let data = local + 30 + name_length + u16_at(local + 28)?;
         let finish = data.checked_add(length).ok_or_else(invalid)?;
-        if finish > u32_at(end + 16)?
-            || ranges
-                .iter()
-                .any(|&(start, end)| local < end && finish > start)
-        {
+        if finish > u32_at(end + 16)? {
             return Err(invalid());
         }
         ranges.push((local, finish));
@@ -160,6 +159,10 @@ fn archive_snapshot(bytes: &[u8]) -> Result<Vec<u8>, LearningError> {
             .ok_or_else(invalid)?;
     }
     if offset != end {
+        return Err(invalid());
+    }
+    ranges.sort_unstable();
+    if ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
         return Err(invalid());
     }
     let manifest =
