@@ -2,6 +2,9 @@ use lexique_storage::*;
 use rusqlite::{Connection, params};
 use std::collections::HashSet;
 
+#[path = "fixtures/file_database.rs"]
+mod file_database;
+
 const NOW: i64 = 1_700_000_000;
 
 fn fixture() -> (Connection, std::path::PathBuf, ReviewScope) {
@@ -15,8 +18,7 @@ fn fixture() -> (Connection, std::path::PathBuf, ReviewScope) {
             .as_nanos(),
         NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
-    let mut connection = Connection::open(&path).unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = file_database::open(&path);
     let outside = create_category(&connection, "École").unwrap();
     let selected = create_category(&connection, "Voyage").unwrap();
     let snapshot = serde_json::json!({"reference":{"dictionary":"synthetic","lookup_key":"école","version":"1","attribution":"fixture","license":"MIT","source_url":"https://example.org","license_url":"https://example.org","sha256":"a".repeat(64)},"digest":[]}).to_string();

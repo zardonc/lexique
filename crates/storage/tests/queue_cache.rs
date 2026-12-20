@@ -4,6 +4,9 @@ use rusqlite::Connection;
 #[path = "fixtures/database.rs"]
 mod fixture_database;
 
+#[path = "fixtures/file_database.rs"]
+mod file_database;
+
 #[test]
 fn warm_snapshot_statement_count_is_independent_of_collection_and_audio_readiness() {
     use rusqlite::trace::{TraceEvent, TraceEventCodes};
@@ -212,8 +215,7 @@ fn a_second_connection_and_reopen_keep_committed_revisions_visible() {
             .unwrap()
             .as_nanos()
     ));
-    let mut reader = Connection::open(&path).unwrap();
-    initialize(&reader).unwrap();
+    let mut reader = file_database::open(&path);
     let cards = add_word(&mut reader, "école");
     let mut cache = QueueCache::default();
     let skipped = Default::default();
@@ -293,8 +295,7 @@ fn a_queue_snapshot_keeps_admission_records_and_revision_coherent_during_repair_
             .unwrap()
             .as_nanos()
     ));
-    let mut reader = Connection::open(&path).unwrap();
-    initialize(&reader).unwrap();
+    let mut reader = file_database::open(&path);
     reader.pragma_update(None, "journal_mode", "WAL").unwrap();
     let cards = add_word(&mut reader, "école");
     let version = prepare_audio_version(
@@ -370,8 +371,7 @@ fn queue_snapshots_finish_under_continuous_audio_revision_churn() {
             .unwrap()
             .as_nanos()
     ));
-    let mut reader = Connection::open(&path).unwrap();
-    initialize(&reader).unwrap();
+    let mut reader = file_database::open(&path);
     reader.pragma_update(None, "journal_mode", "WAL").unwrap();
     reader
         .busy_timeout(std::time::Duration::from_secs(2))
