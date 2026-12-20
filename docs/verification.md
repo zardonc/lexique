@@ -1,5 +1,29 @@
 # 骨架验证记录
 
+## Web OneDrive 与机密 BFF（#290，2026-12-20）
+
+Windows x64／PowerShell 7／Edge，浏览器使用实际 IndexedDB、共享 WASM 和生产 Node BFF。
+Microsoft OIDC 与 Graph 是边界模拟。BFF 验证个人账号、`tid:sub` 租户隔离、动态 issuer、
+签名及签名密钥 issuer、nonce／audience、默认拒绝白名单、刷新令牌轮换、Cookie、CSRF、
+限流、退出和故障保留。专门 OneDrive 浏览器检查覆盖双副本、同卡／笔记冲突、实际原生
+Stored 备份→OneDrive→新 Web 副本→native importer、Google 显式断开后转 OneDrive 的
+双卡／语法／分类／完整历史／评分撤销与额度保持。实际 Edge 进程强关、同 profile 重开
+复用持久 uploadUrl 和 missing ranges，验证 320 KiB 对齐续传、丢失响应、416、失效会话、
+损坏回读、delta 重扫，以及断开／退出清除上传能力。生产 UI 检查验证 CSP 放行 unsigned
+上传／下载、提供商选择及脱敏 Application ID 隔离诊断；不使用第二套同步引擎。
+
+前端／Web／BFF lint、typecheck、build 与 BFF HTTP、OneDrive、Google 回归命令及原始
+结果保留于本票 `target/issue-290`，精确 SHA／tree 与最终检查结果见共享 `issue-290.md`。
+自动化通过后解除 #291 代码开发阻塞。编译后的 native learning 程序与实际 WASM 同时参与
+格式检查；完整后端／原生套件仍由父集成执行，Rust runner 的硬 60 秒上限保持不变。
+WASM gzip 仍高于 358,400 字节设计目标；既有包大小提示未降低。
+
+[OneDrive 部署指南](onedrive-web-deployment.md)依据实施时官方 Entra 文档说明同一注册的
+桌面公开流与 Web 机密流、个人／组织账号、精确回调、白名单与目录隔离诊断。
+本任务没有真实 Microsoft 账号、物理 Windows↔Web 或实网跨云验收；上述模拟不能证明
+真实授权或相同 approot 会合，保留 #294。#287 的 Google 实际验收与其他设备／托管／发行
+门槛保持独立。
+
 ## Google 自部署与实际验收边界（#287，2026-12-20）
 
 [Google 自部署指南](google-web-self-deployment.md)提供同项目 Desktop/Web 客户端、实施时官方
