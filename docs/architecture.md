@@ -40,7 +40,19 @@ BroadcastChannel 只广播已提交变化；另一标签页重载列表，脏编
 
 五项全局调度设置逐字段调用共享 Rust HLC，`sync_settings_clock`、偏好值及
 `settings.set_scheduling` 原子提交。用户暂停是持久业务操作；默认听力延后和本次跳过只作为
-队列请求事实，不写暂停状态。快照交换和浏览器语音仍分别由 #282、#283 接入。
+队列请求事实，不写暂停状态。快照交换由 #282 接入。
+
+`BrowserSpeech`（#283）持有浏览器系统语音列表、当前卡片与当前 utterance 会话；
+`metadata[browser_speech]` 只保存本机开关和 voice URI，不产生同步 outbox。
+规范化 BCP-47 标签后匹配 `fr`／`fr-*` 并优先 `fr-FR`／`fr_FR`，监听 `voiceschanged`
+更新可用性。默认或无声音时，在 WASM 队列事实中暂缓听力；用户暂停仍由持久业务状态决定。
+共享队列通过可选听力渲染入口调用 Web 播放器，桌面仍使用原有选定音频和缺音频修复路径。
+Web 不创建音频版本，不更改双卡身份或进度。仅当前会话的 `onstart` 置为已开始，
+新会话、取消、错误、切卡与声音消失清除资格；失效会话回调不能恢复资格。
+WebRuntimeAdapter 评分准入再次检查本机播放资格，再调用原有 WASM 排程和 strict 写事务。
+系统语音来源、缺少法语声音、`not-allowed` 及其他实际播放错误在界面可见。
+语音事件依据 [Web Speech API 标准](https://webaudio.github.io/web-speech-api/#speechsynthesis)，
+事件和生命周期设计参考 MIT 许可的 [VueUse useSpeechSynthesis](https://github.com/vueuse/vueuse/tree/main/packages/core/useSpeechSynthesis)，未引入依赖或复制实现。
 
 ## 桌面 OneDrive 同步与持久续传（#288、#289）
 

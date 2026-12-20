@@ -6,7 +6,8 @@ import type { Write } from './database';
 import { readStores } from './database';
 import type { LearningCore } from './wasm';
 
-export interface WebContext { readonly db: IDBDatabase; readonly core: LearningCore; readonly changed: () => void }
+export interface WebContext { readonly db: IDBDatabase; readonly core: LearningCore; readonly changed: () => void;
+  readonly listening?: { readonly canQueue: () => boolean; readonly canRate: (id: number) => boolean } }
 
 export interface Identity {
   readonly key: string; readonly local_id: number;

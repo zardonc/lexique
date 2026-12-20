@@ -14,14 +14,17 @@ import { settings, autoEnroll, pause, scope } from './settings';
 import type { RateRequest, ReviewSettings } from '../platform/runtime';
 import type { ReviewScope } from '../platform/review-scope';
 import { RatingRejected } from '../platform/review-data';
+import { BrowserSpeech } from './speech';
 
 export class WebRuntimeAdapter {
   readonly adapter: RuntimeAdapter;
+  readonly speech: BrowserSpeech;
   private readonly channel = new BroadcastChannel('lexique-state');
   private readonly listeners = new Set<() => void>();
   private readonly ready: Promise<{ readonly db: IDBDatabase; readonly core: LearningCore }>;
   constructor(onStatus: (message: string) => void) {
     this.ready = Promise.all([openDatabase(onStatus), LearningCore.load()]).then(([db, core]) => ({ db, core }));
+    this.speech = new BrowserSpeech((input) => this.preference('browser_speech', input, { enabled: false, voice: null }), () => this.notify());
     this.channel.onmessage = () => this.notify();
     const supported = this.supported();
     this.adapter = new Proxy(supported, { get: (target, key) => key in target ? target[key as keyof typeof target]
@@ -29,7 +32,7 @@ export class WebRuntimeAdapter {
   }
   private notify() { for (const listener of this.listeners) listener(); }
   private changed = () => { this.notify(); this.channel.postMessage({ type: 'committed' }); };
-  private async context() { const ready = await this.ready; return { ...ready, changed: this.changed }; }
+  private async context() { const ready = await this.ready; return { ...ready, changed: this.changed, listening: this.speech }; }
   private supported() {
     return { findVocabulary: async (headword: string) => {
       const { db } = await this.ready; return (await readState(db)).records.find((r) => r.headword === headword.normalize('NFC')) ?? null;
@@ -88,5 +91,5 @@ export class WebRuntimeAdapter {
     return await navigator.storage.persist() ? 'persistent' : 'best-effort';
   }
   async pendingCount() { return (await readStores((await this.ready).db, ['sync_outbox'])).get('sync_outbox')!.length; }
-  async close() { this.channel.close(); this.listeners.clear(); (await this.ready).db.close(); }
+  async close() { this.speech.close(); this.channel.close(); this.listeners.clear(); (await this.ready).db.close(); }
 }
