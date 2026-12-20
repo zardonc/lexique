@@ -64,9 +64,9 @@ pub struct QueueCache {
 }
 
 const CARD_COLUMNS: &str = "c.id,c.vocabulary_id,c.kind,p.revision,p.state,EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id),EXISTS(SELECT 1 FROM sync_locked_cards l WHERE l.card_id=c.id)";
-fn card_row(
-    row: &rusqlite::Row<'_>,
-) -> rusqlite::Result<(QueueCard, Option<i64>, Option<String>, bool, bool)> {
+type QueueCardRow = (QueueCard, Option<i64>, Option<String>, bool, bool);
+
+fn card_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<QueueCardRow> {
     Ok((
         QueueCard {
             id: row.get(0)?,

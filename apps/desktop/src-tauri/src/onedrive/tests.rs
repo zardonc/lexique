@@ -737,7 +737,7 @@ async fn directory_discovery_checks_one_level_descriptors_and_follows_only_graph
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn throttling_is_retried_and_unauthorized_tokens_require_signing_in() {
     let service = crate::google_drive::tests::mock(vec![
         (429, "Retry-After: 0\r\n", "{}".into()),

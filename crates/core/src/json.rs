@@ -154,7 +154,7 @@ enum MergeRequest {
     HeadwordConflict {
         existing: wire::EntityIdentity,
         canonical: String,
-        current: wire::VocabularyContent,
+        current: Box<wire::VocabularyContent>,
         incoming: wire::OplogRecord,
     },
     Clock {
@@ -235,7 +235,7 @@ fn merge(request: MergeRequest) -> Result<Value, String> {
             portable::sync_checkpoint_import::validate_vocabulary(&current)
                 .map_err(|e| e.to_string())?;
             let conflict =
-                wire::merge::headword_conflict(&existing, &canonical, current, &incoming)?;
+                wire::merge::headword_conflict(&existing, &canonical, *current, &incoming)?;
             conflict.validate().map_err(|e| e.to_string())?;
             value(conflict)
         }
