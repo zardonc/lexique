@@ -4,6 +4,8 @@ use std::collections::HashSet;
 
 #[path = "fixtures/file_database.rs"]
 mod file_database;
+#[path = "fixtures/database.rs"]
+mod fixture_database;
 
 const NOW: i64 = 1_700_000_000;
 

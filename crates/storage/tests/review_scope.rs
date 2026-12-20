@@ -3,6 +3,8 @@ use rusqlite::{Connection, params};
 
 #[path = "fixtures/file_database.rs"]
 mod file_database;
+#[path = "fixtures/database.rs"]
+mod fixture_database;
 
 fn fixture() -> (Connection, std::path::PathBuf, i64) {
     static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

@@ -1,11 +1,10 @@
 use rusqlite::Connection;
 use std::{path::Path, time::Duration};
 
-#[path = "database.rs"]
-mod database;
+use super::fixture_database;
 
 pub fn open(path: &Path) -> Connection {
-    let source = database::open();
+    let source = fixture_database::open();
     let mut connection = Connection::open(path).unwrap();
     rusqlite::backup::Backup::new(&source, &mut connection)
         .unwrap()
