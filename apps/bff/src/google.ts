@@ -27,7 +27,11 @@ async function boundedFetch(input: Parameters<typeof fetch>[0], init: Parameters
     throw new BffError('provider_unavailable', 503);
   }
   if (!response.body) return response;
-  const reader = response.body.getReader();
+  return new Response(await responseBody(response.body), { status: response.status, headers: response.headers });
+}
+
+async function responseBody(body: ReadableStream<Uint8Array>): Promise<Blob> {
+  const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -42,7 +46,7 @@ async function boundedFetch(input: Parameters<typeof fetch>[0], init: Parameters
     if (error instanceof BffError) throw error;
     throw new BffError('provider_unavailable', 503);
   } finally { await reader.cancel().catch(() => undefined); }
-  return new Response(new Blob(chunks.map((chunk) => new Uint8Array(chunk))), { status: response.status, headers: response.headers });
+  return new Blob(chunks.map((chunk) => new Uint8Array(chunk)));
 }
 
 function options(dependencies: GoogleDependencies): oauth.TokenEndpointRequestOptions & oauth.ValidateSignatureOptions {
