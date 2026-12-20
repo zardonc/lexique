@@ -1,12 +1,12 @@
 use super::{
     SyncResponse,
+    cloud::{DurableCloud, NativeCloud, NativeOAuth},
     credentials::{random_id, read_oauth_config},
-    drive::DurableDrive,
     publish,
     state::{SyncFailure, SyncState, SyncView, read_view, retain_sync_error, status_name},
 };
 use crate::{
-    google_drive::{DatasetDiscovery, DatasetRoot, GoogleDriveStore, OAuth, OAuthConfig},
+    google_drive::{DatasetDiscovery, DatasetRoot, OAuth, OAuthConfig},
     maintenance::MaintenanceCoordinator,
     translation_store::CredentialStore,
     vocabulary::DatabasePath,
@@ -30,7 +30,7 @@ pub(super) fn set_metadata(db: &Connection, key: &str, value: &str) -> rusqlite:
 }
 
 pub(crate) async fn connection_root(
-    google: &GoogleDriveStore,
+    google: &NativeCloud,
     folder: Option<String>,
     choice: storage::FirstConnectChoice,
     created_folder: Option<&str>,
@@ -127,25 +127,32 @@ pub(super) struct Backend {
     pub(super) app: tauri::AppHandle,
     pub(super) maintenance: MaintenanceCoordinator,
     pub(super) credentials: Arc<dyn CredentialStore + Send + Sync>,
-    pub(super) oauth: Option<Arc<OAuth>>,
+    pub(super) oauth: Option<NativeOAuth>,
     pub(super) view: Arc<Mutex<SyncView>>,
 }
 
 impl Backend {
-    pub(super) fn google(&mut self) -> Result<GoogleDriveStore, SyncFailure> {
-        if read_view(&self.db, false)?.provider != wire::SyncProvider::GoogleDrive {
-            return Err("sync_provider_unavailable".into());
-        }
+    pub(super) fn cloud(&mut self) -> Result<NativeCloud, SyncFailure> {
         if self.oauth.is_none() {
-            let byo = read_oauth_config(self.credentials.as_ref())?;
-            let config = OAuthConfig::resolve(byo).map_err(SyncFailure::from)?;
-            self.oauth = Some(Arc::new(
-                OAuth::new(config, self.credentials.clone()).map_err(SyncFailure::from)?,
-            ));
+            self.oauth = Some(match read_view(&self.db, false)?.provider {
+                wire::SyncProvider::GoogleDrive => {
+                    let byo = read_oauth_config(self.credentials.as_ref())?;
+                    let config = OAuthConfig::resolve(byo).map_err(SyncFailure::from)?;
+                    NativeOAuth::Google(Arc::new(OAuth::new(config, self.credentials.clone())?))
+                }
+                wire::SyncProvider::OneDrive => {
+                    let id = super::credentials::read_onedrive_client(self.credentials.as_ref())?
+                        .ok_or_else(|| {
+                        SyncFailure::from(crate::google_drive::DriveError::ConfigurationNeeded)
+                    })?;
+                    NativeOAuth::OneDrive(Arc::new(crate::onedrive::OAuth::new(
+                        id,
+                        self.credentials.clone(),
+                    )?))
+                }
+            });
         }
-        Ok(GoogleDriveStore::new(
-            self.oauth.as_ref().ok_or("OAuth unavailable")?.clone(),
-        ))
+        Ok(self.oauth.as_ref().ok_or("OAuth unavailable")?.store())
     }
 
     pub(super) fn refresh(&self) -> Result<(), SyncFailure> {
@@ -154,7 +161,7 @@ impl Backend {
         Ok(())
     }
 
-    pub(super) fn bound(&mut self) -> Result<DurableDrive, SyncFailure> {
+    pub(super) fn bound(&mut self) -> Result<DurableCloud, SyncFailure> {
         let folder: Option<String> = self
             .db
             .query_row(
@@ -163,12 +170,11 @@ impl Backend {
                 |r| r.get(0),
             )
             .map_err(SyncFailure::from)?;
-        let folder = folder.ok_or("Google Drive dataset is not connected")?;
-        Ok(DurableDrive {
-            store: self.google()?.bind(&folder).map_err(SyncFailure::from)?,
-            folder,
-            database: self.database.clone(),
-        })
+        let folder = folder.ok_or("Cloud dataset is not connected")?;
+        Ok(self
+            .cloud()?
+            .bind(&folder)?
+            .durable(folder, self.database.clone()))
     }
 
     pub(super) async fn authorize(&mut self, cancelled: &AtomicBool) -> Result<(), SyncFailure> {
@@ -177,12 +183,13 @@ impl Backend {
             let _admission = self.maintenance.admit()?;
             self.db.execute("UPDATE sync_state SET status='reauthorization_needed' WHERE id=1 AND remote_root_id IS NOT NULL", [])?;
         }
-        self.google()?;
-        let oauth = self.oauth.as_ref().ok_or("OAuth unavailable")?.clone();
-        let pending = oauth.begin().await.map_err(SyncFailure::from)?;
-        pending.open_browser().await.map_err(SyncFailure::from)?;
-        oauth.finish(pending).await.map_err(SyncFailure::from)?;
-        let google = self.google()?;
+        self.cloud()?;
+        self.oauth
+            .as_ref()
+            .ok_or("OAuth unavailable")?
+            .authorize()
+            .await?;
+        let google = self.cloud()?;
         let email = google.account_email().await.map_err(SyncFailure::from)?;
         {
             let _admission = self.maintenance.admit()?;
@@ -260,7 +267,7 @@ impl Backend {
         choice: storage::FirstConnectChoice,
         cancelled: &AtomicBool,
     ) -> Result<SyncResponse, SyncFailure> {
-        let google = self.google()?;
+        let google = self.cloud()?;
         let created_folder = self
             .view
             .lock()
@@ -287,11 +294,9 @@ impl Backend {
         } else {
             choice
         };
-        let remote = DurableDrive {
-            store: google.bind(&root.folder_id).map_err(SyncFailure::from)?,
-            folder: root.folder_id.clone(),
-            database: self.database.clone(),
-        };
+        let remote = google
+            .bind(&root.folder_id)?
+            .durable(root.folder_id.clone(), self.database.clone());
         let installation: Option<String> = self
             .db
             .query_row(

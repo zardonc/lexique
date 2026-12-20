@@ -4,6 +4,33 @@
 
 `lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
 
+## 桌面 OneDrive 小对象同步（#288）
+
+桌面同步使用 `sync_runtime/cloud.rs` 的提供商枚举，把 Google Drive 和 OneDrive
+连接到同一首次连接、备份后替换、批次发布、冲突裁决和工作线程。OneDrive 位于
+`onedrive/`，复用既有受限 HTTP、PKCE 和原生凭据边界，不新增依赖。客户端配置
+仅接受 UUID Application ID，保存在 `sync_client:onedrive`；令牌单独保存在
+`sync_oauth:onedrive`。Google 的命名空间及旧槽迁移保持独立。
+
+Entra `/common` 的公开授权码流请求 `Files.ReadWrite.AppFolder` 和
+`offline_access`，使用动态 `http://localhost:<port>/oauth/callback` 与 S256 PKCE。
+桌面不请求身份令牌或额外的 User.Read 权限；从 approot 的 drive identity
+绑定账号，避免依赖可修改的邮箱。断开清除本机 OneDrive 令牌及当前绑定，保留学习
+数据和事务 outbox；Microsoft 服务端的应用授权由账号管理界面管理。
+
+approot 的一级子目录通过受限、已校验的 `dataset.json` 发现数据集。对象目录
+递归分页列举，授权分页 URL 限于同一 Graph 来源。上传上限为 4 MiB（含边界），
+统一创建 JSON `@microsoft.graph.conflictBehavior: fail` 上传会话，整对象提交。
+预签名上传及下载请求不携带 bearer；409/412、响应丢失和成功响应均回读实际字节，
+由 SHA-256 和长度确认不可变对象相等。已有异内容及缺失对象沿用原生异常隔离。
+大对象、持久分块续传和 delta 游标属于 #289。
+
+接口依据 [Graph AppFolder](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder)、
+[上传会话](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)
+与 [Entra 授权码流](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)；
+实现参考 MIT 的 [oxalica/onedrive-api 固定源码](https://github.com/oxalica/onedrive-api/blob/531423a909bc09589d9743448452cfafb23d730a/src/onedrive.rs)。
+本地回环验证及实网／平台门槛见 [验证记录](verification.md#桌面-onedrive-小对象同步288)。
+
 ## 单活动云盘目标与 Schema 25（#279）
 
 SQLite 在原迁移事务中升级至 Schema 25，Google 目录、游标及冻结批次文件身份原位改名为

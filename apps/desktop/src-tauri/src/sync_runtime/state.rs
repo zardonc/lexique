@@ -306,7 +306,10 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         .optional()?;
     Ok(SyncView {
         provider,
-        available_providers: vec![lexique_sync::SyncProvider::GoogleDrive],
+        available_providers: vec![
+            lexique_sync::SyncProvider::GoogleDrive,
+            lexique_sync::SyncProvider::OneDrive,
+        ],
         cleanup_pending: cleanup_pending(db)?,
         state: if matches!(
             status,
@@ -340,7 +343,8 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         last_sync_at,
         replica_rotated: rotated,
         client_mode: ClientMode::External,
-        default_client_available: crate::google_drive::OAuthConfig::default_available(),
+        default_client_available: provider == lexique_sync::SyncProvider::GoogleDrive
+            && crate::google_drive::OAuthConfig::default_available(),
         datasets: vec![],
         created_folder_id: None,
         report: None,

@@ -46,8 +46,8 @@ test('disconnect failure reloads persistent pause even without a status event', 
   });
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
-  const panel = page.getByRole('region', { name: '云端同步（Google Drive）', exact: true });
+  await page.getByRole('tab', { name: '云端同步', exact: true }).click();
+  const panel = page.getByRole('region', { name: '云端同步', exact: true });
   await panel.getByText(syncMessages.zh.advanced, { exact: true }).click();
   const clientInput = panel.getByLabel(syncMessages.zh.client, { exact: true });
   const secretInput = panel.getByLabel(syncMessages.zh.clientSecret, { exact: true });
@@ -72,8 +72,8 @@ test('remote revocation failure shows a completed local disconnect with a warnin
   });
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('tab', { name: '云端同步（Google Drive）', exact: true }).click();
-  const panel = page.getByRole('region', { name: '云端同步（Google Drive）', exact: true });
+  await page.getByRole('tab', { name: '云端同步', exact: true }).click();
+  const panel = page.getByRole('region', { name: '云端同步', exact: true });
   await panel.getByRole('button', { name: '断开连接', exact: true }).click();
   await expect(panel.getByRole('button', { name: syncMessages.zh.connect, exact: true })).toBeEnabled();
   await expect(panel.getByRole('button', { name: '重试清理', exact: true })).toHaveCount(0);

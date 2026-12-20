@@ -131,8 +131,19 @@ pub(super) fn read_oauth_config(
 pub(super) fn load_client(credentials: &dyn CredentialStore, view: &mut SyncView) {
     if view.provider != lexique_sync::SyncProvider::GoogleDrive {
         view.default_client_available = false;
-        view.state = SyncState::Unavailable;
-        view.error = Some("sync_provider_unavailable".into());
+        match read_onedrive_client(credentials) {
+            Ok(client) => {
+                view.client_mode = if client.is_some() {
+                    ClientMode::Byo
+                } else {
+                    ClientMode::External
+                }
+            }
+            Err(error) => {
+                view.state = SyncState::ConfigurationNeeded;
+                view.error = Some(error.to_string());
+            }
+        }
         return;
     }
     match read_client(credentials) {
@@ -151,6 +162,77 @@ pub(super) fn load_client(credentials: &dyn CredentialStore, view: &mut SyncView
             ));
         }
     }
+}
+
+pub(super) fn read_onedrive_client(
+    credentials: &dyn CredentialStore,
+) -> Result<Option<String>, SyncFailure> {
+    credentials
+        .read(crate::translation_store::ONEDRIVE_CLIENT_SLOT)?
+        .map(|id| {
+            if valid_onedrive_client(&id) {
+                Ok(id)
+            } else {
+                Err("sync_onedrive_invalid_client_id".into())
+            }
+        })
+        .transpose()
+}
+
+fn valid_onedrive_client(id: &str) -> bool {
+    crate::onedrive::valid_client_id(id)
+}
+
+pub(super) fn validate_provider_client(
+    provider: lexique_sync::SyncProvider,
+    client: Option<&str>,
+    secret: Option<&str>,
+) -> Result<(), SyncFailure> {
+    if provider == lexique_sync::SyncProvider::GoogleDrive {
+        return validate_client(client, secret);
+    }
+    if secret.is_some() {
+        return Err("sync_onedrive_secret_forbidden".into());
+    }
+    match client {
+        Some(id) if !valid_onedrive_client(id) => Err("sync_onedrive_invalid_client_id".into()),
+        _ => Ok(()),
+    }
+}
+
+pub(super) fn save_provider_client(
+    credentials: &dyn CredentialStore,
+    provider: lexique_sync::SyncProvider,
+    client: Option<&str>,
+    secret: Option<&str>,
+) -> Result<bool, SyncFailure> {
+    if provider == lexique_sync::SyncProvider::GoogleDrive {
+        return save_client(credentials, client, secret);
+    }
+    validate_provider_client(provider, client, secret)?;
+    use crate::translation_store::{ONEDRIVE_CLIENT_SLOT, ONEDRIVE_OAUTH_SLOT};
+    let previous = credentials.read(ONEDRIVE_CLIENT_SLOT)?.map(Zeroizing::new);
+    if previous.as_deref().map(String::as_str) == client {
+        return Ok(false);
+    }
+    match client {
+        Some(id) => credentials.write(ONEDRIVE_CLIENT_SLOT, id)?,
+        None => credentials.clear(ONEDRIVE_CLIENT_SLOT)?,
+    }
+    if let Err(error) = credentials.clear(ONEDRIVE_OAUTH_SLOT) {
+        let restored = match previous {
+            Some(saved) => credentials.write(ONEDRIVE_CLIENT_SLOT, &saved),
+            None => credentials.clear(ONEDRIVE_CLIENT_SLOT),
+        };
+        return Err(match restored {
+            Ok(()) => error.into(),
+            Err(restore) => {
+                format!("{error}; could not restore OneDrive client configuration: {restore}")
+                    .into()
+            }
+        });
+    }
+    Ok(true)
 }
 
 pub(super) fn validate_client(

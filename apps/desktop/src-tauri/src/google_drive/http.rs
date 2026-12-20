@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use super::DriveError;
 
-pub(super) struct Http {
+pub(crate) struct Http {
     pub client: Client,
 }
 
@@ -97,13 +97,13 @@ pub(super) fn backoff(attempt: u32, retry_after: Option<&str>) -> Result<Duratio
     Ok(delay.max(minimum))
 }
 
-pub(super) async fn bytes(response: Response, max: usize) -> Result<Vec<u8>, DriveError> {
+pub(crate) async fn bytes(response: Response, max: usize) -> Result<Vec<u8>, DriveError> {
     secret_bytes(response, max)
         .await
         .map(|mut bytes| std::mem::take(&mut *bytes))
 }
 
-pub(super) async fn secret_bytes(
+pub(crate) async fn secret_bytes(
     mut response: Response,
     max: usize,
 ) -> Result<Zeroizing<Vec<u8>>, DriveError> {
@@ -123,7 +123,7 @@ pub(super) async fn secret_bytes(
     Ok(result)
 }
 
-pub(super) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, DriveError> {
+pub(crate) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, DriveError> {
     if !response.status().is_success() {
         return Err(DriveError::Http(response.status().as_u16()));
     }
@@ -139,6 +139,6 @@ impl AsRef<[u8]> for SecretBody {
     }
 }
 
-pub(super) fn secret_body(body: Zeroizing<String>) -> reqwest::Body {
+pub(crate) fn secret_body(body: Zeroizing<String>) -> reqwest::Body {
     bytes::Bytes::from_owner(SecretBody(body)).into()
 }

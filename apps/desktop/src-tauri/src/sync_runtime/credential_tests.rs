@@ -196,6 +196,9 @@ async fn provider_switch_rejects_active_connections_and_cleanup_before_dispatch(
         let mut view = read_view(&db, false).unwrap();
         view.folder_id = connected.then(|| "google-root".into());
         view.cleanup_pending = cleanup;
+        if code == "sync_provider_unavailable" {
+            view.available_providers = vec![wire::SyncProvider::GoogleDrive];
+        }
         let (commands, _receiver) = mpsc::channel(1);
         let (interrupt, _) = watch::channel(0);
         let runtime = SyncRuntime {
@@ -252,4 +255,55 @@ async fn client_change_interrupts_authorization_before_dispatch() {
     })
     .await
     .expect("configuration waited for authorization timeout");
+}
+#[test]
+fn onedrive_public_client_requires_only_uuid_and_preserves_google_credentials() {
+    use crate::translation_store::CredentialStore;
+    let store = Credentials::default();
+    store
+        .write("sync_client:google_drive", "google-configuration")
+        .unwrap();
+    store
+        .write("sync_oauth:google_drive", "google-token")
+        .unwrap();
+    let id = "12345678-1234-1234-1234-123456789abc";
+    assert!(
+        super::credentials::save_provider_client(
+            &store,
+            lexique_sync::SyncProvider::OneDrive,
+            Some(id),
+            None
+        )
+        .unwrap()
+    );
+    assert_eq!(
+        store.read("sync_client:onedrive").unwrap().as_deref(),
+        Some(id)
+    );
+    assert_eq!(
+        store.read("sync_client:google_drive").unwrap().as_deref(),
+        Some("google-configuration")
+    );
+    assert_eq!(
+        store.read("sync_oauth:google_drive").unwrap().as_deref(),
+        Some("google-token")
+    );
+    assert!(
+        super::credentials::save_provider_client(
+            &store,
+            lexique_sync::SyncProvider::OneDrive,
+            Some(id),
+            Some("secret")
+        )
+        .is_err()
+    );
+    assert!(
+        super::credentials::save_provider_client(
+            &store,
+            lexique_sync::SyncProvider::OneDrive,
+            Some("bad"),
+            None
+        )
+        .is_err()
+    );
 }

@@ -18,7 +18,7 @@ test('sidebar opens the sync settings group and switching groups clears sensitiv
   await nativeFixture(page, { sync_status: [{ value: { ...syncView, state: 'disconnected', account_email: null, folder_id: null } }] });
   await page.goto('/'); await page.locator('.sync-sidebar button').click();
   await expect(page.locator('[data-settings-group="sync"]')).toHaveAttribute('aria-selected', 'true');
-  const panel = page.getByRole('region', { name: '云端同步（Google Drive）' });
+  const panel = page.getByRole('region', { name: '云端同步' });
   await panel.getByRole('button', { name: /高级设置/ }).click();
   const client = panel.getByLabel('Client ID', { exact: true });
   const secret = panel.getByLabel('OAuth Secret', { exact: true });

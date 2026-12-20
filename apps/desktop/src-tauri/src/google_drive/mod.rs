@@ -1,6 +1,6 @@
 //! Native Google OAuth and immutable Drive storage. No IPC or SQLite access.
 
-mod http;
+pub(crate) mod http;
 mod oauth;
 mod store;
 
@@ -28,6 +28,8 @@ pub(crate) enum DriveError {
     Conflict,
     LimitExceeded,
     BrowserUnavailable,
+    AdministratorConsentRequired,
+    LargeObjectUnsupported,
 }
 
 impl std::fmt::Display for DriveError {
@@ -54,6 +56,8 @@ impl std::fmt::Display for DriveError {
             Self::Conflict => "Google Drive immutable object differs",
             Self::LimitExceeded => "Google response exceeds the allowed size",
             Self::BrowserUnavailable => "Could not open the system browser",
+            Self::AdministratorConsentRequired => "sync_onedrive_admin_consent",
+            Self::LargeObjectUnsupported => "sync_onedrive_large_object",
         })
     }
 }
