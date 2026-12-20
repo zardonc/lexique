@@ -171,5 +171,5 @@ export async function restoreSnapshot(context: WebContext, snapshot: LearningSna
   installRecords(snapshot, put); installOperations(snapshot, put); installHistory(snapshot, state, { put, identities }); installPreferences(snapshot, { put, replica });
   put('metadata', { key: 'state', ...watermarks(snapshot), revision: expectedRevision + 1, rating_order: snapshot.ratings.reduce((max, row) => Math.max(max, row.sequence), 0), undo_blocked: snapshot.preferences.undo_blocked });
   put('sync_state', { key: 'local', dataset_id: randomId(), replica_id: replica, epoch: 1, next_seq: '1' });
-  await commitWrites(context.db, expectedRevision, writes); context.changed();
+  await commitWrites(context.db, expectedRevision, writes); context.listening?.cancel(); context.changed();
 }

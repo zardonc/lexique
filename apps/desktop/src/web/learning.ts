@@ -53,7 +53,7 @@ function decision(context: WebContext, state: State, { card, now, timezone }: { 
   const limits = usage(context, state, { now, timezone });
   return context.core.call(13, { mode: 'eligibility', candidate: candidate(state, card), scope: state.scope,
     now, timezone, latest: latestTime(state), settings: state.settings, used_new: limits.new_cards, used_review: limits.review_cards,
-    deferred: card.kind === 'listening' });
+    deferred: card.kind === 'listening' && !context.listening?.canQueue() });
 }
 const progress = ({ revision, card }: StoredCard): ReviewProgress => ({ revision, card });
 const wireCard = (card: ReviewProgress['card']) => ({ ...card, last_review_at: card.last_review_at === null ? null : String(card.last_review_at),
@@ -81,6 +81,7 @@ function prepareRating(context: WebContext, state: State, request: RateRequest &
   if (card.revision !== request.expected_revision) throw new RatingRejected('conflict', 'Another tab changed this review card');
   const eligible = decision(context, state, { card, now: request.now, timezone: request.timezone });
   if (eligible.reason) throw new RatingRejected(eligible.reason === 'sync_conflict' ? 'conflict' : eligible.reason as RatingRejected['code'], 'This card is unavailable for rating');
+  if (card.kind === 'listening' && !context.listening?.canRate(card.id)) throw new RatingRejected('deferred', 'Play this listening card before rating');
   const result = context.core.call<Scheduled>(1, { card: card.card, rating: request.rating, now: request.now,
     timezone: request.timezone, latest_review_at: latestTime(state), retention_percent: state.settings.retention_percent });
   const group = new WriteGroup(state, context.core), identity = identityFor(state, 'card', card.id);
@@ -154,7 +155,7 @@ function queueFacts(context: WebContext, state: State, { now, timezone, skipped 
   const ranked: Ranked[] = [];
   for (const rows of batches(state.cards.map((card) => candidate(state, card)), base)) {
     ranked.push(...context.core.call<Ranked[]>(13, { ...base, candidates: rows,
-      deferred_ids: rows.filter((card) => card.kind === 'listening' || skipped.includes(card.id)).map((card) => card.id) }));
+      deferred_ids: rows.filter((card) => (card.kind === 'listening' && !context.listening?.canQueue()) || skipped.includes(card.id)).map((card) => card.id) }));
   }
   const groups = [0, 1, 2, 3].map((group) => ranked.filter((row) => row.rank?.group === group)
     .sort((a, b) => a.rank!.key < b.rank!.key ? -1 : a.rank!.key > b.rank!.key ? 1 : 0));

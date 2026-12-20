@@ -18,14 +18,16 @@ import type { NotebookText } from '../notebook-content';
 import type { ReviewCard, RuntimeAdapter } from '../platform/runtime';
 import type { WebRuntimeAdapter } from './runtime';
 import { WebBackupPanel } from './backup-panel';
+import { WebSpeechSettings, WebSpeechStatus } from './speech-settings';
+import { WebListeningCard } from './listening-card';
 
 const labels = {
   zh: { headword: '词头', create: '新建生词', storage: '浏览器存储', pending: '待同步操作',
-    listening: '语音仅桌面端可用（已保留进度）', settings: '设置', notes: '笔记', review: '复习' },
+    listening: '浏览器系统语音（本机设置，保留进度）', settings: '设置', notes: '笔记', review: '复习' },
   en: { headword: 'Headword', create: 'Create vocabulary', storage: 'Browser storage', pending: 'Pending operations',
-    listening: 'Audio is available on desktop only (progress retained)', settings: 'Settings', notes: 'Notes', review: 'Review' },
+    listening: 'Browser system speech (local setting, progress retained)', settings: 'Settings', notes: 'Notes', review: 'Review' },
   fr: { headword: 'Mot', create: 'Créer un mot', storage: 'Stockage du navigateur', pending: 'Opérations en attente',
-    listening: 'Audio disponible sur ordinateur (progression conservée)', settings: 'Paramètres', notes: 'Notes', review: 'Révisions' },
+    listening: 'Voix système du navigateur (réglage local, progression conservée)', settings: 'Paramètres', notes: 'Notes', review: 'Révisions' },
 };
 
 function WebCards({ runtime, notebook, text, listening, version }: { readonly runtime: RuntimeAdapter; readonly notebook: Notebook;
@@ -106,10 +108,12 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
       <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option></select></label></header>
     <nav className="web-navigation">{(['notes', 'review', 'settings'] as const).map((value) => <Button key={value} onClick={() => setPage(value)}>{label[value]}</Button>)}</nav>
     <main id="main-content" className="workspace" tabIndex={-1}><h1>{label[page]}</h1>
-      {page === 'settings' && <><ReviewSettingsPanel runtime={host.adapter} locale={locale} /><WebBackupPanel host={host} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
+      {page === 'settings' && <><WebSpeechSettings speech={host.speech} locale={locale} /><ReviewSettingsPanel runtime={host.adapter} locale={locale} /><WebBackupPanel host={host} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
         <option value="neo_ink">Neo-Ink</option><option value="e_ink">E-Ink</option><option value="gray_eink">Grayscale E-Ink</option></select></label>
-      </>}{page === 'review' && <ReviewQueuePanel runtime={host.adapter} locale={locale} text={notebookMessages[locale]} />}
+      </>}{page === 'review' && <ReviewQueuePanel runtime={host.adapter} locale={locale} text={notebookMessages[locale]}
+        listening={(props) => <WebListeningCard key={props.card.id} {...props} speech={host.speech} locale={locale} />} />}
       <div hidden={page !== 'notes'}><LearningPage host={host} version={version} locale={locale} /></div>
+      {page !== 'settings' && <WebSpeechStatus speech={host.speech} locale={locale} />}
       <p role="status" data-testid="web-storage">{label.storage}: {storage}</p><p role="status" data-testid="web-pending">{label.pending}: {pending}</p>
       {databaseStatus && <p role="alert">{databaseStatus}</p>}{(error || preferences.error) && <p role="alert">{error || preferences.error}</p>}
     </main></ToastProvider></div>;
