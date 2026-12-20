@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/target
+**/.wrangler
+**/.env*
+**/.dev.vars*
+**/*.local
+**/LOCAL-DEV-ENV.md
+.git
+.codegraph
