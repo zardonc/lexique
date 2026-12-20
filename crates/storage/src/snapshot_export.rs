@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::de::DeserializeOwned;
 
@@ -58,7 +56,7 @@ pub(crate) fn capture_learning_snapshot(
         |r| r.get::<_, i64>(0),
     )?;
     let mut records = get_batch(tx, &ids)?;
-    let mut snapshot = LearningSnapshot {
+    let snapshot = LearningSnapshot {
         snapshot_version: 6,
         sync_learning: Some(crate::snapshot_sync::capture(tx)?),
         grammar_exchange_identities: crate::grammar_export::grammar_exchange_identities(tx)?,
@@ -356,24 +354,7 @@ pub(crate) fn capture_learning_snapshot(
         },
         dictionary_catalog: read_dictionary_catalog(tx)?,
     };
-    if let ReviewScope::Vocabulary { category_ids, .. } = &snapshot.preferences.review_scope {
-        let categories: HashSet<_> = snapshot
-            .categories
-            .iter()
-            .map(|category| category.id)
-            .collect();
-        if !category_ids.iter().all(|id| categories.contains(id)) {
-            return Err(StorageError::Invalid(
-                "Review scope references a missing snapshot category".into(),
-            ));
-        }
-    }
-    for (index, rating) in snapshot.ratings.iter_mut().enumerate() {
-        rating.sequence = index as u64 + 1;
-    }
-    retain_confirmed_speech(&mut snapshot);
-    classify_snapshot_audio(&mut snapshot, captured_at);
-    Ok(snapshot)
+    lexique_core::portable::complete_capture(snapshot, captured_at).map_err(Into::into)
 }
 
 fn batches(connection: &Connection) -> Result<Vec<SnapshotBatch>, StorageError> {
@@ -401,146 +382,6 @@ fn batches(connection: &Connection) -> Result<Vec<SnapshotBatch>, StorageError> 
     Ok(result)
 }
 
-fn retain_confirmed_speech(snapshot: &mut LearningSnapshot) {
-    let mut keys: HashSet<String> = snapshot
-        .speech_owners
-        .iter()
-        .map(|owner| owner.semantic_key.clone())
-        .collect();
-    keys.extend(
-        snapshot
-            .batches
-            .iter()
-            .flat_map(|batch| batch.items.iter())
-            .filter_map(|item| item.semantic_key.clone()),
-    );
-    keys.extend(
-        snapshot
-            .audio_operations
-            .iter()
-            .map(|operation| operation.semantic_key.clone()),
-    );
-    keys.extend(
-        snapshot
-            .audio_repairs
-            .iter()
-            .filter_map(|repair| repair.semantic_key.clone()),
-    );
-    keys.extend(
-        snapshot
-            .audio_selections
-            .iter()
-            .filter_map(|selection| selection.desired_key.clone()),
-    );
-    let mut locators: HashSet<String> = snapshot
-        .audio_selections
-        .iter()
-        .flat_map(|selection| [&selection.current_version, &selection.previous_version])
-        .filter_map(|locator| locator.clone())
-        .collect();
-    locators.extend(
-        snapshot
-            .audio_publications
-            .iter()
-            .map(|publication| publication.locator.clone()),
-    );
-    for version in &snapshot.audio_versions {
-        if locators.contains(&version.locator) {
-            keys.extend(version.semantic_key.clone());
-        }
-    }
-    snapshot
-        .speech_sources
-        .retain(|source| keys.contains(&source.semantic_key));
-    for source in &snapshot.speech_sources {
-        locators.extend(source.current_version.clone());
-        locators.extend(source.pending_version.clone());
-    }
-    snapshot
-        .speech_tasks
-        .retain(|task| keys.contains(&task.semantic_key));
-    snapshot.audio_versions.retain(|version| {
-        locators.contains(&version.locator)
-            || version
-                .semantic_key
-                .as_ref()
-                .is_some_and(|key| keys.contains(key))
-    });
-}
-
 pub fn initial_snapshot_audio_allowed(snapshot: &LearningSnapshot, vocabulary_id: i64) -> bool {
-    snapshot
-        .audio_selections
-        .iter()
-        .find(|selection| selection.vocabulary_id == vocabulary_id)
-        .is_none_or(|selection| {
-            selection.current_version.is_none() && selection.desired_generation == 0
-        })
-        && !snapshot
-            .audio_publications
-            .iter()
-            .any(|publication| publication.vocabulary_id == vocabulary_id)
-}
-
-fn classify_snapshot_audio(snapshot: &mut LearningSnapshot, captured_at: i64) {
-    let pending: HashSet<_> = snapshot
-        .speech_sources
-        .iter()
-        .filter_map(|source| source.pending_version.clone())
-        .collect();
-    let mut included: HashSet<String> = snapshot
-        .audio_selections
-        .iter()
-        .filter_map(|selection| selection.current_version.clone())
-        .collect();
-    included.extend(
-        snapshot
-            .audio_selections
-            .iter()
-            .filter(|selection| {
-                selection
-                    .previous_until
-                    .is_some_and(|until| until > captured_at)
-            })
-            .filter_map(|selection| selection.previous_version.clone()),
-    );
-    let expired: HashSet<_> = snapshot
-        .audio_selections
-        .iter()
-        .filter(|selection| {
-            selection
-                .previous_until
-                .is_some_and(|until| until <= captured_at)
-        })
-        .filter_map(|selection| selection.previous_version.clone())
-        .collect();
-    for version in &mut snapshot.audio_versions {
-        if included.contains(&version.locator)
-            && version.context == "word"
-            && version.gc_state == "live"
-        {
-            version.payload_status = match version.verification.as_str() {
-                "missing" => AudioPayloadStatus::SourceMissing,
-                "invalid" | "suspect" => AudioPayloadStatus::SourceInvalid,
-                _ => AudioPayloadStatus::Included,
-            };
-            version.exclusion_reason = None;
-        } else {
-            version.exclusion_reason = Some(
-                if expired.contains(&version.locator) || version.gc_state != "live" {
-                    AudioExclusionReason::Expired
-                } else if !version.sealed
-                    || pending.contains(&version.locator)
-                    || snapshot
-                        .audio_publications
-                        .iter()
-                        .any(|publication| publication.locator == version.locator)
-                {
-                    AudioExclusionReason::Unpublished
-                } else {
-                    AudioExclusionReason::NotSelected
-                },
-            );
-        }
-    }
+    lexique_core::portable::initial_snapshot_audio_allowed(snapshot, vocabulary_id)
 }

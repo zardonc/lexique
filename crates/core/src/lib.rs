@@ -1,6 +1,9 @@
 pub const DATABASE_SCHEMA_VERSION: u32 = 24;
 
 pub mod dictionary;
+pub mod json;
+pub mod learning;
+pub mod portable;
 pub mod scheduling;
 
 #[cfg(target_arch = "wasm32")]

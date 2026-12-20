@@ -1,22 +1,11 @@
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
-use unicode_normalization::UnicodeNormalization;
 
 use crate::StorageError;
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct LearningCategory {
-    pub id: i64,
-    pub name: String,
-}
-
+pub use lexique_core::portable::categories::LearningCategory;
 pub(crate) fn category_name_key(name: &str) -> String {
-    name.trim()
-        .nfc()
-        .flat_map(char::to_lowercase)
-        .nfc()
-        .collect()
+    lexique_core::portable::categories::category_name_key(name)
 }
 
 fn validate_name(name: &str) -> Result<(), StorageError> {
@@ -112,16 +101,7 @@ pub fn delete_category(connection: &Connection, id: i64) -> Result<(), StorageEr
 }
 
 pub(crate) fn validate_category_ids(ids: &[i64]) -> Result<(), StorageError> {
-    let mut unique = std::collections::HashSet::new();
-    if ids
-        .iter()
-        .any(|id| *id <= 0 || *id > 9_007_199_254_740_991 || !unique.insert(id))
-    {
-        return Err(StorageError::Invalid(
-            "Invalid or duplicate category identity".into(),
-        ));
-    }
-    Ok(())
+    lexique_core::portable::categories::validate_category_ids(ids).map_err(Into::into)
 }
 
 pub(crate) fn record_category_ids(

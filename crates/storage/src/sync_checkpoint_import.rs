@@ -32,64 +32,13 @@ fn pause(connection: &Connection, id: i64, paused: bool) -> Result<(), StorageEr
 pub(crate) use crate::sync_history::local_card;
 
 pub(crate) fn local_scheduled(result: &wire::Scheduled) -> Result<Scheduled, StorageError> {
-    Ok(Scheduled {
-        card: local_card(&result.card)?,
-        elapsed_days: result.elapsed_days,
-        step_seconds: result.step_seconds,
-        interval_days: result.interval_days,
-        model: sync::convert(&result.model)?,
-        retention_percent: result.retention_percent,
-        timezone_database: result.timezone_database.clone(),
-    })
+    lexique_core::portable::sync_checkpoint_import::local_scheduled(result).map_err(Into::into)
 }
 
 pub(crate) fn validate_vocabulary(
     content: &wire::VocabularyContent,
 ) -> Result<crate::vocabulary::StoredSnapshot, StorageError> {
-    let stored = crate::vocabulary::StoredSnapshot {
-        reference: sync::convert(&content.reference)?,
-        digest: sync::convert(&content.digest)?,
-        import_source: sync::convert(&content.import_source)?,
-    };
-    let headword = crate::normalize_headword(&content.headword);
-    crate::validate(&crate::SaveRequest {
-        operation: "checkpoint-import".into(),
-        headword: headword.clone(),
-        notes: content.notes.clone(),
-        example_fr: content.example_fr.clone(),
-        example_zh: content.example_zh.clone(),
-        example_source: sync::convert(&content.example_source)?,
-        example_sense: content.example_sense,
-        more_examples: sync::convert(&content.more_examples)?,
-        id: None,
-        revision: None,
-        category_ids: vec![],
-    })?;
-    if let Some(reference) = &stored.reference {
-        crate::vocabulary::validate_core_digest(&headword, reference, &stored.digest)?;
-        if stored.digest.is_empty() {
-            return Err(invalid("Checkpoint dictionary digest is empty"));
-        }
-    } else if stored.import_source.is_none() || !stored.digest.is_empty() {
-        return Err(invalid(
-            "Checkpoint record needs a dictionary reference or import source",
-        ));
-    }
-    if let Some(source) = &stored.import_source {
-        source.validate()?;
-    }
-    if content
-        .example_sense
-        .is_some_and(|v| v as usize >= stored.digest.len())
-        || content
-            .more_examples
-            .iter()
-            .any(|e| e.sense.is_some_and(|v| v as usize >= stored.digest.len()))
-    {
-        return Err(invalid("Checkpoint example sense is outside its digest"));
-    }
-    validate_record_time(content.created_at.0, content.updated_at.0)?;
-    Ok(stored)
+    lexique_core::portable::sync_checkpoint_import::validate_vocabulary(content).map_err(Into::into)
 }
 
 fn insert_vocabulary(
@@ -106,12 +55,8 @@ fn insert_vocabulary(
 }
 
 pub(crate) fn validate_record_time(created: i64, updated: i64) -> Result<(), StorageError> {
-    if !(0..=9_007_199_254_740_991).contains(&created)
-        || !(created..=9_007_199_254_740_991).contains(&updated)
-    {
-        return Err(invalid("Invalid checkpoint record timestamps"));
-    }
-    Ok(())
+    lexique_core::portable::sync_checkpoint_import::validate_record_time(created, updated)
+        .map_err(Into::into)
 }
 
 pub(crate) fn install_records(

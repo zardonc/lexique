@@ -1,5 +1,9 @@
 # 架构与开发边界
 
+## 共享学习规则与 WASM JSON 核心
+
+`lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
+
 ## 在线端控制面 BFF（#284）
 
 `apps/bff` 以同一 Fetch Handler 承载 Google Drive 机密客户端授权、PKCE／OIDC 校验、默认拒绝的

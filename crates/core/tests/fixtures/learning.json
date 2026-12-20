@@ -1,0 +1,2999 @@
+[
+  {
+    "name": "note_content",
+    "entry": 6,
+    "input": {
+      "action": "conflict",
+      "context": {
+        "operations": {
+          "base": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "base",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "grammar",
+              "sync_id": "cccccccccccccccccccccccccccccccc",
+              "generation": "1",
+              "parent_op_id": null
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "grammar.upsert",
+              "payload": {
+                "title": "Temps",
+                "body": "Base",
+                "created_at": "1797681599000",
+                "updated_at": "1797681600000"
+              }
+            }
+          },
+          "left": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "left",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "grammar",
+              "sync_id": "cccccccccccccccccccccccccccccccc",
+              "generation": "1",
+              "parent_op_id": "base"
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "grammar.upsert",
+              "payload": {
+                "title": "Temps",
+                "body": "Left",
+                "created_at": "1797681599000",
+                "updated_at": "1797681600000"
+              }
+            }
+          }
+        },
+        "baselines": {}
+      },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "right",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "grammar",
+          "sync_id": "cccccccccccccccccccccccccccccccc",
+          "generation": "1",
+          "parent_op_id": "base"
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "grammar.upsert",
+          "payload": {
+            "title": "Temps",
+            "body": "Right",
+            "created_at": "1797681599000",
+            "updated_at": "1797681600000"
+          }
+        }
+      },
+      "local": {
+        "entity_kind": "grammar",
+        "sync_id": "cccccccccccccccccccccccccccccccc",
+        "generation": "1",
+        "parent_op_id": "left"
+      },
+      "candidates": [
+        {
+          "protocol_version": 1,
+          "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "epoch": 1,
+          "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "seq": "1",
+          "op_id": "left",
+          "tx_group_id": "ffffffffffffffffffffffffffffffff",
+          "entity": {
+            "entity_kind": "grammar",
+            "sync_id": "cccccccccccccccccccccccccccccccc",
+            "generation": "1",
+            "parent_op_id": "base"
+          },
+          "created_at": "2026-12-19T12:00:00Z",
+          "operation": {
+            "op_type": "grammar.upsert",
+            "payload": {
+              "title": "Temps",
+              "body": "Left",
+              "created_at": "1797681599000",
+              "updated_at": "1797681600000"
+            }
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok/blocked": true,
+      "/Ok/deactivate_incoming": false,
+      "/Ok/conflicts/0/conflict_kind": "note_content",
+      "/Ok/conflicts/0/branch_a/op_ids": [
+        "left"
+      ],
+      "/Ok/conflicts/0/branch_b/op_ids": [
+        "right"
+      ],
+      "/Ok/conflicts/0/entity/sync_id": "cccccccccccccccccccccccccccccccc",
+      "/Ok/conflicts/0/base/value/body": "Base",
+      "/Ok/conflicts/0/branch_b/value/value/body": "Right"
+    }
+  },
+  {
+    "name": "ancestor_replay",
+    "entry": 6,
+    "input": {
+      "action": "conflict",
+      "context": {
+        "operations": {
+          "base": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "base",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "grammar",
+              "sync_id": "cccccccccccccccccccccccccccccccc",
+              "generation": "1",
+              "parent_op_id": null
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "grammar.upsert",
+              "payload": {
+                "title": "Temps",
+                "body": "Base",
+                "created_at": "1797681599000",
+                "updated_at": "1797681600000"
+              }
+            }
+          },
+          "left": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "left",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "grammar",
+              "sync_id": "cccccccccccccccccccccccccccccccc",
+              "generation": "1",
+              "parent_op_id": "base"
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "grammar.upsert",
+              "payload": {
+                "title": "Temps",
+                "body": "Left",
+                "created_at": "1797681599000",
+                "updated_at": "1797681600000"
+              }
+            }
+          }
+        },
+        "baselines": {}
+      },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "base",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "grammar",
+          "sync_id": "cccccccccccccccccccccccccccccccc",
+          "generation": "1",
+          "parent_op_id": null
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "grammar.upsert",
+          "payload": {
+            "title": "Temps",
+            "body": "Base",
+            "created_at": "1797681599000",
+            "updated_at": "1797681600000"
+          }
+        }
+      },
+      "local": {
+        "entity_kind": "grammar",
+        "sync_id": "cccccccccccccccccccccccccccccccc",
+        "generation": "1",
+        "parent_op_id": "left"
+      },
+      "candidates": [
+        {
+          "protocol_version": 1,
+          "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "epoch": 1,
+          "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "seq": "1",
+          "op_id": "left",
+          "tx_group_id": "ffffffffffffffffffffffffffffffff",
+          "entity": {
+            "entity_kind": "grammar",
+            "sync_id": "cccccccccccccccccccccccccccccccc",
+            "generation": "1",
+            "parent_op_id": "base"
+          },
+          "created_at": "2026-12-19T12:00:00Z",
+          "operation": {
+            "op_type": "grammar.upsert",
+            "payload": {
+              "title": "Temps",
+              "body": "Left",
+              "created_at": "1797681599000",
+              "updated_at": "1797681600000"
+            }
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok/blocked": true,
+      "/Ok/conflicts": []
+    }
+  },
+  {
+    "name": "category_rename",
+    "entry": 6,
+    "input": {
+      "action": "conflict",
+      "context": {
+        "operations": {
+          "base": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "base",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "category",
+              "sync_id": "dddddddddddddddddddddddddddddddd",
+              "generation": "1",
+              "parent_op_id": null
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "category.rename",
+              "payload": {
+                "name": "Classe",
+                "name_key": "classe"
+              }
+            }
+          },
+          "left": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "left",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "category",
+              "sync_id": "dddddddddddddddddddddddddddddddd",
+              "generation": "1",
+              "parent_op_id": "base"
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "category.rename",
+              "payload": {
+                "name": "Cours",
+                "name_key": "cours"
+              }
+            }
+          }
+        },
+        "baselines": {}
+      },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "right",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "category",
+          "sync_id": "dddddddddddddddddddddddddddddddd",
+          "generation": "1",
+          "parent_op_id": "base"
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "category.rename",
+          "payload": {
+            "name": "École",
+            "name_key": "école"
+          }
+        }
+      },
+      "local": {
+        "entity_kind": "category",
+        "sync_id": "dddddddddddddddddddddddddddddddd",
+        "generation": "1",
+        "parent_op_id": "left"
+      },
+      "candidates": [
+        {
+          "protocol_version": 1,
+          "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "epoch": 1,
+          "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "seq": "1",
+          "op_id": "left",
+          "tx_group_id": "ffffffffffffffffffffffffffffffff",
+          "entity": {
+            "entity_kind": "category",
+            "sync_id": "dddddddddddddddddddddddddddddddd",
+            "generation": "1",
+            "parent_op_id": "base"
+          },
+          "created_at": "2026-12-19T12:00:00Z",
+          "operation": {
+            "op_type": "category.rename",
+            "payload": {
+              "name": "Cours",
+              "name_key": "cours"
+            }
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok/blocked": true,
+      "/Ok/deactivate_incoming": false,
+      "/Ok/conflicts/0/conflict_kind": "category_rename",
+      "/Ok/conflicts/0/branch_a/op_ids": [
+        "left"
+      ],
+      "/Ok/conflicts/0/branch_b/op_ids": [
+        "right"
+      ],
+      "/Ok/conflicts/0/entity/sync_id": "dddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "name": "headword_merge",
+    "entry": 6,
+    "input": {
+      "action": "headword_conflict",
+      "existing": {
+        "entity_kind": "vocabulary",
+        "sync_id": "cccccccccccccccccccccccccccccccc",
+        "generation": "1",
+        "parent_op_id": "left"
+      },
+      "canonical": "cccccccccccccccccccccccccccccccc",
+      "current": {
+        "headword": "bonjour",
+        "reference": null,
+        "digest": [],
+        "import_source": {
+          "format": "csv",
+          "filename": "words.csv"
+        },
+        "notes": "Left",
+        "example_fr": "",
+        "example_zh": "",
+        "example_source": null,
+        "example_sense": null,
+        "more_examples": [],
+        "created_at": "1797681599000",
+        "updated_at": "1797681600000"
+      },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "right",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "vocabulary",
+          "sync_id": "dddddddddddddddddddddddddddddddd",
+          "generation": "1",
+          "parent_op_id": null
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "vocab.upsert",
+          "payload": {
+            "headword": "bonjour",
+            "reference": null,
+            "digest": [],
+            "import_source": {
+              "format": "csv",
+              "filename": "words.csv"
+            },
+            "notes": "Right",
+            "example_fr": "",
+            "example_zh": "",
+            "example_source": null,
+            "example_sense": null,
+            "more_examples": [],
+            "created_at": "1797681599000",
+            "updated_at": "1797681600000"
+          }
+        }
+      }
+    },
+    "expected": {
+      "/Ok/conflict_kind": "headword_merge",
+      "/Ok/entity/sync_id": "cccccccccccccccccccccccccccccccc",
+      "/Ok/branch_a/op_ids": [
+        "left"
+      ],
+      "/Ok/branch_b/op_ids": [
+        "right"
+      ],
+      "/Ok/branch_a/value/value/notes": "Left",
+      "/Ok/branch_b/value/value/notes": "Right"
+    }
+  },
+  {
+    "name": "card_progress",
+    "entry": 6,
+    "input": {
+      "action": "conflict",
+      "context": {
+        "operations": {
+          "base": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "base",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "card",
+              "sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "generation": "1",
+              "parent_op_id": null
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "card.rate",
+              "payload": {
+                "rating": "good",
+                "reviewed_at": "1797681600",
+                "timezone": "UTC",
+                "learning_day": "2026-12-19",
+                "quota": "review",
+                "before_state": {
+                  "phase": "review",
+                  "memory": {
+                    "stability": 3.25,
+                    "difficulty": 4.5
+                  },
+                  "last_review_at": "1797595200",
+                  "due_at": "1797681600"
+                },
+                "result": {
+                  "card": {
+                    "phase": "review",
+                    "memory": {
+                      "stability": 2,
+                      "difficulty": 4.5
+                    },
+                    "last_review_at": "1797681600",
+                    "due_at": "1797768000"
+                  },
+                  "elapsed_days": 1,
+                  "step_seconds": null,
+                  "interval_days": 1,
+                  "model": {
+                    "version": "fsrs-rs/6.6.2+libm-0.2.16",
+                    "parameters": [
+                      0.212,
+                      1.2931,
+                      2.3065,
+                      8.2956,
+                      6.4133,
+                      0.8334,
+                      3.0194,
+                      0.001,
+                      1.8722,
+                      0.1666,
+                      0.796,
+                      1.4835,
+                      0.0614,
+                      0.2629,
+                      1.6483,
+                      0.6014,
+                      1.8729,
+                      0.5425,
+                      0.0912,
+                      0.0658,
+                      0.1542
+                    ]
+                  },
+                  "retention_percent": 90,
+                  "timezone_database": "2026f"
+                }
+              }
+            }
+          },
+          "left": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "op_id": "left",
+            "tx_group_id": "ffffffffffffffffffffffffffffffff",
+            "entity": {
+              "entity_kind": "card",
+              "sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "generation": "1",
+              "parent_op_id": "base"
+            },
+            "created_at": "2026-12-19T12:00:00Z",
+            "operation": {
+              "op_type": "card.rate",
+              "payload": {
+                "rating": "good",
+                "reviewed_at": "1797681600",
+                "timezone": "UTC",
+                "learning_day": "2026-12-19",
+                "quota": "review",
+                "before_state": {
+                  "phase": "review",
+                  "memory": {
+                    "stability": 3.25,
+                    "difficulty": 4.5
+                  },
+                  "last_review_at": "1797595200",
+                  "due_at": "1797681600"
+                },
+                "result": {
+                  "card": {
+                    "phase": "review",
+                    "memory": {
+                      "stability": 3,
+                      "difficulty": 4.5
+                    },
+                    "last_review_at": "1797681600",
+                    "due_at": "1797768000"
+                  },
+                  "elapsed_days": 1,
+                  "step_seconds": null,
+                  "interval_days": 1,
+                  "model": {
+                    "version": "fsrs-rs/6.6.2+libm-0.2.16",
+                    "parameters": [
+                      0.212,
+                      1.2931,
+                      2.3065,
+                      8.2956,
+                      6.4133,
+                      0.8334,
+                      3.0194,
+                      0.001,
+                      1.8722,
+                      0.1666,
+                      0.796,
+                      1.4835,
+                      0.0614,
+                      0.2629,
+                      1.6483,
+                      0.6014,
+                      1.8729,
+                      0.5425,
+                      0.0912,
+                      0.0658,
+                      0.1542
+                    ]
+                  },
+                  "retention_percent": 90,
+                  "timezone_database": "2026f"
+                }
+              }
+            }
+          }
+        },
+        "baselines": {}
+      },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "right",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "card",
+          "sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "generation": "1",
+          "parent_op_id": "base"
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "card.rate",
+          "payload": {
+            "rating": "good",
+            "reviewed_at": "1797681600",
+            "timezone": "UTC",
+            "learning_day": "2026-12-19",
+            "quota": "review",
+            "before_state": {
+              "phase": "review",
+              "memory": {
+                "stability": 3.25,
+                "difficulty": 4.5
+              },
+              "last_review_at": "1797595200",
+              "due_at": "1797681600"
+            },
+            "result": {
+              "card": {
+                "phase": "review",
+                "memory": {
+                  "stability": 4,
+                  "difficulty": 4.5
+                },
+                "last_review_at": "1797681600",
+                "due_at": "1797768000"
+              },
+              "elapsed_days": 1,
+              "step_seconds": null,
+              "interval_days": 1,
+              "model": {
+                "version": "fsrs-rs/6.6.2+libm-0.2.16",
+                "parameters": [
+                  0.212,
+                  1.2931,
+                  2.3065,
+                  8.2956,
+                  6.4133,
+                  0.8334,
+                  3.0194,
+                  0.001,
+                  1.8722,
+                  0.1666,
+                  0.796,
+                  1.4835,
+                  0.0614,
+                  0.2629,
+                  1.6483,
+                  0.6014,
+                  1.8729,
+                  0.5425,
+                  0.0912,
+                  0.0658,
+                  0.1542
+                ]
+              },
+              "retention_percent": 90,
+              "timezone_database": "2026f"
+            }
+          }
+        }
+      },
+      "local": {
+        "entity_kind": "card",
+        "sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "generation": "1",
+        "parent_op_id": "left"
+      },
+      "candidates": [
+        {
+          "protocol_version": 1,
+          "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "epoch": 1,
+          "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "seq": "1",
+          "op_id": "left",
+          "tx_group_id": "ffffffffffffffffffffffffffffffff",
+          "entity": {
+            "entity_kind": "card",
+            "sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "generation": "1",
+            "parent_op_id": "base"
+          },
+          "created_at": "2026-12-19T12:00:00Z",
+          "operation": {
+            "op_type": "card.rate",
+            "payload": {
+              "rating": "good",
+              "reviewed_at": "1797681600",
+              "timezone": "UTC",
+              "learning_day": "2026-12-19",
+              "quota": "review",
+              "before_state": {
+                "phase": "review",
+                "memory": {
+                  "stability": 3.25,
+                  "difficulty": 4.5
+                },
+                "last_review_at": "1797595200",
+                "due_at": "1797681600"
+              },
+              "result": {
+                "card": {
+                  "phase": "review",
+                  "memory": {
+                    "stability": 3,
+                    "difficulty": 4.5
+                  },
+                  "last_review_at": "1797681600",
+                  "due_at": "1797768000"
+                },
+                "elapsed_days": 1,
+                "step_seconds": null,
+                "interval_days": 1,
+                "model": {
+                  "version": "fsrs-rs/6.6.2+libm-0.2.16",
+                  "parameters": [
+                    0.212,
+                    1.2931,
+                    2.3065,
+                    8.2956,
+                    6.4133,
+                    0.8334,
+                    3.0194,
+                    0.001,
+                    1.8722,
+                    0.1666,
+                    0.796,
+                    1.4835,
+                    0.0614,
+                    0.2629,
+                    1.6483,
+                    0.6014,
+                    1.8729,
+                    0.5425,
+                    0.0912,
+                    0.0658,
+                    0.1542
+                  ]
+                },
+                "retention_percent": 90,
+                "timezone_database": "2026f"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok/blocked": true,
+      "/Ok/deactivate_incoming": true,
+      "/Ok/conflicts/0/conflict_kind": "card_progress",
+      "/Ok/conflicts/0/branch_a/op_ids": [
+        "left"
+      ],
+      "/Ok/conflicts/0/branch_b/op_ids": [
+        "right"
+      ],
+      "/Ok/conflicts/0/entity/sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+  },
+  {
+    "name": "hlc_replica_tie",
+    "entry": 6,
+    "input": {
+      "action": "clock",
+      "incoming": {
+        "hlc_ms": "100",
+        "hlc_counter": "2",
+        "replica_id": "ffffffffffffffffffffffffffffffff"
+      },
+      "current": {
+        "hlc_ms": "100",
+        "hlc_counter": "2",
+        "replica_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "now": 99
+    },
+    "expected": {
+      "/Ok": {
+        "incoming_wins": true,
+        "next_clock": [
+          100,
+          3
+        ]
+      }
+    }
+  },
+  {
+    "name": "hlc_exact_tie",
+    "entry": 6,
+    "input": {
+      "action": "clock",
+      "incoming": {
+        "hlc_ms": "100",
+        "hlc_counter": "2",
+        "replica_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "current": {
+        "hlc_ms": "100",
+        "hlc_counter": "2",
+        "replica_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "now": 101
+    },
+    "expected": {
+      "/Ok": {
+        "incoming_wins": false,
+        "next_clock": [
+          101,
+          0
+        ]
+      }
+    }
+  },
+  {
+    "name": "delete_generation_1_1",
+    "entry": 6,
+    "input": {
+      "action": "delete",
+      "generation": "1",
+      "deleted_generation": "1"
+    },
+    "expected": {
+      "/Ok": true
+    }
+  },
+  {
+    "name": "delete_generation_1_2",
+    "entry": 6,
+    "input": {
+      "action": "delete",
+      "generation": "1",
+      "deleted_generation": "2"
+    },
+    "expected": {
+      "/Ok": true
+    }
+  },
+  {
+    "name": "delete_generation_2_1",
+    "entry": 6,
+    "input": {
+      "action": "delete",
+      "generation": "2",
+      "deleted_generation": "1"
+    },
+    "expected": {
+      "/Ok": false
+    }
+  },
+  {
+    "name": "delete_generation_1_None",
+    "entry": 6,
+    "input": {
+      "action": "delete",
+      "generation": "1",
+      "deleted_generation": null
+    },
+    "expected": {
+      "/Ok": false
+    }
+  },
+  {
+    "name": "original_day_offline_overquota",
+    "entry": 2,
+    "input": {
+      "day": "2026-12-19",
+      "now": 1797681600,
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 1,
+        "review_limit": 2,
+        "new_cards_ignore_review_limit": false
+      },
+      "usage": [
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "new_cards": 2,
+          "review_cards": 3
+        },
+        {
+          "learning_day": "2026-12-18",
+          "reviewed_at": 1797681540,
+          "new_cards": 8,
+          "review_cards": 9
+        },
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681660,
+          "new_cards": 100,
+          "review_cards": 100
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": {
+        "new_cards": 2,
+        "review_cards": 3,
+        "remaining_new": 0,
+        "remaining_review": 0
+      }
+    }
+  },
+  {
+    "name": "scope_pause_due_sort_same_word_cards",
+    "entry": 3,
+    "input": {
+      "now": 1797681600,
+      "timezone": "UTC",
+      "scope": {
+        "kind": "vocabulary",
+        "category_ids": [
+          1
+        ],
+        "include_uncategorized": false
+      },
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 20,
+        "review_limit": 200,
+        "new_cards_ignore_review_limit": false
+      },
+      "usage": [],
+      "candidates": [
+        {
+          "id": 2,
+          "vocabulary_id": 1,
+          "kind": "listening",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 1,
+          "vocabulary_id": 1,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 3,
+          "vocabulary_id": 2,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797508800,
+            "due_at": 1797595200
+          }
+        },
+        {
+          "id": 4,
+          "vocabulary_id": 3,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797422400,
+            "due_at": 1797508800
+          }
+        },
+        {
+          "id": 5,
+          "vocabulary_id": 4,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_last",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797595200,
+            "due_at": 1797681540
+          }
+        },
+        {
+          "id": 6,
+          "vocabulary_id": 5,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_first",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681600
+          }
+        },
+        {
+          "id": 7,
+          "vocabulary_id": 6,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": true,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 8,
+          "vocabulary_id": 7,
+          "kind": "recognition",
+          "category_ids": [
+            2
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 9,
+          "vocabulary_id": 8,
+          "kind": "grammar",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 10,
+          "vocabulary_id": 9,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": true,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 11,
+          "vocabulary_id": 10,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681660
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": {
+        "order": [
+          1,
+          4,
+          2,
+          3,
+          5,
+          6
+        ],
+        "quota_blocked": false
+      }
+    }
+  },
+  {
+    "name": "quota_preserves_intraday",
+    "entry": 3,
+    "input": {
+      "now": 1797681600,
+      "timezone": "UTC",
+      "scope": {
+        "kind": "vocabulary",
+        "category_ids": [
+          1
+        ],
+        "include_uncategorized": false
+      },
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 1,
+        "review_limit": 2,
+        "new_cards_ignore_review_limit": false
+      },
+      "usage": [
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "new_cards": 2,
+          "review_cards": 3
+        },
+        {
+          "learning_day": "2026-12-18",
+          "reviewed_at": 1797681540,
+          "new_cards": 8,
+          "review_cards": 9
+        },
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681660,
+          "new_cards": 100,
+          "review_cards": 100
+        }
+      ],
+      "candidates": [
+        {
+          "id": 2,
+          "vocabulary_id": 1,
+          "kind": "listening",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 1,
+          "vocabulary_id": 1,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 3,
+          "vocabulary_id": 2,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797508800,
+            "due_at": 1797595200
+          }
+        },
+        {
+          "id": 4,
+          "vocabulary_id": 3,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797422400,
+            "due_at": 1797508800
+          }
+        },
+        {
+          "id": 5,
+          "vocabulary_id": 4,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_last",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797595200,
+            "due_at": 1797681540
+          }
+        },
+        {
+          "id": 6,
+          "vocabulary_id": 5,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_first",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681600
+          }
+        },
+        {
+          "id": 7,
+          "vocabulary_id": 6,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": true,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 8,
+          "vocabulary_id": 7,
+          "kind": "recognition",
+          "category_ids": [
+            2
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 9,
+          "vocabulary_id": 8,
+          "kind": "grammar",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 10,
+          "vocabulary_id": 9,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": true,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 11,
+          "vocabulary_id": 10,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681660
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": {
+        "order": [
+          6
+        ],
+        "quota_blocked": true
+      }
+    }
+  },
+  {
+    "name": "travel_does_not_rewrite_original_usage",
+    "entry": 3,
+    "input": {
+      "now": 1797681600,
+      "timezone": "America/Vancouver",
+      "scope": {
+        "kind": "vocabulary",
+        "category_ids": [
+          1
+        ],
+        "include_uncategorized": false
+      },
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 1,
+        "review_limit": 2,
+        "new_cards_ignore_review_limit": false
+      },
+      "usage": [
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "new_cards": 2,
+          "review_cards": 3
+        },
+        {
+          "learning_day": "2026-12-18",
+          "reviewed_at": 1797681540,
+          "new_cards": 8,
+          "review_cards": 9
+        },
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681660,
+          "new_cards": 100,
+          "review_cards": 100
+        }
+      ],
+      "candidates": [
+        {
+          "id": 2,
+          "vocabulary_id": 1,
+          "kind": "listening",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 1,
+          "vocabulary_id": 1,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 3,
+          "vocabulary_id": 2,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797508800,
+            "due_at": 1797595200
+          }
+        },
+        {
+          "id": 4,
+          "vocabulary_id": 3,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797422400,
+            "due_at": 1797508800
+          }
+        },
+        {
+          "id": 5,
+          "vocabulary_id": 4,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_last",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797595200,
+            "due_at": 1797681540
+          }
+        },
+        {
+          "id": 6,
+          "vocabulary_id": 5,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_first",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681600
+          }
+        },
+        {
+          "id": 7,
+          "vocabulary_id": 6,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": true,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 8,
+          "vocabulary_id": 7,
+          "kind": "recognition",
+          "category_ids": [
+            2
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 9,
+          "vocabulary_id": 8,
+          "kind": "grammar",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 10,
+          "vocabulary_id": 9,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": true,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 11,
+          "vocabulary_id": 10,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681660
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": {
+        "order": [
+          6
+        ],
+        "quota_blocked": true
+      }
+    }
+  },
+  {
+    "name": "needs_selection",
+    "entry": 3,
+    "input": {
+      "now": 1797681600,
+      "timezone": "UTC",
+      "scope": {
+        "kind": "needs_selection"
+      },
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 20,
+        "review_limit": 200,
+        "new_cards_ignore_review_limit": false
+      },
+      "usage": [],
+      "candidates": [
+        {
+          "id": 2,
+          "vocabulary_id": 1,
+          "kind": "listening",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 1,
+          "vocabulary_id": 1,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 3,
+          "vocabulary_id": 2,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797508800,
+            "due_at": 1797595200
+          }
+        },
+        {
+          "id": 4,
+          "vocabulary_id": 3,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797422400,
+            "due_at": 1797508800
+          }
+        },
+        {
+          "id": 5,
+          "vocabulary_id": 4,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_last",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797595200,
+            "due_at": 1797681540
+          }
+        },
+        {
+          "id": 6,
+          "vocabulary_id": 5,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_first",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681600
+          }
+        },
+        {
+          "id": 7,
+          "vocabulary_id": 6,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": true,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 8,
+          "vocabulary_id": 7,
+          "kind": "recognition",
+          "category_ids": [
+            2
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 9,
+          "vocabulary_id": 8,
+          "kind": "grammar",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 10,
+          "vocabulary_id": 9,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": true,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 11,
+          "vocabulary_id": 10,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681660
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": {
+        "order": [],
+        "quota_blocked": false
+      }
+    }
+  },
+  {
+    "name": "duplicate_candidate",
+    "entry": 3,
+    "input": {
+      "now": 1797681600,
+      "timezone": "UTC",
+      "scope": {
+        "kind": "vocabulary",
+        "category_ids": [
+          1
+        ],
+        "include_uncategorized": false
+      },
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 20,
+        "review_limit": 200,
+        "new_cards_ignore_review_limit": false
+      },
+      "usage": [],
+      "candidates": [
+        {
+          "id": 2,
+          "vocabulary_id": 1,
+          "kind": "listening",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 1,
+          "vocabulary_id": 1,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 3,
+          "vocabulary_id": 2,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797508800,
+            "due_at": 1797595200
+          }
+        },
+        {
+          "id": 4,
+          "vocabulary_id": 3,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797422400,
+            "due_at": 1797508800
+          }
+        },
+        {
+          "id": 5,
+          "vocabulary_id": 4,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_last",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797595200,
+            "due_at": 1797681540
+          }
+        },
+        {
+          "id": 6,
+          "vocabulary_id": 5,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "learning_first",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681600
+          }
+        },
+        {
+          "id": 7,
+          "vocabulary_id": 6,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": true,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 8,
+          "vocabulary_id": 7,
+          "kind": "recognition",
+          "category_ids": [
+            2
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 9,
+          "vocabulary_id": 8,
+          "kind": "grammar",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 10,
+          "vocabulary_id": 9,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": true,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        },
+        {
+          "id": 11,
+          "vocabulary_id": 10,
+          "kind": "recognition",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "review",
+            "memory": {
+              "stability": 3.25,
+              "difficulty": 4.5
+            },
+            "last_review_at": 1797681540,
+            "due_at": 1797681660
+          }
+        },
+        {
+          "id": 2,
+          "vocabulary_id": 1,
+          "kind": "listening",
+          "category_ids": [
+            1
+          ],
+          "paused": false,
+          "locked": false,
+          "card": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          }
+        }
+      ]
+    },
+    "error": "duplicate candidate"
+  },
+  {
+    "name": "snapshot_v6_web_completion",
+    "entry": 8,
+    "input": {
+      "captured_at": 1797681600,
+      "snapshot": {
+        "snapshot_version": 6,
+        "records": [],
+        "save_operations": [],
+        "cards": [],
+        "progress": [],
+        "ratings": [],
+        "queue": {
+          "context": null,
+          "entries": []
+        },
+        "paused_vocabulary_ids": [],
+        "grammar_records": [],
+        "grammar_save_operations": [],
+        "deleted_grammar_operations": [],
+        "categories": [],
+        "retained_review_usage": [],
+        "identities": {
+          "records": 0,
+          "cards": 0,
+          "categories": 0
+        },
+        "sync_learning": {
+          "identities": [],
+          "history": [],
+          "conflicts": [],
+          "aliases": [],
+          "tombstones": [],
+          "retained_usage": []
+        },
+        "preferences": {
+          "review": {
+            "retention_percent": 80,
+            "new_limit": 20,
+            "review_limit": 200,
+            "new_cards_ignore_review_limit": false
+          },
+          "review_scope": {
+            "kind": "all"
+          },
+          "auto_enroll": false,
+          "vocabulary_sort": "updated-desc",
+          "grammar_sort": "updated-desc"
+        }
+      }
+    },
+    "expected": {
+      "/Ok/audio_versions": [],
+      "/Ok/preferences/speech": {
+        "voice": "female",
+        "wpm": 180
+      },
+      "/Ok/dictionary_catalog/next_id": 1,
+      "/Ok/snapshot_version": 6,
+      "/Ok/sync_learning/history": []
+    }
+  },
+  {
+    "name": "snapshot_missing_history_rejected",
+    "entry": 8,
+    "input": {
+      "captured_at": 1797681600,
+      "snapshot": {
+        "snapshot_version": 6,
+        "records": [],
+        "save_operations": [],
+        "cards": [],
+        "progress": [],
+        "queue": {
+          "context": null,
+          "entries": []
+        },
+        "paused_vocabulary_ids": [],
+        "grammar_records": [],
+        "grammar_save_operations": [],
+        "deleted_grammar_operations": [],
+        "categories": [],
+        "retained_review_usage": [],
+        "identities": {
+          "records": 0,
+          "cards": 0,
+          "categories": 0
+        },
+        "sync_learning": {
+          "identities": [],
+          "history": [],
+          "conflicts": [],
+          "aliases": [],
+          "tombstones": [],
+          "retained_usage": []
+        },
+        "preferences": {
+          "review": {
+            "retention_percent": 80,
+            "new_limit": 20,
+            "review_limit": 200,
+            "new_cards_ignore_review_limit": false
+          },
+          "review_scope": {
+            "kind": "all"
+          },
+          "auto_enroll": false,
+          "vocabulary_sort": "updated-desc",
+          "grammar_sort": "updated-desc"
+        }
+      }
+    },
+    "error": "ratings"
+  },
+  {
+    "name": "snapshot_duplicate_usage",
+    "entry": 8,
+    "input": {
+      "captured_at": 1797681600,
+      "snapshot": {
+        "snapshot_version": 6,
+        "records": [],
+        "save_operations": [],
+        "cards": [],
+        "progress": [],
+        "ratings": [],
+        "queue": {
+          "context": null,
+          "entries": []
+        },
+        "paused_vocabulary_ids": [],
+        "grammar_records": [],
+        "grammar_save_operations": [],
+        "deleted_grammar_operations": [],
+        "categories": [],
+        "retained_review_usage": [
+          {
+            "learning_day": "2026-12-19",
+            "reviewed_at": 1797681600,
+            "new_cards": 3,
+            "review_cards": 4
+          },
+          {
+            "learning_day": "2026-12-19",
+            "reviewed_at": 1797681600,
+            "new_cards": 3,
+            "review_cards": 4
+          }
+        ],
+        "identities": {
+          "records": 0,
+          "cards": 0,
+          "categories": 0
+        },
+        "sync_learning": {
+          "identities": [],
+          "history": [],
+          "conflicts": [],
+          "aliases": [],
+          "tombstones": [],
+          "retained_usage": []
+        },
+        "preferences": {
+          "review": {
+            "retention_percent": 80,
+            "new_limit": 20,
+            "review_limit": 200,
+            "new_cards_ignore_review_limit": false
+          },
+          "review_scope": {
+            "kind": "all"
+          },
+          "auto_enroll": false,
+          "vocabulary_sort": "updated-desc",
+          "grammar_sort": "updated-desc"
+        }
+      }
+    },
+    "error": "duplicate retained"
+  },
+  {
+    "name": "canonical_host_identity",
+    "entry": 11,
+    "input": {
+      "now": 1797681600,
+      "id": "ffffffffffffffffffffffffffffffff"
+    },
+    "expected": {
+      "/Ok": {
+        "now": 1797681600,
+        "id": "ffffffffffffffffffffffffffffffff"
+      }
+    }
+  },
+  {
+    "name": "uppercase_host_identity",
+    "entry": 11,
+    "input": {
+      "now": 1797681600,
+      "id": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    },
+    "error": "lowercase"
+  },
+  {
+    "name": "host_time_out_of_range",
+    "entry": 11,
+    "input": {
+      "now": 9007199254740992,
+      "id": "ffffffffffffffffffffffffffffffff"
+    },
+    "error": "timestamp"
+  },
+  {
+    "name": "operation_uses_host_time_id",
+    "entry": 12,
+    "input": {
+      "host": {
+        "now": 1797681600,
+        "id": "ffffffffffffffffffffffffffffffff"
+      },
+      "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "epoch": 1,
+      "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "seq": "1",
+      "tx_group_id": "dddddddddddddddddddddddddddddddd",
+      "entity": {
+        "entity_kind": "grammar",
+        "sync_id": "cccccccccccccccccccccccccccccccc",
+        "generation": "1",
+        "parent_op_id": null
+      },
+      "operation": {
+        "op_type": "grammar.upsert",
+        "payload": {
+          "title": "Temps",
+          "body": "Notes",
+          "created_at": "1797681599000",
+          "updated_at": "1797681600000"
+        }
+      }
+    },
+    "expected": {
+      "/Ok/op_id": "ffffffffffffffffffffffffffffffff",
+      "/Ok/created_at": "2026-12-19T12:00:00+00:00",
+      "/Ok/replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  {
+    "name": "verified_checkpoint",
+    "entry": 9,
+    "input": {
+      "manifest": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "commit_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "commit_type": "checkpoint",
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": "2026-12-19T12:00:00Z",
+        "parent_commit_ids": [],
+        "covered_frontier": {
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "2"
+        },
+        "objects": [
+          {
+            "role": "snapshot",
+            "path": "snapshots/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jsonl",
+            "sha256": "4fa413b6691ba2569620727afa4eab1abe26a1f1b8fee5150ee848a12aa61558",
+            "bytes": 1254,
+            "record_count": 6,
+            "start_seq": null,
+            "end_seq": null
+          }
+        ],
+        "superseded_by": null
+      },
+      "objects": [
+        "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"2\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+      ]
+    },
+    "expected": {
+      "/Ok/0/payload/checkpoint_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "/Ok/5/payload/setting/key": "review_auto_enroll"
+    }
+  },
+  {
+    "name": "checkpoint_dominates_larger_id",
+    "entry": 10,
+    "input": {
+      "candidates": [
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "2"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jsonl",
+                "sha256": "4fa413b6691ba2569620727afa4eab1abe26a1f1b8fee5150ee848a12aa61558",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"2\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        },
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "dddddddddddddddddddddddddddddddd",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "3"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/dddddddddddddddddddddddddddddddd.jsonl",
+                "sha256": "99fc2d817b4d5f4d9cbbb258561ec15025e84dbd83b0c1cc16e9428737f87815",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"dddddddddddddddddddddddddddddddd\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"3\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": "dddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "name": "checkpoint_concurrent_max_id",
+    "entry": 10,
+    "input": {
+      "candidates": [
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "2"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jsonl",
+                "sha256": "4fa413b6691ba2569620727afa4eab1abe26a1f1b8fee5150ee848a12aa61558",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"2\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        },
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "dddddddddddddddddddddddddddddddd",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "3"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/dddddddddddddddddddddddddddddddd.jsonl",
+                "sha256": "99fc2d817b4d5f4d9cbbb258561ec15025e84dbd83b0c1cc16e9428737f87815",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"dddddddddddddddddddddddddddddddd\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"3\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        },
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "ffffffffffffffffffffffffffffffff",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "cccccccccccccccccccccccccccccccc": "4"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/ffffffffffffffffffffffffffffffff.jsonl",
+                "sha256": "0323ee7ca0f303c743cb5a6f31bf872838f220d81c4d17ea114d044bb955f258",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"ffffffffffffffffffffffffffffffff\",\"covered_frontier\":{\"cccccccccccccccccccccccccccccccc\":\"4\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": "ffffffffffffffffffffffffffffffff"
+    }
+  },
+  {
+    "name": "checkpoint_order_independent",
+    "entry": 10,
+    "input": {
+      "candidates": [
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "ffffffffffffffffffffffffffffffff",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "cccccccccccccccccccccccccccccccc": "4"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/ffffffffffffffffffffffffffffffff.jsonl",
+                "sha256": "0323ee7ca0f303c743cb5a6f31bf872838f220d81c4d17ea114d044bb955f258",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"ffffffffffffffffffffffffffffffff\",\"covered_frontier\":{\"cccccccccccccccccccccccccccccccc\":\"4\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        },
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "dddddddddddddddddddddddddddddddd",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "3"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/dddddddddddddddddddddddddddddddd.jsonl",
+                "sha256": "99fc2d817b4d5f4d9cbbb258561ec15025e84dbd83b0c1cc16e9428737f87815",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"dddddddddddddddddddddddddddddddd\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"3\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        },
+        {
+          "manifest": {
+            "protocol_version": 1,
+            "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "epoch": 1,
+            "commit_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "commit_type": "checkpoint",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "created_at": "2026-12-19T12:00:00Z",
+            "parent_commit_ids": [],
+            "covered_frontier": {
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "2"
+            },
+            "objects": [
+              {
+                "role": "snapshot",
+                "path": "snapshots/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jsonl",
+                "sha256": "4fa413b6691ba2569620727afa4eab1abe26a1f1b8fee5150ee848a12aa61558",
+                "bytes": 1254,
+                "record_count": 6,
+                "start_seq": null,
+                "end_seq": null
+              }
+            ],
+            "superseded_by": null
+          },
+          "objects": [
+            "{\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"2\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": "ffffffffffffffffffffffffffffffff"
+    }
+  },
+  {
+    "name": "manifest_validation",
+    "entry": 4,
+    "input": {
+      "protocol_version": 1,
+      "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "epoch": 1,
+      "commit_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "commit_type": "checkpoint",
+      "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "created_at": "2026-12-19T12:00:00Z",
+      "parent_commit_ids": [],
+      "covered_frontier": {
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "2"
+      },
+      "objects": [
+        {
+          "role": "snapshot",
+          "path": "snapshots/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jsonl",
+          "sha256": "4fa413b6691ba2569620727afa4eab1abe26a1f1b8fee5150ee848a12aa61558",
+          "bytes": 1254,
+          "record_count": 6,
+          "start_seq": null,
+          "end_seq": null
+        }
+      ],
+      "superseded_by": null
+    },
+    "expected": {
+      "/Ok/commit_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+  },
+  {
+    "name": "checkpoint_corrupt_object",
+    "entry": 9,
+    "input": {
+      "manifest": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "commit_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "commit_type": "checkpoint",
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": "2026-12-19T12:00:00Z",
+        "parent_commit_ids": [],
+        "covered_frontier": {
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "2"
+        },
+        "objects": [
+          {
+            "role": "snapshot",
+            "path": "snapshots/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jsonl",
+            "sha256": "4fa413b6691ba2569620727afa4eab1abe26a1f1b8fee5150ee848a12aa61558",
+            "bytes": 1254,
+            "record_count": 6,
+            "start_seq": null,
+            "end_seq": null
+          }
+        ],
+        "superseded_by": null
+      },
+      "objects": [
+        "[\"record_type\":\"header\",\"payload\":{\"metadata\":{\"protocol_version\":1,\"dataset_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch\":1,\"encryption\":\"none\",\"created_at\":\"2026-12-19T12:00:00Z\",\"created_by_replica\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"checkpoint_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"covered_frontier\":{\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\":\"2\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"retention_percent\",\"value\":90},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_limit\",\"value\":20},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_limit\",\"value\":200},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"new_cards_ignore_review_limit\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n{\"record_type\":\"settings\",\"payload\":{\"setting\":{\"key\":\"review_auto_enroll\",\"value\":false},\"clock\":{\"hlc_ms\":\"100\",\"hlc_counter\":\"0\",\"replica_id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}}\n"
+      ]
+    },
+    "error": "SHA-256 mismatch"
+  },
+  {
+    "name": "segment_validation",
+    "entry": 5,
+    "input": "{\"protocol_version\": 1, \"dataset_id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"epoch\": 1, \"replica_id\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"seq\": \"1\", \"op_id\": \"first\", \"tx_group_id\": \"ffffffffffffffffffffffffffffffff\", \"entity\": {\"entity_kind\": \"grammar\", \"sync_id\": \"cccccccccccccccccccccccccccccccc\", \"generation\": \"1\", \"parent_op_id\": null}, \"created_at\": \"2026-12-19T12:00:00Z\", \"operation\": {\"op_type\": \"grammar.upsert\", \"payload\": {\"title\": \"Temps\", \"body\": \"One\", \"created_at\": \"1797681599000\", \"updated_at\": \"1797681600000\"}}}\n",
+    "expected": {
+      "/Ok/0/op_id": "first"
+    }
+  },
+  {
+    "name": "confirmed_history_preserves_original_rating_undo",
+    "entry": 6,
+    "input": {
+      "action": "history",
+      "records": [
+        {
+          "record_type": "rating",
+          "payload": {
+            "op_id": "rate",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "1",
+            "card_sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "parent_op_id": null,
+            "active": true,
+            "rating": {
+              "rating": "good",
+              "reviewed_at": "1797681600",
+              "timezone": "UTC",
+              "learning_day": "2026-12-19",
+              "quota": "review",
+              "before_state": {
+                "phase": "review",
+                "memory": {
+                  "stability": 3.25,
+                  "difficulty": 4.5
+                },
+                "last_review_at": "1797595200",
+                "due_at": "1797681600"
+              },
+              "result": {
+                "card": {
+                  "phase": "review",
+                  "memory": {
+                    "stability": 4,
+                    "difficulty": 4.5
+                  },
+                  "last_review_at": "1797681600",
+                  "due_at": "1797768000"
+                },
+                "elapsed_days": 1,
+                "step_seconds": null,
+                "interval_days": 1,
+                "model": {
+                  "version": "fsrs-rs/6.6.2+libm-0.2.16",
+                  "parameters": [
+                    0.212,
+                    1.2931,
+                    2.3065,
+                    8.2956,
+                    6.4133,
+                    0.8334,
+                    3.0194,
+                    0.001,
+                    1.8722,
+                    0.1666,
+                    0.796,
+                    1.4835,
+                    0.0614,
+                    0.2629,
+                    1.6483,
+                    0.6014,
+                    1.8729,
+                    0.5425,
+                    0.0912,
+                    0.0658,
+                    0.1542
+                  ]
+                },
+                "retention_percent": 90,
+                "timezone_database": "2026f"
+              }
+            }
+          }
+        },
+        {
+          "record_type": "undo",
+          "payload": {
+            "op_id": "undo",
+            "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "seq": "2",
+            "card_sync_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "parent_op_id": "rate",
+            "active": true,
+            "undo": {
+              "rating_op_id": "rate",
+              "restored_state": {
+                "phase": "review",
+                "memory": {
+                  "stability": 3.25,
+                  "difficulty": 4.5
+                },
+                "last_review_at": "1797595200",
+                "due_at": "1797681600"
+              },
+              "undone_at": "1797681601"
+            }
+          }
+        }
+      ]
+    },
+    "expected": {
+      "/Ok/inactive_ratings": [
+        "rate"
+      ],
+      "/Ok/ratings/0/undo_operation": "undo",
+      "/Ok/ratings/0/rating/rating/learning_day": "2026-12-19",
+      "/Ok/ratings/0/rating/rating/result/card/memory/stability": 4
+    }
+  },
+  {
+    "name": "effective_ratings_original_timezone_and_retained_usage",
+    "entry": 2,
+    "input": {
+      "day": "2026-12-19",
+      "now": 1797681600,
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 1,
+        "review_limit": 2,
+        "new_cards_ignore_review_limit": false
+      },
+      "ratings": [
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "quota": "new",
+          "before_state": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          },
+          "timezone": "UTC",
+          "active": true,
+          "undone": false
+        },
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "quota": "new",
+          "before_state": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          },
+          "timezone": "UTC",
+          "active": true,
+          "undone": false
+        },
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "quota": "new",
+          "before_state": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          },
+          "timezone": "UTC",
+          "active": true,
+          "undone": false
+        },
+        {
+          "learning_day": "2026-12-18",
+          "reviewed_at": 1797681600,
+          "quota": "new",
+          "before_state": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          },
+          "timezone": "Pacific/Honolulu",
+          "active": true,
+          "undone": false
+        },
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "quota": "new",
+          "before_state": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          },
+          "timezone": "UTC",
+          "active": false,
+          "undone": false
+        },
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681540,
+          "quota": "new",
+          "before_state": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          },
+          "timezone": "UTC",
+          "active": true,
+          "undone": true
+        }
+      ],
+      "usage": [
+        {
+          "learning_day": "2026-12-19",
+          "reviewed_at": 1797681600,
+          "new_cards": 0,
+          "review_cards": 2
+        }
+      ]
+    },
+    "expected": {
+      "/Ok": {
+        "new_cards": 3,
+        "review_cards": 2,
+        "remaining_new": 0,
+        "remaining_review": 0
+      }
+    }
+  },
+  {
+    "name": "rating_original_learning_day_mismatch",
+    "entry": 2,
+    "input": {
+      "day": "2026-12-19",
+      "now": 1797681600,
+      "settings": {
+        "retention_percent": 80,
+        "new_limit": 1,
+        "review_limit": 2,
+        "new_cards_ignore_review_limit": false
+      },
+      "ratings": [
+        {
+          "learning_day": "2026-12-18",
+          "reviewed_at": 1797681540,
+          "quota": "new",
+          "before_state": {
+            "phase": "new",
+            "memory": null,
+            "last_review_at": null,
+            "due_at": null
+          },
+          "timezone": "UTC",
+          "active": true,
+          "undone": false
+        }
+      ],
+      "usage": []
+    },
+    "error": "original rating learning day"
+  }
+]

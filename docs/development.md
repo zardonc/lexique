@@ -51,6 +51,8 @@ pnpm wasm:build
 node scripts/check-wasm.mjs
 pnpm scheduling:build     # 编译同一调度入口的原生 CLI 与 WASM，编译不计入执行预算
 pnpm test:scheduling      # 固定向量 + 4,096 个校准向量，实际执行并严格比较日期 / 阶段
+pnpm learning:build       # 单一共享学习／同步／快照 WASM 与原生 JSON CLI
+pnpm test:learning        # 独立预期夹具、逐字段原生／WASM 对照及临时缓冲释放
 pnpm desktop:build       # 默认 Cargo --locked；仅构建原生可执行文件，暂未开启安装包与签名
 pnpm desktop:portable    # Windows x64 release ZIP，免安装，解压后运行 Lexique.exe
 pnpm test:native:fixtures # Windows 原生批次目录准入；检查后不启动应用

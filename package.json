@@ -56,6 +56,8 @@
     "test:mdict": "node scripts/test-rust.mjs --mdict",
     "wasm:build": "cargo build --locked --release -p lexique-core --target wasm32-unknown-unknown",
     "scheduling:build": "cargo build --locked --release -p lexique-core --example schedule && pnpm wasm:build",
-    "test:scheduling": "node scripts/check-scheduling.mjs"
+    "test:scheduling": "node scripts/check-scheduling.mjs",
+    "learning:build": "cargo build --locked -p lexique-core --example learning && pnpm wasm:build",
+    "test:learning": "node scripts/check-learning.mjs"
   }
 }

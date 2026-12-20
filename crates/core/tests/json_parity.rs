@@ -1,0 +1,45 @@
+use serde_json::Value;
+
+#[test]
+fn public_json_matches_independent_learning_and_sync_fixtures() {
+    let fixtures: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/learning.json")).unwrap();
+    for fixture in fixtures {
+        let input = fixture["input"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| fixture["input"].to_string());
+        let output: Value = serde_json::from_slice(&lexique_core::json::execute_json(
+            fixture["entry"].as_u64().unwrap() as u32,
+            input.as_bytes(),
+        ))
+        .unwrap();
+        if let Some(expected) = fixture["expected"].as_object() {
+            for (pointer, value) in expected {
+                if value.is_number() && output.pointer(pointer).is_some_and(Value::is_number) {
+                    assert_eq!(
+                        output.pointer(pointer).and_then(Value::as_f64),
+                        value.as_f64(),
+                        "{} {pointer}",
+                        fixture["name"]
+                    );
+                    continue;
+                }
+                assert_eq!(
+                    output.pointer(pointer),
+                    Some(value),
+                    "{} {pointer}: {output}",
+                    fixture["name"]
+                );
+            }
+        } else {
+            assert!(
+                output["Err"]
+                    .as_str()
+                    .is_some_and(|error| error.contains(fixture["error"].as_str().unwrap())),
+                "{}: {output}",
+                fixture["name"]
+            );
+        }
+    }
+}

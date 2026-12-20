@@ -63,8 +63,10 @@ pub struct QueueCache {
     pub(crate) metrics: QueueCacheMetrics,
 }
 
-const CARD_COLUMNS: &str = "c.id,c.vocabulary_id,c.kind,p.revision,p.state";
-fn card_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(QueueCard, Option<i64>, Option<String>)> {
+const CARD_COLUMNS: &str = "c.id,c.vocabulary_id,c.kind,p.revision,p.state,EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id),EXISTS(SELECT 1 FROM sync_locked_cards l WHERE l.card_id=c.id)";
+fn card_row(
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<(QueueCard, Option<i64>, Option<String>, bool, bool)> {
     Ok((
         QueueCard {
             id: row.get(0)?,
@@ -73,6 +75,8 @@ fn card_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(QueueCard, Option<i64>
         },
         row.get(3)?,
         row.get(4)?,
+        row.get(5)?,
+        row.get(6)?,
     ))
 }
 
@@ -100,7 +104,6 @@ impl QueueCache {
         timezone: &str,
     ) -> Result<QueueCacheMetrics, StorageError> {
         let scope = crate::review_scope(connection)?;
-        let encoded_scope = serde_json::to_string(&scope)?;
         let revision = queue_revision(connection)?;
         let changes = if self.initialized {
             queue_changes_since(connection, self.revision)?
@@ -137,10 +140,12 @@ impl QueueCache {
                 .into(),
             );
             self.cards.clear();
-            let condition = crate::review::SCOPE_CONDITION;
-            let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND NOT EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id) ORDER BY c.id"))?;
-            for row in query.query_map([&encoded_scope], card_row)? {
-                let (card, revision, state) = row?;
+            let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id ORDER BY c.id"))?;
+            for row in query.query_map([], card_row)? {
+                let (card, revision, state, paused, locked) = row?;
+                if !crate::review::candidate_allowed(connection, &scope, &card, paused, locked)? {
+                    continue;
+                }
                 metrics.loaded_rows += 1;
                 metrics.parsed_progress += usize::from(state.is_some());
                 let progress = crate::review::decode_review_progress(revision, state)?;
@@ -190,13 +195,14 @@ impl QueueCache {
                     self.cards.remove(card);
                 }
                 let placeholders = vec!["?"; chunk.len()].join(",");
-                let condition = crate::review::SCOPE_CONDITION;
-                let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND c.id IN ({placeholders})"))?;
-                let parameters =
-                    std::iter::once(rusqlite::types::Value::Text(encoded_scope.clone()))
-                        .chain(chunk.iter().map(|id| rusqlite::types::Value::Integer(*id)));
+                let mut query=connection.prepare(&format!("SELECT {CARD_COLUMNS} FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id WHERE c.id IN ({placeholders})"))?;
+                let parameters = chunk.iter().map(|id| rusqlite::types::Value::Integer(*id));
                 for row in query.query_map(rusqlite::params_from_iter(parameters), card_row)? {
-                    let (card, revision, state) = row?;
+                    let (card, revision, state, paused, locked) = row?;
+                    if !crate::review::candidate_allowed(connection, &scope, &card, paused, locked)?
+                    {
+                        continue;
+                    }
                     metrics.loaded_rows += 1;
                     metrics.parsed_progress += usize::from(state.is_some());
                     let progress = crate::review::decode_review_progress(revision, state)?;

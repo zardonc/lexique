@@ -156,6 +156,15 @@ impl From<serde_json::Error> for StorageError {
     }
 }
 
+impl From<lexique_core::portable::LearningError> for StorageError {
+    fn from(error: lexique_core::portable::LearningError) -> Self {
+        match error {
+            lexique_core::portable::LearningError::Invalid(message) => Self::Invalid(message),
+            lexique_core::portable::LearningError::Json(error) => Self::Json(error),
+        }
+    }
+}
+
 impl From<rusqlite::Error> for StorageError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Database(error)
