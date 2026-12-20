@@ -4,7 +4,7 @@
 
 `lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
 
-## 独立 WebRuntimeAdapter 与 IndexedDB（#280）
+## 独立 WebRuntimeAdapter 与 IndexedDB（#280、#281）
 
 `apps/desktop/src/web/` 使用真实 `WebRuntimeAdapter`、浏览器 IndexedDB 和无宿主导入的
 共享 WASM，复用已有 JSON ABI bridge、笔记／分类组件和三语三主题样式。独立 Vite 入口
@@ -25,7 +25,22 @@ BroadcastChannel 只广播已提交变化；另一标签页重载列表，脏编
 
 存储接口依据 [IndexedDB 标准](https://w3c.github.io/IndexedDB/)；事务完成、自动关闭及升级设计
 参考 ISC 许可的 [jakearchibald/idb](https://github.com/jakearchibald/idb)。未复制项目代码或引入依赖。
-命令见[开发说明](development.md#独立-web-学习端280)，实测范围见[验证记录](verification.md)。
+命令见[开发说明](development.md#独立-web-学习端280281)，实测范围见[验证记录](verification.md)。
+
+语法记录与生词共享记录水位，但标题不是身份；`metadata[grammar-exchange:<id>]` 保存稳定交换身份，
+问答内容与笔记独立保存，卡片身份保存在 `cards` 与 `sync_identities`。识义／语法评分调用 WASM
+入口 1；额度历史分批调用入口 2，入口 13 输出资格、候选排序键与有界窗口，宿主只整合返回事实。
+评分事务再次读取卡片修订，竞争标签只接受一份；拒绝返回 `RatingRejected(conflict)` 并通知队列刷新。
+
+`ratings` 持久保存原始请求、评分前状态、完整结果、学习日、额度、有效标记、单调评分顺序及
+对应 outbox 操作。最新评分撤销检查当前进度修订与冲突锁，恢复 before-state 并持久写入
+`card.undo`；刷新不丢撤销资格，失效请求不覆盖更新后的进度。删除语法卡将评分保留至
+`metadata[history:<operation>]`，额度迁入 `retained_usage`，保留协议 wire usage 与删除墓碑，
+同时记录已删除保存操作。后续快照／同步宿主须维持原始有效历史和 retained usage 的归属。
+
+五项全局调度设置逐字段调用共享 Rust HLC，`sync_settings_clock`、偏好值及
+`settings.set_scheduling` 原子提交。用户暂停是持久业务操作；默认听力延后和本次跳过只作为
+队列请求事实，不写暂停状态。快照交换和浏览器语音仍分别由 #282、#283 接入。
 
 ## 桌面 OneDrive 同步与持久续传（#288、#289）
 

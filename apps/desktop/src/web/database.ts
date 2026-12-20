@@ -6,6 +6,7 @@ export const STORES = ['metadata', 'vocabulary', 'grammar', 'categories', 'membe
 export type StoreName = typeof STORES[number];
 export interface Write { readonly store: StoreName; readonly value?: unknown; readonly remove?: IDBValidKey }
 export class StalePreparation extends Error {}
+export class CardRevisionConflict extends Error {}
 
 export function openDatabase(onStatus: (message: string) => void): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -43,7 +44,8 @@ export function readStores(db: IDBDatabase, names: readonly StoreName[]): Promis
 }
 
 /** All preparation precedes this transaction; only completion confirms a write. */
-export function commitWrites(db: IDBDatabase, revision: number, writes: readonly Write[]): Promise<void> {
+export function commitWrites(db: IDBDatabase, expected: number | { readonly revision: number; readonly card: { readonly id: number; readonly revision: number } }, writes: readonly Write[]): Promise<void> {
+  const revision = typeof expected === 'number' ? expected : expected.revision, card = typeof expected === 'number' ? undefined : expected.card;
   return new Promise((resolve, reject) => {
     const tx = db.transaction([...STORES], 'readwrite', { durability: 'strict' });
     let failure: unknown;
@@ -54,9 +56,20 @@ export function commitWrites(db: IDBDatabase, revision: number, writes: readonly
     check.onsuccess = () => {
       try {
         if ((check.result?.revision ?? 0) !== revision) throw new StalePreparation('Learning data changed during preparation');
-        for (const write of writes) {
-          const store = tx.objectStore(write.store);
-          if (write.remove !== undefined) store.delete(write.remove); else store.put(write.value);
+        const apply = () => {
+          for (const write of writes) {
+            const store = tx.objectStore(write.store);
+            if (write.remove !== undefined) store.delete(write.remove); else store.put(write.value);
+          }
+        };
+        if (!card) apply();
+        else {
+          const current = tx.objectStore('cards').get(card.id);
+          current.onsuccess = () => {
+            if (!current.result || current.result.revision !== card.revision) {
+              failure = new CardRevisionConflict('Review card changed before commit'); tx.abort();
+            } else { try { apply(); } catch (cause) { failure = cause; tx.abort(); } }
+          };
         }
       } catch (cause) { failure = cause; tx.abort(); }
     };

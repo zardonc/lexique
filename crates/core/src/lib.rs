@@ -3,6 +3,7 @@ pub const DATABASE_SCHEMA_VERSION: u32 = 25;
 pub mod dictionary;
 pub mod json;
 pub mod learning;
+mod learning_host;
 pub mod portable;
 pub mod scheduling;
 

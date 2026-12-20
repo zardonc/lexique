@@ -5,7 +5,7 @@ import type { Locale } from './content';
 import type { SpeechAudio } from './platform/speech';
 import type { NotebookText } from './notebook-content';
 import type { QueueView, RuntimeAdapter } from './platform/runtime';
-import { UndoRejected } from './platform/runtime';
+import { UndoRejected } from './platform/review-data';
 import { errorMessage } from './platform/vocabulary';
 import { QueueReviewCard } from './review-cards';
 import { pendingReviewRevision, pendingUndoKey, readPendingUndo, removePendingReview } from './pending-review-requests';

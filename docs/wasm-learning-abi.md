@@ -22,10 +22,13 @@ Build with `pnpm learning:build` and run the native and actual WebAssembly fixtu
 | 10 | `{candidates: [{manifest, objects}]}` for verified checkpoint selection | 64 MiB | 64 MiB |
 | 11 | `{now, id}` for host context validation | 16 KiB | 64 KiB |
 | 12 | Host context and operation facts for oplog construction | 1 MiB | 2 MiB |
+| 13 | Tagged bounded learning-host plan: `context`, `clock`, `eligibility`, `candidates`, `window` | 16 KiB | 64 KiB |
 
 Entry 6 actions are `conflict`, `headword_conflict`, `clock`, `delete`, `plan` and `history`. Checkpoint objects are JSONL strings; the aggregate request limit applies after JSON escaping. Checkpoints are verified against the manifest before selection. Entry 12 uses the supplied host ID and Unix time, validates the operation, and supplies its protocol header and creation timestamp.
 
 The host creates random 128-bit identities and supplies time. Generated IDs, dataset IDs, replica IDs, commit IDs and transaction-group IDs use 32 lowercase hexadecimal characters. Existing portable grammar exchange identities and historical operation names retain their established protocol contracts. Scheduling-clock inputs use milliseconds; learning timestamps and host `now` use Unix seconds. Pure computation reads no system clock or randomness.
+
+Entry 13 supports large stored collections without passing an entire history or queue through a 16 KiB request. The Web host batches rating and retained-usage facts through entry 2, carrying forward the Rust-produced totals as aggregate usage. It batches candidate facts through entry 13, sorts opaque rank keys returned by Rust, and supplies global class counts and usage to `window`. Rust owns classification, quota admission, balancing, empty-queue reasons and window positions; the host only selects the returned records. Windows contain at most four cards, and each candidate class supports up to 1,000,000 entries. Native selection and bounded windows share the same admission and position functions.
 
 ## Buffer lifecycle
 

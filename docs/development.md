@@ -14,7 +14,7 @@ pnpm desktop             # Tauri 原生窗口，初始化本地 SQLite
 
 浏览器预览不会模拟 SQLite 成功，也不保存学习数据。Windows 使用便携目录：数据库位于 `.exe` 同级的 `Lexique-data/data/lexique.sqlite3`，WebView 缓存与临时文件分别位于 `Lexique-data/webview/` 和 `Lexique-data/temp/`，配置、缓存和日志也统一位于 `Lexique-data/`。路径基于可执行文件，与启动工作目录无关；目录不可写则启动失败，不回退到 AppData。既有 AppData 数据不会自动迁移或删除。macOS 暂沿用系统应用数据目录 `io.github.zardonc.lexique`。
 
-## 独立 Web 学习端（#280）
+## 独立 Web 学习端（#280、#281）
 
 ```sh
 pnpm web:build           # 锁定构建共享 WASM，产物 apps/desktop/dist-web/
@@ -24,7 +24,9 @@ pnpm test:web            # 真实 Chromium、IndexedDB 与 WASM 的持久化及�
 
 首次开发前运行 `pnpm web:build`。生产静态入口为 `dist-web/index.html`，连同 `assets/`
 及 `notices/` 部署在同一来源；服务端需以 `application/wasm` 提供 WASM。使用 HTTPS 或本机回环来源。
-独立入口复用三语、三主题笔记／分类界面，支持手工生词、例句、共享分类及同词识义／听力双卡身份。
+独立入口复用三语、三主题笔记／分类／复习界面，支持手工生词、例句、共享分类、独立语法笔记和问答卡。
+语法标题允许重名和修改，交换身份与卡片身份保持；笔记与问答草稿分别保存。识义及语法卡实际调用
+共享 WASM FSRS，支持分类范围、暂停／恢复、每日额度与未来生词自动加卡；听力卡身份与进度保留。
 `pnpm dev` 的桌面浏览器预览仍不保存学习数据。
 
 学习数据保存在当前来源的 IndexedDB `lexique_learning_v1`（版本 1）。保存、分类与建卡仅在
@@ -36,7 +38,11 @@ pnpm test:web            # 真实 Chromium、IndexedDB 与 WASM 的持久化及�
 共享 WASM 执行学习内容准入与协议 v1 操作构造，快照保持 v6；手工记录使用
 `reference: null`、`digest: []`，不虚构词典或导入来源。现有协议单行及操作构造输入上限为
 1 MiB，超限内容失败并保留草稿；记录数量不占用排程入口的 16 KiB 输入预算。
-语法、评分／撤销、快照交换、云同步与浏览器语音由后续切片提供。听力暂不可播放仅影响本次
+评分与评分前状态、完整请求／结果、原始时间／时区／学习日、额度类型及 outbox 原子持久化。
+最新有效评分的一级撤销跨刷新和强制浏览器进程关闭恢复；删除、外部进度修订或冲突锁定使撤销失效。
+删除保留已消耗额度。五项全局调度偏好与字段级 HLC、`settings.set_scheduling` 在同一 strict 事务提交。
+历史与候选按有界请求传给 Rust，超额历史保持，宿主不实现另一份排程规则。
+快照交换（#282）、云同步与浏览器语音（#283）由后续切片提供。听力暂不可播放仅影响本次
 运行时能力，不改变已保存卡片的进度或暂停状态。桌面词典、OCR、原生权限与适配器不进入此产物。
 
 ## 仓库结构

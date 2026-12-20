@@ -5,7 +5,7 @@ import { admit, identityFor, makeIdentity, readState, WriteGroup } from './state
 import type { Identity, State, Membership, StoredCard, WebContext } from './state';
 import type { LearningCore } from './wasm';
 
-const canonicalJson = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)
+export const canonicalJson = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 export const searchKey = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -36,16 +36,17 @@ function recordContent(record: VocabularyRecord) {
     import_source: record.import_source ?? null, example_source: record.example_source ?? null };
 }
 
-function memberships(state: State, record: VocabularyRecord, target: { readonly group: WriteGroup; readonly identity: Identity }) {
+export function memberships(state: State, record: { readonly id: number; readonly category_ids?: readonly number[] }, target: { readonly group: WriteGroup; readonly identity: Identity }) {
   const { group, identity } = target;
+  const kind = identity.entity.entity_kind === 'grammar' ? 'grammar' : 'vocabulary';
   for (const category of state.categories) {
     const was = state.memberships.some((edge) => edge.record_id === record.id && edge.category_id === category.id);
     const present = record.category_ids?.includes(category.id) ?? false;
     if (was === present) continue;
-    const edge: Membership = { key: `vocabulary:${record.id}:${category.id}`, record_kind: 'vocabulary', record_id: record.id, category_id: category.id };
+    const edge: Membership = { key: `${kind}:${record.id}:${category.id}`, record_kind: kind, record_id: record.id, category_id: category.id };
     group.writes.push(present ? { store: 'memberships', value: edge } : { store: 'memberships', remove: edge.key });
     group.append(identityFor(state, 'category', category.id), { op_type: 'category.set_membership', payload: {
-      record_kind: 'vocabulary', record_sync_id: identity.entity.sync_id, category_sync_id: identityFor(state, 'category', category.id).entity.sync_id, present } });
+      record_kind: kind, record_sync_id: identity.entity.sync_id, category_sync_id: identityFor(state, 'category', category.id).entity.sync_id, present } });
   }
 }
 
@@ -67,9 +68,12 @@ function prepareSave(state: State, request: SaveRequest, core: LearningCore) {
   const group = new WriteGroup(state, core);
   group.append(identity, { op_type: 'vocab.upsert', payload: recordContent(record) });
   memberships(state, record, { group, identity });
+  const enrolled = state.autoEnroll ? ensureCards(state, record, { parent: identity, group }) : null;
+  if (enrolled) admit(core, { records: [record], categories, cards: enrolled.cards, identities: [identity,
+    ...categories.map((category) => identityFor(state, 'category', category.id)), ...enrolled.identities] });
   const result = saveResultSchema.parse({ outcome: current ? 'updated' : 'created', record });
   group.writes.push({ store: 'vocabulary', value: record }, { store: 'metadata', value: { key: `save:${request.operation}`, request, result } });
-  return { result, writes: group.finish({ ...state.local, records: Math.max(state.local.records, record.id) }) };
+  return { result, writes: group.finish({ ...state.local, records: Math.max(state.local.records, record.id), cards: enrolled?.watermark ?? state.local.cards }) };
 }
 
 export async function saveVocabulary({ db, core, changed }: WebContext, input: SaveRequest) {
@@ -103,10 +107,8 @@ export async function listVocabulary(db: IDBDatabase, query: string, sort: Vocab
     : sort.startsWith('created') ? a.created_at - b.created_at : a.updated_at - b.updated_at) || a.id - b.id);
 }
 
-function prepareCards(state: State, id: number, core: LearningCore) {
-  const record = state.records.find((row) => row.id === id);
-  if (!record) throw new Error('Vocabulary record is missing');
-  const existing = state.cards.filter((card) => card.vocabulary_id === id), group = new WriteGroup(state, core);
+function ensureCards(state: State, record: VocabularyRecord, { parent, group }: { readonly parent: Identity; readonly group: WriteGroup }) {
+  const id = record.id, existing = state.cards.filter((card) => card.vocabulary_id === id);
   let watermark = state.local.cards;
   const cards = [...existing], identities: Identity[] = [];
   for (const kind of ['recognition', 'listening'] as const) {
@@ -114,11 +116,18 @@ function prepareCards(state: State, id: number, core: LearningCore) {
     const card: StoredCard = { id: ++watermark, vocabulary_id: id, kind, revision: 0,
       card: { phase: 'new', memory: null, last_review_at: null, due_at: null } };
     const identity = makeIdentity('card', card.id);
-    group.append(identity, { op_type: 'card.ensure', payload: { record_kind: 'vocabulary', record_sync_id: identityFor(state, 'vocabulary', id).entity.sync_id, card_kind: kind } });
+    group.append(identity, { op_type: 'card.ensure', payload: { record_kind: 'vocabulary', record_sync_id: parent.entity.sync_id, card_kind: kind } });
     group.writes.push({ store: 'cards', value: card }); cards.push(card); identities.push(identity);
   }
+  return { cards, identities: [...existing.map((card) => identityFor(state, 'card', card.id)), ...identities], watermark };
+}
+function prepareCards(state: State, id: number, core: LearningCore) {
+  const record = state.records.find((row) => row.id === id);
+  if (!record) throw new Error('Vocabulary record is missing');
+  const group = new WriteGroup(state, core), enrolled = ensureCards(state, record, { parent: identityFor(state, 'vocabulary', id), group });
+  const { cards, watermark, identities } = enrolled;
   const categories = state.categories.filter((category) => record.category_ids?.includes(category.id));
-  admit(core, { records: [record], categories, cards: cards.filter((c) => !existing.some((old) => old.id === c.id)), identities: [identityFor(state, 'vocabulary', id),
+  admit(core, { records: [record], categories, cards, identities: [identityFor(state, 'vocabulary', id),
     ...categories.map((c) => identityFor(state, 'category', c.id)), ...identities] });
   return { cards, writes: group.finish({ ...state.local, cards: watermark }), created: watermark !== state.local.cards };
 }

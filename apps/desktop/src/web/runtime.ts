@@ -2,12 +2,18 @@ import type { RuntimeAdapter } from '../platform/runtime';
 import { interfacePreferencesSchema } from '../platform/interface';
 import type { InterfacePreferences } from '../platform/interface';
 import type { SaveRequest, VocabularySort } from '../platform/vocabulary';
-import type { CategoryBulkRequest } from '../platform/notes';
+import type { CategoryBulkRequest, GrammarSaveRequest, GrammarCardRequest } from '../platform/notes';
 import { openDatabase, readStores, commitWrites, StalePreparation } from './database';
 import { LearningCore } from './wasm';
 import { readState } from './state';
 import { saveVocabulary, listVocabulary, addReview } from './vocabulary';
 import { saveCategory, deleteCategory, bulkClassify } from './categories';
+import { saveGrammar, listGrammar, deleteGrammar } from './grammar';
+import { availability, rate, queue, undoTarget, undo } from './learning';
+import { settings, autoEnroll, pause, scope } from './settings';
+import type { RateRequest, ReviewSettings } from '../platform/runtime';
+import type { ReviewScope } from '../platform/review-scope';
+import { RatingRejected } from '../platform/review-data';
 
 export class WebRuntimeAdapter {
   readonly adapter: RuntimeAdapter;
@@ -29,6 +35,12 @@ export class WebRuntimeAdapter {
       const { db } = await this.ready; return (await readState(db)).records.find((r) => r.headword === headword.normalize('NFC')) ?? null;
     }, listVocabulary: async (query: string, sort: VocabularySort) => listVocabulary((await this.ready).db, query, sort),
     saveVocabulary: async (input: SaveRequest) => saveVocabulary(await this.context(), input),
+    saveGrammar: async (input: GrammarSaveRequest) => saveGrammar(await this.context(), input),
+    saveGrammarCard: async (input: GrammarCardRequest) => saveGrammar(await this.context(), input),
+    listGrammar: async (query: string, sort: VocabularySort) => listGrammar((await this.ready).db, query, sort),
+    getGrammar: async (id: number) => (await readState((await this.ready).db)).grammar.find((row) => row.id === id) ?? null,
+    deleteGrammar: async (id: number, revision: number) => deleteGrammar(await this.context(), id, revision),
+    grammarSort: (sort?: VocabularySort) => this.preference('grammar_sort', sort, 'updated-desc' as VocabularySort),
     vocabularySort: (sort?: VocabularySort) => this.preference('vocabulary_sort', sort, 'updated-desc' as VocabularySort),
     interfacePreferences: (input?: InterfacePreferences) => this.preference('interface', input && interfacePreferencesSchema.parse(input), { locale: 'zh', theme: 'neo_ink' } as InterfacePreferences),
     learningCategories: async () => (await readState((await this.ready).db)).categories,
@@ -38,6 +50,22 @@ export class WebRuntimeAdapter {
     bulkClassify: async (request: CategoryBulkRequest) => bulkClassify(await this.context(), request),
     addReview: async (id: number) => addReview(await this.context(), id),
     reviewCards: async (id: number) => (await readState((await this.ready).db)).cards.filter((c) => c.vocabulary_id === id).map(({ id, kind }) => ({ id, kind })),
+    reviewSettings: async (input?: ReviewSettings) => settings(await this.context(), input),
+    reviewAutoEnroll: async (enabled?: boolean) => autoEnroll(await this.context(), enabled),
+    reviewPause: async (id: number, paused?: boolean) => pause(await this.context(), id, paused),
+    reviewScope: async (input?: ReviewScope) => scope(await this.context(), input),
+    reviewQueue: async (skipped?: readonly number[]) => queue(await this.context(), skipped),
+    reviewProgress: async (id: number) => {
+      const card = (await readState((await this.ready).db)).cards.find((row) => row.id === id);
+      if (!card) throw new Error('Review card not found'); return { revision: card.revision, card: card.card };
+    },
+    reviewAvailability: async (id: number) => availability(await this.context(), id),
+    rateReview: async (request: RateRequest) => {
+      try { return await rate(await this.context(), request); }
+      catch (cause) { if (cause instanceof RatingRejected && cause.code === 'conflict') this.notify(); throw cause; }
+    },
+    undoTarget: async () => undoTarget(await readState((await this.ready).db)),
+    undoReview: async (operation: string, ratingOperation: string) => undo(await this.context(), operation, ratingOperation),
     onReviewChanged: async (callback: () => void) => { this.listeners.add(callback); return () => { this.listeners.delete(callback); }; },
     lookupFrequency: async () => null, lookupCefr: async () => null, cachedSpeech: async () => null,
     cefrLookup: async () => null,

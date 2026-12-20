@@ -2,8 +2,11 @@ use serde_json::Value;
 
 #[test]
 fn public_json_matches_independent_learning_and_sync_fixtures() {
-    let fixtures: Vec<Value> =
+    let mut fixtures: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/learning.json")).unwrap();
+    fixtures.extend(
+        serde_json::from_str::<Vec<Value>>(include_str!("fixtures/learning-host.json")).unwrap(),
+    );
     for fixture in fixtures {
         let input = fixture["input"]
             .as_str()

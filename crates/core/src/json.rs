@@ -6,7 +6,7 @@ use serde_json::Value;
 
 pub fn input_limit(entry: u32) -> Option<usize> {
     match entry {
-        1..=3 | 11 => Some(16 * 1024),
+        1..=3 | 11 | 13 => Some(16 * 1024),
         4 | 12 => Some(1024 * 1024),
         5 | 6 => Some(16 * 1024 * 1024),
         7..=10 => Some(64 * 1024 * 1024),
@@ -15,7 +15,7 @@ pub fn input_limit(entry: u32) -> Option<usize> {
 }
 pub fn output_limit(entry: u32) -> Option<usize> {
     match entry {
-        1 | 11 => Some(64 * 1024),
+        1 | 11 | 13 => Some(64 * 1024),
         2 | 3 => Some(1024 * 1024),
         4 | 12 => Some(2 * 1024 * 1024),
         5 | 6 => Some(32 * 1024 * 1024),
@@ -78,6 +78,9 @@ pub fn execute_json(entry: u32, input: &[u8]) -> Vec<u8> {
             Ok(host)
         })),
         12 => encode(parse::<OperationRequest>(input).and_then(OperationRequest::build)),
+        13 => encode(
+            parse::<crate::learning_host::Request>(input).and_then(crate::learning_host::execute),
+        ),
         _ => unreachable!(),
     };
     if output.len() > output_limit(entry).unwrap() {

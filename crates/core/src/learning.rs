@@ -299,35 +299,83 @@ pub fn select_candidates<'a>(
     old.sort_unstable();
     interday.sort_unstable();
     intraday.sort_unstable();
-    let total = new.len() + old.len() + interday.len() + intraday.len();
-    interday.truncate(remaining_review);
-    old.truncate(remaining_review.saturating_sub(interday.len()));
-    new.truncate(if settings.new_cards_ignore_review_limit {
-        remaining_new
-    } else {
-        remaining_new.min(remaining_review.saturating_sub(interday.len() + old.len()))
-    });
-    let quota_blocked = new.len() + old.len() + interday.len() + intraday.len() < total;
+    let counts = admitted_counts(
+        [new.len(), old.len(), interday.len(), intraday.len()],
+        settings,
+        remaining_new,
+        remaining_review,
+    );
+    let quota_blocked =
+        counts.iter().sum::<usize>() < new.len() + old.len() + interday.len() + intraday.len();
     let old: Vec<_> = old.into_iter().map(|(_, _, id)| id).collect();
-    let mut order = Vec::new();
-    let (mut ni, mut oi) = (0, 0);
-    while ni < new.len() || oi < old.len() {
-        if ni < new.len()
-            && (oi == old.len() || (2 * ni + 1) * old.len() <= (2 * oi + 1) * new.len())
-        {
-            order.push(new[ni]);
-            ni += 1;
-        } else {
-            order.push(old[oi]);
-            oi += 1;
-        }
-    }
-    order.extend(interday);
-    order.extend(intraday);
+    let groups = [new, old, interday, intraday];
+    let order = selection_positions(counts, 0, usize::MAX)
+        .into_iter()
+        .map(|(group, index)| groups[group][index])
+        .collect();
     Ok(Selection {
         order,
         quota_blocked,
     })
+}
+
+pub(crate) fn admitted_counts(
+    counts: [usize; 4],
+    settings: &ReviewSettings,
+    new: usize,
+    review: usize,
+) -> [usize; 4] {
+    let interday = counts[2].min(review);
+    let old = counts[1].min(review.saturating_sub(interday));
+    let new = counts[0].min(if settings.new_cards_ignore_review_limit {
+        new
+    } else {
+        new.min(review.saturating_sub(interday + old))
+    });
+    [new, old, interday, counts[3]]
+}
+
+pub(crate) fn selection_positions(
+    counts: [usize; 4],
+    offset: usize,
+    limit: usize,
+) -> Vec<(usize, usize)> {
+    let (mut ni, mut oi, mut position) = (0, 0, 0);
+    let mut result = Vec::new();
+    while ni < counts[0] || oi < counts[1] {
+        let item = if ni < counts[0]
+            && (oi == counts[1]
+                || (2 * ni + 1) as u128 * counts[1] as u128
+                    <= (2 * oi + 1) as u128 * counts[0] as u128)
+        {
+            let item = (0, ni);
+            ni += 1;
+            item
+        } else {
+            let item = (1, oi);
+            oi += 1;
+            item
+        };
+        if position >= offset {
+            result.push(item);
+            if result.len() == limit {
+                return result;
+            }
+        }
+        position += 1;
+    }
+    for (group, count) in counts.iter().enumerate().skip(2) {
+        for index in 0..*count {
+            if position >= offset {
+                result.push((group, index));
+                if result.len() == limit {
+                    return result;
+                }
+            }
+            position += 1;
+        }
+    }
+    result
 }
 
 #[derive(Deserialize)]

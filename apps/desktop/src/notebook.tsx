@@ -117,7 +117,6 @@ function RecordContent({ record, frequency, text, cefr }: {
 }
 
 function NotesTabs({ kind, onChange, text }: { readonly kind: NoteKind; readonly onChange: (value: NoteKind) => void; readonly text: NotebookText }) {
-  if (import.meta.env.MODE === 'web') return null;
   return <div className="notes-tabs" role="tablist" aria-label={text.notesText.tabs}>
     <span className="notes-tab-indicator" aria-hidden="true" style={{ transform: `translateX(${kind === 'grammar' ? 100 : 0}%)` }} />
     {(['vocabulary', 'grammar'] as const).map((value) => <Button variant="ghost" key={value} id={`notes-tab-${value}`} type="button"

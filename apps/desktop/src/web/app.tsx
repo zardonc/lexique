@@ -4,6 +4,10 @@ import { messages } from '../content';
 import { NotebookPanel } from '../notebook';
 import { VocabularyEditor } from '../vocabulary-view';
 import { useNotebook } from '../use-notebook';
+import { useGrammarNotebook } from '../use-grammar-notebook';
+import { GrammarEditor } from '../grammar-editor';
+import { ReviewQueuePanel } from '../review-queue';
+import { ReviewSettingsPanel } from '../review-settings';
 import { useLearningCategories } from '../learning-categories';
 import { useInterfacePreferences } from '../use-interface-preferences';
 import { ToastProvider } from '../components/ui/toast';
@@ -16,11 +20,11 @@ import type { WebRuntimeAdapter } from './runtime';
 
 const labels = {
   zh: { headword: '词头', create: '新建生词', storage: '浏览器存储', pending: '待同步操作',
-    listening: '语音仅桌面端可用（已保留进度）', settings: '设置', notes: '笔记' },
+    listening: '语音仅桌面端可用（已保留进度）', settings: '设置', notes: '笔记', review: '复习' },
   en: { headword: 'Headword', create: 'Create vocabulary', storage: 'Browser storage', pending: 'Pending operations',
-    listening: 'Audio is available on desktop only (progress retained)', settings: 'Settings', notes: 'Notes' },
+    listening: 'Audio is available on desktop only (progress retained)', settings: 'Settings', notes: 'Notes', review: 'Review' },
   fr: { headword: 'Mot', create: 'Créer un mot', storage: 'Stockage du navigateur', pending: 'Opérations en attente',
-    listening: 'Audio disponible sur ordinateur (progression conservée)', settings: 'Paramètres', notes: 'Notes' },
+    listening: 'Audio disponible sur ordinateur (progression conservée)', settings: 'Paramètres', notes: 'Notes', review: 'Révisions' },
 };
 
 function WebCards({ runtime, notebook, text, listening, version }: { readonly runtime: RuntimeAdapter; readonly notebook: Notebook;
@@ -44,7 +48,7 @@ function WebCards({ runtime, notebook, text, listening, version }: { readonly ru
       <span className="sr-only"> {card.kind}</span></p>)}{error && <p role="alert">{error}</p>}</section>;
 }
 
-function LeaveEditor({ notebook, text, pending, finish }: { readonly notebook: Notebook; readonly text: NotebookText;
+function LeaveEditor({ notebook, text, pending, finish }: { readonly notebook: Pick<Notebook, 'busy' | 'save' | 'clear' | 'error'>; readonly text: NotebookText;
   readonly pending: (() => void) | null; readonly finish: (run: boolean) => void }) {
   return <Dialog open={pending !== null} onOpenChange={(open) => { if (!open) finish(false); }}><DialogContent>
     <DialogTitle>{text.unsaved}</DialogTitle><p>{text.discardWarning}</p><div className="actions">
@@ -56,7 +60,8 @@ function LeaveEditor({ notebook, text, pending, finish }: { readonly notebook: N
 }
 
 function LearningPage({ host, version, locale }: { readonly host: WebRuntimeAdapter; readonly version: number; readonly locale: keyof typeof labels }) {
-  const runtime = host.adapter, notebook = useNotebook(runtime), categories = useLearningCategories(runtime, version + notebook.version);
+  const runtime = host.adapter, notebook = useNotebook(runtime), grammar = useGrammarNotebook(runtime);
+  const categories = useLearningCategories(runtime, version + notebook.version + grammar.version);
   const [headword, setHeadword] = useState(''), [pending, setPending] = useState<(() => void) | null>(null);
   const [mutationVersion, setMutationVersion] = useState(0), text = notebookMessages[locale], label = labels[locale];
   useEffect(() => {
@@ -65,25 +70,30 @@ function LearningPage({ host, version, locale }: { readonly host: WebRuntimeAdap
     if (notebook.dirty) notebook.editCategories(editor.category_ids.filter((id) => known.some((category) => category.id === id)));
     else void notebook.refresh();
   }, [categories.categories, notebook.editor]);
-  function prepare(action: () => void) { if (notebook.dirty) setPending(() => action); else action(); }
+  const dirty = notebook.dirty || grammar.dirty;
+  function prepare(action: () => void) { if (dirty) setPending(() => action); else action(); }
   function finish(run: boolean) { const action = pending; setPending(null); if (run) action?.(); }
   return <><div className="notebook-workspace" data-detail={Boolean(notebook.editor)}><div className="learning-list-pane">
-    <form onSubmit={(event) => { event.preventDefault(); prepare(() => notebook.createManual(headword)); }}>
+    <form onSubmit={(event) => { event.preventDefault(); prepare(() => { grammar.clear(); notebook.createManual(headword); }); }}>
       <label>{label.headword}<input value={headword} onChange={(event) => setHeadword(event.target.value)} /></label>
       <Button disabled={!headword.trim()} type="submit">{label.create}</Button></form>
-    <NotebookPanel runtime={runtime} version={version + notebook.version + mutationVersion} text={text} categories={categories}
-      active={notebook.editor?.record ?? null} dirty={notebook.dirty} onOpen={(record) => { if ('headword' in record) prepare(() => notebook.open(record)); }}
+    <Button onClick={() => prepare(() => { notebook.clear(); grammar.create(); })}>{text.notesText.create}</Button>
+    <NotebookPanel runtime={runtime} version={version + notebook.version + grammar.version + mutationVersion} text={text} categories={categories}
+      active={notebook.editor?.record ?? grammar.editor?.record ?? null} dirty={dirty} onOpen={(record) => { prepare(() => {
+        if ('headword' in record) { grammar.clear(); notebook.open(record); } else { notebook.clear(); grammar.open(record); }
+      }); }}
       onMutation={(action) => { prepare(() => { void action().then((saved) => { if (saved) setMutationVersion((v) => v + 1); }); }); }}
-      onScopeChange={prepare} onCreateGrammar={() => {}} />
+      onScopeChange={prepare} onCreateGrammar={() => prepare(() => { notebook.clear(); grammar.create(); })} />
     </div><div className="notebook-detail"><VocabularyEditor notebook={notebook} runtime={runtime} text={text} categories={categories}
       viewExisting={() => { if (notebook.existing) notebook.open(notebook.existing); }} onReviewChanged={() => setMutationVersion((v) => v + 1)} />
+      <GrammarEditor notebook={grammar} runtime={runtime} text={text} categories={categories} onChanged={() => setMutationVersion((v) => v + 1)} />
       <WebCards runtime={runtime} notebook={notebook} text={text} listening={label.listening} version={version} /></div></div>
-      <LeaveEditor notebook={notebook} text={text} pending={pending} finish={finish} /></>;
+      <LeaveEditor notebook={grammar.editor ? grammar : notebook} text={text} pending={pending} finish={finish} /></>;
 }
 
 export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdapter; readonly databaseStatus: string }) {
   const preferences = useInterfacePreferences(host.adapter), { locale, theme } = preferences.value;
-  const [version, setVersion] = useState(0), [storage, setStorage] = useState(''), [pending, setPending] = useState(0), [settings, setSettings] = useState(false);
+  const [version, setVersion] = useState(0), [storage, setStorage] = useState(''), [pending, setPending] = useState(0), [page, setPage] = useState<'notes' | 'review' | 'settings'>('notes');
   const [error, setError] = useState('');
   useEffect(() => { let stop: (() => void) | undefined; void host.adapter.onReviewChanged(() => setVersion((v) => v + 1)).then((value) => { stop = value; }); return () => stop?.(); }, [host]);
   useEffect(() => { void host.storageStatus().then(setStorage).catch((cause: unknown) => setError(String(cause))); }, [host]);
@@ -93,11 +103,12 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
     <header className="app-header"><strong>Lexique</strong><label>{text.language}<select aria-label="Language" value={locale} disabled={preferences.disabled}
       onChange={(event) => { void preferences.choose({ ...preferences.value, locale: event.target.value as typeof locale }); }}>
       <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option></select></label></header>
-    <nav className="web-navigation"><Button onClick={() => setSettings(false)}>{label.notes}</Button><Button onClick={() => setSettings(true)}>{label.settings}</Button></nav>
-    <main id="main-content" className="workspace" tabIndex={-1}><h1>{settings ? label.settings : label.notes}</h1>
-      {settings && <label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
+    <nav className="web-navigation">{(['notes', 'review', 'settings'] as const).map((value) => <Button key={value} onClick={() => setPage(value)}>{label[value]}</Button>)}</nav>
+    <main id="main-content" className="workspace" tabIndex={-1}><h1>{label[page]}</h1>
+      {page === 'settings' && <><ReviewSettingsPanel runtime={host.adapter} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
         <option value="neo_ink">Neo-Ink</option><option value="e_ink">E-Ink</option><option value="gray_eink">Grayscale E-Ink</option></select></label>
-      }<div hidden={settings}><LearningPage host={host} version={version} locale={locale} /></div>
+      </>}{page === 'review' && <ReviewQueuePanel runtime={host.adapter} locale={locale} text={notebookMessages[locale]} />}
+      <div hidden={page !== 'notes'}><LearningPage host={host} version={version} locale={locale} /></div>
       <p role="status" data-testid="web-storage">{label.storage}: {storage}</p><p role="status" data-testid="web-pending">{label.pending}: {pending}</p>
       {databaseStatus && <p role="alert">{databaseStatus}</p>}{(error || preferences.error) && <p role="alert">{error || preferences.error}</p>}
     </main></ToastProvider></div>;

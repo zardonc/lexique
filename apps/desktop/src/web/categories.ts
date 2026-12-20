@@ -1,10 +1,11 @@
-import { singleLineNameSchema } from '../platform/notes';
+import { bulkRequestSchema, singleLineNameSchema } from '../platform/notes';
 import type { LearningCategory, CategoryBulkRequest, CategoryBulkResult } from '../platform/notes';
 import { admit, identityFor, makeIdentity, readState, WriteGroup } from './state';
 import type { State, WebContext } from './state';
 import { commitWrites, StalePreparation } from './database';
 import type { LearningCore } from './wasm';
 import { saveVocabulary } from './vocabulary';
+import { saveGrammar } from './grammar';
 
 const nameKey = (name: string) => name.trim().normalize('NFC').toLowerCase().normalize('NFC');
 function prepareCategory(state: State, core: LearningCore, request: { readonly id: number | null; readonly input: string }) {
@@ -47,6 +48,12 @@ function prepareDelete(state: State, core: LearningCore, id: number) {
   for (const record of state.records.filter((row) => row.category_ids?.includes(id))) {
     group.writes.push({ store: 'vocabulary', value: { ...record, category_ids: record.category_ids?.filter((value) => value !== id), revision: record.revision + 1, updated_at: Date.now() } });
   }
+  for (const record of state.grammar.filter((row) => row.category_ids.includes(id))) group.writes.push({ store: 'grammar',
+    value: { ...record, category_ids: record.category_ids.filter((value) => value !== id), revision: record.revision + 1, updated_at: Date.now() } });
+  if (state.scope.kind === 'vocabulary' && state.scope.category_ids.includes(id)) {
+    const scope = { ...state.scope, category_ids: state.scope.category_ids.filter((value) => value !== id) };
+    group.writes.push({ store: 'metadata', value: { key: 'review_scope', value: scope.category_ids.length || scope.include_uncategorized ? scope : { kind: 'needs_selection' } } });
+  }
   return group.finish(state.local);
 }
 
@@ -59,16 +66,17 @@ export async function deleteCategory({ db, core, changed }: WebContext, id: numb
   }
 }
 
-export async function bulkClassify(context: WebContext, request: CategoryBulkRequest) {
+export async function bulkClassify(context: WebContext, input: CategoryBulkRequest) {
+  const request = bulkRequestSchema.parse(input);
   const { db } = context;
-  if (request.record_kind !== 'vocabulary') throw new Error('Grammar editing is not available in this runtime');
   const results: CategoryBulkResult[] = [];
   for (const id of request.ids) {
     try {
-      const state = await readState(db), record = state.records.find((row) => row.id === id);
-      if (!record) throw new Error('Vocabulary record is missing');
+      const state = await readState(db), record = (request.record_kind === 'grammar' ? state.grammar : state.records).find((row) => row.id === id);
+      if (!record) throw new Error('Learning record is missing');
       const category_ids = classifiedCategories(record.category_ids ?? [], request);
-      const result = await saveVocabulary(context, { operation: crypto.randomUUID(), id, revision: record.revision, headword: record.headword,
+      const result = 'title' in record ? await saveGrammar(context, { operation: crypto.randomUUID(), id, revision: record.revision,
+        title: record.title, body: record.body, category_ids }) : await saveVocabulary(context, { operation: crypto.randomUUID(), id, revision: record.revision, headword: record.headword,
         notes: record.notes, example_fr: record.example_fr, example_zh: record.example_zh, example_source: record.example_source,
         example_sense: record.example_sense, more_examples: record.more_examples, category_ids });
       if (result.outcome === 'conflict') throw new Error('Vocabulary changed during classification');

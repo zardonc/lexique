@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './components/ui/button';
 import type { NotebookText } from './notebook-content';
-import { RatingRejected } from './platform/runtime';
+import { RatingRejected } from './platform/review-data';
 import type { RateRequest, Rating, ReviewAvailability, RuntimeAdapter } from './platform/runtime';
 import { errorMessage } from './platform/vocabulary';
 import { subscribeReviewEvents } from './review-events';
