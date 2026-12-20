@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-pub(crate) const GOOGLE_DRIVE_CLIENT_SLOT: &str = "google_drive_client";
-pub(crate) const GOOGLE_DRIVE_OAUTH_SLOT: &str = "google_drive_oauth";
+pub(crate) const GOOGLE_DRIVE_CLIENT_SLOT: &str = "sync_client:google_drive";
+pub(crate) const GOOGLE_DRIVE_OAUTH_SLOT: &str = "sync_oauth:google_drive";
+pub(crate) const LEGACY_GOOGLE_CLIENT_SLOT: &str = "google_drive_client";
+pub(crate) const LEGACY_GOOGLE_OAUTH_SLOT: &str = "google_drive_oauth";
 pub(crate) const TENCENT_OCR_SLOT: &str = "tencent_ocr";
 pub(crate) const AI_PROVIDER_SLOT_PREFIX: &str = "ai_provider:";
 
@@ -79,6 +81,29 @@ pub(crate) trait CredentialStore {
     fn clear(&self, slot: &str) -> Result<(), String>;
 }
 
+pub(crate) fn read_sync_credential(
+    store: &dyn CredentialStore,
+    slot: &str,
+    legacy: &str,
+) -> Result<Option<Zeroizing<String>>, String> {
+    if let Some(saved) = store.read(slot)? {
+        return Ok(Some(Zeroizing::new(saved)));
+    }
+    let Some(saved) = store.read(legacy)?.map(Zeroizing::new) else {
+        return Ok(None);
+    };
+    // The old slot remains usable if writing its new namespace fails.
+    store.write(slot, &saved)?;
+    store.clear(legacy)?;
+    Ok(Some(saved))
+}
+
+pub(crate) fn clear_google_oauth(store: &dyn CredentialStore) -> Result<(), String> {
+    // A retained legacy token must never become a fallback after disconnecting.
+    store.clear(LEGACY_GOOGLE_OAUTH_SLOT)?;
+    store.clear(GOOGLE_DRIVE_OAUTH_SLOT)
+}
+
 pub(crate) fn valid_profile_id(id: &str) -> Result<(), String> {
     if !id.is_empty()
         && id.len() <= 64
@@ -149,6 +174,16 @@ mod tests {
 
     #[test]
     fn oauth_has_a_separate_native_credential_slot() {
+        for slot in [
+            "sync_oauth:google_drive",
+            "sync_client:google_drive",
+            "sync_oauth:onedrive",
+            "sync_client:onedrive",
+        ] {
+            assert!(valid_slot(slot).is_ok());
+            assert!(valid_translation_slot(slot).is_err());
+        }
+        assert!(valid_slot("sync_oauth:unknown").is_err());
         assert!(valid_slot("google_drive_oauth").is_ok());
         assert!(valid_translation_slot("google_drive_oauth").is_err());
         assert!(valid_slot("google_drive_client").is_ok());
@@ -232,6 +267,10 @@ pub(crate) fn valid_slot(slot: &str) -> Result<(), String> {
             | "openai_compatible"
             | GOOGLE_DRIVE_OAUTH_SLOT
             | GOOGLE_DRIVE_CLIENT_SLOT
+            | LEGACY_GOOGLE_OAUTH_SLOT
+            | LEGACY_GOOGLE_CLIENT_SLOT
+            | "sync_oauth:onedrive"
+            | "sync_client:onedrive"
             | TENCENT_OCR_SLOT
     ) {
         return Ok(());

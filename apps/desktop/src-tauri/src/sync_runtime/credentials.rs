@@ -1,7 +1,10 @@
 use super::state::{ClientMode, SyncFailure, SyncState, SyncView};
 use crate::{
     google_drive::OAuthConfig,
-    translation_store::{CredentialStore, GOOGLE_DRIVE_CLIENT_SLOT, GOOGLE_DRIVE_OAUTH_SLOT},
+    translation_store::{
+        CredentialStore, GOOGLE_DRIVE_CLIENT_SLOT, LEGACY_GOOGLE_CLIENT_SLOT, clear_google_oauth,
+        read_sync_credential,
+    },
     vocabulary::DatabasePath,
 };
 use lexique_storage as storage;
@@ -92,20 +95,22 @@ struct ClientConfiguration {
 fn read_configuration(
     credentials: &dyn CredentialStore,
 ) -> Result<Option<OAuthConfig>, SyncFailure> {
-    credentials
-        .read(GOOGLE_DRIVE_CLIENT_SLOT)?
-        .map(|saved| {
-            let saved = Zeroizing::new(saved);
-            if saved.starts_with('{') {
-                let config = serde_json::from_str::<ClientConfiguration>(&saved)
-                    .map_err(|_| SyncFailure::from("Invalid saved Google client configuration"))?;
-                OAuthConfig::settings(config.client_id, config.client_secret.to_string())
-            } else {
-                OAuthConfig::byo(saved.to_string())
-            }
-            .map_err(SyncFailure::from)
-        })
-        .transpose()
+    read_sync_credential(
+        credentials,
+        GOOGLE_DRIVE_CLIENT_SLOT,
+        LEGACY_GOOGLE_CLIENT_SLOT,
+    )?
+    .map(|saved| {
+        if saved.starts_with('{') {
+            let config = serde_json::from_str::<ClientConfiguration>(&saved)
+                .map_err(|_| SyncFailure::from("Invalid saved Google client configuration"))?;
+            OAuthConfig::settings(config.client_id, config.client_secret.to_string())
+        } else {
+            OAuthConfig::byo(saved.to_string())
+        }
+        .map_err(SyncFailure::from)
+    })
+    .transpose()
 }
 
 pub(super) fn read_client(
@@ -124,6 +129,12 @@ pub(super) fn read_oauth_config(
 }
 
 pub(super) fn load_client(credentials: &dyn CredentialStore, view: &mut SyncView) {
+    if view.provider != lexique_sync::SyncProvider::GoogleDrive {
+        view.default_client_available = false;
+        view.state = SyncState::Unavailable;
+        view.error = Some("sync_provider_unavailable".into());
+        return;
+    }
     match read_client(credentials) {
         Ok(client) => {
             view.client_mode = if client.is_some() {
@@ -175,17 +186,22 @@ pub(super) fn save_client(
         .map(|config| serde_json::to_string(&config).map(Zeroizing::new))
         .transpose()
         .map_err(|_| SyncFailure::from("Could not encode Google client configuration"))?;
-    let previous = credentials
-        .read(GOOGLE_DRIVE_CLIENT_SLOT)
-        .map(|saved| saved.map(Zeroizing::new));
+    let previous = read_sync_credential(
+        credentials,
+        GOOGLE_DRIVE_CLIENT_SLOT,
+        LEGACY_GOOGLE_CLIENT_SLOT,
+    );
     if previous.as_ref().is_ok_and(|saved| saved == &value) {
         return Ok(false);
     }
     match &value {
         Some(value) => credentials.write(GOOGLE_DRIVE_CLIENT_SLOT, &value)?,
-        None => credentials.clear(GOOGLE_DRIVE_CLIENT_SLOT)?,
+        None => {
+            credentials.clear(LEGACY_GOOGLE_CLIENT_SLOT)?;
+            credentials.clear(GOOGLE_DRIVE_CLIENT_SLOT)?;
+        }
     }
-    if let Err(error) = credentials.clear(GOOGLE_DRIVE_OAUTH_SLOT) {
+    if let Err(error) = clear_google_oauth(credentials) {
         let restored = match previous {
             Ok(Some(saved)) => credentials.write(GOOGLE_DRIVE_CLIENT_SLOT, &saved),
             Ok(None) => credentials.clear(GOOGLE_DRIVE_CLIENT_SLOT),

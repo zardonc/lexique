@@ -34,6 +34,9 @@ use worker::{Coordination, worker};
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum SyncAction {
+    Provider {
+        provider: wire::SyncProvider,
+    },
     Manual {},
     #[serde(rename = "oauth_start")]
     OAuthStart {},
@@ -91,6 +94,9 @@ fn valid_sync_request_id(id: &str) -> bool {
 
 impl SyncAction {
     fn check_cleanup_pending(&self, pending: bool) -> Result<(), SyncFailure> {
+        if pending && matches!(self, Self::Provider { .. }) {
+            return Err("sync_provider_cleanup_pending".into());
+        }
         if pending
             && !matches!(
                 self,
@@ -314,7 +320,11 @@ impl SyncRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return Err("Sync is stopped".into());
         }
-        action.check_cleanup_pending(self.status()?.cleanup_pending)?;
+        let view = self.status()?;
+        if let SyncAction::Provider { provider } = &action {
+            view.check_provider(*provider)?;
+        }
+        action.check_cleanup_pending(view.cleanup_pending)?;
         match action {
             SyncAction::Manual {} => {
                 let started = !self.running.load(Ordering::Acquire)
@@ -372,6 +382,14 @@ pub(crate) fn preserve_cleanup_pending(
     target: &rusqlite::Connection,
 ) -> Result<(), String> {
     if state::cleanup_pending(old)? {
+        let provider: String = old
+            .query_row("SELECT provider FROM sync_state WHERE id=1", [], |r| {
+                r.get(0)
+            })
+            .map_err(|e| e.to_string())?;
+        target
+            .execute("UPDATE sync_state SET provider=?1 WHERE id=1", [provider])
+            .map_err(|e| e.to_string())?;
         connection::set_metadata(target, DISCONNECT_PENDING, "true")
             .map_err(|error| error.to_string())?;
     }

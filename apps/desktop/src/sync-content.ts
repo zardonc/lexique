@@ -1,6 +1,10 @@
 import type { Locale } from './content';
 
 const en = {
+  provider: 'Cloud provider',
+  providerSwitchConnected: 'Disconnect the current cloud connection before changing providers.',
+  providerCleanupPending: 'Finish credential cleanup for the current provider before changing providers.',
+  providerUnavailable: 'This cloud provider is unavailable in this app version.',
   confirmDeletion: 'Confirm deletion',
   upgradeHint: 'Upgrade the app to use this dataset’s protocol or encryption. Local learning and pending changes are kept; importing and publishing are paused.',
   useForMerge: 'Use this content for merging',
@@ -145,6 +149,10 @@ export type SyncText = typeof en;
 export const syncMessages: Readonly<Record<Locale, SyncText>> = {
   en,
   zh: {
+    provider: '云盘提供商',
+    providerSwitchConnected: '请先断开当前云盘连接，再切换提供商。',
+    providerCleanupPending: '请先完成当前提供商的凭据清理，再切换提供商。',
+    providerUnavailable: '当前应用版本尚未提供此云盘服务。',
     confirmDeletion: '确认删除',
     upgradeHint: '此数据集使用了当前应用不支持的协议或加密方式，请升级应用。本地学习数据与待上传操作均已保留，导入和发布已暂停。',
     useForMerge: '用此内容编辑合并',
@@ -284,6 +292,10 @@ export const syncMessages: Readonly<Record<Locale, SyncText>> = {
     ratings: { again: '重来', hard: '困难', good: '良好', easy: '简单' },
   },
   fr: {
+    provider: 'Fournisseur cloud',
+    providerSwitchConnected: 'Déconnectez le cloud actuel avant de changer de fournisseur.',
+    providerCleanupPending: 'Terminez le nettoyage des identifiants du fournisseur actuel avant de changer de fournisseur.',
+    providerUnavailable: 'Ce fournisseur cloud est indisponible dans cette version de l’application.',
     confirmDeletion: 'Confirmer la suppression',
     upgradeHint: 'Mettez l’application à jour pour utiliser le protocole ou le chiffrement de ce jeu de données. Les données locales et les modifications en attente sont conservées ; l’importation et la publication sont suspendues.',
     useForMerge: 'Utiliser ce contenu pour la fusion',

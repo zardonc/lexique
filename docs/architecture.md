@@ -3,6 +3,22 @@
 ## 共享学习规则与 WASM JSON 核心
 
 `lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
+## 单活动云盘目标与 Schema 25（#279）
+
+SQLite 在原迁移事务中升级至 Schema 25，Google 目录、游标及冻结批次文件身份原位改名为
+`remote_root_id`、`remote_root_name`、`remote_cursor`、`remote_file_id` 与 `commit_remote_file_id`。
+`provider` 回填 `google_drive`；旧预分配上传身份迁入
+`sync_upload_sessions(provider, root_id, path, remote_handle_json)`，目录清单缓存改用提供商命名空间。
+学习数据、outbox、冻结批次、远端 frontier 和待清理标记保持。检查点替换继续保留本机提供商、目录与上传会话。
+
+系统凭据使用 `sync_client:<provider>` 与 `sync_oauth:<provider>`。Google 新槽未命中时先读取旧槽，
+将敏感缓冲置于 `Zeroizing` 中，写入新槽成功后才清除旧槽；失败保留可重试的凭据。
+断开同时清理旧、新 Google 令牌，防止旧槽恢复授权。清理暂停在整包恢复后仍保留原提供商。
+
+原生／React 契约显式携带 `provider`、`available_providers` 与提供商选择动作；已连接、授权进行中
+或清理未完成时拒绝切换，设置以三语显示错误。本阶段仅公布 Google Drive 可用，OneDrive 由后续任务接入。
+云端协议 v1 与学习快照 v6 不变；旧版应用按高版本保护拒绝打开 Schema 25，
+回退使用升级前备份及独立数据目录，保留新库及其学习备份。验证范围见 [验证记录](verification.md)。
 
 ## 在线端控制面 BFF（#284）
 
@@ -174,7 +190,7 @@ schema 21 在独立的 `grammar_exchange_identities` 表中保存语法记录与
 
 2026-11-08：语音路径继续使用现有 Supertonic 3 CPU 主管，停止替代 TTS 模型测试，见 [ADR 0009](adr/0009-continue-with-supertonic-3.md)。沿用女声／男声、正常合成及音频版本／保护关系；共用播放偏好已接入 80–240 WPM，旧 normal／slow 读取为 180／100。新增系统选词、屏幕 OCR 与词频资源的接入边界见下文；正式许可与其他平台门槛见[准入清单](development-readiness.md)。
 
-当前共享 schema 为 24（`QueueCache` 自 2026-11-19 schema 19 引入并延续至今；下一阶段多网盘抽象规划升级至 schema 25，见 [ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)）。`QueueCache` 从短读快照批量读取 progress／设置／额度／位置，随后按持久修订日志只加载普通进度、音频及位置变更涉及的行；初次读取、上下文／集合改变及超过 1,024 条保留日志时重建元数据。必要日切／位置变更进入短立即事务，修订在该事务内取得，提交后更新缓存，避免自身位置写回造成下一次重建。SQLite `data_version` 变化触发有限重读，持续竞争返回真实错误；持久队列修订与连接的 `data_version` 分工明确。
+当前共享 schema 为 25（`QueueCache` 自 2026-11-19 schema 19 引入并延续至今；多网盘提供商字段已由 Schema 25 迁移接入，见 [ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)）。`QueueCache` 从短读快照批量读取 progress／设置／额度／位置，随后按持久修订日志只加载普通进度、音频及位置变更涉及的行；初次读取、上下文／集合改变及超过 1,024 条保留日志时重建元数据。必要日切／位置变更进入短立即事务，修订在该事务内取得，提交后更新缓存，避免自身位置写回造成下一次重建。SQLite `data_version` 变化触发有限重读，持续竞争返回真实错误；持久队列修订与连接的 `data_version` 分工明确。
 
 桌面 `WindowValidator` 持有一个元数据缓存、两个固定文件校验 worker、最多八个在途 probe；从前 50 个候选中返回最多四张可展示卡，压缩字节缓存／响应上限 32 MiB，等待起点 75 ms。文件 worker 不持数据库连接；等待后重新计算已提交资格及选定版本，不再追加 probe 批次。IPC cursor 携带上次修订及最多四张卡的指纹，响应分别返回变更项、移除 ID、顺序和总准入摘要；未改变的条目与字节省略，修订缺口明确返回全窗口。前端保留当前 presentation，并可在评分成功后先提升已加载下一卡，再补窗口。窗口外 readiness 仍仅代表候选。Windows x64 本期实现、性能及生命周期证据见[实施记录](evidence/issue-24/continuation-2026-11-04.md)与[验收清单](evidence/issue-24/acceptance-matrix-2026-11-05.md)。
 
@@ -304,7 +320,7 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 | 同步 | 业务写入事务内 outbox；独立协调逻辑注入网络 / 存储 | 身份、连续 frontier、因果冲突 / 删除、来源认证、检查点与可验证 GC |
 | Web 复习 / BFF | 第二阶段新增应用，复用已验证核心 | WASM 真正调度、认证、限流和 CSRF |
 
-桌面同步已通过 `crates/storage`（schema 22–24）与 `crates/sync` 落地：在同一次 SQLite 立即事务中保存稳定操作、replica / seq 与 durable outbox，收到的远端操作与去重回执也原子应用且不再次发出；同步协调器通过平台边界处理 JSONL 封存、最后发布 JSON 清单、批量重试和冲突，不把云 API、路径或令牌放进纯调度核心，SQLite 文件 / WAL 不直接交给云盘客户端热复制。
+桌面同步已通过 `crates/storage`（schema 22–25）与 `crates/sync` 落地：在同一次 SQLite 立即事务中保存稳定操作、replica / seq 与 durable outbox，收到的远端操作与去重回执也原子应用且不再次发出；同步协调器通过平台边界处理 JSONL 封存、最后发布 JSON 清单、批量重试和冲突，不把云 API、路径或令牌放进纯调度核心，SQLite 文件 / WAL 不直接交给云盘客户端热复制。
 
 2026-12-19 确认的下一阶段多网盘与 M6 在线端架构边界（尚未合入运行时代码，详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[分片实施计划](multi-cloud-and-wasm-web-plan.md)）：先将冲突检测、HLC 设置合并与额度计算从 `crates/storage` 下沉至纯 Rust 模块编译进 `wasm32-unknown-unknown`，并通过桌面 Schema 25 解耦单活动云盘同步目标（为 OneDrive `Files.ReadWrite.AppFolder` 双端适配消除 Google 专属列）；在线端由 IndexedDB 单 `readwrite` 事务（`durability: "strict"`、`transaction.oncomplete` 确认）配合 `navigator.locks` 与 `BroadcastChannel` 承载本地持久化，控制面采用单套标准 Web Fetch / Web Crypto 零数据库无状态 BFF（`/api/auth/:provider/*`，Fail-Closed OIDC 白名单 + AEAD `__Host-` Cookie + 限流与四层 CSRF 防护，兼容 Cloudflare Workers Static Assets 与单容器 Docker），数据面由浏览器持内存短期 `access_token` 经 CORS 直连 Google Drive / OneDrive API。当前 `RuntimeAdapter` 浏览器路径仍为只读预览，待按上述四阶段切片实施。
 

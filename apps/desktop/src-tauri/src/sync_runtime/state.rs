@@ -184,6 +184,8 @@ impl<E: std::fmt::Display + Into<SyncFailure>> From<storage::SyncError<E>> for S
 
 #[derive(Clone, Serialize)]
 pub(crate) struct SyncView {
+    pub provider: lexique_sync::SyncProvider,
+    pub available_providers: Vec<lexique_sync::SyncProvider>,
     pub state: SyncState,
     pub cleanup_pending: bool,
     pub pending: i64,
@@ -205,8 +207,30 @@ pub(crate) struct SyncView {
 }
 
 impl SyncView {
+    pub(super) fn check_provider(
+        &self,
+        provider: lexique_sync::SyncProvider,
+    ) -> Result<(), SyncFailure> {
+        if provider == self.provider {
+            return Ok(());
+        }
+        if self.cleanup_pending {
+            return Err("sync_provider_cleanup_pending".into());
+        }
+        if self.folder_id.is_some()
+            || self.account_email.is_some()
+            || self.state == SyncState::Authorizing
+        {
+            return Err("sync_provider_connected".into());
+        }
+        if !self.available_providers.contains(&provider) {
+            return Err("sync_provider_unavailable".into());
+        }
+        Ok(())
+    }
     pub(super) fn can_sync(&self) -> bool {
-        !self.cleanup_pending
+        self.available_providers.contains(&self.provider)
+            && !self.cleanup_pending
             && self.folder_id.is_some()
             && !matches!(
                 self.state,
@@ -229,6 +253,8 @@ impl SyncView {
     }
 
     pub(super) fn refresh(&mut self, fresh: Self) {
+        self.provider = fresh.provider;
+        self.available_providers = fresh.available_providers;
         if matches!(self.state, SyncState::Synced | SyncState::PendingUpload) {
             self.state = fresh.state;
         }
@@ -255,9 +281,13 @@ pub(super) fn cleanup_pending(db: &Connection) -> Result<bool, SyncFailure> {
 }
 
 pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, SyncFailure> {
+    let provider: String = db.query_row("SELECT provider FROM sync_state WHERE id=1", [], |r| {
+        r.get(0)
+    })?;
+    let provider = serde_json::from_value(serde_json::Value::String(provider))?;
     let state = storage::sync_state(db).map_err(SyncFailure::from)?;
     let (status, interval, folder_id, folder_name, last_sync_at) = db.query_row(
-        "SELECT status,auto_sync_interval_min,drive_folder_id,drive_folder_name,last_sync_at FROM sync_state WHERE id=1", [],
+        "SELECT status,auto_sync_interval_min,remote_root_id,remote_root_name,last_sync_at FROM sync_state WHERE id=1", [],
         |r| Ok((r.get::<_, String>(0)?,r.get(1)?,r.get::<_, Option<String>>(2)?,r.get(3)?,r.get(4)?))).map_err(SyncFailure::from)?;
     let status = SyncState::read(status)?;
     let pending = db
@@ -275,6 +305,8 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         )
         .optional()?;
     Ok(SyncView {
+        provider,
+        available_providers: vec![lexique_sync::SyncProvider::GoogleDrive],
         cleanup_pending: cleanup_pending(db)?,
         state: if matches!(
             status,
@@ -334,7 +366,7 @@ pub(super) fn persisted_failure_state(
         return Ok(SyncState::UpgradeRequired);
     }
     let persisted = db.query_row(
-        "SELECT status,drive_folder_id,EXISTS(SELECT 1 FROM app_metadata WHERE key=?1) FROM sync_state WHERE id=1",
+        "SELECT status,remote_root_id,EXISTS(SELECT 1 FROM app_metadata WHERE key=?1) FROM sync_state WHERE id=1",
         [super::ACCOUNT_EMAIL],
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, bool>(2)?)),
     ).map_err(SyncFailure::from).and_then(|(status, folder, authorized)| {

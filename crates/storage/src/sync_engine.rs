@@ -57,7 +57,7 @@ pub(crate) fn bind_dataset_in_transaction(
         .exists([])?;
     if published_dataset {
         if tx
-            .prepare("SELECT 1 FROM sync_state WHERE drive_folder_id IS NOT NULL")?
+            .prepare("SELECT 1 FROM sync_state WHERE remote_root_id IS NOT NULL")?
             .exists([])?
         {
             return Err(invalid("Disconnect before binding another dataset"));
@@ -83,7 +83,10 @@ pub(crate) fn bind_dataset_in_transaction(
             "UPDATE sync_state SET replica_id=lower(hex(randomblob(16))),next_seq=1 WHERE id=1",
             [],
         )?;
-        tx.execute("UPDATE sync_state SET last_checkpoint_id=NULL,drive_changes_page_token=NULL WHERE id=1", [])?;
+        tx.execute(
+            "UPDATE sync_state SET last_checkpoint_id=NULL,remote_cursor=NULL WHERE id=1",
+            [],
+        )?;
     }
     let mut records = sync::sync_outbox(tx)?;
     let replica = sync::sync_state(tx)?.replica_id;

@@ -62,9 +62,9 @@ pub fn retain_sync_batch_drive_id(
     file_id: &str,
 ) -> Result<(), StorageError> {
     if path.starts_with("commits/") {
-        db.execute("UPDATE sync_batches SET commit_drive_file_id=?1 WHERE 'commits/'||commit_id||'.json'=?2", params![file_id, path])?;
+        db.execute("UPDATE sync_batches SET commit_remote_file_id=?1 WHERE 'commits/'||commit_id||'.json'=?2", params![file_id, path])?;
     } else {
-        db.execute("UPDATE sync_batches SET drive_file_id=?1 WHERE batch_id IN (SELECT b.batch_id FROM sync_batches b,json_each(b.manifest_json,?3) o WHERE json_extract(o.value,?4)=?2)", params![file_id, path, sync::JSON_OBJECTS, sync::JSON_OBJECT_PATH])?;
+        db.execute("UPDATE sync_batches SET remote_file_id=?1 WHERE batch_id IN (SELECT b.batch_id FROM sync_batches b,json_each(b.manifest_json,?3) o WHERE json_extract(o.value,?4)=?2)", params![file_id, path, sync::JSON_OBJECTS, sync::JSON_OBJECT_PATH])?;
     }
     Ok(())
 }
@@ -759,7 +759,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     )?;
     if !upload {
         db.execute(
-            "UPDATE sync_state SET status=CASE WHEN EXISTS(SELECT 1 FROM sync_outbox WHERE published_at IS NULL) THEN 'pending_upload' ELSE 'synced' END,last_sync_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=1 AND drive_folder_id IS NOT NULL",
+            "UPDATE sync_state SET status=CASE WHEN EXISTS(SELECT 1 FROM sync_outbox WHERE published_at IS NULL) THEN 'pending_upload' ELSE 'synced' END,last_sync_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=1 AND remote_root_id IS NOT NULL",
             [],
         )?;
         return report(db, SyncStatus::UpToDate, applied, 0, None).map_err(Into::into);

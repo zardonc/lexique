@@ -29,10 +29,11 @@ pub(super) fn unbind_dataset(
     state: SyncState,
 ) -> Result<(), SyncFailure> {
     db.execute(
-        "DELETE FROM app_metadata WHERE key LIKE ?1",
-        [super::drive::INVENTORY_PATTERN],
+        "DELETE FROM app_metadata WHERE key LIKE 'sync-inventory:'||(SELECT provider FROM sync_state WHERE id=1)||':%'",
+        [],
     )?;
-    db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status=?1 WHERE id=1", [state.as_str()])?;
+    db.execute("DELETE FROM sync_upload_sessions WHERE provider=(SELECT provider FROM sync_state WHERE id=1)", [])?;
+    db.execute("UPDATE sync_state SET remote_root_id=NULL,remote_root_name=NULL,remote_cursor=NULL,status=?1 WHERE id=1", [state.as_str()])?;
     Ok(())
 }
 
@@ -62,6 +63,30 @@ impl Backend {
         cancelled: &AtomicBool,
     ) -> Result<SyncResponse, SyncFailure> {
         match action {
+            SyncAction::Provider { provider } => {
+                let _admission = self.maintenance.admit()?;
+                let tx = self
+                    .db
+                    .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+                let current = super::state::read_view(&tx, false)?;
+                current.check_provider(provider)?;
+                tx.execute(
+                    "UPDATE sync_state SET status=CASE WHEN provider!=?1 THEN 'disconnected' ELSE status END,provider=?1 WHERE id=1",
+                    [provider.as_str()],
+                )?;
+                tx.commit()?;
+                if current.provider != provider {
+                    self.oauth = None;
+                }
+                self.refresh()?;
+                if current.provider != provider {
+                    publish(&self.app, &self.view, |view| {
+                        view.client_saved(false);
+                        super::credentials::load_client(self.credentials.as_ref(), view);
+                    });
+                }
+                self.status_response()
+            }
             SyncAction::Disconnect {} => {
                 let _admission = self.maintenance.admit()?;
                 // Commit the intent before OAuth I/O so interruption cannot resume syncing.
@@ -79,8 +104,12 @@ impl Backend {
                         result.map_err(SyncFailure::from)
                     }
                     Err(error) => {
-                        self.credentials
-                            .clear(crate::translation_store::GOOGLE_DRIVE_OAUTH_SLOT)
+                        if super::state::read_view(&self.db, false)?.provider
+                            != lexique_sync::SyncProvider::GoogleDrive
+                        {
+                            return Err(error);
+                        }
+                        crate::translation_store::clear_google_oauth(self.credentials.as_ref())
                             .map_err(|clear| error.credential_cleanup_failed(clear))?;
                         reset_connection(&mut self.db, SyncState::Disconnected)?;
                         Err(error)
