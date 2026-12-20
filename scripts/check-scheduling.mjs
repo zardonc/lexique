@@ -20,13 +20,17 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 function execute(input) {
   const bytes = typeof input === 'string' ? encoder.encode(input) : input;
   const pointer = wasm.schedule_request(bytes.length);
-  assert.notEqual(pointer, 0);
-  new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+  if (bytes.length === 0) {
+    assert.equal(pointer, 0, 'ABI rejects empty allocation');
+  } else {
+    assert.notEqual(pointer, 0);
+    new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+  }
   const length = wasm.schedule_execute();
   return JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.schedule_result(), length)));
 }
 assert.equal(wasm.schedule_request(16_385), 0, 'ABI rejects oversized allocation');
-assert.equal(execute(new Uint8Array([255])).Err, 'request is not UTF-8');
+assert.equal(execute(new Uint8Array([255])).Err, 'Request is not UTF-8');
 assert.ok(execute('{').Err);
 assert.ok(execute('').Err);
 
