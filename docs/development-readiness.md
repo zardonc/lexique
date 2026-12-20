@@ -1,5 +1,14 @@
 # 开发链路与外部资源准入清单
 
+## Google 自部署与实际资源门槛（#287，2026-12-20）
+
+[部署恢复指南](google-web-self-deployment.md)与[逐项预期／实际矩阵](evidence/issue-287/README.md)
+已补齐。当前源码的正式 WASM/Web/BFF 构建、Node 已编译包 loopback、12 项部署包装器、
+生产 PWA 离线重开／评分续传及 Workers dry-run 通过；Google/OIDC 与 Worker 绑定仍为
+本机合成边界。Docker CLI 不可用，托管 origin／授权账号／物理移动资源未提供，本次原生
+GUI 与实际可听语音未观察，#287 继续开放。真实服务、物理桌面↔移动会合和 M6 整体准入
+不能由这些本机构建／自动化替代；完整集成与原生 SQLite exchange 另行验收。
+
 ## Web 自动同步与 PWA 开发切片（#286，2026-12-20）
 
 自动调度、账号挂载前隔离、临时会话清理、可控 SW 更新及正式 Web／BFF 静态装配已接入。

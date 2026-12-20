@@ -5,6 +5,10 @@ token renewal and logout. Workers Static Assets and Node 24 Docker serve the sam
 static application on one HTTPS origin. Learning data travels directly between the browser and
 Google Drive; this service has no session database or file proxy.
 
+For the same-project Desktop/Web setup, current consent policy, HTTPS deployment,
+rotation and backup/recovery steps, follow the [Google self-deployment guide](../../docs/google-web-self-deployment.md).
+Actual provider/platform acceptance is tracked in [#287 evidence](../../docs/evidence/issue-287/README.md).
+
 ## Configuration
 
 Create a Google OAuth **Web application** client. Register exactly
@@ -131,7 +135,7 @@ Docker test starts and removes its own container; CI runs it on Node 24 and Dock
 
 Local fixture tests do not prove real Google account consent, hosted Workers deployment,
 mobile browser cookie behavior or Docker availability on a given machine. Retain those
-acceptance gates for the assembled app in #286.
+acceptance gates for the assembled app in #287/#294.
 
 ## Protocol and runtime references
 

@@ -1,5 +1,26 @@
 # 骨架验证记录
 
+## Google 自部署与实际验收边界（#287，2026-12-20）
+
+[Google 自部署指南](google-web-self-deployment.md)提供同项目 Desktop/Web 客户端、实施时官方
+Testing/Production 规则、Workers/Docker 同源 HTTPS、精确回调、默认拒绝白名单、Google
+客户端密钥／Cookie 密封密钥轮换、备份恢复及 origin 迁移步骤。
+[验收矩阵](evidence/issue-287/README.md)逐项区分预期状态、实际观察和资源阻塞。
+
+在 `5527edb58638aa83d412b0203439642063beecaa` 的运行源码上，Windows x64／Edge
+159.0.4402.72 的锁定 WASM/Web/BFF 构建通过；12 项实际 loopback 部署包装器检查、
+已编译 Node 包静态资源／真实 WASM／空白名单拒绝登录烟测，以及 1 项生产 PWA 离线
+重开、持久评分／撤销资格与联网续传通过。Workers dry-run 装配 37 个资源和必需绑定。
+云盘／OIDC 为合成边界，Worker 包装器使用本机绑定；HTTP loopback 和 dry-run 不证明
+真实 HTTPS 授权、托管 Workers 或 Docker 镜像执行。
+
+实际 Google 账号与 Windows↔Web 生词／语法／分类／双卡／评分撤销／四类冲突、桌面缺音频
+准备修复、浏览器实际可听语音、物理移动强关／离线／续传及 iOS 标签页／主屏幕分区观察均
+缺少本任务可用的账号、构建或设备资源，保持 blocked，#287 开放。既有 Google 人工验收
+归属于原构建。#286 同源混合 Google 检查仍是 9 通过／1 意外导航失败，单例通过不抹除
+组合失败；完整集成套件和本次原生 SQLite exchange 由父任务验收。WASM gzip 952,942
+字节，358,400 字节目标仍未满足。其他正式发行门槛保持独立。
+
 ## Web 自动同步、设备保护与生产 PWA（#286，2026-12-20）
 
 Windows x64、PowerShell 7、pnpm 11.25.0，实际 Edge／IndexedDB／共享 WASM。专门浏览器检查
