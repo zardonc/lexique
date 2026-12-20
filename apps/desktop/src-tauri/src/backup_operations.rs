@@ -502,7 +502,7 @@ pub fn backup_export_start(
                 .dialog()
                 .file()
                 .set_parent(&window)
-                .add_filter("Lexique backup", &["lexique-backup", "json"])
+                .add_filter("Lexique backup", &["lexique-backup"])
                 .set_file_name(format!(
                     "lexique-{}.lexique-backup",
                     crate::speech_tasks::now()?
@@ -578,7 +578,7 @@ pub fn backup_preview_start(
                 .dialog()
                 .file()
                 .set_parent(&window)
-                .add_filter("Lexique backup", &["lexique-backup"])
+                .add_filter("Lexique backup", &["lexique-backup", "json"])
                 .blocking_pick_file()
                 .ok_or("backup_cancelled")?
                 .into_path()

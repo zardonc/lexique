@@ -138,6 +138,24 @@ test('restoring learning keeps device interface and browser speech preferences o
   expect((await stored(page)).metadata.find((row) => (row as { key: string }).key === 'browser_speech')).toMatchObject({ value: { enabled: false, voice: 'device-only-voice' } });
 });
 
+test('restoring an admitted snapshot keeps the original rating identity when seeding a missing undo history', async ({ page }) => {
+  await start(page); await grammar(page, 'Historical undo');
+  expect((await runtimeCall(page, 'rateReview', { operation: 'historical-rating', card_id: 1, expected_revision: 0, rating: 'good', timezone: 'UTC' })).ok).toBe(true);
+  expect((await runtimeCall(page, 'undoReview', 'historical-undo', 'historical-rating')).ok).toBe(true);
+  const exported = await runtimeCall(page, 'exportLearningSnapshot'); expect(exported.ok, exported.detail).toBe(true);
+  const snapshot = exported.result as { sync_learning: { history: { local_operation: string; record: { record_type: string; payload: { op_id: string; undo?: { rating_op_id: string } } } }[] } };
+  snapshot.sync_learning.history = snapshot.sync_learning.history.filter((item) => item.record.record_type === 'rating');
+  const original = snapshot.sync_learning.history[0], rows = await stored(page);
+  const revision = (rows.metadata.find((row) => (row as { key: string }).key === 'state') as { revision: number }).revision;
+  const restored = await runtimeCall(page, 'restoreLearningSnapshot', JSON.stringify(snapshot), revision);
+  expect(restored.ok, restored.detail).toBe(true);
+  const reexport = await runtimeCall(page, 'exportLearningSnapshot'); expect(reexport.ok, reexport.detail).toBe(true);
+  const history = (reexport.result as typeof snapshot).sync_learning.history;
+  expect(history[0]).toEqual(original);
+  expect(history[1]).toMatchObject({ local_operation: 'historical-undo', record: { payload: { undo: { rating_op_id: original.record.payload.op_id } } } });
+  expect((await runtimeCall(page, 'undoTarget')).result).toBeNull();
+});
+
 test('deleted grammar retains history, consumed quota, watermarks and save barriers through restore', async ({ page }) => {
   await start(page); await grammar(page, 'Deleted');
   expect((await runtimeCall(page, 'rateReview', { operation: 'deleted-rating', card_id: 1, expected_revision: 0, rating: 'good', timezone: 'UTC' })).ok).toBe(true);

@@ -80,8 +80,8 @@ export function readSnapshot(context: WebContext, bytes: Uint8Array): LearningSn
   const input = new Uint8Array(bytes.length + 8); new DataView(input.buffer).setBigInt64(0, BigInt(nowSeconds()), true); input.set(bytes, 8);
   return context.core.bytes(14, input);
 }
-function legacyHistory(state: State, rating: Rating, identity: Identity): StoredRating {
-  const op = { op_id: randomId(), seq: '0', replica_id: state.sync.replica_id, entity: identity.entity,
+function legacyHistory(state: State, rating: Rating, { identity, original }: { readonly identity: Identity; readonly original?: Oplog }): StoredRating {
+  const op = original ?? { op_id: randomId(), seq: '0', replica_id: state.sync.replica_id, entity: identity.entity,
     operation: { op_type: 'card.rate', payload: { rating: rating.request.rating, reviewed_at: String(rating.reviewed_at), timezone: rating.request.timezone,
       learning_day: rating.learning_day, quota: rating.quota, before_state: wireCard(rating.before_state), result: { ...rating.result, card: wireCard(rating.result.card) } } } };
   return { key: rating.operation, request: rating.request, result: rating.result, before_state: rating.before_state, learning_day: rating.learning_day,
@@ -96,7 +96,7 @@ function ratingRow(state: State, rating: Rating, { identities, histories }: { re
   const oplog = (item: History): Oplog => ({ op_id: item.record.payload.op_id, seq: item.record.payload.seq, replica_id: item.record.payload.replica_id,
     entity: { ...identity.entity, sync_id: item.record.payload.card_sync_id, parent_op_id: item.record.payload.parent_op_id }, operation: { op_type: `card.${item.record.record_type === 'rating' ? 'rate' : 'undo'}`,
       payload: item.record.payload.rating ?? item.record.payload.undo } });
-  const legacy = legacyHistory(state, rating, identity);
+  const legacy = legacyHistory(state, rating, { identity, original: original ? oplog(original) : undefined });
   return { ...legacy, active: rating.undo_operation !== null || (original?.record.payload.active ?? true),
     sync_record: original ? oplog(original) : legacy.sync_record,
     ...rating.undo_operation ? { undo_operation: rating.undo_operation, ...undo ? { undo_record: oplog(undo) } : {} } : {} };

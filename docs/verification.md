@@ -9,14 +9,14 @@ Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1、MSVC 18.12.1。
 
 | 检查 | 结果 |
 | --- | --- |
-| `snapshot.spec.ts`，已预编译原生程序 | 9 项通过；真实下载、非空覆盖取消／备份确认、Unicode 等价词头、语法重名／分类、恢复后的编辑／评分／重放、最新撤销、本机偏好保持、删除额度／历史／屏障及损坏／未知版本／abort／quota／不可写回滚 |
+| `snapshot.spec.ts`，已预编译原生程序 | 10 项通过；真实下载、非空覆盖取消／备份确认、Unicode 等价词头、语法重名／分类、恢复后的编辑／评分／重放、最新撤销、补齐撤销历史时保持原评分 wire ID、本机偏好保持、删除额度／历史／屏障及损坏／未知版本／abort／quota／不可写回滚 |
 | 浏览器 JSON → 原生 → 桌面 ZIP → 浏览器 | 真实原生 preview、隔离 SQLite 导入／回读、recoverable switch／startup cleanup、导出；实际 WASM／IndexedDB 恢复后强制 Browser.crash，重开仍可查询／撤销 |
 | 原生裸 JSON 预览负例 | 1 项通过；实际 owned staging／preview 接受有效 JSON，裸 Included、损坏及未知版本保留目标库和输入文件；四个共享 crate 的 doctests 通过 |
 | `pnpm test:learning:backups` | 22 项原生／实际 WASM 完整结果一致；旧 JSON v1–v6、两个 Stored 条目名、ZIP64 尺寸、丢弃 Included 音频、压缩／重复／损坏／非对象 JSON 拒绝；无宿主导入 |
 | focused core/storage + doctests | 20 项通过；先单独 locked 预编译，原 runner 硬 60 秒执行；四个共享 crate 的 doctests 通过 |
 | `pnpm test:learning` | 124 项完整原生／WASM 对照通过，包含大快照及缓冲释放 |
 | 生产静态包 | 已发出的 WASM 实际评分、刷新和撤销通过 |
-| lint、typecheck、桌面／Web build、Rust 格式和文档链接 | 通过；Web WASM 4,345,725 字节，gzip 911,970 字节，超过 358,400 字节设计目标；既有 chunk-size 提示保留 |
+| lint、typecheck、桌面／Web build、Rust 格式和文档链接 | 通过；Web WASM 4,345,676 字节，gzip 911,935 字节，超过 358,400 字节设计目标；既有 chunk-size 提示保留 |
 
 原生 fixture 是真实编译代码和隔离文件／SQLite 执行，不代表物理桌面 GUI／文件选择器验收。
 物理桌面、移动、Safari／Firefox、真实云账号与整体验收继续由父规格及 #287／#294 管理。
