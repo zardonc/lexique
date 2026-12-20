@@ -13,7 +13,7 @@ Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1，原生编译使用 MSV
 | 真实持久化与失败路径 | 语法创建→归类→评分→刷新撤销→再评分→强制浏览器进程退出／重开保持进度、两条评分历史、撤销资格和 outbox；双标签同卡只接受一份；abort、quota、不可写保留草稿并回滚业务及 outbox |
 | 设置、删除与冲突 | 五项字段 HLC 与设置操作同事务；分类范围、自动加卡及用户暂停恢复通过；删除保留已消耗额度与历史；外部进度更新使撤销失效；冲突锁匹配当前 generation，解除锁不返还已消耗额度 |
 | 大集合请求 | 10,000 条记录、10,001 张卡和 2,000 条历史／保留额度通过有界 WASM 请求；超额后队列报告 quota，历史保持 |
-| `pnpm learning:build`（由 `pnpm web:build` 执行）、`pnpm test:learning` | 124 项原生／真实 WASM 逐字段对照通过，无宿主导入；WASM 4,311,180 字节，gzip 898,385 字节，高于 358,400 字节设计目标 |
+| 锁定 native learning 示例构建、`pnpm wasm:build`（由 `pnpm web:build` 执行）、`pnpm test:learning` | 124 项原生／真实 WASM 逐字段对照通过，无宿主导入；WASM 4,311,180 字节，gzip 898,385 字节，高于 358,400 字节设计目标 |
 | `pnpm rust:test:build` 后的定向硬 60 秒 runner | 69 项通过：共享 JSON 1、复习 45、范围／撤销 7、语法 16；四个共享 crates 文档测试通过，执行截止时间保持 |
 | 桌面共享界面回归 | 21 项通过（45.5 秒）：语法、分类、复习范围及分类生命周期；使用既有 native IPC fixture |
 | 生产静态包检查 | 实际 `dist-web/index.html` 两次载入已发出 WASM，评分、刷新及撤销通过，无页面错误 |
