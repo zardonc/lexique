@@ -4,6 +4,8 @@
 
 A French dictionary, conjugation reference, notebook and spaced repetition companion for your desktop. No account required. Your learning data stays on your computer.
 
+An independent Web notebook build supports manual vocabulary, examples, categories and durable dual-card identities in browser storage. Build it with `pnpm web:build`; see [Web development and scope](docs/development.md#独立-web-学习端280).
+
 ![Dictionary in the Neo-Ink theme](docs/screenshots/dictionary-neo-ink.png)
 
 ## Learn from what you read

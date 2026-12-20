@@ -153,10 +153,9 @@ pub fn validate_learning_snapshot(
         } else {
             require(
                 snapshot.snapshot_version >= 4
-                    && record.import_source.is_some()
                     && record.digest.is_empty()
                     && record.example_sense.is_none(),
-                "unlinked records require snapshot v4, import source and no dictionary summary",
+                "unlinked records require snapshot v4 and no dictionary summary",
             )?;
         }
         if let Some(source) = &record.import_source {

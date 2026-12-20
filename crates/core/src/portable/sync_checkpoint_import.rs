@@ -39,9 +39,9 @@ pub fn validate_vocabulary(
         if stored.digest.is_empty() {
             return Err(invalid("Checkpoint dictionary digest is empty"));
         }
-    } else if stored.import_source.is_none() || !stored.digest.is_empty() {
+    } else if !stored.digest.is_empty() {
         return Err(invalid(
-            "Checkpoint record needs a dictionary reference or import source",
+            "Checkpoint dictionary digest needs a dictionary reference",
         ));
     }
     if let Some(source) = &stored.import_source {

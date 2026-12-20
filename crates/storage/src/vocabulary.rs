@@ -298,6 +298,7 @@ pub(crate) fn save_in_transaction(
         if has_examples
             && request.example_sense.is_none()
             && !persisted_unlinked
+            && current.reference.is_some()
             && current.import_source.is_none()
             && !importing
         {

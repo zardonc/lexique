@@ -1,5 +1,29 @@
 # 骨架验证记录
 
+## 独立 Web 学习端与真实浏览器存储（#280，2026-12-19）
+
+Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1。独立 `dist-web/index.html`
+复用三语、三主题笔记及分类组件，真实 WASM 校验手工内容并构造协议 v1 待发操作。
+IndexedDB 的同一 strict 写事务提交业务记录、分类关系、双卡身份、outbox 和修订水位，
+只有 `oncomplete` 确认。手工记录保持 `reference: null`、`digest: []`，原生读写及
+快照 v6 准入兼容；既有识义卡排程不因补齐听力卡改变。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm test:web` | 18 项真实 Chromium 检查通过（33.9 秒）：关闭重开、强制浏览器进程退出与持久 profile、双标签广播及修订冲突、幂等保存／双卡、分类改名及删除、到期排序、三语三主题 |
+| 存储故障与升级 | 请求成功后 abort、配额不足及不可写均保留输入，业务／身份／outbox 回滚；blocked 升级保留数据，versionchange 关闭旧连接并拒绝旧标签写入 |
+| 锁定 Rust 预编译及硬 60 秒定向 runner | 31 项原生测试和共享 crates 文档测试通过；覆盖手工快照的 SQLite 导入、编辑、导出和重读及既有生词回归 |
+| 桌面笔记／分类浏览器回归 | 26 项通过（36.6 秒）；使用既有 native IPC fixture，不代替原生 GUI 验收 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build` | 通过；独立包排除桌面权限／OCR 模块，保留 UI 许可；构建保留既有 chunk-size 提示 |
+| 最终生产静态包 Chromium 检查 | `index.html` 实际载入 WASM，生词与双卡在标签页关闭重开后保持；无页面运行错误；`production-smoke.log` |
+| `pnpm learning:build`、`pnpm test:learning` | 110 项原生／真实 WASM 逐字段对照通过；WASM 4,186,604 字节，gzip 870,165 字节，高于 350 KiB 目标 |
+
+记录数不消耗排程入口 16 KiB 输入预算；超过既有 1 MiB 协议操作边界的内容失败且保留输入。
+听力能力延后仅作用于运行时，不写暂停或重置进度。日志、构建与 profile 保留于本票工作树
+`target/issue-280/`，源码提交及命令记录在共享 `issue-280.md`。
+语法／评分／撤销、交换／云同步及浏览器语音由后续票交付；完整集成套件由父任务执行。
+物理移动端、Safari、Firefox、原生 GUI 与真实提供商验收未执行，本节不声明发行就绪。
+
 ## 共享学习规则与真实 WASM JSON 对照（#278，2026-12-19）
 
 Windows x64，Rust 1.99.1、pnpm 11.25.0、Node 26.13.1。

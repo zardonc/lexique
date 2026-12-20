@@ -117,6 +117,7 @@ function RecordContent({ record, frequency, text, cefr }: {
 }
 
 function NotesTabs({ kind, onChange, text }: { readonly kind: NoteKind; readonly onChange: (value: NoteKind) => void; readonly text: NotebookText }) {
+  if (import.meta.env.MODE === 'web') return null;
   return <div className="notes-tabs" role="tablist" aria-label={text.notesText.tabs}>
     <span className="notes-tab-indicator" aria-hidden="true" style={{ transform: `translateX(${kind === 'grammar' ? 100 : 0}%)` }} />
     {(['vocabulary', 'grammar'] as const).map((value) => <Button variant="ghost" key={value} id={`notes-tab-${value}`} type="button"
@@ -157,6 +158,21 @@ function NotesActions({ kind, runtime, text, onOpen, onSaved, onPrepare, onCreat
     : <NoteImport runtime={runtime} text={text} onSaved={onSaved} onOpen={onOpen} onPrepare={onPrepare} batch={batch} />;
 }
 
+function NotebookExchange({ batch, ...props }: Parameters<typeof NotesActions>[0] & {
+  readonly list: ReturnType<typeof useNotesList>; readonly filter: CategoryFilter;
+}) {
+  if (import.meta.env.MODE === 'web') return null;
+  return <div className="notebook-exchange"><NotesActions {...props} batch={batch} />
+    <NotebookExport runtime={props.runtime} text={props.text.exportText} grammarText={props.text.grammarExportText} kind={props.kind}
+      sort={props.list.sort} query={props.list.query} category={props.filter} disabled={props.list.busy} loaded={!!props.list.records} /></div>;
+}
+
+function NotebookResourceState({ words, frequencies, cefr, text }: { readonly words: readonly VocabularyRecord[];
+  readonly frequencies: ReturnType<typeof useFrequency>; readonly cefr: ReturnType<typeof useCefr>; readonly text: NotebookText }) {
+  if (import.meta.env.MODE === 'web' || !words.length) return null;
+  return <><FrequencyState state={frequencies} text={text.frequency} /><CefrState error={cefr.error} retry={cefr.retry} text={text.core} /></>;
+}
+
 function NotesRecords({ records, selected, setSelected, active, dirty, text, onOpen, frequencies, cefr }: {
   readonly records: readonly ReviewRecord[]; readonly selected: readonly number[]; readonly setSelected: (update: (current: readonly number[]) => readonly number[]) => void;
   readonly active: ReviewRecord | null; readonly dirty: boolean; readonly text: NotebookText; readonly onOpen: (record: ReviewRecord) => void;
@@ -175,7 +191,7 @@ function NotesRecords({ records, selected, setSelected, active, dirty, text, onO
 
 export function NotebookPanel({ runtime, version, text, onOpen, batch, categories, onMutation, onScopeChange, onCreateGrammar, active, dirty }: {
   readonly runtime: RuntimeAdapter; readonly version: number; readonly text: NotebookText;
-  readonly onOpen: (record: ReviewRecord) => void; readonly batch: BatchReview; readonly categories: LearningCategories;
+  readonly onOpen: (record: ReviewRecord) => void; readonly batch?: BatchReview; readonly categories: LearningCategories;
   readonly onMutation: NotebookMutation; readonly onScopeChange: (action: () => void) => void; readonly onCreateGrammar: () => void;
   readonly active: ReviewRecord | null; readonly dirty: boolean;
 }) {
@@ -206,17 +222,16 @@ export function NotebookPanel({ runtime, version, text, onOpen, batch, categorie
     <div id="notes-panel" role="tabpanel" aria-labelledby={`notes-tab-${kind}`}>
     <NotebookFilters list={list} kind={kind} categories={categories} filter={filter} onFilter={(value) => { reset(); setFilter(value); }} reset={reset} text={text} />
     <ReadingState list={{ ...list, records: filtered }} text={text} kind={kind} />
-    {!!words.length && <><FrequencyState state={frequencies} text={text.frequency} /><CefrState error={cefr.error} retry={cefr.retry} text={text.core} /></>}
+    <NotebookResourceState words={words} frequencies={frequencies} cefr={cefr} text={text} />
     <PageControls page={currentPage} count={filtered?.length ?? 0} capacity={capacity} text={text}
       changePage={(value) => { setSelected([]); setPage(value); }} changeCapacity={(value) => { reset(); setCapacity(value); }} />
     <SelectAll records={records} selected={selected} setSelected={setSelected} text={text} />
     {!list.error && <NotesRecords records={records} selected={selected} setSelected={setSelected} active={active} dirty={dirty} text={text} onOpen={onOpen} frequencies={frequencies} cefr={cefr} />}
-    {kind === 'vocabulary' && <BatchControls records={words} selected={selected} setSelected={setSelected} batch={batch} text={text} />}
+    {batch && kind === 'vocabulary' && <BatchControls records={words} selected={selected} setSelected={setSelected} batch={batch} text={text} />}
     <CategoryBulkControls state={categories} records={(filtered ?? []).map((record) => ({ id: record.id, title: recordTitle(record) }))} selected={selected}
       kind={kind} runtime={runtime} onMutation={onMutation} text={text} />
     <CategoryManager state={categories} runtime={runtime} onMutation={onMutation} text={text.notesText} />
-    <div className="notebook-exchange"><NotesActions kind={kind} runtime={runtime} text={text} onSaved={list.retry} onOpen={onOpen} onPrepare={onScopeChange} onCreateGrammar={onCreateGrammar} batch={batch} />
-    <NotebookExport runtime={runtime} text={text.exportText} grammarText={text.grammarExportText} kind={kind} sort={list.sort} query={list.query}
-      category={filter} disabled={list.busy} loaded={!!list.records} /></div></div>
+    {batch && <NotebookExchange kind={kind} runtime={runtime} text={text} onSaved={list.retry} onOpen={onOpen} onPrepare={onScopeChange}
+      onCreateGrammar={onCreateGrammar} batch={batch} list={list} filter={filter} />}</div>
   </section>;
 }

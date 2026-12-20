@@ -2995,5 +2995,91 @@
       "usage": []
     },
     "error": "original rating learning day"
+  },
+  {
+    "name": "manual_vocabulary_without_invented_import_provenance",
+    "entry": 8,
+    "input": {
+      "captured_at": 1797681600,
+      "snapshot": {
+        "snapshot_version": 6,
+        "records": [
+          {
+            "id": 1,
+            "headword": "école",
+            "reference": null,
+            "digest": [],
+            "notes": "school",
+            "example_fr": "",
+            "example_zh": "",
+            "example_source": null,
+            "example_sense": null,
+            "more_examples": [],
+            "revision": 1,
+            "created_at": 1797681600000,
+            "updated_at": 1797681600000,
+            "category_ids": []
+          }
+        ],
+        "save_operations": [],
+        "cards": [],
+        "progress": [],
+        "ratings": [],
+        "queue": {
+          "context": null,
+          "entries": []
+        },
+        "paused_vocabulary_ids": [],
+        "grammar_records": [],
+        "grammar_save_operations": [],
+        "deleted_grammar_operations": [],
+        "categories": [],
+        "retained_review_usage": [],
+        "identities": {
+          "records": 1,
+          "cards": 0,
+          "categories": 0
+        },
+        "sync_learning": {
+          "identities": [
+            {
+              "local_id": 1,
+              "entity": {
+                "sync_id": "11111111111111111111111111111111",
+                "parent_op_id": null,
+                "generation": "1",
+                "entity_kind": "vocabulary"
+              }
+            }
+          ],
+          "history": [],
+          "conflicts": [],
+          "aliases": [],
+          "tombstones": [],
+          "retained_usage": []
+        },
+        "preferences": {
+          "speech": { "voice": "female", "wpm": 180 },
+          "review": {
+            "retention_percent": 80,
+            "new_limit": 20,
+            "review_limit": 200,
+            "new_cards_ignore_review_limit": false
+          },
+          "review_scope": {
+            "kind": "all"
+          },
+          "auto_enroll": false,
+          "vocabulary_sort": "updated-desc",
+          "grammar_sort": "updated-desc"
+        }
+      }
+    },
+    "expected": {
+      "/Ok/records/0/notes": "school",
+      "/Ok/records/0/reference": null,
+      "/Ok/records/0/digest": [],
+      "/Ok/snapshot_version": 6
+    }
   }
 ]

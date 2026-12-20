@@ -4,6 +4,29 @@
 
 `lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
 
+## 独立 WebRuntimeAdapter 与 IndexedDB（#280）
+
+`apps/desktop/src/web/` 使用真实 `WebRuntimeAdapter`、浏览器 IndexedDB 和无宿主导入的
+共享 WASM，复用已有 JSON ABI bridge、笔记／分类组件和三语三主题样式。独立 Vite 入口
+构建至 `dist-web/index.html`；构建边界拒绝包含 Tauri、OCR 或 native 模块的 chunk。
+桌面浏览器预览及 SQLite 运行时保持各自入口，未实现的 Web 能力显式失败。
+
+IndexedDB `lexique_learning_v1` 版本 1 建立 18 个设计存储，词头唯一索引使用 NFC 身份。
+读取事实、校验内容及 WASM 入口 12 的协议操作准备均在写事务外完成；事务内读取并核对
+全局修订后同步排入业务、成员关系、身份、outbox、序号及水位写入。采用 strict durability，
+只有 `oncomplete` 确认成功；请求成功后发生 abort 仍报告失败。过期准备重新读取事实并
+保留记录级冲突判定。保存操作编号绑定原始输入，重放不重复写；双卡建卡保留已有卡片与排程。
+
+BroadcastChannel 只广播已提交变化；另一标签页重载列表，脏编辑器保留输入并在保存时核对
+修订。`blocked` 提示关闭旧标签页；`versionchange` 关闭旧连接，后续保存失败并要求重载。
+浏览器持久化授权、配额及不可写错误直接呈现；听力延后不写入暂停状态。
+合法手工记录的空摘要／nullable reference 在前端、共享 portable 及原生读写路径一致接受，
+有词典引用时继续严格验证摘要与例句 sense。协议 v1、快照 v6 及既有 1 MiB 操作边界保持。
+
+存储接口依据 [IndexedDB 标准](https://w3c.github.io/IndexedDB/)；事务完成、自动关闭及升级设计
+参考 ISC 许可的 [jakearchibald/idb](https://github.com/jakearchibald/idb)。未复制项目代码或引入依赖。
+命令见[开发说明](development.md#独立-web-学习端280)，实测范围见[验证记录](verification.md)。
+
 ## 桌面 OneDrive 同步与持久续传（#288、#289）
 
 桌面同步使用 `sync_runtime/cloud.rs` 的提供商枚举，把 Google Drive 和 OneDrive

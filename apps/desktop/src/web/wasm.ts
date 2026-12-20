@@ -1,0 +1,24 @@
+import { invokeJson } from '../../../../scripts/wasm-json.mjs';
+
+export class LearningCore {
+  private constructor(private readonly instance: WebAssembly.Instance) {}
+  static async load() {
+    const response = await fetch(new URL('./lexique_core.wasm', import.meta.url));
+    if (!response.ok) throw new Error(`Learning core could not load (${response.status})`);
+    const module = await WebAssembly.compile(await response.arrayBuffer());
+    if (WebAssembly.Module.imports(module).length) throw new Error('Learning core must have no host imports');
+    return new LearningCore(await WebAssembly.instantiate(module, {}));
+  }
+  call<T>(entry: number, input: unknown): T {
+    let output: unknown;
+    try { output = invokeJson(this.instance, entry, JSON.stringify(input)); }
+    catch (cause) {
+      if (entry === 12 && cause instanceof Error && cause.message === 'Input exceeds entry byte limit') throw new Error('This note is too large to synchronize. Reduce its text or examples.');
+      throw cause;
+    }
+    const result = output as { readonly Ok?: T; readonly Err?: string };
+    if ('Err' in result) throw new Error(result.Err);
+    if (!('Ok' in result)) throw new Error('Learning core returned no result');
+    return result.Ok!;
+  }
+}

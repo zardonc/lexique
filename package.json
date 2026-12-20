@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "bff:build": "pnpm --filter @lexique/bff build",
     "bff:typecheck": "pnpm --filter @lexique/bff typecheck",
@@ -58,6 +60,9 @@
     "scheduling:build": "cargo build --locked --release -p lexique-core --example schedule && pnpm wasm:build",
     "test:scheduling": "node scripts/check-scheduling.mjs",
     "learning:build": "cargo build --locked -p lexique-core --example learning && pnpm wasm:build",
-    "test:learning": "node scripts/check-learning.mjs"
+    "test:learning": "node scripts/check-learning.mjs",
+    "web:build": "pnpm wasm:build && node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec vite build --config vite.web.config.ts --mode web",
+    "web:dev": "node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec vite --config vite.web.config.ts --mode web",
+    "test:web": "node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec playwright test --config playwright.web.config.ts"
   }
 }
