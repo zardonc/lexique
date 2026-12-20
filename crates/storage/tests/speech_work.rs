@@ -611,8 +611,13 @@ fn backend_scale_uses_committed_hundred_word_chunks_and_bounded_claims() {
         connection.execute("DELETE FROM vocabulary", []).unwrap();
         let tx = connection.transaction().unwrap();
         let snapshot=serde_json::json!({"reference":{"dictionary":"synthetic","lookup_key":"synthetic","version":"1","attribution":"synthetic","license":"MIT","source_url":"https://example.org","license_url":"https://example.org","sha256":"a".repeat(64)},"digest":[]}).to_string();
-        for id in 1..=count {
-            tx.execute("INSERT INTO vocabulary(id,headword,snapshot,notes,created_at,updated_at) VALUES(?1,?2,?3,'',1000,1000)",params![id,format!("mot{id}"),snapshot]).unwrap();
+        {
+            let mut insert = tx.prepare("INSERT INTO vocabulary(id,headword,snapshot,notes,created_at,updated_at) VALUES(?1,?2,?3,'',1000,1000)").unwrap();
+            for id in 1..=count {
+                insert
+                    .execute(params![id, format!("mot{id}"), snapshot])
+                    .unwrap();
+            }
         }
         tx.commit().unwrap();
         let ids = (1..=count).collect::<Vec<_>>();

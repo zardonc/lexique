@@ -225,7 +225,6 @@ async fn mock_with_delays(
                 wait.await.unwrap();
             }
             let (mut socket, _) = listener.accept().await.unwrap();
-            let _clock = crate::translation_keyless::test_http::hold_clock_for_io();
             if !read_delay.is_zero() {
                 let (ready, wait) = tokio::sync::oneshot::channel();
                 std::thread::spawn(move || {
