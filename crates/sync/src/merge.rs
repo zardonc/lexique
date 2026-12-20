@@ -268,7 +268,7 @@ pub fn detect_conflict(
         };
         record_conflict(
             &mut decision,
-            &local,
+            local,
             kind,
             None,
             wire::ConflictBranch {

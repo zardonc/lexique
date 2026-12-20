@@ -64,8 +64,13 @@ fn concurrent_notes_retain_the_common_base_and_ignore_ancestor_replay() {
     }
     let mut identity = local.entity.clone().unwrap();
     identity.parent_op_id = Some("left".into());
-    let decision =
-        merge::detect_conflict(&context, &remote, Some(&identity), &[local.clone()]).unwrap();
+    let decision = merge::detect_conflict(
+        &context,
+        &remote,
+        Some(&identity),
+        std::slice::from_ref(&local),
+    )
+    .unwrap();
     assert!(decision.blocked);
     assert_eq!(decision.conflicts.len(), 1);
     let conflict = &decision.conflicts[0];
