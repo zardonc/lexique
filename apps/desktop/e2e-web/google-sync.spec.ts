@@ -102,7 +102,7 @@ test('new Google dataset publishes immutable segments before commits and reopens
   } finally { await context.close(); }
 });
 
-test('failed commit freezes original bytes across reopen and preserves later edits', async ({ page }) => {
+test('failed commit freezes original bytes across reopen and preserves later edits', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const drive = new GoogleFixture(); await drive.attach(page); await start(page); await create(page, 'durable'); await save(page);
   expect((await syncCall(page, 'create')).ok).toBe(true);
@@ -116,9 +116,14 @@ test('failed commit freezes original bytes across reopen and preserves later edi
   segment.bytes += 'changed'; const collision = await syncCall(page, 'manual'); expect(collision.ok).toBe(false); expect(collision.error).toContain('different bytes');
   expect((await stored(page)).sync_batches).toEqual(before.sync_batches); expect(segment.bytes).toBe(`${original}changed`);
   segment.bytes = original; drive.failPath = ''; expect((await syncCall(page, 'manual')).ok).toBe(true);
-  const retry = await stored(page); expect(retry.sync_batches).toHaveLength(0); expect(retry.sync_outbox).toHaveLength(1);
   expect((await syncCall(page, 'snapshot')).snapshot!.records[0].notes).toBe('later edit');
-  expect((await syncCall(page, 'manual')).ok).toBe(true); expect((await stored(page)).sync_outbox).toHaveLength(0);
+  expect((await syncCall(page, 'manual')).ok).toBe(true);
+  const completed = await stored(page); expect(completed.sync_batches).toHaveLength(0); expect(completed.sync_outbox).toHaveLength(0);
+  const context = await browser.newContext(); await drive.attach(context);
+  try { const other = await context.newPage(); await start(other);
+    const restored = await syncCall(other, 'merge'); expect(restored.ok, restored.error).toBe(true);
+    expect(restored.snapshot!.records[0].notes).toBe('later edit');
+  } finally { await context.close(); }
 });
 
 test('short-lived tokens renew only in memory and account changes block the bound library', async ({ page }) => {
@@ -137,7 +142,7 @@ test('short-lived tokens renew only in memory and account changes block the boun
   expect(mediaRevoked.view?.state).toBe('reauthorization_needed');
 });
 
-test('frozen checkpoint survives reopen and excludes later edits from its immutable bytes', async ({ page }) => {
+test('frozen checkpoint survives reopen and excludes later edits from its immutable bytes', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const drive = new GoogleFixture(); await drive.attach(page); await start(page); await create(page, 'frozen checkpoint'); await save(page);
   drive.failCheckpoint = true; expect((await syncCall(page, 'create')).ok).toBe(false);
@@ -145,8 +150,14 @@ test('frozen checkpoint survives reopen and excludes later edits from its immuta
   await page.reload(); await openWord(page, 'frozen checkpoint'); await page.locator('#personal-notes').fill('later than checkpoint'); await save(page);
   drive.failCheckpoint = false; expect((await syncCall(page, 'manual')).ok).toBe(true);
   const original = [...drive.files.values()].find((row) => row.bytes && drive.path(row).startsWith('snapshots/'))!;
-  expect(original.bytes).not.toContain('later than checkpoint'); expect((await stored(page)).sync_outbox).toHaveLength(1);
+  expect(original.bytes).not.toContain('later than checkpoint');
   expect((await syncCall(page, 'manual')).ok).toBe(true); expect((await stored(page)).sync_outbox).toHaveLength(0);
+  // Automatic startup may already publish the later edit. Verify its committed outcome on an independent replica.
+  const context = await browser.newContext(); await drive.attach(context);
+  try { const other = await context.newPage(); await start(other);
+    const restored = await syncCall(other, 'merge'); expect(restored.ok, restored.error).toBe(true);
+    expect(restored.snapshot!.records[0].notes).toBe('later than checkpoint');
+  } finally { await context.close(); }
 });
 
 test('damaged committed media preserves local edits and an invalid cursor scans again', async ({ page }) => {
