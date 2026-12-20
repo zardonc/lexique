@@ -14,6 +14,9 @@ export class GoogleFixture {
   revokedUploadPath = '';
   private next = 1;
   async attach(target: Page | BrowserContext) {
+    await target.route('**/api/auth/google_drive/session', (route) => route.fulfill({ status: this.tokenFailure ? 401 : 200,
+      contentType: 'application/json', headers: { 'Cache-Control': 'no-store' },
+      body: JSON.stringify({ provider: 'google_drive', sub: this.sub, email: 'learner@example.test' }) }));
     await target.route('**/api/auth/google_drive/token', async (route) => {
       this.tokenRequests++;
       await route.fulfill({ status: this.tokenFailure ? 401 : 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' },
@@ -101,7 +104,7 @@ export async function syncCall(page: Page, action: 'create' | 'manual' | 'merge'
       if (action === 'resolve') await host.adapter.syncAction(args as Parameters<typeof host.adapter.syncAction>[0]);
       const view = await host.adapter.syncStatus(), snapshot = await host.exportSnapshot();
       return { ok: true, view, snapshot, response: action === 'conflicts' ? await host.adapter.syncAction({ action: 'conflicts' }) : undefined };
-    } catch (cause) { return { ok: false, error: String(cause), view: await host.adapter.syncStatus(), snapshot: await host.exportSnapshot() }; }
+    } catch (cause) { return { ok: false, error: String(cause), view: await host.adapter.syncStatus().catch(() => null), snapshot: await host.exportSnapshot() }; }
     finally { await host.close(); }
   }, { action, args });
 }

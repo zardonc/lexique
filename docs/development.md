@@ -16,6 +16,17 @@ pnpm desktop             # Tauri 原生窗口，初始化本地 SQLite
 
 ## 独立 Web 学习端（#280、#281）
 
+Google 连接后自动上传采用 15 秒空闲、10 次评分及队列完成触发；启动、恢复联网与按 60 秒
+节流的回前台拉取，后台尽力上传。失败、断网或重开保留原始批次及待发操作。设置提供公共设备
+临时模式与退出清库，均复用备份／明确确认；账号不符或临时哨兵失配先隔离再开放学习。
+存储状态反映实际持久性，授权须单独点击；Safari 请先添加主屏幕再登录，并使用该应用的存储。
+
+`pnpm bff:build` 编译生产 Web/WASM 和 BFF。Workers 的自定义构建和 Docker 多阶段构建直接
+装配 `dist-web`，包括 manifest 和仅缓存静态外壳的 SW。新版本须点击更新；草稿和待发数据阻止
+刷新，其他标签不会因 worker 激活而重载。首次在线缓存成功后可断网打开并评分。
+使用 `WEB_PRODUCTION=1 WEB_BFF=1` 运行 `pwa.spec.ts` 可验证实际 Node BFF 静态外壳、离线
+重开和 SW 更新；Google/BFF 身份边界使用测试响应，真实服务／移动端／Docker 另验。
+
 ```sh
 pnpm web:build           # 锁定构建共享 WASM，产物 apps/desktop/dist-web/
 pnpm web:dev             # 使用已构建 WASM，打开 /web.html

@@ -21,6 +21,8 @@ import { WebBackupPanel } from './backup-panel';
 import { WebSpeechSettings, WebSpeechStatus } from './speech-settings';
 import { WebListeningCard } from './listening-card';
 import { WebSyncPanel } from './sync-panel';
+import { WebDevicePanel } from './device-panel';
+import { WebUpdate } from './pwa';
 
 const labels = {
   zh: { headword: '词头', create: '新建生词', storage: '浏览器存储', pending: '待同步操作',
@@ -63,7 +65,8 @@ function LeaveEditor({ notebook, text, pending, finish }: { readonly notebook: P
     </DialogContent></Dialog>;
 }
 
-function LearningPage({ host, version, locale }: { readonly host: WebRuntimeAdapter; readonly version: number; readonly locale: keyof typeof labels }) {
+function LearningPage({ host, version, locale, onDirty }: { readonly host: WebRuntimeAdapter; readonly version: number; readonly locale: keyof typeof labels;
+  readonly onDirty: (dirty: boolean) => void }) {
   const runtime = host.adapter, notebook = useNotebook(runtime), grammar = useGrammarNotebook(runtime);
   const categories = useLearningCategories(runtime, version + notebook.version + grammar.version);
   const [headword, setHeadword] = useState(''), [pending, setPending] = useState<(() => void) | null>(null);
@@ -75,6 +78,7 @@ function LearningPage({ host, version, locale }: { readonly host: WebRuntimeAdap
     else void notebook.refresh();
   }, [categories.categories, notebook.editor]);
   const dirty = notebook.dirty || grammar.dirty;
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   function prepare(action: () => void) { if (dirty) setPending(() => action); else action(); }
   function finish(run: boolean) { const action = pending; setPending(null); if (run) action?.(); }
   return <><div className="notebook-workspace" data-detail={Boolean(notebook.editor)}><div className="learning-list-pane">
@@ -99,6 +103,7 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
   const preferences = useInterfacePreferences(host.adapter), { locale, theme } = preferences.value;
   const [version, setVersion] = useState(0), [storage, setStorage] = useState(''), [pending, setPending] = useState(0), [page, setPage] = useState<'notes' | 'review' | 'settings'>('notes');
   const [error, setError] = useState('');
+  const [dirty, setDirty] = useState(false);
   useEffect(() => { let stop: (() => void) | undefined; void host.adapter.onReviewChanged(() => setVersion((v) => v + 1)).then((value) => { stop = value; }); return () => stop?.(); }, [host]);
   useEffect(() => { void host.storageStatus().then(setStorage).catch((cause: unknown) => setError(String(cause))); }, [host]);
   useEffect(() => { void host.pendingCount().then(setPending).catch((cause: unknown) => setError(String(cause))); }, [host, version]);
@@ -108,12 +113,12 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
       onChange={(event) => { void preferences.choose({ ...preferences.value, locale: event.target.value as typeof locale }); }}>
       <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option></select></label></header>
     <nav className="web-navigation">{(['notes', 'review', 'settings'] as const).map((value) => <Button key={value} onClick={() => setPage(value)}>{label[value]}</Button>)}</nav>
-    <main id="main-content" className="workspace" tabIndex={-1}><h1>{label[page]}</h1>
-      {page === 'settings' && <><WebSyncPanel host={host} locale={locale} /><WebSpeechSettings speech={host.speech} locale={locale} /><ReviewSettingsPanel runtime={host.adapter} locale={locale} /><WebBackupPanel host={host} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
+    <WebUpdate host={host} dirty={dirty} pending={pending} locale={locale} /><main id="main-content" className="workspace" tabIndex={-1}><h1>{label[page]}</h1>
+      {page === 'settings' && <><WebDevicePanel host={host} locale={locale} /><WebSyncPanel host={host} locale={locale} /><WebSpeechSettings speech={host.speech} locale={locale} /><ReviewSettingsPanel runtime={host.adapter} locale={locale} /><WebBackupPanel host={host} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
         <option value="neo_ink">Neo-Ink</option><option value="e_ink">E-Ink</option><option value="gray_eink">Grayscale E-Ink</option></select></label>
       </>}{page === 'review' && <ReviewQueuePanel runtime={host.adapter} locale={locale} text={notebookMessages[locale]}
         listening={(props) => <WebListeningCard key={props.card.id} {...props} speech={host.speech} locale={locale} />} />}
-      <div hidden={page !== 'notes'}><LearningPage host={host} version={version} locale={locale} /></div>
+      <div hidden={page !== 'notes'}><LearningPage host={host} version={version} locale={locale} onDirty={setDirty} /></div>
       {page !== 'settings' && <WebSpeechStatus speech={host.speech} locale={locale} />}
       <p role="status" data-testid="web-storage">{label.storage}: {storage}</p><p role="status" data-testid="web-pending">{label.pending}: {pending}</p>
       {databaseStatus && <p role="alert">{databaseStatus}</p>}{(error || preferences.error) && <p role="alert">{error || preferences.error}</p>}

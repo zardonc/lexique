@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { cpSync } from 'node:fs';
+import { webServiceWorker } from './web-service-worker';
 
 export default defineConfig({
   publicDir: false,
@@ -20,5 +21,5 @@ export default defineConfig({
     }
   }, closeBundle() {
     cpSync(new URL('./public/notices', import.meta.url), new URL('./dist-web/notices', import.meta.url), { recursive: true });
-  } }],
+  } }, webServiceWorker()],
 });

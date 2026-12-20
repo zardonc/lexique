@@ -8,7 +8,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "bff:build": "pnpm --filter @lexique/bff build",
+    "bff:build": "pnpm web:build && pnpm --filter @lexique/bff build",
     "bff:typecheck": "pnpm --filter @lexique/bff typecheck",
     "bff:lint": "pnpm --filter @lexique/bff lint",
     "bff:test": "pnpm --filter @lexique/bff test",

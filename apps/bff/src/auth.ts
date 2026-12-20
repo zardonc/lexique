@@ -134,3 +134,9 @@ export async function logout(context: AuthContext, request: Request): Promise<Re
   for (const cookie of clearCookies()) headers.append('set-cookie', cookie);
   return new Response(null, { status: 204, headers });
 }
+
+export async function currentSession(context: AuthContext, request: Request): Promise<Response> {
+  const session = sessionValue(await context.cookies.open(request, sessionCookie));
+  await sessionAdmission(context, session);
+  return Response.json({ provider: 'google_drive', sub: session.sub, email: session.email });
+}

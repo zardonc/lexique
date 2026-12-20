@@ -1,5 +1,20 @@
 # 骨架验证记录
 
+## Web 自动同步、设备保护与生产 PWA（#286，2026-12-20）
+
+Windows x64、PowerShell 7、pnpm 11.25.0，实际 Edge／IndexedDB／共享 WASM。专门浏览器检查
+覆盖 15 秒空闲、10 次评分、队列完成、60 秒前台节流及 online 拉取、冻结批次重开续传、双标签
+单批发布、后台冲刷、原生离开提醒、账号挂载前阻断、下载备份后清库、临时会话异常重开、
+多标签阻塞清理和退出清除上传会话。生产构建的实际 SW 通过 Node BFF 同源静态服务检查离线
+强关重开、评分／撤销资格保持／在线续传，以及另一标签激活 waiting worker 后草稿保持与
+pending 更新阻断。SW CacheStorage 实际条目仅包含同源 HTML/JS/CSS/WASM/字体。
+
+BFF Node/Worker 包装器用实际 loopback HTTP 验证生产 HTML、SW、实际无宿主导入 WASM、
+no-store 的无令牌 session 身份及退出；访问／CSRF／Cookie 回归保持。浏览器云盘和身份响应
+为边界模拟；生产静态、IndexedDB、WASM 和 SW 未替换为内存实现。平台实机、真实 Google、
+托管 HTTPS、Docker 镜像执行与移动 Safari 主屏幕未由这些检查验证，#287／#294 门槛保持开放。
+全仓库／原生完整套件由集成分支统一执行；本票未修改 Rust runner 或 60 秒执行上限。
+
 ## Web Google Drive 手动同步（#285，2026-12-20）
 
 Windows x64、Node 26.13.1、pnpm 11.25.0、Rust 1.99.1、MSVC，实际 Edge／IndexedDB／

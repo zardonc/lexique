@@ -2,8 +2,11 @@ name = "lexique-bff"
 main = "src/worker.ts"
 compatibility_date = "2026-12-19"
 
+[build]
+command = "pnpm --dir ../.. web:build"
+
 [assets]
-directory = "./public"
+directory = "../desktop/dist-web"
 binding = "ASSETS"
 run_worker_first = true
 not_found_handling = "single-page-application"

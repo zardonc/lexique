@@ -13,7 +13,7 @@ const server = createNodeServer({
   PREVIOUS_COOKIE_SEALING_KEYS: process.env.PREVIOUS_COOKIE_SEALING_KEYS,
   SESSION_TTL_SECONDS: process.env.SESSION_TTL_SECONDS,
   EXTRA_CONNECT_SRC: process.env.EXTRA_CONNECT_SRC,
-}, { staticDirectory: process.env.WEB_STATIC_DIR ?? './public' });
+}, { staticDirectory: process.env.WEB_STATIC_DIR ?? '../desktop/dist-web' });
 
 server.listen(port, process.env.LISTEN_HOST ?? '0.0.0.0');
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

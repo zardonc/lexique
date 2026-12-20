@@ -51,6 +51,7 @@ revoking the Google grant. Zero-database sessions do not support a server-side s
 | `GET /api/auth/google_drive/login` | Redirect to Google with PKCE S256, nonce, state and offline access. |
 | `GET /api/auth/google_drive/callback` | Validate state, OIDC RS256 signature, issuer, audience, expiry, nonce and admission, then redirect to `/`. Missing first-session refresh token triggers `prompt=consent` once. |
 | `POST /api/auth/google_drive/token` | Return `{ access_token, expires_in, sub, email? }` and replace the sealed cookie if Google rotates its refresh token. |
+| `GET /api/auth/google_drive/session` | Return the admitted `{ provider, sub, email }` without refreshing or disclosing tokens; no-store and no cookie changes on failure. |
 | `POST /api/auth/google_drive/logout` | Best-effort remote revocation, clear OAuth and session cookies, return 204. |
 
 All POST API requests require exact `Origin: PUBLIC_ORIGIN`, `Sec-Fetch-Site: same-origin`
@@ -81,9 +82,9 @@ pnpm bff:deploy:worker
 Update `PUBLIC_ORIGIN` in [wrangler.toml](wrangler.toml) and configure your matching custom domain.
 Optional allowlisted emails, previous keys and extra connect origins can also be deployment secrets.
 Both rate namespaces must be unique within your Cloudflare account. `run_worker_first = true`
-ensures security headers and API routing also apply to assets. The asset directory is configurable;
-the default is a minimal HTML and valid empty WASM fixture. Issue #286 supplies the assembled
-learning app: change `assets.directory` to that build output before production deployment.
+ensures security headers and API routing also apply to assets. Wrangler's build command compiles
+the locked shared WASM and production Web entry; `assets.directory` points to
+`apps/desktop/dist-web`, including the Service Worker and app manifest.
 
 ## Docker
 
@@ -94,8 +95,9 @@ docker compose -f apps/bff/docker-compose.yml up --build -d
 Configure your HTTPS reverse proxy to serve your public domain and forward all routes to
 `127.0.0.1:8080`. The container runs unprivileged and needs no writable volume. Mount the
 assembled Web build read-only at `/srv/static`, or set `WEB_STATIC_DIR` to another mounted directory.
-Keep credentials outside that directory. For direct local Node execution after building,
-`pnpm bff:start` uses `WEB_STATIC_DIR` or the package's `./public` fixture directory.
+The multi-stage Dockerfile builds the pinned Rust WASM and production Web assets into the image.
+Keep credentials outside that directory. For direct local Node execution after `pnpm bff:build`,
+`pnpm bff:start` uses `WEB_STATIC_DIR` or `apps/desktop/dist-web`.
 Plain HTTP local smoke checks manually transport cookies; real browser login requires HTTPS.
 
 Static HTML, scripts, styles and WASM receive strict CSP, HSTS, nosniff and no-referrer headers.
@@ -104,6 +106,14 @@ OneDrive download domains. `EXTRA_CONNECT_SRC` may append space- or comma-separa
 origins for custom enterprise domains; it cannot inject CSP directives or enable other schemes.
 
 ## Verification
+
+The Web shell caches only its exact same-origin HTML, JS, CSS, WASM and font build allowlist.
+Authentication routes, tokens and cloud learning files are never cached. A waiting Service Worker
+requires a user click; the update button waits for saved edits and an empty outbox. Other tabs keep
+their drafts when the worker activates. IndexedDB remains the durable source of pending operations.
+Offline reopen and rating work after the initial successful precache. Storage is best-effort unless
+the browser reports persistent permission; site-data deletion still removes the library. On Safari,
+add to the Home Screen before signing in and use that app's separate storage consistently.
 
 ```sh
 pnpm bff:lint

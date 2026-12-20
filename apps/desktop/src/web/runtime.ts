@@ -3,7 +3,7 @@ import { interfacePreferencesSchema } from '../platform/interface';
 import type { InterfacePreferences } from '../platform/interface';
 import type { SaveRequest, VocabularySort } from '../platform/vocabulary';
 import type { CategoryBulkRequest, GrammarSaveRequest, GrammarCardRequest } from '../platform/notes';
-import { openDatabase, readStores, commitWrites, countRecords, StalePreparation } from './database';
+import { deleteDatabase, openDatabase, readStores, commitWrites, countRecords, StalePreparation } from './database';
 import { LearningCore } from './wasm';
 import { readState } from './state';
 import { saveVocabulary, listVocabulary, addReview } from './vocabulary';
@@ -16,29 +16,42 @@ import type { ReviewScope } from '../platform/review-scope';
 import { RatingRejected } from '../platform/review-data';
 import { exportSnapshot, readSnapshot, restoreSnapshot } from './snapshot';
 import type { LearningSnapshot } from './snapshot';
-import { STORES } from './database';
 import { BrowserSpeech } from './speech';
 import { GoogleSync } from './sync';
+import { AutomaticSync } from './automatic-sync';
+import { deviceDatabase, markTemporary, TEMPORARY_SESSION } from './device-session';
+import { accountSession, forgetGoogleSession, ReloginRequired, AccountUnavailable } from './google-auth';
+import type { Binding } from './sync-types';
 
 export class WebRuntimeAdapter {
   readonly adapter: RuntimeAdapter;
   readonly speech: BrowserSpeech;
   readonly sync: GoogleSync;
+  private automatic: AutomaticSync | undefined;
   private readonly channel = new BroadcastChannel('lexique-state');
   private readonly listeners = new Set<() => void>();
   private readonly ready: Promise<{ readonly db: IDBDatabase; readonly core: LearningCore }>;
-  constructor(onStatus: (message: string) => void) {
-    this.ready = Promise.all([openDatabase(onStatus), LearningCore.load()]).then(([db, core]) => ({ db, core }));
+  private readonly database: typeof this.ready;
+  blocked = '';
+  constructor(private readonly onStatus: (message: string) => void) {
+    this.database = deviceDatabase((message) => { if (message.includes('isolated') || message.includes('Reload this tab')) this.block(message); else onStatus(message); })
+      .then(async (db) => { try { return { db, core: await LearningCore.load() }; } catch (cause) { db.close(); throw cause; } });
+    this.ready = this.database.then(async (value) => { await this.checkAccount(); return value; });
+    void this.ready.catch(() => {});
     this.sync = new GoogleSync(() => this.context());
     this.speech = new BrowserSpeech((input) => this.preference('browser_speech', input, { enabled: false, voice: null }), () => this.notify());
-    this.channel.onmessage = () => this.notify();
+    this.channel.onmessage = (event) => { if (event.data?.type === 'account-blocked') this.block(event.data.message); else this.notify(); };
     const supported = this.supported();
-    this.adapter = new Proxy(supported, { get: (target, key) => key in target ? target[key as keyof typeof target]
+    this.adapter = new Proxy(supported, { get: (target, key) => key in target ? (...args: never[]) => {
+      if (this.blocked) return Promise.reject(new ReloginRequired(this.blocked));
+      return (target[key as keyof typeof target] as (...args: never[]) => unknown)(...args);
+    }
       : async () => { throw new Error(`Web capability is unavailable: ${String(key)}`); } }) as unknown as RuntimeAdapter;
   }
   private notify() { for (const listener of this.listeners) listener(); void this.sync.refresh().catch((cause: unknown) => this.sync.failed(cause)); }
   private changed = () => { this.notify(); this.channel.postMessage({ type: 'committed' }); };
-  private async context() { const ready = await this.ready; return { ...ready, changed: this.changed, listening: this.speech }; }
+  private async context() { const ready = await this.ready; if (this.blocked) throw new ReloginRequired(this.blocked);
+    return { ...ready, changed: this.changed, listening: this.speech }; }
   private supported() {
     return { findVocabulary: async (headword: string) => {
       const { db } = await this.ready; return (await readState(db)).records.find((r) => r.headword === headword.normalize('NFC')) ?? null;
@@ -74,7 +87,11 @@ export class WebRuntimeAdapter {
     },
     reviewAvailability: async (id: number) => availability(await this.context(), id),
     rateReview: async (request: RateRequest) => {
-      try { return await rate(await this.context(), request); }
+      try { const result = await rate(await this.context(), request);
+        if (this.automatic) void queue(await this.context()).then((remaining) => {
+          if (!remaining.queue.cards.length) this.automatic?.completed();
+        }).catch((cause: unknown) => this.sync.failed(cause));
+        return result; }
       catch (cause) { if (cause instanceof RatingRejected && cause.code === 'conflict') this.notify(); throw cause; }
     },
     undoTarget: async () => undoTarget(await readState((await this.ready).db)),
@@ -97,21 +114,67 @@ export class WebRuntimeAdapter {
   }
   async storageStatus() {
     await this.ready;
-    if (!navigator.storage?.persist) return 'best-effort';
-    return await navigator.storage.persist() ? 'persistent' : 'best-effort';
+    if (!navigator.storage?.persisted) return 'best-effort';
+    return await navigator.storage.persisted() ? 'persistent' : 'best-effort';
   }
+  async requestPersistence() { return await navigator.storage?.persist?.() ? 'persistent' : 'best-effort'; }
   async pendingCount() { return countRecords((await this.ready).db, 'sync_outbox'); }
-  async replacementCounts() {
-    const rows = await readStores((await this.ready).db, STORES), state = await readState((await this.ready).db, rows);
-    return { revision: state.local.revision, vocabulary: state.records.length, grammar: state.grammar.length,
-      cards: state.cards.length, categories: state.categories.length, pending: rows.get('sync_outbox')!.length,
-      nonempty: state.local.revision > 0 };
+  async pendingWork() {
+    const rows = (await readStores((await this.ready).db, ['sync_outbox'])).get('sync_outbox') as readonly { op_id: string; operation: { op_type: string } }[];
+    return { pending: rows.length, ratings: rows.filter((row) => row.operation.op_type === 'card.rate').length,
+      signature: rows.map((row) => row.op_id).join(',') };
   }
-  async exportSnapshot() { return exportSnapshot(await this.context()); }
+  private block(message: string) { this.blocked = message; forgetGoogleSession(); this.automatic?.close(); this.speech?.cancel(); this.onStatus(message); }
+  async checkAccount() {
+    if (this.blocked) throw new ReloginRequired(this.blocked);
+    const { db } = await this.database, rows = await readStores(db, ['metadata']);
+    const binding = (rows.get('metadata') as { key: string; value: Binding }[]).find((row) => row.key === 'sync_binding')?.value;
+    if (!binding || !navigator.onLine) return;
+    try {
+      const session = await accountSession();
+      if (binding.provider !== 'google_drive' || binding.account_sub !== session.sub) {
+        throw new ReloginRequired('The signed-in account differs from this device library. Protect your data before clearing or switching accounts.');
+      }
+    } catch (cause) {
+      if (cause instanceof AccountUnavailable) { this.onStatus(cause.message); return; }
+      const message = String(cause); this.block(message); this.channel.postMessage({ type: 'account-blocked', message }); throw cause;
+    }
+  }
+  async initialize() { await this.ready; }
+  async startAutomatic() { this.automatic = new AutomaticSync(this); await this.automatic.start(); }
+  async replacementCounts() {
+    const { db } = await this.database;
+    const [rows, vocabulary, grammar, cards, categories, pending] = await Promise.all([readStores(db, ['metadata']),
+      countRecords(db, 'vocabulary'), countRecords(db, 'grammar'), countRecords(db, 'cards'), countRecords(db, 'categories'), countRecords(db, 'sync_outbox')]);
+    const revision = (rows.get('metadata') as { key: string; revision?: number }[]).find((row) => row.key === 'state')?.revision ?? 0;
+    return { revision, vocabulary, grammar, cards, categories, pending, nonempty: revision > 0 };
+  }
+  async exportSnapshot() { return exportSnapshot({ ...await this.database, changed: this.changed }); }
+  async clearDevice(revision: number, mode: 'clear' | 'logout' | 'temporary') {
+    this.automatic?.close();
+    const { db } = await this.database;
+    const current = await readState(db);
+    if (current.local.revision !== revision) throw new Error('Library changed. Cancel and prepare again.');
+    this.block('Device cleanup in progress. Learning data is isolated.');
+    db.close(); await deleteDatabase((message) => this.block(message));
+    sessionStorage.removeItem(TEMPORARY_SESSION); forgetGoogleSession();
+    if (mode === 'temporary') { const fresh = await openDatabase(this.onStatus); try { await markTemporary(fresh); } finally { fresh.close(); } }
+    if (mode === 'logout') {
+      try { await this.finishLogout(); }
+      catch (cause) { const message = 'Local data cleared. Server sign out failed; retry when online.'; this.block(message); throw new Error(message, { cause }); }
+    }
+  }
+  async finishLogout() {
+    forgetGoogleSession();
+    const response = await fetch('/api/auth/google_drive/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'x-lexique-csrf': '1' }, redirect: 'error' });
+    if (!response.ok) throw new Error(`Server sign out failed (${response.status}).`);
+  }
+  async temporaryMode() { return sessionStorage.getItem(TEMPORARY_SESSION) !== null; }
   async prepareSnapshot(file: File) {
     if (!file.size || file.size > 64 * 1024 * 1024 - 8) throw new Error('Backup must be nonempty and at most 64 MiB');
     return readSnapshot(await this.context(), new Uint8Array(await file.arrayBuffer()));
   }
   async restoreSnapshot(snapshot: LearningSnapshot, revision: number) { await restoreSnapshot(await this.context(), snapshot, revision); }
-  async close() { this.sync.close(); this.speech.close(); this.channel.close(); this.listeners.clear(); (await this.ready).db.close(); }
+  async close() { this.automatic?.close(); this.sync.close(); this.speech.close(); this.channel.close(); this.listeners.clear(); (await this.database).db.close(); }
 }

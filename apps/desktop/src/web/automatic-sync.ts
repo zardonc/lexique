@@ -1,0 +1,65 @@
+import type { WebRuntimeAdapter } from './runtime';
+
+/** Local transactions are durable before any of these network triggers run. */
+export class AutomaticSync {
+  private timer: number | undefined;
+  private stop: (() => void) | undefined;
+  private running = false;
+  private stopped = false;
+  private signature = '';
+  private foregroundAt = Date.now();
+  private pending = 0;
+  private pullRequested = false;
+  constructor(private readonly host: WebRuntimeAdapter) {}
+  async start() {
+    this.running = true;
+    this.stop = await this.host.sync.subscribe(() => { void this.changed(); }, () => {});
+    window.addEventListener('online', this.online);
+    window.addEventListener('beforeunload', this.leave);
+    document.addEventListener('visibilitychange', this.visibility);
+    this.running = false;
+    await this.run('pull');
+  }
+  private async changed() {
+    try {
+      const state = await this.host.pendingWork(); this.pending = state.pending;
+      if (this.stopped || this.running || state.signature === this.signature) return;
+      this.signature = state.signature; window.clearTimeout(this.timer);
+      if (!state.pending) return;
+      if (state.ratings >= 10) { await this.run('upload'); return; }
+      this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
+    } catch { /* The runtime and sync subscriptions report storage/account failures. */ }
+  }
+  completed() { void this.run('upload'); }
+  private async run(mode: 'pull' | 'upload') {
+    if (this.stopped || !navigator.onLine) return;
+    if (this.running) { if (mode === 'pull') this.pullRequested = true; return; }
+    this.running = true; window.clearTimeout(this.timer);
+    try {
+      await this.host.checkAccount();
+      const view = await this.host.sync.status();
+      if (!view.folder_id) return;
+      if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
+    } catch { /* Sync retains frozen batches and exposes its failure status. */ }
+    finally { this.running = false;
+      if (!this.stopped && this.pullRequested) { this.pullRequested = false; await this.run('pull'); }
+      else if (!this.stopped) await this.retryPending(); }
+  }
+  private async retryPending() {
+    try { const state = await this.host.pendingWork(); this.pending = state.pending; this.signature = state.signature;
+      if (state.pending) this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
+    } catch { /* Account/storage failures are shown by the runtime. */ }
+  }
+  private online = () => { this.foregroundAt = Date.now(); void this.run('pull'); };
+  private visibility = () => {
+    if (document.visibilityState === 'hidden') { void this.run('upload'); return; }
+    if (Date.now() - this.foregroundAt < 60_000) return;
+    this.foregroundAt = Date.now(); void this.run('pull');
+  };
+  private leave = (event: BeforeUnloadEvent) => { if (this.pending) { event.preventDefault(); event.returnValue = ''; } };
+  close() {
+    this.stopped = true; window.clearTimeout(this.timer); this.stop?.();
+    window.removeEventListener('online', this.online); window.removeEventListener('beforeunload', this.leave);
+    document.removeEventListener('visibilitychange', this.visibility);
+  }
+}

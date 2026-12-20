@@ -1,5 +1,33 @@
 # 架构与开发边界
 
+## Web 自动同步、账号隔离与 PWA（#286）
+
+`AutomaticSync` 订阅已提交的 outbox 变化，15 秒空闲、10 次待发评分或实际队列完成触发上传。
+冷启动、online 和按 60 秒节流的回前台触发拉取；运行中的 online 合并为随后一次拉取。
+切后台尽力上传，pending 非零触发浏览器离开提醒。失败保留原始冻结批次，15 秒后或恢复联网重试；
+不把关闭回调或 Background Sync 当作保存保证。评分先确认 strict 事务，队列完成检查不改变评分结果。
+上传复用 `GoogleSync` 的冻结／发布和同源 Web Lock；业务写入仍与 outbox 原子提交。
+
+`WebRuntimeAdapter` 在挂载学习界面前读取元数据绑定，通过无令牌、no-store 的 BFF session GET
+核对 provider/sub。确认账号不符或会话失效时阻断普通读写与同步并广播隔离状态；离线或服务暂不可用
+保留已绑定本机学习，联网后重试核对。保护界面只读计数，明确下载时才调用共享 WASM 导出快照。
+换号、退出及启用公共设备临时模式共用 `OverwriteFlow` 的备份／确认和修订核对；删库同时清除
+冻结批次、outbox 与持久上传句柄。退出清除模块 token，服务端退出失败显示独立重试入口。
+
+临时模式在同一个 strict 元数据事务中绑定 `sessionStorage` 哨兵。哨兵缺失或失配时，启动先隔离
+删库重建，再开放学习。`deleteDatabase.onblocked` 立即阻断新标签读取并提示关闭其他标签；
+旧连接收到 versionchange 后关闭并要求重载。清理不依赖 unload 异步删除。
+
+正式 Vite 构建发出 manifest、图标和精确静态缓存清单的 `sw.js`，只缓存同源 HTML/JS/CSS/WASM/
+字体，认证、令牌和网盘文件不进入缓存。新 worker 保持 waiting，更新按钮须用户点击且没有草稿或
+待发操作；其他标签收到 controllerchange 时保留草稿。Workers 构建直接装配 `dist-web`，Docker
+分阶段编译锁定 Rust WASM、Web 与 BFF，最终镜像仅携带运行包和静态资源。持久性显示使用实际
+`persisted()`，申请授权单独点击；Safari 提示先添加主屏幕再登录及独立存储分区。
+
+Web API 依据 MDN／IndexedDB 标准，缓存与可控更新设计参考 MIT 许可的
+[GoogleChrome/workbox](https://github.com/GoogleChrome/workbox)，未引入依赖或复制实现。
+实测范围及平台门槛见[验证记录](verification.md)。
+
 ## 共享学习规则与 WASM JSON 核心
 
 `lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。

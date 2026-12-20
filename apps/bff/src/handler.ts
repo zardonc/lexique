@@ -1,4 +1,4 @@
-import { callback, login, logout, rate, token } from './auth.ts';
+import { callback, login, logout, rate, token, currentSession } from './auth.ts';
 import type { AuthContext } from './auth.ts';
 import { BffError, configure } from './config.ts';
 import type { BffEnvironment, BffConfig } from './config.ts';
@@ -30,6 +30,10 @@ function providers(config: BffConfig): Response {
 async function staticResponse(context: HandlerContext, request: Request): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') throw new BffError('method_not_allowed', 405);
   const response = await context.assets(request);
+  if (['/', '/index.html', '/sw.js'].includes(new URL(request.url).pathname) && response.ok) {
+    const headers = new Headers(response.headers); headers.set('cache-control', 'no-cache');
+    return new Response(response.body, { status: response.status, headers });
+  }
   if (new URL(request.url).pathname.endsWith('.wasm') && response.ok) {
     const headers = new Headers(response.headers);
     headers.set('content-type', 'application/wasm');
@@ -39,13 +43,14 @@ async function staticResponse(context: HandlerContext, request: Request): Promis
 }
 
 async function authAction(context: AuthContext, request: Request, ip: string): Promise<Response> {
-  const match = /^\/api\/auth\/google_drive\/(login|callback|token|logout)$/u.exec(new URL(request.url).pathname);
+  const match = /^\/api\/auth\/google_drive\/(login|callback|token|logout|session)$/u.exec(new URL(request.url).pathname);
   if (!match) throw new BffError('not_found', 404);
   const action = match[1];
-  const method = action === 'login' || action === 'callback' ? 'GET' : 'POST';
+  const method = ['login', 'callback', 'session'].includes(action) ? 'GET' : 'POST';
   if (request.method !== method) throw new BffError('method_not_allowed', 405);
   if (action === 'logout') return logout(context, request);
   if (action === 'token') return token(context, request, ip);
+  if (action === 'session') return currentSession(context, request);
   await rate(context, `ip:${ip}`, 'authorization');
   return action === 'login' ? login(context) : callback(context, request);
 }
@@ -76,6 +81,7 @@ export function createBff(env: BffEnvironment, dependencies: BffDependencies = {
   return async (request: Request, requestContext: RequestContext = {}): Promise<Response> => {
     const api = new URL(request.url).pathname.startsWith('/api/');
     try { return secureResponse(await route(context, request, requestContext.ip ?? 'unknown'), config, api); }
-    catch (error) { return secureResponse(errorResponse(error, api), config, api); }
+    catch (error) { const sessionRead = new URL(request.url).pathname === '/api/auth/google_drive/session';
+      return secureResponse(errorResponse(error, api && !sessionRead), config, api); }
   };
 }

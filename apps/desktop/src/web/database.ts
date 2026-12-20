@@ -8,6 +8,18 @@ export interface Write { readonly store: StoreName; readonly value?: unknown; re
 export class StalePreparation extends Error {}
 export class CardRevisionConflict extends Error {}
 
+export function deleteDatabase(onStatus: (message: string) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DATABASE_NAME);
+    request.onblocked = () => {
+      const message = 'Device cleanup blocked. Close other Lexique tabs, then reload. Learning data is isolated until cleanup finishes.';
+      onStatus(message); reject(new Error(message));
+    };
+    request.onerror = () => reject(request.error ?? new Error('Device cleanup failed'));
+    request.onsuccess = () => resolve();
+  });
+}
+
 export function openDatabase(onStatus: (message: string) => void): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);

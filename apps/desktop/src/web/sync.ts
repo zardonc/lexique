@@ -39,8 +39,8 @@ export class GoogleSync {
     await saveMetadata(context, 'sync_status', { ...metadata<Partial<SyncView>>(rows, 'sync_status'), ...value });
     await this.refresh(); context.changed();
   }
-  private async authorized() {
-    const context = await this.context(), session = await googleSession(true), rows = await readStores(context.db, ['metadata']);
+  private async authorized(force = true) {
+    const context = await this.context(), session = await googleSession(force), rows = await readStores(context.db, ['metadata']);
     const binding = metadata<Binding>(rows, 'sync_binding');
     if (binding && binding.provider !== 'google_drive') throw new Error('This library belongs to a different cloud provider');
     if (binding && binding.account_sub !== session.sub) throw new ReloginRequired('Google account changed. This library remains bound to its original account.');
@@ -118,6 +118,15 @@ export class GoogleSync {
       if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return; }
       await this.publishPending(auth);
       await this.finish(result, 0);
+    }));
+  }
+  async upload() {
+    return this.lock(() => this.guard(async () => {
+      const auth = await this.authorized(false);
+      if (!auth.binding) return;
+      await this.transition({ state: 'syncing', error: null });
+      await this.publishPending(auth);
+      await this.finish({ applied: 0, waiting: false }, 0);
     }));
   }
   private async publishPending(auth: Awaited<ReturnType<GoogleSync['authorized']>>) {

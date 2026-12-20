@@ -128,9 +128,9 @@ test('short-lived tokens renew only in memory and account changes block the boun
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain(drive.token);
   const before = (await syncCall(page, 'snapshot')).snapshot!;
   drive.sub = 'google-account-B'; const changed = await syncCall(page, 'manual');
-  expect(changed.ok).toBe(false); expect(changed.view?.state).toBe('reauthorization_needed'); expect(changed.snapshot!.records).toEqual(before.records);
+  expect(changed.ok).toBe(false); expect(changed.view).toBeNull(); expect(changed.snapshot!.records).toEqual(before.records);
   drive.sub = 'google-account-A'; drive.tokenFailure = true; const revoked = await syncCall(page, 'manual');
-  expect(revoked.ok).toBe(false); expect(revoked.view?.state).toBe('reauthorization_needed'); expect(revoked.snapshot!.records).toEqual(before.records);
+  expect(revoked.ok).toBe(false); expect(revoked.view).toBeNull(); expect(revoked.snapshot!.records).toEqual(before.records);
   drive.tokenFailure = false; drive.revokedPath = 'oplogs/'; const mediaRevoked = await syncCall(page, 'manual');
   expect(mediaRevoked.view?.state).toBe('reauthorization_needed');
 });

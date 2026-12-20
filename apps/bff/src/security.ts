@@ -11,7 +11,7 @@ export function secureResponse(response: Response, config: BffConfig, api: boole
   const connect = ["'self'", 'https://www.googleapis.com', 'https://graph.microsoft.com',
     'https://*.files.1drv.com', 'https://*.1drv.com', 'https://*.sharepoint.com', ...config.connectSources];
   headers.set('content-security-policy', ["default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'",
-    `connect-src ${connect.join(' ')}`, "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self'",
+    `connect-src ${connect.join(' ')}`, "worker-src 'self'", "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self'",
     "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'"].join('; '));
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'no-referrer');

@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test';
+import { readFile, writeFile } from 'node:fs/promises';
+import { GoogleFixture } from './google-fixture';
+import { create, save, openWord } from './helpers';
+import type { Page } from '@playwright/test';
+
+test.skip(process.env.WEB_PRODUCTION !== '1', 'Requires the emitted production assets and actual Service Worker');
+async function open(page: Page) {
+  await page.goto('/'); await expect(page.getByTestId('web-storage')).toBeVisible();
+  await page.getByLabel('Language', { exact: true }).selectOption('en');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+}
+async function connect(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Create new dataset', exact: true }).click();
+  await expect(page.getByTestId('web-sync-status')).toContainText('Synced');
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+}
+
+test('production BFF PWA reopens offline, rates durably and automatically retries on reconnection', async ({ page, context }) => {
+  test.setTimeout(90_000); const cloud = new GoogleFixture(); await cloud.attach(context); await open(page);
+  for (const word of ['école', 'maison']) { await create(page, word); await save(page); await page.getByRole('button', { name: 'Add to review', exact: true }).click(); }
+  await connect(page); await context.setOffline(true); await page.close();
+  const offline = await context.newPage(); await open(offline);
+  await offline.getByRole('button', { name: 'Review', exact: true }).click();
+  await offline.getByRole('button', { name: 'Show answer', exact: true }).click();
+  await offline.getByRole('button', { name: 'Easy', exact: true }).click();
+  await expect(offline.getByTestId('web-pending')).toContainText(': 1'); await offline.close();
+  const reopened = await context.newPage(); await open(reopened);
+  await expect(reopened.getByTestId('web-pending')).toContainText(': 1');
+  await reopened.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(reopened.getByRole('button', { name: 'Undo last rating', exact: true })).toBeEnabled();
+  await context.setOffline(false); await expect(reopened.getByTestId('web-pending')).toContainText(': 0');
+  expect(cloud.published.filter((path) => path.startsWith('commits/')).length).toBeGreaterThan(1);
+  const urls = await reopened.evaluate(async () => (await Promise.all((await caches.keys()).map(async (key) => (await (await caches.open(key)).keys()).map((request) => request.url)))).flat());
+  expect(urls.length).toBeGreaterThan(4);
+  for (const value of urls) { const url = new URL(value); expect(url.origin).toBe(new URL(reopened.url()).origin); expect(url.pathname).toMatch(/\.(?:html|js|css|wasm|woff2?|ttf|otf)$/); expect(url.pathname).not.toContain('/api/'); }
+});
+
+test('a real waiting worker preserves drafts in another tab and waits for pending data before update', async ({ page, context }) => {
+  test.setTimeout(90_000); const cloud = new GoogleFixture(); await cloud.attach(context); await open(page);
+  await create(page, 'mise à jour'); await save(page); await connect(page); await openWord(page, 'mise à jour');
+  await page.locator('#personal-notes').fill('draft preserved across worker activation');
+  const path = new URL('../dist-web/sw.js', import.meta.url), original = await readFile(path, 'utf8');
+  try {
+    await writeFile(path, `${original}\n// update fixture\n`);
+    await page.evaluate(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration!.update(); });
+    await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
+    const other = await context.newPage(); await open(other);
+    await expect(other.getByRole('button', { name: 'Update Lexique', exact: true })).toBeEnabled();
+    await other.getByRole('button', { name: 'Update Lexique', exact: true }).click(); await expect(other.getByTestId('web-storage')).toBeVisible();
+    await expect(page.locator('#personal-notes')).toHaveValue('draft preserved across worker activation');
+    cloud.failPath = 'oplogs/'; await save(page); await expect(page.getByTestId('web-pending')).toContainText(': 1');
+    await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
+    cloud.failPath = ''; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByTestId('web-pending')).toContainText(': 0'); await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Update Lexique', exact: true }).click(); await expect(page.getByTestId('web-storage')).toBeVisible();
+    await openWord(page, 'mise à jour'); await expect(page.locator('#personal-notes')).toHaveValue('draft preserved across worker activation'); await other.close();
+  } finally { await writeFile(path, original); }
+});
