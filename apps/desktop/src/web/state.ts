@@ -2,7 +2,7 @@ import type { VocabularyRecord, SaveRequest, SaveResult } from '../platform/voca
 import type { GrammarRecord, GrammarSaveRequest, GrammarCardRequest, GrammarSaveResult, LearningCategory } from '../platform/notes';
 import type { RateRequest, ReviewSettings, ReviewCard, ReviewProgress } from '../platform/runtime';
 import type { ReviewScope } from '../platform/review-scope';
-import type { Write } from './database';
+import type { Write, StoreName } from './database';
 import { readStores } from './database';
 import type { LearningCore } from './wasm';
 
@@ -47,8 +47,8 @@ export interface State {
 export const randomId = () => crypto.randomUUID().replaceAll('-', '');
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-export async function readState(db: IDBDatabase): Promise<State> {
-  const rows = await readStores(db, ['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
+export async function readState(db: IDBDatabase, captured?: ReadonlyMap<StoreName, readonly unknown[]>): Promise<State> {
+  const rows = captured ?? await readStores(db, ['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
     'sync_settings_clock', 'sync_conflicts', 'sync_identities', 'memberships']);
   const metadata = rows.get('metadata') as readonly { readonly key: string }[];
   return { local: metadata.find((row) => row.key === 'state') as LocalState ?? { key: 'state', revision: 0, records: 0, cards: 0, categories: 0 },

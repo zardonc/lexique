@@ -23,6 +23,7 @@ Build with `pnpm learning:build` and run the native and actual WebAssembly fixtu
 | 11 | `{now, id}` for host context validation | 16 KiB | 64 KiB |
 | 12 | Host context and operation facts for oplog construction | 1 MiB | 2 MiB |
 | 13 | Tagged bounded learning-host plan: `context`, `clock`, `eligibility`, `candidates`, `window` | 16 KiB | 64 KiB |
+| 14 | Eight-byte little-endian signed capture time, followed by raw JSON or desktop Stored ZIP bytes | 64 MiB | 64 MiB |
 
 Entry 6 actions are `conflict`, `headword_conflict`, `clock`, `delete`, `plan` and `history`. Checkpoint objects are JSONL strings; the aggregate request limit applies after JSON escaping. Checkpoints are verified against the manifest before selection. Entry 12 uses the supplied host ID and Unix time, validates the operation, and supplies its protocol header and creation timestamp.
 
@@ -47,5 +48,13 @@ Effective ratings exclude inactive and undone history. Usage is classified using
 Vocabulary scopes include recognition and listening cards selected by the category union or the uncategorized condition. Grammar cards remain independent. Pause, sync locks and future due times exclude candidates before quota admission. The desktop retains its persisted queue positions and audio availability boundary; pure selection preserves the established review-day ordering, new/review interleaving and independent sibling cards.
 
 Snapshot construction supplies empty desktop audio/task collections and default dictionary, speech, interface and conjugation metadata where absent. It requires learning state and runs the same full validation used by desktop import and capture. Existing snapshot versions remain supported by strict import. Snapshot v6 includes identity watermarks and committed sync identities, conflicts, aliases, tombstones and confirmed history.
+
+Entry 14 reads raw JSON v1–v6 and the desktop Stored archive's `snapshot.json` or
+`learning-snapshot.json`, rejecting duplicate or ambiguous entries, unsupported
+compression, encryption and inconsistent headers. JSON/manifest CRC is checked;
+`audio/*` bytes are discarded. Included references become `source_missing`, with
+audio-version verification `missing`, before the shared snapshot validator runs.
+The archive layout follows [ZIP APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+sections 4.3.7, 4.3.12 and 4.3.16. It introduces no host imports or decompressor.
 
 The fixed FSRS `6.6.2` implementation, scalar math, recorded parameters and timezone database remain unchanged. Choosing a saved conflict branch or projecting history preserves the saved schedule rather than rerunning FSRS.

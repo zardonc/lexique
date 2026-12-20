@@ -10,8 +10,11 @@ export class LearningCore {
     return new LearningCore(await WebAssembly.instantiate(module, {}));
   }
   call<T>(entry: number, input: unknown): T {
+    return this.bytes(entry, new TextEncoder().encode(JSON.stringify(input)));
+  }
+  bytes<T>(entry: number, input: Uint8Array): T {
     let output: unknown;
-    try { output = invokeJson(this.instance, entry, JSON.stringify(input)); }
+    try { output = invokeJson(this.instance, entry, input); }
     catch (cause) {
       if (entry === 12 && cause instanceof Error && cause.message === 'Input exceeds entry byte limit') throw new Error('This note is too large to synchronize. Reduce its text or examples.');
       throw cause;

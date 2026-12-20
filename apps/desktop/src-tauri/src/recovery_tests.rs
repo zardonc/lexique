@@ -21,6 +21,49 @@ const MDX: &[u8] =
     include_bytes!("../../../../resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx");
 
 #[test]
+#[ignore = "browser exchange fixture; requires explicit isolated input and output paths"]
+fn browser_snapshot_exchange_fixture() {
+    let input = PathBuf::from(std::env::var_os("LEXIQUE_SNAPSHOT_INPUT").unwrap());
+    let output = PathBuf::from(std::env::var_os("LEXIQUE_SNAPSHOT_OUTPUT").unwrap());
+    let fixture = Fixture::new();
+    let directory = fixture.database.0.parent().unwrap();
+    let cancelled = AtomicBool::new(false);
+    let stage = prepare_preview(&input, directory, false, &cancelled, |_| {}).unwrap();
+    assert!(stage.preview().counts.vocabulary > 0);
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(&input).unwrap()).unwrap();
+    let source = json["records"][0]["id"].as_i64().unwrap();
+    crate::restore::prepare_raw(
+        &fixture.database,
+        stage,
+        "browser-json",
+        &[],
+        || Ok(()),
+        |_| Ok(()),
+    )
+    .unwrap();
+    let status = crate::startup::load(&fixture.database, |_| Ok(()), || Ok(()));
+    if status.state == StartupPhase::CleanupRequired {
+        crate::restore::cleanup_begin(&fixture.database, "browser-json", |_| Ok(())).unwrap();
+        crate::restore::cleanup_complete(&fixture.database, "browser-json", |_| Ok(())).unwrap();
+    }
+    let connection = Connection::open(&fixture.database.0).unwrap();
+    storage::configure_learning_connection(&connection).unwrap();
+    assert_eq!(
+        storage::get(&connection, source).unwrap().headword,
+        json["records"][0]["headword"].as_str().unwrap()
+    );
+    for card in json["cards"].as_array().unwrap() {
+        let progress = storage::review_progress(&connection, card["id"].as_i64().unwrap()).unwrap();
+        assert!(progress.revision >= 0);
+    }
+    connection.close().unwrap();
+    export_paused(&fixture.database, &output, &cancelled).unwrap();
+    println!(
+        "Browser JSON passed native preview, staged readback, recoverable switch, cleanup and desktop export"
+    );
+}
+
+#[test]
 fn failed_startup_preserves_the_real_wal_database_and_sidecars_on_every_retry() {
     let fixture = Fixture::new();
     interrupt_child_at(

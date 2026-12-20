@@ -1,0 +1,114 @@
+{
+  "snapshot_version": 6,
+  "records": [],
+  "save_operations": [],
+  "cards": [],
+  "progress": [],
+  "ratings": [],
+  "queue": {
+    "context": null,
+    "entries": []
+  },
+  "paused_vocabulary_ids": [],
+  "batches": [],
+  "speech_sources": [],
+  "speech_owners": [],
+  "speech_tasks": [],
+  "audio_versions": [],
+  "audio_selections": [],
+  "audio_imports": [],
+  "legacy_audio": [],
+  "audio_operations": [],
+  "audio_publications": [],
+  "audio_repairs": [],
+  "preferences": {
+    "review": {
+      "retention_percent": 80,
+      "new_limit": 20,
+      "review_limit": 200,
+      "new_cards_ignore_review_limit": false
+    },
+    "review_scope": {
+      "kind": "all"
+    },
+    "auto_enroll": false,
+    "speech": {
+      "voice": "female",
+      "wpm": 180
+    },
+    "interface": {
+      "locale": "zh",
+      "theme": "neo_ink"
+    },
+    "conjugation": {
+      "mode": "ending",
+      "block_order": [
+        "P",
+        "PC",
+        "I",
+        "F",
+        "C",
+        "S",
+        "PQP",
+        "J",
+        "PA",
+        "FA",
+        "CP",
+        "SP",
+        "T",
+        "SQP",
+        "Y",
+        "YP",
+        "W",
+        "WP",
+        "G",
+        "K",
+        "KP",
+        "GP",
+        "GPP"
+      ]
+    },
+    "vocabulary_sort": "updated-desc",
+    "grammar_sort": "updated-desc",
+    "undo_blocked": false
+  },
+  "dictionary_catalog": {
+    "next_id": 1,
+    "entries": [
+      {
+        "id": "builtin-core",
+        "title": "Lexique FR–EN–ZH",
+        "content_hash": null
+      },
+      {
+        "id": "builtin",
+        "title": "FreeDict fra-zho",
+        "content_hash": null
+      },
+      {
+        "id": "builtin-fra-eng",
+        "title": "FreeDict fra-eng 0.4.1",
+        "content_hash": null
+      }
+    ]
+  },
+  "grammar_records": [],
+  "grammar_exchange_identities": [],
+  "grammar_save_operations": [],
+  "deleted_grammar_operations": [],
+  "categories": [],
+  "retained_review_usage": [],
+  "identities": {
+    "records": 0,
+    "cards": 0,
+    "categories": 0
+  },
+  "sync_learning": {
+    "identities": [],
+    "history": [],
+    "conflicts": [],
+    "aliases": [],
+    "tombstones": [],
+    "retained_usage": []
+  }
+}

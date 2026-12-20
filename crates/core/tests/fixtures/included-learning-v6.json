@@ -1,0 +1,462 @@
+{
+  "snapshot_version": 6,
+  "records": [
+    {
+      "id": 1,
+      "headword": "école",
+      "reference": null,
+      "digest": [],
+      "notes": "",
+      "example_fr": "",
+      "example_zh": "",
+      "example_source": null,
+      "example_sense": null,
+      "more_examples": [],
+      "revision": 1,
+      "created_at": 1797785324487,
+      "updated_at": 1797785324487,
+      "category_ids": []
+    }
+  ],
+  "save_operations": [
+    {
+      "operation": "d02f2aca-5737-4844-a245-776ae079dc9c",
+      "request": {
+        "operation": "d02f2aca-5737-4844-a245-776ae079dc9c",
+        "headword": "école",
+        "notes": "",
+        "example_fr": "",
+        "example_zh": "",
+        "example_source": null,
+        "example_sense": null,
+        "more_examples": [],
+        "id": null,
+        "revision": null,
+        "category_ids": []
+      },
+      "outcome": "created",
+      "record_id": 1
+    }
+  ],
+  "cards": [
+    {
+      "id": 1,
+      "vocabulary_id": 1,
+      "kind": "recognition"
+    },
+    {
+      "id": 2,
+      "vocabulary_id": 1,
+      "kind": "listening"
+    },
+    {
+      "id": 3,
+      "vocabulary_id": 2,
+      "kind": "grammar"
+    }
+  ],
+  "progress": [
+    {
+      "card_id": 1,
+      "revision": 0,
+      "card": {
+        "phase": "new",
+        "memory": null,
+        "last_review_at": null,
+        "due_at": null
+      }
+    },
+    {
+      "card_id": 2,
+      "revision": 0,
+      "card": {
+        "phase": "new",
+        "memory": null,
+        "last_review_at": null,
+        "due_at": null
+      }
+    },
+    {
+      "card_id": 3,
+      "revision": 1,
+      "card": {
+        "phase": "learning_last",
+        "memory": {
+          "stability": 2.3065,
+          "difficulty": 2.118104
+        },
+        "last_review_at": 1797785325,
+        "due_at": 1797785925
+      }
+    }
+  ],
+  "ratings": [
+    {
+      "sequence": 1,
+      "operation": "exchange-rating",
+      "card_id": 3,
+      "request": {
+        "operation": "exchange-rating",
+        "card_id": 3,
+        "expected_revision": 0,
+        "rating": "good",
+        "now": 1797785325,
+        "timezone": "UTC"
+      },
+      "before_state": {
+        "phase": "new",
+        "memory": null,
+        "last_review_at": null,
+        "due_at": null
+      },
+      "result": {
+        "card": {
+          "phase": "learning_last",
+          "memory": {
+            "stability": 2.3065,
+            "difficulty": 2.118104
+          },
+          "last_review_at": 1797785325,
+          "due_at": 1797785925
+        },
+        "elapsed_days": 0,
+        "step_seconds": 600,
+        "interval_days": null,
+        "model": {
+          "version": "fsrs-rs/6.6.2+libm-0.2.16",
+          "parameters": [
+            0.212,
+            1.2931,
+            2.3065,
+            8.2956,
+            6.4133,
+            0.8334,
+            3.0194,
+            0.001,
+            1.8722,
+            0.1666,
+            0.796,
+            1.4835,
+            0.0614,
+            0.2629,
+            1.6483,
+            0.6014,
+            1.8729,
+            0.5425,
+            0.0912,
+            0.0658,
+            0.1542
+          ]
+        },
+        "retention_percent": 80,
+        "timezone_database": "2026f"
+      },
+      "reviewed_at": 1797785325,
+      "learning_day": "2026-12-20",
+      "quota": "new",
+      "queue_before": null,
+      "undo_operation": null,
+      "undo_queue_rebuilt": false
+    }
+  ],
+  "queue": {
+    "context": null,
+    "entries": []
+  },
+  "paused_vocabulary_ids": [],
+  "batches": [],
+  "speech_sources": [],
+  "speech_owners": [],
+  "speech_tasks": [],
+  "audio_versions": [
+    {
+      "locator": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "semantic_key": null,
+      "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "byte_length": 640,
+      "generated_at": 1797681500,
+      "created_at": 1797681500,
+      "origin_vocabulary_id": null,
+      "expected_revision": 0,
+      "generation": 0,
+      "sealed": true,
+      "execution_generation": null,
+      "context": "word",
+      "verification": "verified",
+      "gc_state": "live",
+      "expires_at": null,
+      "orphan_until": 1797682200,
+      "payload_status": "included",
+      "exclusion_reason": null
+    }
+  ],
+  "audio_selections": [
+    {
+      "vocabulary_id": 1,
+      "current_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "previous_version": null,
+      "previous_until": null,
+      "revision": 0,
+      "desired_generation": 0,
+      "desired_key": null,
+      "current_generation": 0
+    }
+  ],
+  "audio_imports": [],
+  "legacy_audio": [],
+  "audio_operations": [],
+  "audio_publications": [],
+  "audio_repairs": [],
+  "preferences": {
+    "review": {
+      "retention_percent": 80,
+      "new_limit": 20,
+      "review_limit": 200,
+      "new_cards_ignore_review_limit": false
+    },
+    "review_scope": {
+      "kind": "all"
+    },
+    "auto_enroll": false,
+    "speech": {
+      "voice": "female",
+      "wpm": 180
+    },
+    "interface": {
+      "locale": "zh",
+      "theme": "neo_ink"
+    },
+    "conjugation": {
+      "mode": "ending",
+      "block_order": [
+        "P",
+        "PC",
+        "I",
+        "F",
+        "C",
+        "S",
+        "PQP",
+        "J",
+        "PA",
+        "FA",
+        "CP",
+        "SP",
+        "T",
+        "SQP",
+        "Y",
+        "YP",
+        "W",
+        "WP",
+        "G",
+        "K",
+        "KP",
+        "GP",
+        "GPP"
+      ]
+    },
+    "vocabulary_sort": "updated-desc",
+    "grammar_sort": "updated-desc",
+    "undo_blocked": false
+  },
+  "dictionary_catalog": {
+    "next_id": 1,
+    "entries": [
+      {
+        "id": "builtin-core",
+        "title": "Lexique FR–EN–ZH",
+        "content_hash": null
+      },
+      {
+        "id": "builtin",
+        "title": "FreeDict fra-zho",
+        "content_hash": null
+      },
+      {
+        "id": "builtin-fra-eng",
+        "title": "FreeDict fra-eng 0.4.1",
+        "content_hash": null
+      }
+    ]
+  },
+  "grammar_records": [
+    {
+      "id": 2,
+      "title": "Articles",
+      "body": "Use le or la.",
+      "category_ids": [],
+      "card": {
+        "id": 3,
+        "question": "Which article?",
+        "answer": "le"
+      },
+      "revision": 2,
+      "created_at": 1797785324889,
+      "updated_at": 1797785325063
+    }
+  ],
+  "grammar_exchange_identities": [
+    {
+      "record_id": 2,
+      "exchange_id": "8dfb3b4ef1ba49e083965405b9d80daf"
+    }
+  ],
+  "grammar_save_operations": [
+    {
+      "operation": "1ddb8731-acdf-480a-b778-2c7138a3dd27",
+      "request": {
+        "operation": "1ddb8731-acdf-480a-b778-2c7138a3dd27",
+        "id": null,
+        "revision": null,
+        "title": "Articles",
+        "body": "Use le or la.",
+        "category_ids": []
+      },
+      "outcome": "created",
+      "record_id": 2
+    },
+    {
+      "operation": "66c78d4f-88ef-491b-ab70-2a052303ed2f",
+      "request": {
+        "operation": "66c78d4f-88ef-491b-ab70-2a052303ed2f",
+        "id": 2,
+        "revision": 1,
+        "question": "Which article?",
+        "answer": "le"
+      },
+      "outcome": "updated",
+      "record_id": 2
+    }
+  ],
+  "deleted_grammar_operations": [],
+  "categories": [],
+  "retained_review_usage": [],
+  "identities": {
+    "records": 2,
+    "cards": 3,
+    "categories": 0
+  },
+  "sync_learning": {
+    "identities": [
+      {
+        "local_id": 1,
+        "entity": {
+          "entity_kind": "card",
+          "sync_id": "0598eb2e3a1e40eea3a08abd73c566ad",
+          "generation": "1",
+          "parent_op_id": "9fc2bddf00e54d5e9673fb98d8b278d8"
+        }
+      },
+      {
+        "local_id": 2,
+        "entity": {
+          "entity_kind": "card",
+          "sync_id": "ea41430eb7514483a2f905531f0bbe79",
+          "generation": "1",
+          "parent_op_id": "1985415fc5324ca5946aff5b6bf87a25"
+        }
+      },
+      {
+        "local_id": 3,
+        "entity": {
+          "entity_kind": "card",
+          "sync_id": "5c7ff994192c45418877472037d6f60c",
+          "generation": "1",
+          "parent_op_id": "2a7ac049fcaa4c80b6f70e2f1470a41f"
+        }
+      },
+      {
+        "local_id": 2,
+        "entity": {
+          "entity_kind": "grammar",
+          "sync_id": "8dfb3b4ef1ba49e083965405b9d80daf",
+          "generation": "1",
+          "parent_op_id": "8e55a9f1117b4069be367d0bc7da2ce1"
+        }
+      },
+      {
+        "local_id": 1,
+        "entity": {
+          "entity_kind": "vocabulary",
+          "sync_id": "0accdc767b2e49dfbcf879ebc45611b9",
+          "generation": "1",
+          "parent_op_id": "0e4a5e4e81ad4aa4b8771f0d0cc2fcd1"
+        }
+      }
+    ],
+    "history": [
+      {
+        "local_operation": "exchange-rating",
+        "record": {
+          "record_type": "rating",
+          "payload": {
+            "op_id": "2a7ac049fcaa4c80b6f70e2f1470a41f",
+            "replica_id": "46306ad965c74f3f8adbbc83eb137d1a",
+            "seq": "7",
+            "card_sync_id": "5c7ff994192c45418877472037d6f60c",
+            "parent_op_id": "14505151aa6f43d2bcc4c8a6e76e87f0",
+            "active": true,
+            "rating": {
+              "rating": "good",
+              "reviewed_at": "1797785325",
+              "timezone": "UTC",
+              "learning_day": "2026-12-20",
+              "quota": "new",
+              "before_state": {
+                "phase": "new",
+                "memory": null,
+                "last_review_at": null,
+                "due_at": null
+              },
+              "result": {
+                "card": {
+                  "phase": "learning_last",
+                  "memory": {
+                    "stability": 2.3065,
+                    "difficulty": 2.118104
+                  },
+                  "last_review_at": "1797785325",
+                  "due_at": "1797785925"
+                },
+                "elapsed_days": 0,
+                "step_seconds": 600,
+                "interval_days": null,
+                "model": {
+                  "version": "fsrs-rs/6.6.2+libm-0.2.16",
+                  "parameters": [
+                    0.212,
+                    1.2931,
+                    2.3065,
+                    8.2956,
+                    6.4133,
+                    0.8334,
+                    3.0194,
+                    0.001,
+                    1.8722,
+                    0.1666,
+                    0.796,
+                    1.4835,
+                    0.0614,
+                    0.2629,
+                    1.6483,
+                    0.6014,
+                    1.8729,
+                    0.5425,
+                    0.0912,
+                    0.0658,
+                    0.1542
+                  ]
+                },
+                "retention_percent": 80,
+                "timezone_database": "2026f"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "conflicts": [],
+    "aliases": [],
+    "tombstones": [],
+    "retained_usage": []
+  }
+}

@@ -472,6 +472,12 @@ pub fn validate_backup(
     {
         return Err("Backup validation requires an empty owned staging directory".into());
     }
+    if archive_path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+    {
+        return validate_json_backup(archive_path, staging, cancelled);
+    }
     let file = File::open(archive_path).map_err(|e| format!("Could not read backup: {e}"))?;
     let byte_length = file
         .metadata()
@@ -637,6 +643,59 @@ pub fn validate_backup(
         snapshot,
         audio_directory,
         audio_lengths,
+    })
+}
+
+fn validate_json_backup(
+    path: &Path,
+    staging: &Path,
+    cancelled: &AtomicBool,
+) -> Result<ValidatedBackup, String> {
+    let file = File::open(path).map_err(|e| format!("Could not read JSON backup: {e}"))?;
+    let byte_length = file.metadata().map_err(|e| e.to_string())?.len();
+    if byte_length == 0 || byte_length > 64 * 1024 * 1024 {
+        return Err("Invalid JSON backup file size".into());
+    }
+    let created_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs() as i64;
+    let snapshot = storage::read_learning_snapshot(
+        CancelledReader {
+            reader: BufReader::new(file),
+            cancelled,
+        },
+        created_at,
+    )
+    .map_err(|e| format!("Invalid JSON learning snapshot: {e}"))?;
+    if snapshot
+        .audio_versions
+        .iter()
+        .any(|row| row.payload_status == AudioPayloadStatus::Included)
+        || snapshot
+            .legacy_audio
+            .iter()
+            .any(|row| row.payload_status == AudioPayloadStatus::Included)
+    {
+        return Err("JSON snapshot claims Included audio without a payload".into());
+    }
+    let audio_directory = staging.join("audio");
+    fs::create_dir(&audio_directory).map_err(|e| e.to_string())?;
+    let manifest = BackupManifest {
+        kind: "lexique-backup".into(),
+        format_version: 1,
+        snapshot_version: snapshot.snapshot_version,
+        created_at,
+        application_version: "Web snapshot".into(),
+        counts: BackupCounts::from_snapshot(&snapshot),
+    };
+    check_cancelled(cancelled)?;
+    Ok(ValidatedBackup {
+        byte_length,
+        manifest,
+        snapshot,
+        audio_directory,
+        audio_lengths: BTreeMap::new(),
     })
 }
 
@@ -2371,6 +2430,55 @@ mod tests {
             validate_backup(&path, &staging.0, &AtomicBool::new(false)).is_err(),
             "malformed archive was admitted: {name}"
         );
+    }
+
+    #[test]
+    fn raw_json_preview_uses_owned_staging_and_rejects_unavailable_payload_without_live_changes() {
+        let directory = Directory::new();
+        let database = directory.database();
+        let mut connection = rusqlite::Connection::open(&database.0).unwrap();
+        storage::initialize(&connection).unwrap();
+        let id = save_word(&mut connection, "destination");
+        storage::add_review(&mut connection, id).unwrap();
+        connection.close().unwrap();
+        let original = fs::read(&database.0).unwrap();
+        let source = directory.0.join("browser.json");
+        let empty = include_bytes!("../../../../crates/core/tests/fixtures/empty-learning-v6.json");
+        fs::write(&source, empty).unwrap();
+        let stage = crate::backup_preview::prepare_preview(
+            &source,
+            &directory.0,
+            true,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(stage.preview().counts.vocabulary, 0);
+        assert!(stage.root().starts_with(&directory.0));
+        assert!(stage.database().exists());
+        drop(stage);
+        let mut newer: serde_json::Value = serde_json::from_slice(empty).unwrap();
+        newer["snapshot_version"] = 7.into();
+        for bytes in [
+            b"{broken".to_vec(),
+            serde_json::to_vec(&newer).unwrap(),
+            include_bytes!("../../../../crates/core/tests/fixtures/included-learning-v6.json")
+                .to_vec(),
+        ] {
+            fs::write(&source, &bytes).unwrap();
+            assert!(
+                crate::backup_preview::prepare_preview(
+                    &source,
+                    &directory.0,
+                    true,
+                    &AtomicBool::new(false),
+                    |_| {}
+                )
+                .is_err()
+            );
+            assert_eq!(fs::read(&source).unwrap(), bytes);
+            assert_eq!(fs::read(&database.0).unwrap(), original);
+        }
     }
 
     #[test]

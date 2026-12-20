@@ -13,6 +13,7 @@ pub mod speech;
 pub mod speech_work;
 pub mod sync_checkpoint_import;
 pub mod vocabulary;
+mod web_backup;
 pub use crate::learning::{QueueCard, RatingRequest, ReviewScope, ReviewSettings};
 pub use categories::*;
 pub use conjugation::*;
@@ -26,6 +27,7 @@ pub use speech::*;
 pub use speech_work::*;
 use unicode_normalization::UnicodeNormalization;
 pub use vocabulary::*;
+pub use web_backup::*;
 pub fn normalize_headword(word: &str) -> String {
     word.trim().nfc().collect()
 }

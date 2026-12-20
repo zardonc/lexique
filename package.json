@@ -61,6 +61,7 @@
     "test:scheduling": "node scripts/check-scheduling.mjs",
     "learning:build": "cargo build --locked -p lexique-core --example learning && pnpm wasm:build",
     "test:learning": "node scripts/check-learning.mjs",
+    "test:learning:backups": "node scripts/check-learning-backups.mjs",
     "web:build": "pnpm wasm:build && node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec vite build --config vite.web.config.ts --mode web",
     "web:dev": "node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec vite --config vite.web.config.ts --mode web",
     "test:web": "node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec playwright test --config playwright.web.config.ts"

@@ -9,7 +9,7 @@ pub fn input_limit(entry: u32) -> Option<usize> {
         1..=3 | 11 | 13 => Some(16 * 1024),
         4 | 12 => Some(1024 * 1024),
         5 | 6 => Some(16 * 1024 * 1024),
-        7..=10 => Some(64 * 1024 * 1024),
+        7..=10 | 14 => Some(64 * 1024 * 1024),
         _ => None,
     }
 }
@@ -19,7 +19,7 @@ pub fn output_limit(entry: u32) -> Option<usize> {
         2 | 3 => Some(1024 * 1024),
         4 | 12 => Some(2 * 1024 * 1024),
         5 | 6 => Some(32 * 1024 * 1024),
-        7..=10 => Some(64 * 1024 * 1024),
+        7..=10 | 14 => Some(64 * 1024 * 1024),
         _ => None,
     }
 }
@@ -40,6 +40,14 @@ pub fn execute_json(entry: u32, input: &[u8]) -> Vec<u8> {
     };
     if input.len() > limit {
         return error(format!("Input exceeds {limit} byte limit"));
+    }
+    if entry == 14 {
+        let output = portable::web_backup_json(input);
+        return if output.len() > output_limit(entry).unwrap() {
+            error("Output exceeds entry byte limit")
+        } else {
+            output
+        };
     }
     let Ok(input) = std::str::from_utf8(input) else {
         return error("Request is not UTF-8");

@@ -41,7 +41,7 @@ export async function runtimeCall(page: Page, method: string, ...args: unknown[]
     } finally { await host.close(); }
   }, { method, args });
 }
-export async function failWrite(page: Page, fault: 'abort' | 'quota' | 'unwritable', store = 'cards') {
+export async function failWrite(page: Page, fault: 'abort' | 'quota' | 'unwritable', store = fault === 'quota' ? 'sync_outbox' : 'cards') {
   await page.evaluate(({ fault, store }) => {
     if (fault === 'unwritable') {
       const original = IDBDatabase.prototype.transaction;
@@ -52,7 +52,7 @@ export async function failWrite(page: Page, fault: 'abort' | 'quota' | 'unwritab
     }
     const original = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
-      if (fault === 'quota' && this.name === 'sync_outbox') { IDBObjectStore.prototype.put = original; throw new DOMException('Storage quota exceeded', 'QuotaExceededError'); }
+      if (fault === 'quota' && this.name === store) { IDBObjectStore.prototype.put = original; throw new DOMException('Storage quota exceeded', 'QuotaExceededError'); }
       const request = key === undefined ? original.call(this, value) : original.call(this, value, key);
       if (fault === 'abort' && this.name === store) {
         IDBObjectStore.prototype.put = original; request.addEventListener('success', () => this.transaction.abort(), { once: true });

@@ -14,6 +14,9 @@ import { settings, autoEnroll, pause, scope } from './settings';
 import type { RateRequest, ReviewSettings } from '../platform/runtime';
 import type { ReviewScope } from '../platform/review-scope';
 import { RatingRejected } from '../platform/review-data';
+import { exportSnapshot, readSnapshot, restoreSnapshot } from './snapshot';
+import type { LearningSnapshot } from './snapshot';
+import { STORES } from './database';
 
 export class WebRuntimeAdapter {
   readonly adapter: RuntimeAdapter;
@@ -33,7 +36,10 @@ export class WebRuntimeAdapter {
   private supported() {
     return { findVocabulary: async (headword: string) => {
       const { db } = await this.ready; return (await readState(db)).records.find((r) => r.headword === headword.normalize('NFC')) ?? null;
-    }, listVocabulary: async (query: string, sort: VocabularySort) => listVocabulary((await this.ready).db, query, sort),
+    }, exportLearningSnapshot: async () => exportSnapshot(await this.context()),
+    restoreLearningSnapshot: async (input: string, revision: number) => { const context = await this.context();
+      await restoreSnapshot(context, readSnapshot(context, new TextEncoder().encode(input)), revision); },
+    listVocabulary: async (query: string, sort: VocabularySort) => listVocabulary((await this.ready).db, query, sort),
     saveVocabulary: async (input: SaveRequest) => saveVocabulary(await this.context(), input),
     saveGrammar: async (input: GrammarSaveRequest) => saveGrammar(await this.context(), input),
     saveGrammarCard: async (input: GrammarCardRequest) => saveGrammar(await this.context(), input),
@@ -88,5 +94,17 @@ export class WebRuntimeAdapter {
     return await navigator.storage.persist() ? 'persistent' : 'best-effort';
   }
   async pendingCount() { return (await readStores((await this.ready).db, ['sync_outbox'])).get('sync_outbox')!.length; }
+  async replacementCounts() {
+    const rows = await readStores((await this.ready).db, STORES), state = await readState((await this.ready).db, rows);
+    return { revision: state.local.revision, vocabulary: state.records.length, grammar: state.grammar.length,
+      cards: state.cards.length, categories: state.categories.length, pending: rows.get('sync_outbox')!.length,
+      nonempty: state.local.revision > 0 };
+  }
+  async exportSnapshot() { return exportSnapshot(await this.context()); }
+  async prepareSnapshot(file: File) {
+    if (!file.size || file.size > 64 * 1024 * 1024 - 8) throw new Error('Backup must be nonempty and at most 64 MiB');
+    return readSnapshot(await this.context(), new Uint8Array(await file.arrayBuffer()));
+  }
+  async restoreSnapshot(snapshot: LearningSnapshot, revision: number) { await restoreSnapshot(await this.context(), snapshot, revision); }
   async close() { this.channel.close(); this.listeners.clear(); (await this.ready).db.close(); }
 }

@@ -17,6 +17,7 @@ import type { Notebook } from '../use-notebook';
 import type { NotebookText } from '../notebook-content';
 import type { ReviewCard, RuntimeAdapter } from '../platform/runtime';
 import type { WebRuntimeAdapter } from './runtime';
+import { WebBackupPanel } from './backup-panel';
 
 const labels = {
   zh: { headword: '词头', create: '新建生词', storage: '浏览器存储', pending: '待同步操作',
@@ -105,7 +106,7 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
       <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option></select></label></header>
     <nav className="web-navigation">{(['notes', 'review', 'settings'] as const).map((value) => <Button key={value} onClick={() => setPage(value)}>{label[value]}</Button>)}</nav>
     <main id="main-content" className="workspace" tabIndex={-1}><h1>{label[page]}</h1>
-      {page === 'settings' && <><ReviewSettingsPanel runtime={host.adapter} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
+      {page === 'settings' && <><ReviewSettingsPanel runtime={host.adapter} locale={locale} /><WebBackupPanel host={host} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
         <option value="neo_ink">Neo-Ink</option><option value="e_ink">E-Ink</option><option value="gray_eink">Grayscale E-Ink</option></select></label>
       </>}{page === 'review' && <ReviewQueuePanel runtime={host.adapter} locale={locale} text={notebookMessages[locale]} />}
       <div hidden={page !== 'notes'}><LearningPage host={host} version={version} locale={locale} /></div>

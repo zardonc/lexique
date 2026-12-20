@@ -4,7 +4,7 @@ export const STORES = ['metadata', 'vocabulary', 'grammar', 'categories', 'membe
   'retained_usage', 'sync_state', 'sync_identities', 'sync_tombstones', 'sync_outbox', 'sync_batches',
   'sync_applied_ops', 'sync_remote_frontiers', 'sync_conflicts', 'sync_settings_clock', 'sync_upload_sessions'] as const;
 export type StoreName = typeof STORES[number];
-export interface Write { readonly store: StoreName; readonly value?: unknown; readonly remove?: IDBValidKey }
+export interface Write { readonly store: StoreName; readonly value?: unknown; readonly remove?: IDBValidKey; readonly clear?: boolean }
 export class StalePreparation extends Error {}
 export class CardRevisionConflict extends Error {}
 
@@ -59,7 +59,7 @@ export function commitWrites(db: IDBDatabase, expected: number | { readonly revi
         const apply = () => {
           for (const write of writes) {
             const store = tx.objectStore(write.store);
-            if (write.remove !== undefined) store.delete(write.remove); else store.put(write.value);
+            if (write.clear) store.clear(); else if (write.remove !== undefined) store.delete(write.remove); else store.put(write.value);
           }
         };
         if (!card) apply();
