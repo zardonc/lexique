@@ -90,8 +90,8 @@ flowchart LR
 | **最小 OAuth 权限** | `openid email https://www.googleapis.com/auth/drive.file`（仅限本应用创建的文件）[S5] | `openid email profile offline_access Files.ReadWrite.AppFolder`（仅限应用专属目录 `/me/drive/special/approot`）[S35] |
 | **桌面与在线端跨端共享条件** | 同一 **Google Cloud Project** 下分别创建 *Desktop app*（需 `Client ID + Secret`）与 *Web application*（需 `Client ID + Secret`）两个 Client ID [S6] | 同一 **Microsoft Entra 应用注册**（`/common` 端点支持个人与工作／学校账号）下同时登记桌面 `http://localhost` 公开流（**仅需 `Application ID`，无 `Client Secret`**）与 Web BFF 回调（需 `Client Secret`）[S36] |
 | **数据集目录发现** | 按 `appProperties(lexique_role='dataset_root')` 查询可见专用文件夹（默认 `Lexique Sync`） | OneDrive 不支持自定义 `appProperties` 过滤；约定 **`approot`（用户网盘 `/OneDrive/Apps/<应用名>/`）下的每个一级子目录**为一个候选数据集目录（如 `approot:/default/dataset.json`），通过 `approot/children` 发现 |
-| **不可变对象幂等上传** | 先调 `files.generateIds` 预生成并落盘 `file_id`，再 `multipart` 上传，遇 `409` 按 `file_id` 核对 [S8] | 无预分配 ID 接口；利用协议相对路径全局不可变的特性，$\le 4\text{ MiB}$ 直调 `PUT .../content?@microsoft.graph.conflictBehavior=fail`，$> 4\text{ MiB}$ 调 `createUploadSession`（`conflictBehavior=fail`）并持久化 `uploadUrl` 分块续传 [S35] |
-| **冲突核验与完整性哈希** | 核对元数据 `sha256Checksum` 并回读实际字节计算 SHA-256 | OneDrive 主要返回私有 `quickXorHash` 而非标准 SHA-256；遇 `409/412` 或下载时统一以**回读实际字节在 WASM/Rust 计算 SHA-256** 为权威依据 |
+| **不可变对象幂等上传** | 先调 `files.generateIds` 预生成并落盘 `file_id`，再 `multipart` 上传，遇 `409` 按 `file_id` 核对 [S8] | 无预分配 ID 接口；利用协议相对路径全局不可变的特性，$\le 4\text{ MiB}$ 使用带不覆盖条件头（如 `If-Match: "0"` / `If-None-Match`）的简单 `PUT` 或统一走 `createUploadSession`（`item: { "@microsoft.graph.conflictBehavior": "fail" }`），$> 4\text{ MiB}$ 持久化 `uploadUrl` 按 **320 KiB 整数倍**分块续传（向预签名 `uploadUrl` 发送 `PUT` 时严禁附带 `Authorization` 头）[S35] |
+| **下载与完整性哈希** | `alt=media` + `Bearer` 头拉取字节，核对元数据 `sha256Checksum` 并计算 SHA-256 [S9] | 浏览器端禁止对带 `Bearer` 的 `/content` 跟随跨源 `302` 重定向，须先读 `@microsoft.graph.downloadUrl` 元数据再**无 `Authorization` 头**直拉字节 [S37]；遇 `409/412` 或下载时统一以**回读实际字节在 WASM/Rust 计算 SHA-256** 为权威依据（不依赖 `quickXorHash`） |
 | **增量变更发现** | `changes.list`（`pageToken` 失效 `410/400` 时回退目录重扫） | `/me/drive/special/approot:/<dataset_dir>:/delta`（`deltaLink` 失效 `410` 时回退目录分页重扫）[S35] |
 
 #### （3）在线端同步时机与无保留目录覆盖保护
@@ -101,7 +101,7 @@ flowchart LR
    - **拉取**：冷启动、切回前台（`visibilitychange === "visible"`，60 秒节流）、`online` 网络恢复及手动“立即同步”时执行；
    - **推送**：本地新增 `sync_outbox` 后按 **15 秒空闲防抖**、**累计满 10 次评分**或**当日复习队列完成**立即冻结批次并按“先传全部 `oplogs/*.jsonl` → 校验 → 最后传 `commits/*.json`”发布；切后台（`visibilitychange === "hidden"`）尽力冲刷一次；当存在未上传操作关闭标签页时触发原生 `beforeunload` 离开提醒。
 3. **多标签页单写者协调**：通过 `navigator.locks.request("lexique-sync-cycle", { ifAvailable: true }, ...)` [S20] 保证同源多标签页至多一个活动同步写者，完成后经 `BroadcastChannel("lexique-state")` [S21] 广播刷新其他标签页。
-4. **破坏性替换前的一键 JSON 快照兜底**：因浏览器无桌面 `retained-restores/` 本地磁盘保留目录，当 IndexedDB 非空（尤其 `pending > 0`）且用户执行“用云端替换本机”“切换账号清库”或“退役副本重新配对”时，弹窗明确列出本机记录数与未同步条数，主按钮提供**“先下载 JSON 学习快照备份并继续”**，次级入口须显式勾选确认才允许直接清空或覆盖。
+4. **双向快照互导与破坏性替换前的一键 JSON 快照兜底**：由共享纯 Rust WASM 统一负责 `LearningSnapshot v6` 的严格校验与空音频／目录元数据补全；网页端支持导出裸 `.json` 快照、导入裸 `.json` 及直接提取桌面 `.lexique-backup` Stored ZIP 内的 `learning-snapshot.json`（忽略音频字节），桌面端「备份与恢复」预览也同步支持直接导入网页导出的无内嵌音频裸 `.json` 快照。因浏览器无桌面 `retained-restores/` 本地磁盘保留目录，当 IndexedDB 非空（尤其 `pending > 0`）且用户执行“用云端替换本机”“切换账号清库”或“退役副本重新配对”时，弹窗明确列出本机记录数与未同步条数，主按钮提供**“先下载 JSON 学习快照备份并继续”**，次级入口须显式勾选确认才允许直接清空或覆盖。
 
 #### （4）冲突处理、跨时区额度与同步安全
 
@@ -115,9 +115,9 @@ flowchart LR
 | 功能模块 | 本地桌面端（Tauri / Rust / SQLite） | WASM 在线学习端（React / IndexedDB / WASM） | 边界与确认细则 |
 | --- | --- | --- | --- |
 | **闪卡复习（识义卡 / 语法问答卡）** | 完整支持 | **完整支持（核心必选）** | 复用 `lexique-core` WASM FSRS 6.6.2、每日额度、分类范围筛选、暂停／恢复与跨刷新一级**撤销评分**；直接展示冻结的**微型兜底摘要**（或无词典笔记提示，见 [`review-cards.tsx`](../apps/desktop/src/review-cards.tsx)） |
-| **听音卡与单词发音** | Supertonic 3 离线 CPU 合成 + 200 MiB 本地 Ogg Opus 缓存（[ADR 0008](adr/0008-selected-word-audio-content-versions.md)） | **默认自动暂缓（保留进度）+ 设置页可选开启浏览器法语语音** | 遵守未实际播放禁评规则（[ADR 0007](adr/0007-windowed-audio-availability.md)）；开启 `Web Speech API (fr-FR)` 时仅在触发 `onstart` 后解锁评分并提示非桌面原声；首期不接付费在线 TTS 也不做网盘音频同步 |
+| **听音卡与单词发音** | Supertonic 3 离线 CPU 合成 + 200 MiB 本地 Ogg Opus 缓存（[ADR 0008](adr/0008-selected-word-audio-content-versions.md)） | **默认自动暂缓（保留进度）+ 设置页可选开启浏览器法语语音** | 遵守未实际播放禁评规则（[ADR 0007](adr/0007-windowed-audio-availability.md)）；开启 `Web Speech API`（匹配规范化法语前缀 `fr`，优先 `fr-FR` / `fr_FR`）时仅在当前卡触发 `onstart` 后解锁评分并提示非桌面原声；首期不接付费在线 TTS 也不做网盘音频同步 |
 | **生词本、语法笔记与学习分类** | 完整创建、词典摘录、编辑、批量归类、CSV/MD/ZIP 导入导出 | **浏览、去重音搜索、分类管理、编辑既有记录及新建无词典关联生词／语法笔记** | 依托 [ADR 0011](adr/0011-imported-vocabulary-can-exist-without-a-dictionary-link.md) 允许 `reference: null, digest: []`；**在线端“加入复习”与桌面一致同时创建识义卡与听音卡**（听音卡同步回桌面后自动进入缺音频待生成／修复链路） |
-| **云盘同步、冲突裁决与备份** | Google Drive / OneDrive 后台同步 + 自定义凭据高级设置 + 原生整包 ZIP 备份／恢复 | **完整支持多网盘同步、首次连接引导、冲突裁决 + 纯前端 JSON 快照导出／恢复** | 在线端不设前端填写 OAuth `Client Secret` 表单，仅展示 BFF `GET /api/auth/providers` 返回的可用网盘与脱敏客户端 ID 摘要供核对 |
+| **云盘同步、冲突裁决与备份** | Google Drive / OneDrive 后台同步 + 自定义凭据高级设置 + 原生 `.lexique-backup` ZIP 与裸 `.json` 快照恢复 | **完整支持多网盘同步、首次连接引导、冲突裁决 + 纯前端 `.json` 导出及 `.json` / `.lexique-backup` 恢复** | 在线端不设前端填写 OAuth `Client Secret` 表单，仅展示 BFF `GET /api/auth/providers` 返回的可用网盘与脱敏客户端 ID 摘要供核对 |
 | **PWA 离线静态外壳** | 原生离线桌面可执行程序 | **Service Worker 同源静态外壳预缓存 + 可控手动刷新提示** | 仅预缓存 HTML / JS / CSS / `.wasm` / 子集字体，支持断网打开页面对本地已缓存卡片离线评分；不静默强刷页面，不依赖 iOS Safari 不支持的 Background Sync API |
 | **内置词典、23 区块变位、跨应用取词、多引擎 OCR 与 AI 配置** | 完整支持 | **仅桌面端（在线端明确裁剪）** | 省去 C `rusqlite`／`mdictlib`、数十 MB 词库／OCR 权重及前端长期第三方 AI 密钥暴露风险，保持首屏百 KB 级秒开 |
 
@@ -144,7 +144,7 @@ sequenceDiagram
   B-->>U: 12. JSON 返回短期 access_token (仅存 JS 闭包内存，绝不落盘)
 ```
 
-- **Fail-Closed 默认拒绝白名单**：按提供商支持 `ALLOWED_GOOGLE_SUBS` / `ALLOWED_GOOGLE_EMAILS`（要求 `email_verified === true`）与 `ALLOWED_MICROSOFT_SUBS` / `ALLOWED_MICROSOFT_EMAILS`。**若操作者未为某提供商配置任何白名单环境变量，BFF 默认拒绝该提供商一切登录并返回明确的配置缺失错误**，杜绝因漏配环境变量导致私有实例意外对全网开放。
+- **Fail-Closed 默认拒绝白名单与固定 `PUBLIC_ORIGIN`**：BFF 强制通过显式环境变量 `PUBLIC_ORIGIN` 构造 OAuth `redirect_uri` 与核验 `Origin`（防止反向代理 HTTP 降级或 `Host` 头投毒），并在 10 分钟临时密封 Cookie 中绑定 `{ provider, state, code_verifier, nonce, exp }`。按提供商支持 `ALLOWED_GOOGLE_SUBS` / `ALLOWED_GOOGLE_EMAILS`（要求 `email_verified === true`）与 `ALLOWED_MICROSOFT_SUBS` / `ALLOWED_MICROSOFT_EMAILS`（按 Entra `/common` 多租户规则校验动态租户 `iss` 签名与声明）。**若操作者未为某提供商配置任何白名单环境变量，BFF 默认拒绝该提供商一切登录并返回明确的配置缺失错误**。
 - **可选边缘门禁叠加**：Cloudflare 部署可零代码在域名最前层开启免费的 **Cloudflare Zero Trust Access（$\le 50$ 用户）**[S12]，在边缘直接拦截未授权请求对静态 `.wasm`／`.js` 的访问。
 
 ### 3.4 安全与滥用防范（无本地账号前提下）
@@ -154,8 +154,8 @@ sequenceDiagram
 | **陌生人盗刷认证接口或耗尽 OAuth 配额** | 1. 边缘／进程级限流（Cloudflare Workers `ratelimit` 绑定 + WAF，或 Docker 内存令牌桶）[S11]：`login/callback` 按 IP 限流（如 10 次/分钟），`token` 按 `(provider, sub)` + IP 限流（如 12 次/小时），超限返回 `429`；<br/>2. Fail-Closed 白名单未命中立即销毁令牌并返回 `403`。 | 同步文件数据流直连网盘官方端点不经 BFF，无法利用 BFF 发起大带宽放大攻击 |
 | **同浏览器切换网盘或切换账号导致学习库串库** | IndexedDB `sync_state` 在首次连接时持久强绑定 `(provider, account_sub, dataset_id, remote_root_id)`；当会话返回的 `(provider, sub)` 与本地已绑定身份不一致时，**硬性阻断读写与同步**，强制要求先下载 JSON 快照或勾选确认清空本机缓存。 | Google `drive.file` 与 OneDrive `Files.ReadWrite.AppFolder` 在云端均按用户账号与应用身份物理隔离 |
 | **跨站请求伪造（CSRF）盗用会话 Cookie** | 四层无状态防护：① `__Host-` Cookie 前缀（强制 `Secure`、`Path=/`、禁子域注入）[S16]；② `SameSite=Lax`；③ 校验 `Sec-Fetch-Site: same-origin` 与精确 `Origin`；④ 所有 `POST /api/*` 强制要求自定义头 `X-Lexique-CSRF: 1`。 | 前后端严格同源部署，BFF 不开放跨源 `Access-Control-Allow-Origin` |
-| **前端 XSS 窃取令牌** | `refresh_token` 密封于 `HttpOnly` AEAD Cookie（每次全新 96-bit 随机 IV，绑定 `cookie_name \| version` 为 AAD [S28]）；短期 `access_token` 仅存模块私有闭包内存（严禁写入 `localStorage` / IndexedDB）；启用严格 CSP（`script-src 'self' 'wasm-unsafe-eval'`，`connect-src 'self' https://www.googleapis.com https://graph.microsoft.com`）。 | 在线端首期不加载外部自定义 MDX HTML，消除第三方词典富文本注入面 |
-| **公共设备遗留学习数据与副本克隆碰撞** | 登录页提供**“公共设备临时模式”**开关（登出或关闭会话自动删库），设置页提供一键**“退出并清空本机学习缓存”**；每个新浏览器环境生成独立 128-bit `replica_id`，收到同 `op_id` 不同 SHA-256 立即熔断同步。 | 延续桌面端副本克隆检测边界 |
+| **前端 XSS 窃取令牌** | `refresh_token` 密封于 `HttpOnly` AEAD Cookie（每次全新 96-bit 随机 IV，绑定 `cookie_name \| version` 为 AAD [S28]）；短期 `access_token` 仅存模块私有闭包内存（严禁写入 `localStorage` / IndexedDB，登出／断开时同步清空持久化的预签名 `uploadUrl`）；启用严格 CSP（`script-src 'self' 'wasm-unsafe-eval'`，`connect-src 'self' https://www.googleapis.com https://graph.microsoft.com https://*.files.1drv.com https://*.1drv.com https://*.sharepoint.com` 并支持可选环境变量 `EXTRA_CONNECT_SRC` 追加企业自定义 SharePoint 域名）。 | 在线端首期不加载外部自定义 MDX HTML，消除第三方词典富文本注入面 |
+| **公共设备遗留学习数据与副本克隆碰撞** | 登录页提供**“公共设备临时模式”**开关（绑定 `sessionStorage` 会话哨兵，登出清理并在异常关闭后下次启动挂载界面前立即检测隔离删库），设置页提供一键**“退出并清空本机学习缓存”**；每个新浏览器环境生成独立 128-bit `replica_id`，收到同 `op_id` 不同 SHA-256 立即熔断同步。 | 延续桌面端副本克隆检测边界 |
 
 ## 4. 设计阶段已锁定的关键工程陷阱与应对
 
@@ -167,7 +167,7 @@ sequenceDiagram
    - OneDrive 同一 Entra 应用注册须同时将 Web BFF 回调配在 `Web` 平台、将桌面 `http://localhost` 配在 `Mobile and desktop applications` 平台并开启 `Allow public client flows = Yes`，避免触发 `AADSTS7000218` 公开／机密客户端冲突 [S36]。
 3. **移动端小分段检查点补建与浏览器“幽灵副本”退役（衔接阶段 4 / M4-S5）**：
    - 在线端同样实现满 **2,000 条操作或 50 个 oplog 分段**自动生成并发布一致**同步检查点**，确保新浏览器冷启动拉取文件数始终有界；
-   - 各副本在 `acks/<replica_id>/` 元数据中附带非敏感平台标签（`windows` / `macos` / `web` 与最近同步时间）；**绝不按离线时长自动踢出设备**，由用户在设置页显式手动退役已废弃浏览器副本（推进 `epoch + 1`），仅在当前 `epoch` 所有活跃副本均持久 `ack` 后执行滚动 GC，并始终保留“最新检查点 + 上一检查点 + 两者间增量链”。
+   - 各副本在 `acks/<replica_id>/` 元数据中附带非敏感平台标签（`windows` / `macos` / `web` 与最近同步时间）；**绝不按离线时长自动踢出设备**。用户在设置页显式手动退役已废弃浏览器副本时，通过新增不可变对象将数据集协议推进至 `protocol_version: 2` 与 `epoch + 1`（使未升级的 v1 客户端通过 `UnsupportedVersion(2)` 安全进入 `upgrade_required` 而非误报介质篡改隔离）；被退役旧设备晚归时暂停上传并先引导备份导出，再直接复用首次连接对账引擎执行“轮换新 `replica_id` 与最新 `epoch` `Merge` 合并裁决”或“`ReplaceLocal` 替换本机”；仅在当前 `epoch` 所有活跃副本均持久 `ack` 后执行滚动 GC，并始终保留“最新检查点 + 上一检查点 + 两者间增量链”。
 
 ## 5. 已知限制与前置门槛
 
@@ -223,3 +223,4 @@ sequenceDiagram
 - S34：[Microsoft Identity Platform — Refresh Tokens in the Microsoft Identity Platform (24-Hour SPA Limit vs. 90-Day Confidential Client)](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens)
 - S35：[Microsoft Graph — Approot Special Folder (`Files.ReadWrite.AppFolder`)](https://learn.microsoft.com/en-us/graph/api/drive-get-specialfolder?view=graph-rest-1.0)、[Resumable File Upload (`createUploadSession`)](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)、[DriveItem Delta](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0)
 - S36：[Microsoft Identity Platform — Public and Confidential Client Apps](https://learn.microsoft.com/en-us/entra/identity-platform/msal-client-applications)、[Redirect URI (Reply URL) Restrictions (`http://localhost` Dynamic Port)](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url)
+- S37：[Microsoft Graph — Download DriveItem Contents (`@microsoft.graph.downloadUrl` vs. CORS `302` Redirect on `/content`)](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0)
