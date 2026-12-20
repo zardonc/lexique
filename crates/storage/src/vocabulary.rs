@@ -134,11 +134,11 @@ pub(crate) fn review_due_key(
 }
 
 pub fn get(connection: &Connection, id: i64) -> Result<VocabularyRecord, StorageError> {
-    Ok(connection.query_row(
-        &format!("SELECT {COLUMNS} FROM vocabulary WHERE id = ?1 AND record_kind = 'vocabulary'"),
-        [id],
-        row_record,
-    )?)
+    Ok(connection
+        .prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM vocabulary WHERE id = ?1 AND record_kind = 'vocabulary'"
+        ))?
+        .query_row([id], row_record)?)
 }
 
 pub fn get_batch(

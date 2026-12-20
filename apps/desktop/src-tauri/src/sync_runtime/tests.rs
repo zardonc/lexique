@@ -10,6 +10,11 @@ use crate::{
     google_drive::DriveError, sync_schedule::Schedule, translation_store::CredentialStore,
 };
 use lexique_sync as wire;
+
+#[path = "../../../../../crates/storage/tests/fixtures/file_database.rs"]
+mod file_database;
+#[path = "../../../../../crates/storage/tests/fixtures/database.rs"]
+mod fixture_database;
 use rusqlite::Connection;
 use std::{
     collections::BTreeSet,
@@ -206,8 +211,7 @@ fn onedrive_database(name: &str) -> (std::path::PathBuf, Connection) {
             credentials::random_id().unwrap()
         ));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let db = Connection::open(&path).unwrap();
-    storage::initialize(&db).unwrap();
+    let db = file_database::open(&path);
     db.execute(
         "UPDATE sync_state SET provider='onedrive',remote_root_id='root' WHERE id=1",
         [],
@@ -900,8 +904,7 @@ fn disconnect_pending_blocks_remote_actions_but_keeps_local_actions() {
 
 #[test]
 fn disconnect_pending_remains_when_database_commit_fails_after_local_cleanup() {
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     db.execute(
         "INSERT INTO app_metadata(key,value) VALUES(?1,'saved@example.test'),(?2,'true')",
         [ACCOUNT_EMAIL, DISCONNECT_PENDING],
@@ -960,8 +963,7 @@ async fn disconnect_cleanup_failure_preserves_the_saved_binding() {
             Ok(())
         }
     }
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     storage::create_category(&db, "Preserved local learning").unwrap();
     let pending = storage::sync_outbox(&db).unwrap();
     connection::set_metadata(&db, DISCONNECT_PENDING, "true").unwrap();
@@ -1033,8 +1035,7 @@ async fn disconnect_cleanup_failure_preserves_the_saved_binding() {
 #[test]
 fn disconnect_resets_the_binding_after_local_cleanup_even_if_revocation_fails() {
     for result in [Ok(()), Err(DriveError::Http(400))] {
-        let mut db = Connection::open_in_memory().unwrap();
-        storage::initialize(&db).unwrap();
+        let mut db = fixture_database::open();
         connection::set_metadata(&db, DISCONNECT_PENDING, "true").unwrap();
         db.execute(
             "INSERT INTO app_metadata(key,value) VALUES(?1,'saved@example.test')",
@@ -1065,8 +1066,7 @@ fn disconnect_resets_the_binding_after_local_cleanup_even_if_revocation_fails() 
 
 #[test]
 fn reauthorization_resumes_matching_binding_and_detaches_on_account_switch() {
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     storage::create_category(&db, "Local outbox").unwrap();
     let pending = storage::sync_outbox(&db).unwrap();
     db.execute(
@@ -1097,8 +1097,7 @@ fn reauthorization_resumes_matching_binding_and_detaches_on_account_switch() {
 #[test]
 fn reauthorization_detaches_missing_or_changed_datasets_without_touching_outbox() {
     for changed in [false, true] {
-        let mut db = Connection::open_in_memory().unwrap();
-        storage::initialize(&db).unwrap();
+        let mut db = fixture_database::open();
         storage::create_category(&db, "Pending").unwrap();
         let pending = storage::sync_outbox(&db).unwrap();
         db.execute("UPDATE sync_state SET remote_root_id='existing',remote_root_name='Existing',remote_cursor='old-cursor' WHERE id=1", []).unwrap();
@@ -1131,8 +1130,7 @@ fn reauthorization_detaches_missing_or_changed_datasets_without_touching_outbox(
 
 #[test]
 fn cancelled_reauthorization_keeps_reconnect_required_and_outbox() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     storage::create_category(&db, "Pending").unwrap();
     let pending = storage::sync_outbox(&db).unwrap();
     db.execute("UPDATE sync_state SET remote_root_id='existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
@@ -1152,8 +1150,7 @@ fn cancelled_reauthorization_keeps_reconnect_required_and_outbox() {
 
 #[test]
 fn missing_binding_never_autoconnects_a_newly_created_dataset() {
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     assert!(connection::initial_dataset_metadata(&db).unwrap().is_some());
     storage::create_category(&db, "Pending").unwrap();
     let pending = storage::sync_outbox(&db).unwrap();
@@ -1178,8 +1175,7 @@ fn missing_binding_never_autoconnects_a_newly_created_dataset() {
 
 #[test]
 fn previously_authorized_empty_replica_requires_explicit_creation() {
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     db.execute(
         "UPDATE sync_state SET remote_root_id='deleted' WHERE id=1",
         [],
@@ -1196,8 +1192,7 @@ fn previously_authorized_empty_replica_requires_explicit_creation() {
 
 #[test]
 fn connection_reset_keeps_learning_and_rolls_back_metadata_on_failure() {
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     storage::create_category(&db, "Retained learning").unwrap();
     let pending = storage::sync_outbox(&db).unwrap();
     db.execute(
@@ -1262,8 +1257,7 @@ fn connection_reset_keeps_learning_and_rolls_back_metadata_on_failure() {
 
 #[test]
 fn status_contract_serializes_existing_values_and_classifies_typed_errors() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     let mut view = read_view(&db, false).unwrap();
     view.state = SyncState::PendingUpload;
     view.client_mode = super::state::ClientMode::Byo;
@@ -1303,8 +1297,7 @@ fn status_contract_serializes_existing_values_and_classifies_typed_errors() {
 
 #[test]
 fn local_edits_show_pending_upload_in_manual_only_mode_without_hiding_failures() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     db.execute(
         "UPDATE sync_state SET status='synced',auto_sync_interval_min=0 WHERE id=1",
         [],
@@ -1476,8 +1469,7 @@ fn ipc_client_configuration_rejects_partial_or_invalid_secrets() {
 
 #[test]
 fn unrecognized_storage_errors_preserve_persisted_quarantine() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     let error = retain_sync_error::<std::io::Error>(
         &db,
         storage::SyncError::Storage(storage::StorageError::Invalid(
@@ -1524,8 +1516,7 @@ fn unreadable_byo_can_be_replaced_or_cleared_and_local_errors_are_not_offline() 
         .unwrap()
     );
     assert!(save_client(&Unreadable, None, None).unwrap());
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     let mut view = read_view(&db, false).unwrap();
     load_client(&Unreadable, &mut view);
     assert_eq!(view.state, SyncState::ConfigurationNeeded);
@@ -1672,8 +1663,7 @@ fn ipc_validates_all_payload_boundaries_and_provider_status_is_durable() {
             "{input}"
         );
     }
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     db.execute(
         "INSERT INTO app_metadata(key,value) VALUES('sync-account-email','provider@example.test')",
         [],
@@ -1713,8 +1703,7 @@ impl wire::RemoteSyncStore for PendingRemote {
 
 #[tokio::test]
 async fn shutdown_cancels_pending_native_network_without_losing_durable_outbox() {
-    let mut db = rusqlite::Connection::open_in_memory().unwrap();
-    lexique_storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     lexique_storage::save_grammar(
         &db,
         &lexique_storage::GrammarSaveRequest {
@@ -1791,8 +1780,7 @@ fn copied_databases_before_first_launch_get_distinct_replicas_and_keep_pending_r
 
 #[tokio::test]
 async fn manual_triggers_coalesce_and_shutdown_rejects_new_actions_immediately() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     let (commands, mut receiver) = mpsc::channel(32);
     let (interrupt, _cancellation) = watch::channel(0);
     let runtime = SyncRuntime {
@@ -1885,12 +1873,10 @@ async fn upgraded_google_connection_continues_its_frozen_batch_in_the_native_cyc
 #[tokio::test]
 async fn joined_replica_can_explicitly_create_its_own_dataset() {
     let cloud = BatchRemote::default();
-    let mut creator = Connection::open_in_memory().unwrap();
-    storage::initialize(&creator).unwrap();
+    let mut creator = fixture_database::open();
     storage::create_category(&creator, "From creator").unwrap();
     storage::synchronize(&mut creator, &cloud).await.unwrap();
-    let mut joined = Connection::open_in_memory().unwrap();
-    storage::initialize(&joined).unwrap();
+    let mut joined = fixture_database::open();
     bootstrap_empty_dataset(&mut joined, &cloud)
         .await
         .unwrap()
@@ -1982,8 +1968,7 @@ impl wire::RemoteSyncStore for BatchRemote {
 #[tokio::test]
 async fn failed_first_merge_preserves_connect_controls_after_restart() {
     let remote = BatchRemote::default();
-    let mut cloud = Connection::open_in_memory().unwrap();
-    storage::initialize(&cloud).unwrap();
+    let mut cloud = fixture_database::open();
     let save = |db: &Connection, title: &str| {
         storage::save_grammar(
             db,
@@ -2060,8 +2045,7 @@ async fn failed_first_merge_preserves_connect_controls_after_restart() {
 
 #[tokio::test]
 async fn native_cycle_blocks_unsupported_formats_and_quarantines_damaged_media() {
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     let remote = BatchRemote::default();
     storage::synchronize(&mut db, &remote).await.unwrap();
     storage::save_grammar(
@@ -2123,8 +2107,7 @@ async fn native_cycle_blocks_unsupported_formats_and_quarantines_damaged_media()
 async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_nonempty_replacement()
  {
     let remote = BatchRemote::default();
-    let mut source = Connection::open_in_memory().unwrap();
-    storage::initialize(&source).unwrap();
+    let mut source = fixture_database::open();
     storage::synchronize(&mut source, &remote).await.unwrap();
     storage::save_grammar(
         &source,
@@ -2141,8 +2124,7 @@ async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_
     .unwrap();
     storage::synchronize(&mut source, &remote).await.unwrap();
     let uploads = remote.uploads.load(Ordering::SeqCst);
-    let mut empty = Connection::open_in_memory().unwrap();
-    storage::initialize(&empty).unwrap();
+    let mut empty = fixture_database::open();
     let report = bootstrap_empty_dataset(&mut empty, &remote)
         .await
         .unwrap()
@@ -2166,8 +2148,7 @@ async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_
     );
     assert_eq!(remote.requests.load(Ordering::SeqCst), requests);
     for corrupt in [false, true] {
-        let mut empty = Connection::open_in_memory().unwrap();
-        storage::initialize(&empty).unwrap();
+        let mut empty = fixture_database::open();
         let path = remote
             .files
             .lock()
@@ -2197,8 +2178,7 @@ async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_
         assert!(storage::sync_outbox(&empty).unwrap().is_empty());
         remote.files.lock().unwrap().insert(path, bytes);
     }
-    let mut deleted = Connection::open_in_memory().unwrap();
-    storage::initialize(&deleted).unwrap();
+    let mut deleted = fixture_database::open();
     let note = storage::save_grammar(
         &deleted,
         &storage::GrammarSaveRequest {
@@ -2225,8 +2205,7 @@ async fn empty_bootstrap_verifies_checkpoint_and_incrementals_without_upload_or_
 
 #[tokio::test]
 async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_upload() {
-    let mut db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let mut db = fixture_database::open();
     let remote = BatchRemote::default();
     let (_interrupt, mut cancellation) = watch::channel(0);
     let mut cards = vec![];
@@ -2345,8 +2324,7 @@ async fn native_rating_bursts_debounce_into_one_batch_and_empty_cycles_do_not_up
 
 #[test]
 fn local_sqlite_sync_failure_is_unavailable_and_preserves_context() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     let sqlite = db
         .execute("SELECT * FROM missing_fixture_table", [])
         .unwrap_err();
@@ -2382,8 +2360,7 @@ async fn durable_upload_id_and_batch_id_roll_back_together() {
     let service =
         crate::google_drive::tests::mock(vec![(200, "", r#"{"ids":["reserved-id"]}"#.into())])
             .await;
-    let seed = Connection::open_in_memory().unwrap();
-    storage::initialize(&seed).unwrap();
+    let seed = fixture_database::open();
     let root = std::env::current_dir()
         .unwrap()
         .join("target")
