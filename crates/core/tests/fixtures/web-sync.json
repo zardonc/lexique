@@ -222,5 +222,63 @@
     "expected": {
       "/Ok/conflict_kind": "note_content"
     }
+  },
+  {
+    "name": "google_resolve_saved_category_branch",
+    "entry": 6,
+    "input": {
+      "action": "resolve",
+      "context": { "operations": {}, "baselines": {} },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "resolve",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "category",
+          "sync_id": "cccccccccccccccccccccccccccccccc",
+          "generation": "1",
+          "parent_op_id": "left"
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "conflict.resolve",
+          "payload": {
+            "conflict_id": "category-conflict",
+            "branch_a_op_ids": ["left"],
+            "branch_b_op_ids": ["right"],
+            "result": { "kind": "category", "value": { "name": "Nouns", "name_key": "nouns" } }
+          }
+        }
+      },
+      "conflict": {
+        "conflict_id": "category-conflict",
+        "conflict_kind": "category_rename",
+        "entity": {
+          "entity_kind": "category",
+          "sync_id": "cccccccccccccccccccccccccccccccc",
+          "generation": "1",
+          "parent_op_id": "left"
+        },
+        "base": null,
+        "branch_a": {
+          "op_ids": ["left"],
+          "value": { "kind": "category", "value": { "name": "Verbs", "name_key": "verbs" } }
+        },
+        "branch_b": {
+          "op_ids": ["right"],
+          "value": { "kind": "category", "value": { "name": "Nouns", "name_key": "nouns" } }
+        }
+      },
+      "deleted": false
+    },
+    "expected": {
+      "/Ok/decision/Apply/op_type": "category.rename",
+      "/Ok/decision/Apply/payload": { "name": "Nouns", "name_key": "nouns" },
+      "/Ok/active_history": []
+    }
   }
 ]

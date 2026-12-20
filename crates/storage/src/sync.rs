@@ -392,9 +392,10 @@ pub(crate) fn card_record(
 }
 
 pub(crate) fn card_ensure(connection: &Connection, id: i64) -> Result<(), StorageError> {
-    enqueue(
+    // The review-card insert trigger creates the identity in the same transaction.
+    enqueue_identified(
         connection,
-        Some(id),
+        Some(sync_identity(connection, EntityKind::Card, id)?),
         Operation::CardEnsure(card_record(connection, id)?),
     )?;
     Ok(())
