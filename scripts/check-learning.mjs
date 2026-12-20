@@ -9,6 +9,15 @@ const root=new URL('../',import.meta.url);
 const fixtures=JSON.parse(await readFile(new URL('crates/core/tests/fixtures/learning.json',root),'utf8'));
 const scheduling=JSON.parse(await readFile(new URL('crates/core/tests/fixtures/scheduling.json',root),'utf8'));
 const all=[...fixtures,...scheduling.map(f=>({name:f.name,entry:1,input:f.request,scheduling:f.expected,error:f.error}))];
+const largeSnapshot=structuredClone(fixtures.find(f=>f.name==='snapshot_v6_web_completion').input);
+for(let index=1;index<=100;index++) {
+  largeSnapshot.snapshot.records.push({id:index,headword:`mot${index}`,reference:null,digest:[],import_source:{format:'csv',filename:'words.csv'},
+    notes:'a'.repeat(12000),example_fr:'',example_zh:'',example_source:null,example_sense:null,more_examples:[],revision:1,
+    created_at:1797681600000,updated_at:1797681600000,category_ids:[]});
+  largeSnapshot.snapshot.sync_learning.identities.push({local_id:index,entity:{entity_kind:'vocabulary',sync_id:index.toString(16).padStart(32,'0'),generation:'1',parent_op_id:null}});
+}
+largeSnapshot.snapshot.identities.records=100;
+all.push({name:'large_snapshot_preserves_learning_content',entry:8,input:largeSnapshot,expected:{'/Ok/records/99/id':100,'/Ok/records/99/notes':'a'.repeat(12000),'/Ok/identities/records':100}});
 const requests=all.map(f=>({entry:f.entry,input:typeof f.input==='string'?f.input:JSON.stringify(f.input)}));
 const nativePath=new URL(`target/debug/examples/learning${process.platform==='win32'?'.exe':''}`,root);
 const native=spawnSync(fileURLToPath(nativePath),[],{input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n',encoding:'utf8',timeout:60000,maxBuffer:128*1024*1024});
@@ -51,8 +60,21 @@ for(let iteration=0;iteration<4;iteration++) {
   memory.push(api.memory.buffer.byteLength);
 }
 assert.equal(memory[3],memory[1],'Freed large allocations must be reused without repeated growth');
-const report={platform:process.platform,arch:process.arch,node:process.version,learningFixtures:fixtures.length,schedulingFixtures:scheduling.length,exactNativeWasmFields:true,
+const largeOutputMemory=[];
+let largeOutputBytes=0;
+for(let iteration=0;iteration<4;iteration++) {
+  const result=invokeJson(instance,8,JSON.stringify(largeSnapshot));
+  assert.equal(result.Ok.records.length,100);
+  assert.equal(result.Ok.records[99].notes,'a'.repeat(12000));
+  largeOutputBytes=Buffer.byteLength(JSON.stringify(result));
+  assert.ok(largeOutputBytes>1024*1024,'Read a genuinely large valid snapshot result');
+  assert.equal(api.abi_buffer_bytes(),0);
+  largeOutputMemory.push(api.memory.buffer.byteLength);
+}
+assert.equal(largeOutputMemory[3],largeOutputMemory[1],'Valid large result allocations must be reused');
+const report={platform:process.platform,arch:process.arch,node:process.version,learningFixtures:fixtures.length,schedulingFixtures:scheduling.length,parityCases:all.length,exactNativeWasmFields:true,
   imports:WebAssembly.Module.imports(module),temporaryBufferBytes:api.abi_buffer_bytes(),largeReadBytes:large.length,repeatedLargeMemoryBytes:memory,
+  largeSnapshotRecords:100,largeOutputBytes,repeatedLargeOutputMemoryBytes:largeOutputMemory,
   wasmBytes:wasmBytes.length,gzipBytes:gzipSync(wasmBytes).length,designTargetBytes:350*1024};
 const evidence=new URL('target/issue-278/',root);
 await mkdir(evidence,{recursive:true});await writeFile(new URL('conformance.json',evidence),JSON.stringify(report,null,2)+'\n');
