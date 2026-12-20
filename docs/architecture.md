@@ -331,7 +331,7 @@ Google Drive 断开先提交 `app_metadata['sync-disconnect-pending']`，再执�
 
 便携目录复制后，原生启动分配新 replica；主界面通过已有通知区域自动提示，每个新 replica 在本次运行中提示一次。删除冲突仅允许确认已删除分支，编辑分支保持可比较，合并与例句追加入口关闭；裁决失败显示原始错误，分支变化才显示重载提示。
 
-`sync_engine/conflict.rs` 拥有冲突检测、删除屏障及裁决，`sync_engine.rs` 保留数据集绑定、操作应用、身份别名与基线。检查点和学习备份复用稳定身份别名及 tombstone 读取；存储与原生连接共用数据集元数据读取。原始评分额度保存在同步历史中，本地 `review_ratings` 的额度投影由检查点和增量应用共用，`Quota::None` 对应既有 `review` 值。原生断开连接在本地凭据清理成功后，以一个事务清理账号、目录绑定、Drive 缓存和待清理标记，保留学习数据与 outbox；工作线程的周期结果持久化及不可用回复由独立方法处理。
+`crates/sync/src/merge.rs` 及其 `apply`、`history` 子模块拥有纯内存操作判定、四类冲突检测／裁决、身份别名、generation 删除屏障、字段 HLC 与已保存评分历史投影，不依赖 SQLite、Tauri、文件系统或网盘传输。桌面 `sync_engine/merge.rs` 与 `sync_apply/input.rs` 在现有 SQLite 事务内加载身份、候选操作、祖先与检查点基线，再由 `sync_engine/conflict.rs`、`sync_engine.rs` 和 `sync_apply.rs` 落盘核心返回的结果；评分裁决沿所选分支激活已有历史，不重新执行 FSRS。检查点和学习备份复用稳定身份别名及 tombstone 读取；存储与原生连接共用数据集元数据读取。原始评分额度保存在同步历史中，本地 `review_ratings` 的额度投影由检查点和增量应用共用，`Quota::None` 对应既有 `review` 值。原生断开连接在本地凭据清理成功后，以一个事务清理账号、目录绑定、Drive 缓存和待清理标记，保留学习数据与 outbox；工作线程的周期结果持久化及不可用回复由独立方法处理。
 
 语音偏好通过受限 `speech_preferences` 命令读取／保存，沿用 `app_metadata` 中单条 JSON；偏好本身不提高 schema 版本。Rust 与前端 Zod 限制声线 `female`／`male` 和整数 `wpm`（80–240、步长 20）。旧 `siwis`／`tom` 保留兼容；旧 `normal`／`slow` 分别读取为 180／100，读取不改写记录，成功保存才写新格式。未知字段、非法响应和损坏配置保持错误；只有配置不存在时使用女声／180 默认值。失败写入保留待保存选择和旧持久设置。
 

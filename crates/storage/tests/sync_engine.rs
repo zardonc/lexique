@@ -1,6 +1,8 @@
 use lexique_storage::*;
 use lexique_sync as wire;
 
+#[path = "sync_engine_merge/mod.rs"]
+mod merge_regressions;
 #[path = "sync_engine_review/mod.rs"]
 mod review_regressions;
 use rusqlite::Connection;
