@@ -497,21 +497,20 @@ async fn onedrive_large_checkpoint_preserves_google_disconnect_history_and_two_n
         },
     )
     .unwrap();
+    let fixture = a.transaction().unwrap();
     for index in 0..80 {
-        storage::save_grammar(
-            &a,
-            &storage::GrammarSaveRequest {
-                operation: format!("large-note-{index}"),
-                id: None,
-                revision: None,
-                title: format!("Large note {index}"),
-                body: "语".repeat(20_000),
-                category_ids: vec![category.id],
-            },
-            100,
-        )
-        .unwrap();
+        fixture.execute(
+            "INSERT INTO vocabulary(headword,notes,snapshot,record_kind,created_at,updated_at) VALUES(?1,?2,NULL,'grammar',100,100)",
+            rusqlite::params![format!("Large note {index}"), "语".repeat(20_000)],
+        ).unwrap();
+        fixture
+            .execute(
+                "INSERT INTO record_categories(record_id,category_id) VALUES(?1,?2)",
+                rusqlite::params![fixture.last_insert_rowid(), category.id],
+            )
+            .unwrap();
     }
+    fixture.commit().unwrap();
     // The shared engine first publishes the Google-bound library; Google HTTP has its own regression group.
     let google = BatchRemote::default();
     storage::synchronize(&mut a, &google).await.unwrap();
@@ -749,7 +748,7 @@ async fn onedrive_reopens_durable_upload_and_queries_missing_ranges_before_resum
     storage::initialize(&db).unwrap();
     drop(db);
     let bytes = "a".repeat(4_194_305);
-    let first = crate::google_drive::tests::mock(vec![
+    let first = crate::google_drive::tests::mock_with_read_delay(vec![
         (404, "", "{}".into()),
         (200, "", r#"{"uploadUrl":"$BASE/upload","expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
         (202, "", r#"{"nextExpectedRanges":["3276800-"],"expirationDateTime":"2100-01-01T00:00:00Z"}"#.into()),
@@ -760,7 +759,7 @@ async fn onedrive_reopens_durable_upload_and_queries_missing_ranges_before_resum
         (201, "", "{}".into()),
         (200, "", r#"{"id":"large","name":"large.json","size":4194305,"file":{},"@microsoft.graph.downloadUrl":"$BASE/download"}"#.into()),
         (200, "", bytes.clone()),
-    ]).await;
+    ], Duration::from_millis(25)).await;
     let durable = cloud::NativeCloud::OneDrive(crate::onedrive::tests::remote(&first))
         .durable("root".into(), database.clone());
     assert!(

@@ -1,6 +1,9 @@
 use lexique_storage::*;
 use rusqlite::{Connection, params};
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 #[test]
 fn batch_audio_candidates_match_existing_expiry_ownership_and_selection_rules() {
     let connection = fixture();
@@ -168,8 +171,7 @@ fn completed_audio_recheck_obeys_interactive_capacity_and_rolls_back() {
 }
 
 fn fixture() -> Connection {
-    let connection = Connection::open_in_memory().unwrap();
-    initialize(&connection).unwrap();
+    let connection = fixture_database::open();
     let snapshot=serde_json::json!({"reference":{"dictionary":"synthetic","lookup_key":"synthetic","version":"1","attribution":"synthetic","license":"MIT","source_url":"https://example.org","license_url":"https://example.org","sha256":"a".repeat(64)},"digest":[]}).to_string();
     for (id, word) in [(1, "école"), (2, "bonjour")] {
         connection.execute("INSERT INTO vocabulary(id,headword,snapshot,notes,created_at,updated_at) VALUES(?1,?2,?3,'original',1000,1000)",params![id,word,snapshot]).unwrap();

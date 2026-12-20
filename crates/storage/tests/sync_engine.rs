@@ -7,10 +7,30 @@ mod merge_regressions;
 mod review_regressions;
 use rusqlite::Connection;
 
+#[path = "fixtures/database.rs"]
+mod database;
+
 fn replica() -> Connection {
-    let db = Connection::open_in_memory().unwrap();
-    initialize(&db).unwrap();
-    db
+    database::open()
+}
+
+#[test]
+fn replicas_keep_independent_sync_identity_and_learning_state() {
+    let a = replica();
+    let b = replica();
+    assert_ne!(
+        sync_state(&a).unwrap().dataset_id,
+        sync_state(&b).unwrap().dataset_id
+    );
+    assert_ne!(
+        sync_state(&a).unwrap().replica_id,
+        sync_state(&b).unwrap().replica_id
+    );
+    let category = create_category(&a, "Only in the first replica").unwrap();
+    assert_eq!(learning_categories(&a).unwrap(), vec![category]);
+    assert!(learning_categories(&b).unwrap().is_empty());
+    assert!(learning_categories(&replica()).unwrap().is_empty());
+    assert!(sync_outbox(&b).unwrap().is_empty());
 }
 
 fn checkpoint(source: &mut Connection) -> StagedSyncCheckpoint {

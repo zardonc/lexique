@@ -1,5 +1,5 @@
 pub fn open_at(root: &std::path::Path) -> rusqlite::Connection {
-    let db = rusqlite::Connection::open_in_memory().unwrap();
+    let mut db = rusqlite::Connection::open_in_memory().unwrap();
     let mut files = std::fs::read_dir(root)
         .unwrap()
         .map(|file| file.unwrap().path())
@@ -11,9 +11,12 @@ pub fn open_at(root: &std::path::Path) -> rusqlite::Connection {
         })
         .collect::<Vec<_>>();
     files.sort();
+    let transaction = db.transaction().unwrap();
     for file in files {
-        db.execute_batch(&std::fs::read_to_string(file).unwrap())
+        transaction
+            .execute_batch(&std::fs::read_to_string(file).unwrap())
             .unwrap();
     }
+    transaction.commit().unwrap();
     db
 }

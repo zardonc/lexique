@@ -1,6 +1,9 @@
 use lexique_storage::*;
 use rusqlite::Connection;
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 #[test]
 fn warm_snapshot_statement_count_is_independent_of_collection_and_audio_readiness() {
     use rusqlite::trace::{TraceEvent, TraceEventCodes};
@@ -9,7 +12,7 @@ fn warm_snapshot_statement_count_is_independent_of_collection_and_audio_readines
     for mode in ["healthy", "missing-half", "missing-all", "invalid"] {
         let mut counts = Vec::new();
         for words in [100, 1000] {
-            let mut connection = Connection::open_in_memory().unwrap();
+            let mut connection = fixture_database::open();
             initialize(&connection).unwrap();
             let tx = connection.transaction().unwrap();
             let locator = "a".repeat(64);
@@ -71,7 +74,7 @@ fn warm_snapshot_statement_count_is_independent_of_collection_and_audio_readines
 
 #[test]
 fn queue_revision_is_persistent_and_only_committed_changes_advance_it() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let exists = connection
         .prepare("SELECT revision,kind,card_id,vocabulary_id,locator FROM review_queue_changes");
@@ -122,7 +125,7 @@ fn add_word(connection: &mut Connection, word: &str) -> Vec<QueueCard> {
 
 #[test]
 fn a_committed_queue_snapshot_does_not_reload_its_own_positions() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     add_word(&mut connection, "école");
     let mut cache = QueueCache::default();
@@ -143,7 +146,7 @@ fn a_committed_queue_snapshot_does_not_reload_its_own_positions() {
 
 #[test]
 fn progress_audio_and_context_changes_match_the_uncached_queue() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let cards = add_word(&mut connection, "école");
     add_word(&mut connection, "maison");
@@ -253,7 +256,7 @@ fn a_second_connection_and_reopen_keep_committed_revisions_visible() {
 
 #[test]
 fn a_pruned_revision_gap_rebuilds_once_instead_of_skipping_changes() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     add_word(&mut connection, "école");
     let mut cache = QueueCache::default();

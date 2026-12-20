@@ -1,9 +1,11 @@
 use lexique_storage::*;
 use rusqlite::{Connection, params};
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 fn fixture() -> Connection {
-    let connection = Connection::open_in_memory().unwrap();
-    initialize(&connection).unwrap();
+    let connection = fixture_database::open();
     let snapshot = serde_json::json!({"reference":{"dictionary":"synthetic","lookup_key":"école","version":"1","attribution":"fixture","license":"MIT","source_url":"https://example.org","license_url":"https://example.org","sha256":"a".repeat(64)},"digest":[]}).to_string();
     connection.execute("INSERT INTO vocabulary(id,headword,snapshot,notes,created_at,updated_at) VALUES(1,'école',?1,'keep',1,1)", [snapshot]).unwrap();
     connection

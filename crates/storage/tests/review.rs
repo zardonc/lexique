@@ -5,6 +5,9 @@ use lexique_storage::{
 use rusqlite::Connection;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 static POSITION_QUERIES: AtomicUsize = AtomicUsize::new(0);
 static PROGRESS_QUERIES: AtomicUsize = AtomicUsize::new(0);
 static INITIAL_POSITION_UPDATES: AtomicUsize = AtomicUsize::new(0);
@@ -12,7 +15,7 @@ static INITIAL_POSITION_UPDATES: AtomicUsize = AtomicUsize::new(0);
 #[test]
 fn initial_bulk_order_assigns_positions_without_repeated_renumbering() {
     use rusqlite::trace::{TraceEvent, TraceEventCodes};
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     for index in 0..25 {
         connection.execute("INSERT INTO vocabulary(headword,snapshot,notes,created_at,updated_at) VALUES(?1,'{}','',1,1)", [format!("bulk-{index}")]).unwrap();
@@ -46,7 +49,7 @@ fn initial_bulk_order_assigns_positions_without_repeated_renumbering() {
 
 #[test]
 fn queue_reindexes_positions_near_the_integer_limit() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -174,7 +177,7 @@ fn exhausted_position_gap_rolls_back_and_preserves_undo_after_reopening() {
 
 #[test]
 fn zero_limits_preserve_both_due_intraday_cards() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -259,7 +262,7 @@ fn count_position_queries(event: rusqlite::trace::TraceEvent<'_>) {
 
 #[test]
 fn warm_queue_reuses_the_loaded_positions() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -326,7 +329,7 @@ fn saved_word(connection: &mut Connection) -> i64 {
 
 #[test]
 fn batch_progress_preserves_order_duplicates_defaults_and_errors() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -391,7 +394,7 @@ fn stable_queue_can_read_while_another_connection_owns_the_writer() {
 
 #[test]
 fn pausing_both_cards_survives_undo_and_resume_preserves_progress() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -450,7 +453,7 @@ fn pausing_both_cards_survives_undo_and_resume_preserves_progress() {
 
 #[test]
 fn resumed_cards_respect_quota_and_audio() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -519,7 +522,7 @@ fn resumed_cards_respect_quota_and_audio() {
 
 #[test]
 fn auto_enrollment_applies_only_to_newly_saved_words() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let existing = saved_word(&mut connection);
     assert!(!lexique_storage::auto_enroll(&connection).unwrap());
@@ -561,7 +564,7 @@ fn auto_enrollment_applies_only_to_newly_saved_words() {
 
 #[test]
 fn auto_enrollment_rolls_back_word_and_cards_when_card_creation_fails() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let existing = saved_word(&mut connection);
     let original = lexique_storage::get(&connection, existing).unwrap();
@@ -646,7 +649,7 @@ fn paused_cards_and_auto_enrollment_persist_after_reopening() {
 
 #[test]
 fn undo_rating_restores_queue_and_can_be_retried() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -701,7 +704,7 @@ fn undo_rating_restores_queue_and_can_be_retried() {
 
 #[test]
 fn undo_rating_outside_queue_keeps_later_notes_and_settings() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -842,7 +845,7 @@ fn stale_undo_from_another_connection_preserves_newer_rating() {
 
 #[test]
 fn undo_restores_queue_after_timezone_change_within_learning_day() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -867,7 +870,7 @@ fn undo_restores_queue_after_timezone_change_within_learning_day() {
 
 #[test]
 fn undo_prior_learning_day_does_not_change_current_day_quota_after_travel() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let first = saved_word(&mut connection);
     let cards = add_review(&mut connection, first).unwrap();
@@ -918,7 +921,7 @@ fn undo_prior_learning_day_does_not_change_current_day_quota_after_travel() {
 #[test]
 fn undo_restores_minute_and_long_term_states() {
     for (initial, name) in [(Rating::Good, "minute"), (Rating::Easy, "long")] {
-        let mut connection = Connection::open_in_memory().unwrap();
+        let mut connection = fixture_database::open();
         initialize(&connection).unwrap();
         let word = saved_word(&mut connection);
         let card = add_review(&mut connection, word).unwrap()[0].id;
@@ -965,7 +968,7 @@ fn undo_restores_minute_and_long_term_states() {
 
 #[test]
 fn undo_legacy_position_only_snapshot_rebuilds_queue_and_reports_retry() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let card = add_review(&mut connection, word).unwrap()[0].id;
@@ -1062,7 +1065,7 @@ fn legacy_schema_upgrade_undo_retry_survives_reopening() {
 
 #[test]
 fn undo_rejects_invalid_saved_card_state_without_changing_progress() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let card = add_review(&mut connection, word).unwrap()[0].id;
@@ -1169,7 +1172,7 @@ fn undo_survives_reopening_and_failed_commit_across_learning_days() {
 
 #[test]
 fn queue_preserves_order_and_retains_a_rated_cards_sibling() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let first = saved_word(&mut connection);
     let first_cards = add_review(&mut connection, first).unwrap();
@@ -1221,7 +1224,7 @@ fn queue_preserves_order_and_retains_a_rated_cards_sibling() {
 
 #[test]
 fn queue_limits_admission_without_forgetting_original_order() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let cards = add_review(&mut connection, id).unwrap();
@@ -1246,7 +1249,7 @@ fn queue_limits_admission_without_forgetting_original_order() {
 
 #[test]
 fn queue_excludes_unavailable_audio_before_using_quota() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let cards = add_review(&mut connection, id).unwrap();
@@ -1321,7 +1324,7 @@ fn mixed_queue_uses_admitted_counts_and_survives_reopening() {
 
 #[test]
 fn minute_learning_takes_priority_and_daily_quota_resets() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let cards = add_review(&mut connection, id).unwrap();
@@ -1371,7 +1374,7 @@ fn minute_learning_takes_priority_and_daily_quota_resets() {
 
 #[test]
 fn raising_review_limit_interleaves_newly_admitted_cards() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let old = add_review(&mut connection, id).unwrap();
@@ -1412,7 +1415,7 @@ fn raising_review_limit_interleaves_newly_admitted_cards() {
 
 #[test]
 fn review_settings_control_future_ratings_and_preserve_daily_usage() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let defaults = lexique_storage::review_settings(&connection).unwrap();
     assert_eq!(
@@ -1480,7 +1483,7 @@ fn review_settings_control_future_ratings_and_preserve_daily_usage() {
 
 #[test]
 fn rating_a_card_is_persistent_and_retry_is_idempotent() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let cards = add_review(&mut connection, id).unwrap();
@@ -1516,7 +1519,7 @@ fn rating_a_card_is_persistent_and_retry_is_idempotent() {
 
 #[test]
 fn failed_rating_commit_can_be_retried_without_advancing_progress() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let card = add_review(&mut connection, id).unwrap().remove(0);
@@ -1537,7 +1540,7 @@ fn failed_rating_commit_can_be_retried_without_advancing_progress() {
 
 #[test]
 fn rating_allows_the_other_new_card_on_the_same_learning_day() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let cards = add_review(&mut connection, id).unwrap();
@@ -1571,7 +1574,7 @@ fn rating_allows_the_other_new_card_on_the_same_learning_day() {
 
 #[test]
 fn sibling_remains_available_after_travel() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let cards = add_review(&mut connection, id).unwrap();
@@ -1595,7 +1598,7 @@ fn sibling_remains_available_after_travel() {
 
 #[test]
 fn daily_new_limit_counts_each_card_and_rolls_over_added_cards() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let now = 1_700_000_000;
     for index in 0..10 {
@@ -1634,7 +1637,7 @@ fn daily_new_limit_counts_each_card_and_rolls_over_added_cards() {
 
 #[test]
 fn new_card_limit_counts_successful_ratings_once_per_learning_day() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let mut last = None;
     for number in 0..21 {
@@ -1667,7 +1670,7 @@ fn new_card_limit_counts_successful_ratings_once_per_learning_day() {
 
 #[test]
 fn anki_intraday_learning_does_not_consume_review_limit() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     let card = add_review(&mut connection, id).unwrap().remove(0);
@@ -1686,7 +1689,7 @@ fn anki_intraday_learning_does_not_consume_review_limit() {
 
 #[test]
 fn anki_review_limit_blocks_new_cards_by_default() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -1708,7 +1711,7 @@ fn anki_review_limit_blocks_new_cards_by_default() {
 
 #[test]
 fn anki_interday_cards_precede_reviews_and_undo_restores_quota() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -1768,7 +1771,7 @@ fn anki_interday_cards_precede_reviews_and_undo_restores_quota() {
 
 #[test]
 fn anki_new_card_consumes_review_capacity_only_when_enabled() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = saved_word(&mut connection);
     let cards = add_review(&mut connection, word).unwrap();
@@ -1873,7 +1876,7 @@ fn anki_limit_settings_are_atomic_and_survive_reopening() {
 
 #[test]
 fn adding_a_saved_word_creates_two_cards_once_without_changing_the_record() {
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = fixture_database::open();
     initialize(&source).unwrap();
     let source_id = saved_word(&mut source);
     let source_record = lexique_storage::get(&source, source_id).unwrap();
@@ -1917,7 +1920,7 @@ fn adding_a_saved_word_creates_two_cards_once_without_changing_the_record() {
 
 #[test]
 fn adding_an_unknown_word_fails_without_creating_cards() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     assert!(add_review(&mut connection, 123).is_err());
     assert!(review_cards(&connection, 123).unwrap().is_empty());
@@ -1925,7 +1928,7 @@ fn adding_an_unknown_word_fails_without_creating_cards() {
 
 #[test]
 fn failed_commit_leaves_no_cards_and_retry_creates_both() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let id = saved_word(&mut connection);
     connection.commit_hook(Some(|| true)).unwrap();

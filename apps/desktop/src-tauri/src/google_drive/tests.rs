@@ -170,6 +170,13 @@ impl Drop for Mock {
 }
 
 pub(crate) async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
+    mock_with_read_delay(responses, std::time::Duration::ZERO).await
+}
+
+pub(crate) async fn mock_with_read_delay(
+    responses: Vec<(u16, &'static str, String)>,
+    read_delay: std::time::Duration,
+) -> Mock {
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -183,6 +190,15 @@ pub(crate) async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
         for (status, headers, body) in responses {
             let body = body.replace("$BASE", &base);
             let (mut socket, _) = listener.accept().await.unwrap();
+            let _clock = crate::translation_keyless::test_http::hold_clock_for_io();
+            if !read_delay.is_zero() {
+                let (ready, wait) = tokio::sync::oneshot::channel();
+                std::thread::spawn(move || {
+                    std::thread::sleep(read_delay);
+                    let _ = ready.send(());
+                });
+                wait.await.unwrap();
+            }
             let mut request = Vec::new();
             loop {
                 let mut chunk = [0; 8192];
@@ -229,6 +245,7 @@ pub(crate) async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
                 "HTTP/1.1 {status} Mock\r\nContent-Type: application/json\r\n{length}Connection: close\r\n{headers}\r\n{body}"
             );
             socket.write_all(response.as_bytes()).await.unwrap();
+            crate::translation_keyless::test_http::finish_response(&mut socket).await;
         }
     });
     Mock {

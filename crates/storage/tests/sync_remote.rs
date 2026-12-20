@@ -1,6 +1,8 @@
 use lexique_storage::*;
 use lexique_sync as wire;
 use rusqlite::Connection;
+#[path = "fixtures/database.rs"]
+mod database;
 #[path = "fixtures/schema24.rs"]
 mod schema24;
 fn legacy_database() -> Connection {
@@ -420,9 +422,7 @@ fn run<T>(f: impl Future<Output = T>) -> T {
     }
 }
 fn replica() -> Connection {
-    let db = Connection::open_in_memory().unwrap();
-    initialize(&db).unwrap();
-    db
+    database::open()
 }
 
 #[test]

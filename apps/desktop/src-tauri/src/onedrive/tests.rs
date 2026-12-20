@@ -70,6 +70,7 @@ impl GraphFixture {
             let mut lose_upload_response = true;
             loop {
                 let (mut socket, _) = listener.accept().await.unwrap();
+                let _clock = crate::translation_keyless::test_http::hold_clock_for_io();
                 let mut bytes = Vec::new();
                 let (header_end, body_len) = loop {
                     let mut chunk = [0; 8192];
@@ -309,6 +310,7 @@ impl GraphFixture {
                 );
                 socket.write_all(header.as_bytes()).await.unwrap();
                 socket.write_all(&body).await.unwrap();
+                crate::translation_keyless::test_http::finish_response(&mut socket).await;
             }
         });
         Self {

@@ -1,6 +1,9 @@
 use lexique_storage::*;
 use rusqlite::Connection;
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 #[test]
 fn initialized_database_has_durable_sync_schema() {
     let db = Connection::open_in_memory().unwrap();
@@ -42,7 +45,7 @@ fn grammar_request(operation: &str) -> GrammarSaveRequest {
 
 #[test]
 fn category_lifecycle_and_membership_are_synced_without_deleting_notes() {
-    let db = Connection::open_in_memory().unwrap();
+    let db = fixture_database::open();
     initialize(&db).unwrap();
     let category = create_category(&db, "Temps").unwrap();
     let mut request = grammar_request("category-note");
@@ -79,7 +82,7 @@ fn category_lifecycle_and_membership_are_synced_without_deleting_notes() {
 #[test]
 fn grammar_card_rating_undo_and_delete_keep_wire_history_and_quota() {
     use lexique_sync::Operation;
-    let mut db = Connection::open_in_memory().unwrap();
+    let mut db = fixture_database::open();
     initialize(&db).unwrap();
     let saved = save_grammar(&db, &grammar_request("review-note"), 100)
         .unwrap()
@@ -150,7 +153,7 @@ fn grammar_card_rating_undo_and_delete_keep_wire_history_and_quota() {
 
 #[test]
 fn scheduling_settings_are_atomic_field_operations_and_local_preferences_stay_local() {
-    let db = Connection::open_in_memory().unwrap();
+    let db = fixture_database::open();
     initialize(&db).unwrap();
     let settings = ReviewSettings {
         retention_percent: 91,
@@ -190,7 +193,7 @@ fn scheduling_settings_are_atomic_field_operations_and_local_preferences_stay_lo
 
 #[test]
 fn failed_outbox_insert_rolls_back_business_identity_and_sequence() {
-    let db = Connection::open_in_memory().unwrap();
+    let db = fixture_database::open();
     initialize(&db).unwrap();
     db.execute_batch("CREATE TRIGGER reject_sync BEFORE INSERT ON sync_outbox BEGIN SELECT RAISE(ABORT,'injected outbox failure'); END;").unwrap();
     assert!(save_grammar(&db, &grammar_request("atomic-save"), 100).is_err());
@@ -210,7 +213,7 @@ fn failed_outbox_insert_rolls_back_business_identity_and_sequence() {
 
 #[test]
 fn checkpoint_exports_consistent_frontier_and_staging_preserves_live_new_writes() {
-    let mut live = Connection::open_in_memory().unwrap();
+    let mut live = fixture_database::open();
     initialize(&live).unwrap();
     save_grammar(&live, &grammar_request("checkpoint-note"), 100).unwrap();
     let records = export_sync_checkpoint(&mut live, "cccccccccccccccccccccccccccccccc").unwrap();
@@ -234,7 +237,7 @@ fn checkpoint_exports_consistent_frontier_and_staging_preserves_live_new_writes(
 
 #[test]
 fn staged_checkpoint_installs_complete_learning_without_outbox_or_device_preferences() {
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = fixture_database::open();
     initialize(&source).unwrap();
     let category = create_category(&source, "Temps").unwrap();
     let mut request = grammar_request("import-note");
@@ -284,7 +287,7 @@ fn staged_checkpoint_installs_complete_learning_without_outbox_or_device_prefere
             .len(),
         1
     );
-    let mut destination = Connection::open_in_memory().unwrap();
+    let mut destination = fixture_database::open();
     initialize(&destination).unwrap();
     let device = InterfacePreferences {
         locale: InterfaceLocale::En,
@@ -320,7 +323,7 @@ fn staged_checkpoint_installs_complete_learning_without_outbox_or_device_prefere
 
 #[test]
 fn checkpoint_import_preserves_none_quota_in_wire_history() {
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = fixture_database::open();
     initialize(&source).unwrap();
     let saved = save_grammar(&source, &grammar_request("none-quota-note"), 100)
         .unwrap()
@@ -369,7 +372,7 @@ fn checkpoint_import_preserves_none_quota_in_wire_history() {
             .unwrap(),
         "review"
     );
-    let mut destination = Connection::open_in_memory().unwrap();
+    let mut destination = fixture_database::open();
     initialize(&destination).unwrap();
     assert!(matches!(
         activate_sync_checkpoint(&mut destination, staged).unwrap(),
@@ -382,7 +385,7 @@ fn checkpoint_import_preserves_none_quota_in_wire_history() {
 
 #[test]
 fn portable_v5_restore_allocates_a_new_replica_and_complete_entity_mappings() {
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = fixture_database::open();
     initialize(&source).unwrap();
     let saved = save_grammar(&source, &grammar_request("backup-note"), 100)
         .unwrap()
@@ -401,7 +404,7 @@ fn portable_v5_restore_allocates_a_new_replica_and_complete_entity_mappings() {
     .unwrap()
     .record;
     let snapshot = export_learning_snapshot(&mut source, 1_800_000_100).unwrap();
-    let mut destination = Connection::open_in_memory().unwrap();
+    let mut destination = fixture_database::open();
     initialize(&destination).unwrap();
     let before = sync_state(&destination).unwrap();
     import_learning_snapshot(&mut destination, &snapshot, 1_800_000_100).unwrap();
@@ -430,7 +433,7 @@ fn portable_v5_restore_allocates_a_new_replica_and_complete_entity_mappings() {
 #[test]
 fn malformed_checkpoint_relations_fail_in_staging_and_do_not_touch_local_state() {
     use lexique_sync::{Membership, RecordKind, SnapshotRecord};
-    let mut live = Connection::open_in_memory().unwrap();
+    let mut live = fixture_database::open();
     initialize(&live).unwrap();
     save_grammar(&live, &grammar_request("untouched-note"), 100).unwrap();
     let pending = sync_outbox(&live).unwrap();
@@ -449,7 +452,7 @@ fn malformed_checkpoint_relations_fail_in_staging_and_do_not_touch_local_state()
 
 #[test]
 fn outbox_failures_roll_back_compound_card_category_pause_and_settings_writes() {
-    let mut db = Connection::open_in_memory().unwrap();
+    let mut db = fixture_database::open();
     initialize(&db).unwrap();
     let category = create_category(&db, "Temps").unwrap();
     let saved = save_grammar(&db, &grammar_request("failure-note"), 100)
@@ -510,7 +513,7 @@ fn outbox_failures_roll_back_compound_card_category_pause_and_settings_writes() 
 
 #[test]
 fn vocabulary_save_examples_auto_enroll_and_pause_share_the_required_outbox() {
-    let mut db = Connection::open_in_memory().unwrap();
+    let mut db = fixture_database::open();
     initialize(&db).unwrap();
     set_auto_enroll(&db, true).unwrap();
     let request = SaveRequest {
@@ -581,7 +584,7 @@ fn vocabulary_save_examples_auto_enroll_and_pause_share_the_required_outbox() {
 
 #[test]
 fn rating_and_undo_operation_names_keep_their_existing_independent_namespaces() {
-    let mut db = Connection::open_in_memory().unwrap();
+    let mut db = fixture_database::open();
     initialize(&db).unwrap();
     let saved = save_grammar(&db, &grammar_request("namespace-note"), 100)
         .unwrap()
@@ -651,7 +654,7 @@ fn verified_checkpoint(
 #[test]
 fn checkpoint_staging_rejects_invalid_conflict_content_without_touching_live_data() {
     use lexique_sync::*;
-    let mut live = Connection::open_in_memory().unwrap();
+    let mut live = fixture_database::open();
     initialize(&live).unwrap();
     save_grammar(&live, &grammar_request("conflict-content"), 100).unwrap();
     let mut records =
@@ -692,7 +695,7 @@ fn checkpoint_staging_rejects_invalid_conflict_content_without_touching_live_dat
 
 #[test]
 fn grammar_save_commits_one_durable_operation_and_retry_emits_nothing() {
-    let db = Connection::open_in_memory().unwrap();
+    let db = fixture_database::open();
     initialize(&db).unwrap();
     let request = GrammarSaveRequest {
         operation: "save-one".into(),
@@ -723,12 +726,12 @@ fn grammar_save_commits_one_durable_operation_and_retry_emits_nothing() {
 
 #[test]
 fn replacement_preserves_native_binding_and_reserved_retry_ids_before_next_network_await() {
-    let mut live = Connection::open_in_memory().unwrap();
+    let mut live = fixture_database::open();
     initialize(&live).unwrap();
     live.execute("UPDATE sync_state SET installation_id='installation',remote_root_id='selected-folder',remote_root_name='Selected'", []).unwrap();
     live.execute("INSERT INTO sync_upload_sessions VALUES('google_drive','selected-folder','commits/reserved.json',json_object('file_id','reserved-provider-id'))", []).unwrap();
     live.execute("INSERT INTO sync_cycle_history(started_at,finished_at,status,applied,published,pending) VALUES('start','end','offline',0,0,1)", []).unwrap();
-    let mut remote = Connection::open_in_memory().unwrap();
+    let mut remote = fixture_database::open();
     initialize(&remote).unwrap();
     let records = export_sync_checkpoint(&mut remote, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
     replace_sync_checkpoint(
