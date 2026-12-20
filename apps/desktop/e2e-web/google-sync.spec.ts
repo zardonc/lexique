@@ -111,10 +111,11 @@ test('failed commit freezes original bytes across reopen and preserves later edi
   expect(failed.error).toContain('Drive upload failed (503)');
   const before = await stored(page); expect(before.sync_batches).toHaveLength(1); expect(before.sync_outbox.length).toBeGreaterThan(0);
   await page.reload(); await openWord(page, 'durable'); await page.locator('#personal-notes').fill('later edit'); await save(page);
-  drive.failPath = ''; const segment = [...drive.files.values()].filter((row) => row.bytes && drive.path(row).startsWith('oplogs/')).at(-1)!, original = segment.bytes!;
+  // Startup may retry automatically; keep commit failures active until corrupted bytes have been rejected.
+  const segment = [...drive.files.values()].filter((row) => row.bytes && drive.path(row).startsWith('oplogs/')).at(-1)!, original = segment.bytes!;
   segment.bytes += 'changed'; const collision = await syncCall(page, 'manual'); expect(collision.ok).toBe(false); expect(collision.error).toContain('different bytes');
   expect((await stored(page)).sync_batches).toEqual(before.sync_batches); expect(segment.bytes).toBe(`${original}changed`);
-  segment.bytes = original; expect((await syncCall(page, 'manual')).ok).toBe(true);
+  segment.bytes = original; drive.failPath = ''; expect((await syncCall(page, 'manual')).ok).toBe(true);
   const retry = await stored(page); expect(retry.sync_batches).toHaveLength(0); expect(retry.sync_outbox).toHaveLength(1);
   expect((await syncCall(page, 'snapshot')).snapshot!.records[0].notes).toBe('later edit');
   expect((await syncCall(page, 'manual')).ok).toBe(true); expect((await stored(page)).sync_outbox).toHaveLength(0);
