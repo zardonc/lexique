@@ -108,6 +108,7 @@ test('failed commit freezes original bytes across reopen and preserves later edi
   expect((await syncCall(page, 'create')).ok).toBe(true);
   await openWord(page, 'durable'); await page.locator('#personal-notes').fill('first frozen edit'); await save(page);
   drive.failPath = 'commits/'; const failed = await syncCall(page, 'manual'); expect(failed.ok).toBe(false);
+  expect(failed.error).toContain('Drive upload failed (503)');
   const before = await stored(page); expect(before.sync_batches).toHaveLength(1); expect(before.sync_outbox.length).toBeGreaterThan(0);
   await page.reload(); await openWord(page, 'durable'); await page.locator('#personal-notes').fill('later edit'); await save(page);
   drive.failPath = ''; const segment = [...drive.files.values()].filter((row) => row.bytes && drive.path(row).startsWith('oplogs/')).at(-1)!, original = segment.bytes!;

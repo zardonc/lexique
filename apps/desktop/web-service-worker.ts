@@ -18,7 +18,10 @@ self.addEventListener('install', event => {
 });
 self.addEventListener('activate', event => { event.waitUntil(self.clients.claim()); });
 self.addEventListener('message', event => {
-  if (event.data?.type === 'LEXIQUE_ACTIVATE') event.waitUntil(self.skipWaiting());
+  if (event.data?.type === 'LEXIQUE_ACTIVATE') {
+    self.skipWaiting();
+    event.source?.postMessage({ type: 'LEXIQUE_UPDATE_ACCEPTED' });
+  }
 });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);

@@ -99,8 +99,8 @@ function categoryIds(entity: Entity, projection: Projection) {
 }
 function vocabulary(row: WireRecord, projection: Projection): LearningSnapshot['records'][number] {
   const { entity, content } = payload<LearningRow>(row), id = projection.id(entity), old = projection.prior.records.find((item) => item.id === id);
-  return recordSchema.parse({ ...localVocabulary(content), id, revision: (old?.revision ?? 0) + 1, headword: String(content.headword).normalize('NFC'),
-    category_ids: categoryIds(entity, projection), created_at: Number(content.created_at), updated_at: Number(content.updated_at) });
+  return keepUnchangedRevision(recordSchema.parse({ ...localVocabulary(content), id, revision: (old?.revision ?? 0) + 1, headword: String(content.headword).normalize('NFC'),
+    category_ids: categoryIds(entity, projection), created_at: Number(content.created_at), updated_at: Number(content.updated_at) }), old);
 }
 function localReference(value: unknown) {
   if (!value) return value; const row = { ...value as Record<string, unknown> };
@@ -118,9 +118,13 @@ function grammar(row: WireRecord, projection: Projection): LearningSnapshot['gra
   const { entity, content } = payload<LearningRow>(row), id = projection.id(entity), old = projection.prior.grammar_records.find((item) => item.id === id);
   const card = projection.rows.filter((row) => row.record_type === 'card').map((row) => payload<WireCard>(row))
     .find((card) => card.record.record_kind === 'grammar' && card.record.record_sync_id === entity.sync_id);
-  return { id, title: String(content.title), body: String(content.body), revision: (old?.revision ?? 0) + 1,
+  return keepUnchangedRevision({ id, title: String(content.title), body: String(content.body), revision: 0,
     created_at: Number(content.created_at), updated_at: Number(content.updated_at), category_ids: categoryIds(entity, projection),
-    card: card ? { id: projection.id(card.entity), question: card.question!, answer: card.answer! } : null };
+    card: card ? { id: projection.id(card.entity), question: card.question!, answer: card.answer! } : null }, old);
+}
+function keepUnchangedRevision<T extends { readonly revision: number; readonly category_ids?: readonly number[] }>(record: T, old: T | undefined): T {
+  const content = (value: T) => canonicalJson({ ...value, revision: 0, category_ids: [...value.category_ids ?? []].sort((a, b) => a - b) });
+  return { ...record, revision: old && content(record) === content(old) ? old.revision : (old?.revision ?? 0) + 1 };
 }
 function historySnapshot(rows: readonly WireRecord[], projection: Projection, core: LearningCore) {
   const records = rows.filter((row) => ['rating', 'undo'].includes(row.record_type)) as unknown as readonly HistoryRecord[];

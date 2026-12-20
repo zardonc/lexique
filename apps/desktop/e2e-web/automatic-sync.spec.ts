@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { GoogleFixture, syncCall } from './google-fixture';
-import { start, create, save, runtimeCall } from './helpers';
+import { start, create, save, runtimeCall, grammar } from './helpers';
 import type { WebRuntimeAdapter } from '../src/web/runtime';
 
 test('connected library uploads after fifteen idle seconds and retains local saves until then', async ({ page }) => {
@@ -109,7 +109,7 @@ test('failed automatic uploads retain their frozen batch across restart and retr
 test('pending local work opens the browser leave warning and cancel retains the committed record', async ({ page }) => {
   await start(page); await create(page, 'gardé'); await save(page); await expect(page.getByTestId('web-pending')).toContainText(': 1');
   const warning = page.waitForEvent('dialog');
-  const reload = page.reload().catch(() => null); const dialog = await warning;
+  const reload = page.reload({ timeout: 2_000 }).catch(() => null); const dialog = await warning;
   expect(dialog.type()).toBe('beforeunload'); await dialog.dismiss(); await reload;
   await expect(page.getByTestId('web-pending')).toContainText(': 1');
   expect((await runtimeCall(page, 'listVocabulary', '', 'updated-desc')).result).toHaveLength(1);
@@ -128,4 +128,13 @@ test('two automatic tabs publish one batch and background flushing does not wait
   await create(page, 'arrière-plan'); await save(page);
   await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
   await expect(page.getByTestId('web-pending')).toContainText(': 0'); await other.close();
+});
+
+test('an unchanged pull preserves the grammar revision accepted by a pending local edit', async ({ page }) => {
+  const cloud = new GoogleFixture(); await cloud.attach(page); await start(page); await grammar(page, 'Les articles');
+  expect((await syncCall(page, 'create')).ok).toBe(true);
+  const record = (await runtimeCall(page, 'getGrammar', 1)).result as { id: number; title: string; revision: number; category_ids: number[] };
+  expect((await syncCall(page, 'manual')).ok).toBe(true);
+  expect((await runtimeCall(page, 'saveGrammar', { id: record.id, title: record.title, body: 'local grammar survives unchanged pull',
+    revision: record.revision, category_ids: record.category_ids, operation: 'grammar-noop-edit' })).result).toMatchObject({ outcome: 'updated' });
 });

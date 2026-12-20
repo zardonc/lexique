@@ -14,8 +14,9 @@ function Bootstrap() {
     void host.initialize().then(() => { setReady(true); return host.startAutomatic(); }).catch((cause: unknown) => setStatus(String(cause)));
     return () => { void host.close().catch(() => {}); };
   }, [host]);
-  if (host.blocked || (!ready && status)) return <WebDevicePanel host={host} locale="en" blocked />;
-  if (!ready) return <p role="status">Opening local learning data…</p>;
+  if (host.blocked) return <WebDevicePanel host={host} locale="en" blocked />;
+  if (!ready) return <><p role={status ? 'alert' : 'status'}>{status || 'Opening local learning data…'}</p>
+    <label>Language<select aria-label="Language" disabled defaultValue="en"><option value="en">English</option></select></label></>;
   return <WebApp host={host} databaseStatus={status} />;
 }
 createRoot(document.getElementById('root')!).render(<Bootstrap />);

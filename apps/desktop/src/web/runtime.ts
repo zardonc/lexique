@@ -23,6 +23,9 @@ import { deviceDatabase, markTemporary, TEMPORARY_SESSION } from './device-sessi
 import { accountSession, forgetGoogleSession, ReloginRequired, AccountUnavailable } from './google-auth';
 import type { Binding } from './sync-types';
 
+const mutations = new Set(['saveVocabulary', 'saveGrammar', 'saveGrammarCard', 'deleteGrammar', 'createCategory', 'renameCategory',
+  'deleteCategory', 'bulkClassify', 'addReview', 'rateReview', 'undoReview', 'reviewSettings', 'reviewAutoEnroll', 'reviewPause', 'reviewScope', 'restoreLearningSnapshot']);
+
 export class WebRuntimeAdapter {
   readonly adapter: RuntimeAdapter;
   readonly speech: BrowserSpeech;
@@ -42,9 +45,11 @@ export class WebRuntimeAdapter {
     this.speech = new BrowserSpeech((input) => this.preference('browser_speech', input, { enabled: false, voice: null }), () => this.notify());
     this.channel.onmessage = (event) => { if (event.data?.type === 'account-blocked') this.block(event.data.message); else this.notify(); };
     const supported = this.supported();
-    this.adapter = new Proxy(supported, { get: (target, key) => key in target ? (...args: never[]) => {
-      if (this.blocked) return Promise.reject(new ReloginRequired(this.blocked));
-      return (target[key as keyof typeof target] as (...args: never[]) => unknown)(...args);
+    this.adapter = new Proxy(supported, { get: (target, key) => key in target ? async (...args: never[]) => {
+      if (this.blocked) throw new ReloginRequired(this.blocked);
+      const result = await (target[key as keyof typeof target] as (...args: never[]) => unknown)(...args);
+      if (mutations.has(String(key))) await this.automatic?.committed();
+      return result;
     }
       : async () => { throw new Error(`Web capability is unavailable: ${String(key)}`); } }) as unknown as RuntimeAdapter;
   }
@@ -87,8 +92,8 @@ export class WebRuntimeAdapter {
     },
     reviewAvailability: async (id: number) => availability(await this.context(), id),
     rateReview: async (request: RateRequest) => {
-      try { const result = await rate(await this.context(), request);
-        if (this.automatic) void queue(await this.context()).then((remaining) => {
+      try { const context = await this.context(), result = await rate(context, request);
+        if (this.automatic) void queue(context).then((remaining) => {
           if (!remaining.queue.cards.length) this.automatic?.completed();
         }).catch((cause: unknown) => this.sync.failed(cause));
         return result; }
@@ -151,10 +156,10 @@ export class WebRuntimeAdapter {
   }
   async exportSnapshot() { return exportSnapshot({ ...await this.database, changed: this.changed }); }
   async clearDevice(revision: number, mode: 'clear' | 'logout' | 'temporary') {
-    this.automatic?.close();
     const { db } = await this.database;
     const current = await readState(db);
     if (current.local.revision !== revision) throw new Error('Library changed. Cancel and prepare again.');
+    await commitWrites(db, revision, [{ store: 'metadata', value: { ...current.local, revision: revision + 1, cleanup_pending: true } }]);
     this.block('Device cleanup in progress. Learning data is isolated.');
     db.close(); await deleteDatabase((message) => this.block(message));
     sessionStorage.removeItem(TEMPORARY_SESSION); forgetGoogleSession();

@@ -17,6 +17,15 @@ const text = {
     safari: 'Sur Safari, ajoutez Lexique à l’écran d’accueil avant de vous connecter. Les onglets et l’application peuvent avoir des stockages séparés. Connectez-vous et synchronisez dans l’application que vous utiliserez.',
     warning: 'Sans la session de cet onglet, les données temporaires sont isolées puis supprimées. Sauvegardez ou terminez la synchronisation avant de partir.' },
 };
+function RetryLogout({ host }: { readonly host: WebRuntimeAdapter }) {
+  const [error, setError] = useState('');
+  return <><Button onClick={() => {
+    void host.finishLogout().then(() => window.location.reload()).catch((cause: unknown) => setError(String(cause)));
+  }}>Retry server sign out</Button>{error && <p role="alert">{error}</p>}</>;
+}
+function DeviceCounts({ counts }: { readonly counts: Awaited<ReturnType<WebRuntimeAdapter['replacementCounts']>> | null }) {
+  return counts && <p>Vocabulary / grammar / cards / categories: {counts.vocabulary} / {counts.grammar} / {counts.cards} / {counts.categories}. Pending operations: {counts.pending}</p>;
+}
 export function WebDevicePanel({ host, locale, blocked = false }: { readonly host: WebRuntimeAdapter; readonly locale: keyof typeof backupText; readonly blocked?: boolean }) {
   const [replacement, setReplacement] = useState<Replacement | null>(null), [error, setError] = useState(''), [temporary, setTemporary] = useState(false);
   const label = text[locale];
@@ -30,11 +39,9 @@ export function WebDevicePanel({ host, locale, blocked = false }: { readonly hos
   }
   return <section data-testid={blocked ? 'web-account-gate' : 'web-device'}>
     {blocked && <><p role="alert">{host.blocked || 'Device data is isolated. Close other tabs and reload to complete cleanup.'}</p>
-      {counts && <p>Vocabulary / grammar / cards / categories: {counts.vocabulary} / {counts.grammar} / {counts.cards} / {counts.categories}. Pending operations: {counts.pending}</p>}
+      <DeviceCounts counts={counts} />
       <Button onClick={() => { void prepare('clear'); }}>{label.clear}</Button>
-      {host.blocked.startsWith('Local data cleared') && <Button onClick={() => {
-        void host.finishLogout().then(() => window.location.reload()).catch((cause: unknown) => setError(String(cause)));
-      }}>Retry server sign out</Button>}
+      {host.blocked.startsWith('Local data cleared') && <RetryLogout host={host} />}
       <a href="/api/auth/google_drive/login">Sign in to the original account</a></>}
     {!blocked && <><Button onClick={() => { void prepare('logout'); }}>{label.logout}</Button>
       <Button onClick={() => { void prepare('temporary'); }}>{label.temporary}</Button>

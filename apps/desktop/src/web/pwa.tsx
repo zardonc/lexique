@@ -19,13 +19,19 @@ export function WebUpdate({ host, dirty, pending, locale }: { readonly host: Web
     const controlled = () => {
       if (!requested.current) return;
       if (current.current.dirty || current.current.pending) { requested.current = false; setAvailable(true); return; }
+      requested.current = false;
       window.location.reload();
     };
+    const accepted = (event: MessageEvent) => {
+      if (event.data?.type === 'LEXIQUE_UPDATE_ACCEPTED' && event.source === navigator.serviceWorker.controller) controlled();
+    };
     navigator.serviceWorker.addEventListener('controllerchange', controlled);
+    navigator.serviceWorker.addEventListener('message', accepted);
     void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((value) => {
       registered = value; if (!live) return; setRegistration(value); inspect(); value.addEventListener('updatefound', found);
     }).catch((cause: unknown) => { if (live) setError(String(cause)); });
-    return () => { live = false; registered?.removeEventListener('updatefound', found); navigator.serviceWorker.removeEventListener('controllerchange', controlled); };
+    return () => { live = false; registered?.removeEventListener('updatefound', found); navigator.serviceWorker.removeEventListener('controllerchange', controlled);
+      navigator.serviceWorker.removeEventListener('message', accepted); };
   }, []);
   async function update() {
     setError('');

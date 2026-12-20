@@ -12,11 +12,11 @@ export class AutomaticSync {
   private pullRequested = false;
   constructor(private readonly host: WebRuntimeAdapter) {}
   async start() {
-    this.running = true;
-    this.stop = await this.host.sync.subscribe(() => { void this.changed(); }, () => {});
     window.addEventListener('online', this.online);
     window.addEventListener('beforeunload', this.leave);
     document.addEventListener('visibilitychange', this.visibility);
+    this.running = true;
+    this.stop = await this.host.sync.subscribe(() => { void this.changed(); }, () => {});
     this.running = false;
     await this.run('pull');
   }
@@ -26,11 +26,12 @@ export class AutomaticSync {
       if (this.stopped || this.running || state.signature === this.signature) return;
       this.signature = state.signature; window.clearTimeout(this.timer);
       if (!state.pending) return;
-      if (state.ratings >= 10) { await this.run('upload'); return; }
+      if (state.ratings >= 10) { void this.run('upload'); return; }
       this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
     } catch { /* The runtime and sync subscriptions report storage/account failures. */ }
   }
   completed() { void this.run('upload'); }
+  committed() { return this.changed(); }
   private async run(mode: 'pull' | 'upload') {
     if (this.stopped || !navigator.onLine) return;
     if (this.running) { if (mode === 'pull') this.pullRequested = true; return; }
@@ -41,9 +42,11 @@ export class AutomaticSync {
       if (!view.folder_id) return;
       if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
     } catch { /* Sync retains frozen batches and exposes its failure status. */ }
-    finally { this.running = false;
-      if (!this.stopped && this.pullRequested) { this.pullRequested = false; await this.run('pull'); }
-      else if (!this.stopped) await this.retryPending(); }
+    finally { this.running = false; await this.next(); }
+  }
+  private async next() {
+    if (this.stopped) return;
+    if (this.pullRequested) { this.pullRequested = false; await this.run('pull'); } else await this.retryPending();
   }
   private async retryPending() {
     try { const state = await this.host.pendingWork(); this.pending = state.pending; this.signature = state.signature;

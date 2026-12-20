@@ -76,6 +76,7 @@ export function commitWrites(db: IDBDatabase, expected: number | { readonly revi
     const check = tx.objectStore('metadata').get('state');
     check.onsuccess = () => {
       try {
+        if (check.result?.cleanup_pending) throw new Error('Device cleanup is in progress. Close other tabs and reload.');
         if ((check.result?.revision ?? 0) !== revision) throw new StalePreparation('Learning data changed during preparation');
         const apply = () => {
           for (const write of writes) {

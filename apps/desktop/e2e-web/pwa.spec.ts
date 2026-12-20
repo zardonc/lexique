@@ -8,6 +8,7 @@ test.skip(process.env.WEB_PRODUCTION !== '1', 'Requires the emitted production a
 async function open(page: Page) {
   await page.goto('/'); await expect(page.getByTestId('web-storage')).toBeVisible();
   await page.getByLabel('Language', { exact: true }).selectOption('en');
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
   await page.evaluate(() => navigator.serviceWorker.ready);
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 }
@@ -44,18 +45,28 @@ test('a real waiting worker preserves drafts in another tab and waits for pendin
   await page.locator('#personal-notes').fill('draft preserved across worker activation');
   const path = new URL('../dist-web/sw.js', import.meta.url), original = await readFile(path, 'utf8');
   try {
-    await writeFile(path, `${original}\n// update fixture\n`);
+    await writeFile(path, original.replace("const CACHE = 'lexique-static-'", "const CACHE = 'lexique-static-update-1-'"));
     await page.evaluate(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration!.update(); });
     await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
     const other = await context.newPage(); await open(other);
     await expect(other.getByRole('button', { name: 'Update Lexique', exact: true })).toBeEnabled();
-    await other.getByRole('button', { name: 'Update Lexique', exact: true }).click(); await expect(other.getByTestId('web-storage')).toBeVisible();
+    await Promise.all([other.waitForEvent('domcontentloaded', { timeout: 10_000 }), other.getByRole('button', { name: 'Update Lexique', exact: true }).click()]);
+    await expect(other.getByTestId('web-storage')).toBeVisible();
     await expect(page.locator('#personal-notes')).toHaveValue('draft preserved across worker activation');
+    await writeFile(path, original.replace("const CACHE = 'lexique-static-'", "const CACHE = 'lexique-static-update-2-'"));
+    await page.evaluate(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration!.update(); });
+    await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
     cloud.failPath = 'oplogs/'; await save(page); await expect(page.getByTestId('web-pending')).toContainText(': 1');
     await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
     cloud.failPath = ''; await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(page.getByTestId('web-pending')).toContainText(': 0'); await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Update Lexique', exact: true }).click(); await expect(page.getByTestId('web-storage')).toBeVisible();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByLabel('Target retention (%)', { exact: true }).fill('85');
+    await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Save review settings', exact: true }).click(); await expect(page.getByTestId('web-pending')).toContainText(': 1');
+    await page.evaluate(() => window.dispatchEvent(new Event('online'))); await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await Promise.all([page.waitForEvent('domcontentloaded', { timeout: 10_000 }), page.getByRole('button', { name: 'Update Lexique', exact: true }).click()]);
+    await expect(page.getByTestId('web-storage')).toBeVisible();
     await openWord(page, 'mise à jour'); await expect(page.locator('#personal-notes')).toHaveValue('draft preserved across worker activation'); await other.close();
   } finally { await writeFile(path, original); }
 });

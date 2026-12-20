@@ -36,22 +36,24 @@ function AutoEnroll({ runtime, locale }: { readonly runtime: RuntimeAdapter; rea
     {error && <p role="alert">{messages[locale].error}: {error}</p>}</>;
 }
 
-export function ReviewSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
+export function ReviewSettingsPanel({ runtime, locale, onDirty }: { readonly runtime: RuntimeAdapter; readonly locale: Locale; readonly onDirty?: (dirty: boolean) => void }) {
   const text = messages[locale], notify = useToast();
   const [settings, setSettings] = useState<ReviewSettings | null>(null);
+  const [saved, setSaved] = useState<ReviewSettings | null>(null);
+  useEffect(() => { onDirty?.(JSON.stringify(settings) !== JSON.stringify(saved)); return () => onDirty?.(false); }, [settings, saved, onDirty]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'saving' | 'preview' | 'error'>('loading');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    void runtime.reviewSettings().then((value) => { if (active) { setSettings(value); setStatus(value ? 'ready' : 'preview'); } })
+    void runtime.reviewSettings().then((value) => { if (active) { setSettings(value); setSaved(value); setStatus(value ? 'ready' : 'preview'); } })
       .catch((cause: unknown) => { if (active) { setError(errorMessage(cause)); setStatus('error'); } });
     return () => { active = false; };
   }, [runtime, attempt]);
   async function save() {
     if (!settings) return;
     setStatus('saving'); setError('');
-    try { const value = await runtime.reviewSettings(settings); setSettings(value); setStatus(value ? 'ready' : 'preview'); if (value) notify(text.saved); }
+    try { const value = await runtime.reviewSettings(settings); setSettings(value); setSaved(value); setStatus(value ? 'ready' : 'preview'); if (value) notify(text.saved); }
     catch (cause) { setError(errorMessage(cause)); setStatus('error'); }
   }
   const fields = [['retention_percent', text.retention, 70, 99], ['new_limit', text.newLimit, 0, 1_000_000], ['review_limit', text.reviewLimit, 0, 1_000_000]] as const;
