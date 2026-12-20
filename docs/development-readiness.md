@@ -2,6 +2,16 @@
 
 更新：2026-12-19。依据：`Requirements-Consolidated.md` v1.0、当前仓库及用户确认。需求材料中的建议与网页示例不自动成为已确认选型；外部资料不能代替本项目运行验收。
 
+## Web 手动同步开发切片（#285，2026-12-20）
+
+独立 Web 已接入同源 BFF 短期凭据与浏览器 CORS 直连 Google Drive、首次三种连接、
+安全备份替换、共享 WASM 冲突裁决和检查点恢复。开发验证使用模拟 Google HTTP 与实际
+IndexedDB／WASM，原生共享 importer 验证桌面格式交换；具体命令和结果见
+[验证记录](verification.md)。这不代表真实 Google 账号、物理桌面或移动设备互通通过。
+M6 的浏览器持久性／部署 origin、真实服务、移动强关恢复及 Safari／Firefox 门槛继续保留；
+自动调度／PWA／账号清理由 #286 承担，实际互通及整体准入由 #287／#294 承担。
+WASM gzip 仍高于 358,400 字节设计目标，不改变预算或宣称正式发行就绪。
+
 ## 已确认的边界
 
 2026-12-02，UI Batch 1–4 接入已核验的 shadcn/ui MIT 源码与 Radix Tabs／Dialog／Slider 原语，

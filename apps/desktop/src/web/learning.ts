@@ -118,7 +118,7 @@ export function undoTarget(state: State) {
   const latest = latestRating(state);
   if (state.local.undo_blocked || !latest || latest.undone) return null;
   const card = state.cards.find((row) => row.id === latest.request.card_id);
-  return card && card.revision === latest.request.expected_revision + 1 && !state.lockedCards.includes(card.id) ? latest.key : null;
+  return card && card.revision === (latest.projected_revision ?? latest.request.expected_revision + 1) && !state.lockedCards.includes(card.id) ? latest.key : null;
 }
 function prepareUndo(context: WebContext, state: State, { operation, ratingOperation }: { readonly operation: string; readonly ratingOperation: string }) {
   const retry = state.ratings.find((row) => row.undo_operation === operation);

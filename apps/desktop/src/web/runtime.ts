@@ -3,7 +3,7 @@ import { interfacePreferencesSchema } from '../platform/interface';
 import type { InterfacePreferences } from '../platform/interface';
 import type { SaveRequest, VocabularySort } from '../platform/vocabulary';
 import type { CategoryBulkRequest, GrammarSaveRequest, GrammarCardRequest } from '../platform/notes';
-import { openDatabase, readStores, commitWrites, StalePreparation } from './database';
+import { openDatabase, readStores, commitWrites, countRecords, StalePreparation } from './database';
 import { LearningCore } from './wasm';
 import { readState } from './state';
 import { saveVocabulary, listVocabulary, addReview } from './vocabulary';
@@ -18,28 +18,32 @@ import { exportSnapshot, readSnapshot, restoreSnapshot } from './snapshot';
 import type { LearningSnapshot } from './snapshot';
 import { STORES } from './database';
 import { BrowserSpeech } from './speech';
+import { GoogleSync } from './sync';
 
 export class WebRuntimeAdapter {
   readonly adapter: RuntimeAdapter;
   readonly speech: BrowserSpeech;
+  readonly sync: GoogleSync;
   private readonly channel = new BroadcastChannel('lexique-state');
   private readonly listeners = new Set<() => void>();
   private readonly ready: Promise<{ readonly db: IDBDatabase; readonly core: LearningCore }>;
   constructor(onStatus: (message: string) => void) {
     this.ready = Promise.all([openDatabase(onStatus), LearningCore.load()]).then(([db, core]) => ({ db, core }));
+    this.sync = new GoogleSync(() => this.context());
     this.speech = new BrowserSpeech((input) => this.preference('browser_speech', input, { enabled: false, voice: null }), () => this.notify());
     this.channel.onmessage = () => this.notify();
     const supported = this.supported();
     this.adapter = new Proxy(supported, { get: (target, key) => key in target ? target[key as keyof typeof target]
       : async () => { throw new Error(`Web capability is unavailable: ${String(key)}`); } }) as unknown as RuntimeAdapter;
   }
-  private notify() { for (const listener of this.listeners) listener(); }
+  private notify() { for (const listener of this.listeners) listener(); void this.sync.refresh().catch((cause: unknown) => this.sync.failed(cause)); }
   private changed = () => { this.notify(); this.channel.postMessage({ type: 'committed' }); };
   private async context() { const ready = await this.ready; return { ...ready, changed: this.changed, listening: this.speech }; }
   private supported() {
     return { findVocabulary: async (headword: string) => {
       const { db } = await this.ready; return (await readState(db)).records.find((r) => r.headword === headword.normalize('NFC')) ?? null;
-    }, exportLearningSnapshot: async () => exportSnapshot(await this.context()),
+    }, syncStatus: () => this.sync.status(), onSyncStatus: this.sync.subscribe.bind(this.sync), syncAction: this.sync.action.bind(this.sync),
+    exportLearningSnapshot: async () => exportSnapshot(await this.context()),
     restoreLearningSnapshot: async (input: string, revision: number) => { const context = await this.context();
       await restoreSnapshot(context, readSnapshot(context, new TextEncoder().encode(input)), revision); },
     listVocabulary: async (query: string, sort: VocabularySort) => listVocabulary((await this.ready).db, query, sort),
@@ -96,7 +100,7 @@ export class WebRuntimeAdapter {
     if (!navigator.storage?.persist) return 'best-effort';
     return await navigator.storage.persist() ? 'persistent' : 'best-effort';
   }
-  async pendingCount() { return (await readStores((await this.ready).db, ['sync_outbox'])).get('sync_outbox')!.length; }
+  async pendingCount() { return countRecords((await this.ready).db, 'sync_outbox'); }
   async replacementCounts() {
     const rows = await readStores((await this.ready).db, STORES), state = await readState((await this.ready).db, rows);
     return { revision: state.local.revision, vocabulary: state.records.length, grammar: state.grammar.length,
@@ -109,5 +113,5 @@ export class WebRuntimeAdapter {
     return readSnapshot(await this.context(), new Uint8Array(await file.arrayBuffer()));
   }
   async restoreSnapshot(snapshot: LearningSnapshot, revision: number) { await restoreSnapshot(await this.context(), snapshot, revision); }
-  async close() { this.speech.close(); this.channel.close(); this.listeners.clear(); (await this.ready).db.close(); }
+  async close() { this.sync.close(); this.speech.close(); this.channel.close(); this.listeners.clear(); (await this.ready).db.close(); }
 }

@@ -43,6 +43,15 @@ export function readStores(db: IDBDatabase, names: readonly StoreName[]): Promis
   });
 }
 
+export function countRecords(db: IDBDatabase, name: StoreName): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(name, 'readonly'), request = tx.objectStore(name).count();
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB count aborted'));
+    tx.onerror = () => { /* The abort event retains the transaction error. */ };
+  });
+}
+
 /** All preparation precedes this transaction; only completion confirms a write. */
 export function commitWrites(db: IDBDatabase, expected: number | { readonly revision: number; readonly card: { readonly id: number; readonly revision: number } }, writes: readonly Write[]): Promise<void> {
   const revision = typeof expected === 'number' ? expected : expected.revision, card = typeof expected === 'number' ? undefined : expected.card;

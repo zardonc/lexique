@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { Button } from '../components/ui/button';
+import { useSync } from '../use-sync';
+import { useSyncConflicts } from '../use-sync-conflicts';
+import { SyncConflicts } from '../sync-conflicts';
+import { syncMessages } from '../sync-content';
+import { OverwriteFlow } from './overwrite-flow';
+import type { Replacement } from './overwrite-flow';
+import type { WebRuntimeAdapter } from './runtime';
+import type { Locale } from '../content';
+import type { SyncController } from '../use-sync';
+import type { SyncView } from '../platform/sync';
+
+const labels = {
+  en: { load: 'Load Google datasets', merge: 'Merge libraries', replace: 'Use cloud library', create: 'Create new dataset', hint: 'Use the same Google project as your desktop app.' },
+  zh: { load: '读取 Google 数据集', merge: '合并学习库', replace: '使用云端学习库', create: '新建数据集', hint: '请使用与桌面应用相同的 Google 项目。' },
+  fr: { load: 'Charger les jeux Google', merge: 'Fusionner les bibliothèques', replace: 'Utiliser la bibliothèque cloud', create: 'Créer un jeu de données', hint: 'Utilisez le même projet Google que votre application de bureau.' },
+};
+function useConnection(host: WebRuntimeAdapter, sync: SyncController) {
+  const [folder, setFolder] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [replacement, setReplacement] = useState<Replacement | null>(null);
+  async function connect(choice: 'merge' | 'replace_local' | 'new_dataset') {
+    setBusy(true); setError('');
+    try {
+      const counts = await host.replacementCounts(), run = async (revision: number) => { await host.sync.connect(choice, folder || null, revision); await sync.reload(); };
+      if (choice === 'replace_local' && counts.nonempty) setReplacement({ counts, run }); else await run(counts.revision);
+    } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
+  }
+  return { folder, setFolder, busy, error, replacement, setReplacement, connect };
+}
+export function WebSyncPanel({ host, locale }: { readonly host: WebRuntimeAdapter; readonly locale: Locale }) {
+  const sync = useSync(host.adapter, () => {}), editor = useSyncConflicts(host.adapter, sync), text = syncMessages[locale], label = labels[locale], connection = useConnection(host, sync);
+  return <section aria-label={text.title}><h2>{text.title}</h2><p>{label.hint}</p>
+    <SyncStatus view={sync.view} locale={locale} /><ConnectionControls sync={sync} busy={connection.busy} locale={locale} />
+    <FirstConnection view={sync.view} connection={connection} busy={sync.busy} locale={locale} />
+    {connection.replacement && <OverwriteFlow host={host} locale={locale} replacement={connection.replacement} close={() => connection.setReplacement(null)} />}
+    <SyncConflicts runtime={host.adapter} sync={sync} editor={editor} locale={locale} beforeChange={(run) => run()} />
+    <SyncError connection={connection.error} sync={sync} />
+  </section>;
+}
+function SyncStatus({ view, locale }: { readonly view: SyncView | null | undefined; readonly locale: Locale }) {
+  const text = syncMessages[locale];
+  return <><p role="status" data-testid="web-sync-status">{view ? text.states[view.state] : text.loading} · {text.pending}: {view?.pending ?? 0}</p>
+    {view?.account_email && <p>{text.email}: {view.account_email}</p>}</>;
+}
+function ConnectionControls({ sync, busy, locale }: { readonly sync: SyncController; readonly busy: boolean; readonly locale: Locale }) {
+  const text = syncMessages[locale], disabled = busy || sync.busy;
+  return <div className="actions"><Button disabled={disabled} onClick={() => { void sync.run({ action: 'oauth_start' }); }}>{text.connect}</Button>
+    <Button disabled={disabled} onClick={() => { void sync.run({ action: 'datasets' }); }}>{labels[locale].load}</Button>
+    <Button disabled={disabled || !sync.view?.folder_id} onClick={() => { void sync.run({ action: 'manual' }); }}>{text.syncNow}</Button></div>;
+}
+function FirstConnection({ view, connection, busy, locale }: { readonly view: SyncView | null | undefined; readonly connection: ReturnType<typeof useConnection>; readonly busy: boolean; readonly locale: Locale }) {
+  const text = syncMessages[locale], label = labels[locale], disabled = busy || connection.busy;
+  if (view?.folder_id && view.state !== 'needs_first_connect') return null;
+  return <><label>{text.dataset}<select aria-label={text.dataset} value={connection.folder} disabled={disabled} onChange={(event) => connection.setFolder(event.target.value)}>
+    <option value="">{text.chooseDataset}</option>{view?.datasets.map((row) => <option key={row.folder_id} value={row.folder_id}>{row.name}</option>)}</select></label>
+    <div className="actions"><Button disabled={disabled || !connection.folder} onClick={() => { void connection.connect('merge'); }}>{label.merge}</Button>
+      <Button disabled={disabled || !connection.folder} onClick={() => { void connection.connect('replace_local'); }}>{label.replace}</Button>
+      <Button disabled={disabled} onClick={() => { void connection.connect('new_dataset'); }}>{label.create}</Button></div></>;
+}
+function SyncError({ connection, sync }: { readonly connection: string; readonly sync: SyncController }) {
+  const error = connection || sync.error || sync.view?.error;
+  return error ? <p role="alert">{error}</p> : null;
+}

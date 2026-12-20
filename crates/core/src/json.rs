@@ -7,9 +7,9 @@ use serde_json::Value;
 pub fn input_limit(entry: u32) -> Option<usize> {
     match entry {
         1..=3 | 11 | 13 => Some(16 * 1024),
-        4 | 12 => Some(1024 * 1024),
+        4 | 12 | 15 => Some(1024 * 1024),
         5 | 6 => Some(16 * 1024 * 1024),
-        7..=10 | 14 => Some(64 * 1024 * 1024),
+        7..=10 | 14 | 16 => Some(64 * 1024 * 1024),
         _ => None,
     }
 }
@@ -17,9 +17,9 @@ pub fn output_limit(entry: u32) -> Option<usize> {
     match entry {
         1 | 11 | 13 => Some(64 * 1024),
         2 | 3 => Some(1024 * 1024),
-        4 | 12 => Some(2 * 1024 * 1024),
+        4 | 12 | 15 => Some(2 * 1024 * 1024),
         5 | 6 => Some(32 * 1024 * 1024),
-        7..=10 | 14 => Some(64 * 1024 * 1024),
+        7..=10 | 14 | 16 => Some(64 * 1024 * 1024),
         _ => None,
     }
 }
@@ -89,6 +89,15 @@ pub fn execute_json(entry: u32, input: &[u8]) -> Vec<u8> {
         13 => encode(
             parse::<crate::learning_host::Request>(input).and_then(crate::learning_host::execute),
         ),
+        15 => encode(
+            wire::decode_json::<wire::DatasetMetadata>(input.as_bytes()).map_err(|e| e.to_string()),
+        ),
+        16 => encode(parse::<OplogRequest>(input).and_then(|r| {
+            let objects = r.objects.iter().map(|s| s.as_bytes()).collect::<Vec<_>>();
+            wire::verify_oplog_batch(&r.manifest, &objects, &r.base)
+                .map(|batch| batch.records().to_vec())
+                .map_err(|e| e.to_string())
+        })),
         _ => unreachable!(),
     };
     if output.len() > output_limit(entry).unwrap() {
@@ -181,6 +190,26 @@ enum MergeRequest {
     History {
         records: Vec<wire::SnapshotRecord>,
     },
+    Identity {
+        existing: wire::EntityIdentity,
+        incoming: wire::EntityIdentity,
+    },
+    DeletionConflict {
+        context: wire::merge::MergeContext,
+        incoming: wire::OplogRecord,
+        local: Option<wire::EntityIdentity>,
+    },
+    DeletedConflict {
+        context: wire::merge::MergeContext,
+        incoming: wire::OplogRecord,
+        deletion: String,
+    },
+    Resolve {
+        context: wire::merge::MergeContext,
+        incoming: wire::OplogRecord,
+        conflict: wire::SnapshotConflict,
+        deleted: bool,
+    },
 }
 fn validate_operation(op: &wire::OplogRecord) -> Result<(), String> {
     op.validate().map_err(|e| e.to_string())?;
@@ -200,6 +229,21 @@ fn validate_operation(op: &wire::OplogRecord) -> Result<(), String> {
 fn value<T: Serialize>(v: T) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
+fn validate_merge_context(context: &wire::merge::MergeContext) -> Result<(), String> {
+    for op in context.operations.values() {
+        validate_operation(op)?;
+    }
+    for record in context.history.values() {
+        record.validate().map_err(|e| e.to_string())?;
+    }
+    for values in context.baselines.values() {
+        for content in values {
+            portable::snapshot_sync::validate_value(content, content.entity_kind())
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
 fn merge(request: MergeRequest) -> Result<Value, String> {
     match request {
         MergeRequest::Conflict {
@@ -209,20 +253,12 @@ fn merge(request: MergeRequest) -> Result<Value, String> {
             candidates,
         } => {
             validate_operation(&incoming)?;
-            for op in context.operations.values().chain(candidates.iter()) {
+            validate_merge_context(&context)?;
+            for op in &candidates {
                 validate_operation(op)?;
             }
             if let Some(local) = &local {
                 local.validate().map_err(|e| e.to_string())?;
-            }
-            for record in context.history.values() {
-                record.validate().map_err(|e| e.to_string())?;
-            }
-            for values in context.baselines.values() {
-                for content in values {
-                    portable::snapshot_sync::validate_value(content, content.entity_kind())
-                        .map_err(|e| e.to_string())?;
-                }
             }
             let decision =
                 wire::merge::detect_conflict(&context, &incoming, local.as_ref(), &candidates)?;
@@ -282,6 +318,76 @@ fn merge(request: MergeRequest) -> Result<Value, String> {
             }
             value(wire::merge::project_history(&records))
         }
+        MergeRequest::Identity { existing, incoming } => {
+            existing.validate().map_err(|e| e.to_string())?;
+            incoming.validate().map_err(|e| e.to_string())?;
+            if existing.entity_kind != incoming.entity_kind {
+                return Err("Identity kind mismatch".into());
+            }
+            value(wire::merge::merge_identity(
+                &existing,
+                &incoming,
+                &incoming.sync_id,
+            ))
+        }
+        MergeRequest::DeletionConflict {
+            context,
+            incoming,
+            local,
+        } => {
+            validate_operation(&incoming)?;
+            validate_merge_context(&context)?;
+            if let Some(local) = &local {
+                local.validate().map_err(|e| e.to_string())?;
+            }
+            value(wire::merge::deletion_conflict(
+                &context,
+                &incoming,
+                local.as_ref(),
+            )?)
+        }
+        MergeRequest::DeletedConflict {
+            context,
+            incoming,
+            deletion,
+        } => {
+            validate_operation(&incoming)?;
+            validate_merge_context(&context)?;
+            portable::snapshot_validation::operation(&deletion).map_err(|e| e.to_string())?;
+            let content = wire::merge::value(&incoming.operation).ok_or("No incoming content")?;
+            let entity = incoming.entity.as_ref().ok_or("No incoming entity")?;
+            value(wire::merge::deleted_conflict(
+                &context,
+                entity,
+                &incoming.op_id,
+                content,
+                &deletion,
+            )?)
+        }
+        MergeRequest::Resolve {
+            context,
+            incoming,
+            conflict,
+            deleted,
+        } => {
+            validate_operation(&incoming)?;
+            validate_merge_context(&context)?;
+            portable::snapshot_sync::validate_conflict(&conflict).map_err(|e| e.to_string())?;
+            let wire::Operation::ConflictResolve(result) = &incoming.operation else {
+                return Err("Expected conflict resolution".into());
+            };
+            let entity = incoming.entity.as_ref().ok_or("No resolution entity")?;
+            wire::merge::validate_resolution(&conflict, result, entity)?;
+            wire::merge::resolution_write_allowed(&conflict, &result.result, !deleted)?;
+            let decision = wire::merge::resolution(&conflict, result, deleted)?;
+            let active = match &decision {
+                wire::merge::Resolution::CardProgress { branch, .. } => {
+                    wire::merge::active_history(&context, &branch.op_ids[0])?
+                }
+                _ => Vec::new(),
+            };
+            value(serde_json::json!({"decision": decision, "active_history": active}))
+        }
     }
 }
 
@@ -305,4 +411,12 @@ impl CheckpointRequest {
 #[serde(deny_unknown_fields)]
 struct CheckpointSelection {
     candidates: Vec<CheckpointRequest>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OplogRequest {
+    manifest: wire::CommitManifest,
+    objects: Vec<String>,
+    base: wire::Frontier,
 }

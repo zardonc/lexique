@@ -1,0 +1,174 @@
+import type { SyncView, SyncAction, SyncResponse, SyncPreview } from '../platform/sync';
+import { syncViewSchema, syncActionSchema, syncResponseSchema } from '../platform/sync';
+import { readState, randomId } from './state';
+import type { WebContext } from './state';
+import { readStores, commitWrites, countRecords, STORES } from './database';
+import type { Binding, Batch, HistoryRecord, OperationRecord } from './sync-types';
+import { googleSession, ReloginRequired, forgetGoogleSession } from './google-auth';
+import { GoogleDrive } from './google-drive';
+import { datasets, readRemote, bindingMatches, selectCheckpoint } from './sync-remote';
+import type { Metadata } from './sync-remote';
+import { metadata, saveMetadata, freeze, publish, checkpoint, publishCheckpoint } from './sync-batches';
+import { applyRemote, cachedDirectory, resolveConflict } from './sync-pull';
+import { exportSnapshot } from './snapshot';
+
+export class GoogleSync {
+  private readonly listeners = new Map<(view: SyncView) => void, (cause: unknown) => void>();
+  constructor(private readonly context: () => Promise<WebContext>) {}
+  async status(): Promise<SyncView> {
+    const context = await this.context(), state = await readState(context.db), rows = await readStores(context.db, ['metadata', 'sync_conflicts']);
+    const metadata = rows.get('metadata') as { key: string; value: unknown }[], binding = metadata.find((row) => row.key === 'sync_binding')?.value as Binding | undefined;
+    const saved = metadata.find((row) => row.key === 'sync_status')?.value as Partial<SyncView> | undefined;
+    const conflicts = (rows.get('sync_conflicts') as { resolved_by_op: string | null }[]).filter((row) => row.resolved_by_op === null).length;
+    const pending = await countRecords(context.db, 'sync_outbox');
+    return syncViewSchema.parse({ state: binding ? 'pending_upload' : 'disconnected', cleanup_pending: false, pending,
+      conflicts, interval_minutes: 0, provider: 'google_drive', available_providers: ['google_drive'], dataset_id: state.sync.dataset_id,
+      replica_id: state.sync.replica_id, ...connectionFields(binding), last_sync_at: null, replica_rotated: false, client_mode: 'external',
+      default_client_available: true, datasets: [], created_folder_id: null, report: null, error: null, ...saved,
+      ...pendingState(saved, pending) });
+  }
+  async subscribe(callback: (view: SyncView) => void, failed: (cause: unknown) => void) {
+    this.listeners.set(callback, failed);
+    try { callback(await this.status()); } catch (cause) { this.listeners.delete(callback); failed(cause); }
+    return () => { this.listeners.delete(callback); };
+  }
+  async refresh() { if (!this.listeners.size) return; const view = await this.status(); for (const callback of this.listeners.keys()) callback(view); }
+  failed(cause: unknown) { for (const callback of this.listeners.values()) callback(cause); }
+  private async transition(value: Partial<SyncView>) {
+    const context = await this.context(), rows = await readStores(context.db, ['metadata']);
+    await saveMetadata(context, 'sync_status', { ...metadata<Partial<SyncView>>(rows, 'sync_status'), ...value });
+    await this.refresh(); context.changed();
+  }
+  private async authorized() {
+    const context = await this.context(), session = await googleSession(true), rows = await readStores(context.db, ['metadata']);
+    const binding = metadata<Binding>(rows, 'sync_binding');
+    if (binding && binding.provider !== 'google_drive') throw new Error('This library belongs to a different cloud provider');
+    if (binding && binding.account_sub !== session.sub) throw new ReloginRequired('Google account changed. This library remains bound to its original account.');
+    return { context, session, binding, drive: new GoogleDrive(context, session.sub) };
+  }
+  private async lock<T>(run: () => Promise<T>): Promise<T> {
+    if (!navigator.locks) throw new Error('This browser does not support Web Locks required for safe synchronization.');
+    return navigator.locks.request('lexique-google-sync', { mode: 'exclusive' }, run);
+  }
+  private async guard<T>(run: () => Promise<T>): Promise<T> {
+    try { return await run(); }
+    catch (cause) {
+      const state = cause instanceof ReloginRequired ? 'reauthorization_needed' : /Unsupported.*version|Unsupported.*encryption/.test(String(cause)) ? 'upgrade_required' : 'unavailable';
+      await this.transition({ state, error: String(cause) }); throw cause;
+    }
+  }
+  async discover() {
+    return this.guard(async () => { const { context, drive, session, binding } = await this.authorized(), found = await datasets(context, drive);
+      await this.transition({ datasets: found, account_email: session.email, ...!binding ? { state: 'needs_first_connect' as const } : {}, error: null }); return found; });
+  }
+  async connect(choice: 'merge' | 'replace_local' | 'new_dataset', folder: string | null, revision?: number) {
+    return this.lock(() => this.guard(async () => {
+      await this.transition({ state: 'syncing', error: null });
+      const auth = await this.authorized();
+      await this.validateReplacement(auth.context, choice, revision);
+      if (choice === 'new_dataset') { await this.create(auth); return this.status(); }
+      return this.connectExisting(auth, { choice, folder, revision });
+    }));
+  }
+  private async validateReplacement(context: WebContext, choice: string, revision: number | undefined) {
+    if (choice !== 'replace_local' || revision !== undefined) return;
+    const state = await readState(context.db);
+    if ([state.records, state.grammar, state.categories, state.cards].some((rows) => rows.length)) throw new Error('Prepare a backup and confirm library replacement first.');
+  }
+  private async connectExisting(auth: Awaited<ReturnType<GoogleSync['authorized']>>, { choice, folder, revision }: { choice: 'merge' | 'replace_local'; folder: string | null; revision?: number }) {
+      if (!folder) throw new Error('Choose a Google dataset');
+      const found = (await datasets(auth.context, auth.drive)).find((row) => row.folder_id === folder);
+      if (!found) throw new Error('Selected Google dataset is no longer available');
+      const metaFile = (await auth.drive.list(`'${folder}' in parents and name = 'dataset.json' and trashed = false`))[0];
+      const info = auth.context.core.bytes<Metadata>(15, await auth.drive.bytes(metaFile.id));
+      const binding: Binding = { provider: 'google_drive', account_sub: auth.session.sub, account_email: auth.session.email,
+        dataset_id: info.dataset_id, remote_root_id: folder, name: found.name, epoch: info.epoch };
+      if (auth.binding && !bindingMatches(auth.binding, binding)) throw new Error('This library already has an active cloud target');
+      const remote = await readRemote(auth.context, auth.drive, { binding });
+      const result = await applyRemote(auth.context, remote, { binding, first: choice, revision });
+      if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return this.status(); }
+      await checkpoint(auth.context, auth.drive, binding); await this.finish(result, 0); return this.status();
+  }
+  private async create(auth: Awaited<ReturnType<GoogleSync['authorized']>>) {
+    const { context, drive, session } = auth, captured = await readStores(context.db, STORES), state = await readState(context.db, captured);
+    let draft = metadata<{ binding: Binding; info: Metadata }>(captured, 'sync_new_dataset');
+    if (auth.binding && !draft) throw new Error('This library already has an active cloud target');
+    if (!draft) { const dataset_id = randomId(); draft = { binding: { provider: 'google_drive', account_sub: session.sub, account_email: session.email,
+      dataset_id, remote_root_id: 'root', name: `Lexique-${dataset_id}`, epoch: 1 }, info: { protocol_version: 1, dataset_id, epoch: 1,
+      encryption: 'none', created_at: new Date().toISOString(), created_by_replica: state.sync.replica_id } }; await saveMetadata(context, 'sync_new_dataset', draft); }
+    if (draft.binding.account_sub !== session.sub) throw new ReloginRequired('New dataset belongs to a different Google account');
+    if (draft.binding.remote_root_id === 'root') { const root = await drive.root(draft.binding); draft = { ...draft, binding: { ...draft.binding, remote_root_id: root } }; await saveMetadata(context, 'sync_new_dataset', draft); }
+    const latest = await readState(context.db), binding = draft.binding, pending = (await readStores(context.db, ['sync_outbox'])).get('sync_outbox') as OperationRecord[];
+    await commitWrites(context.db, latest.local.revision, [{ store: 'metadata', value: { key: 'sync_binding', value: binding } },
+      { store: 'sync_state', value: { ...latest.sync, dataset_id: binding.dataset_id, epoch: binding.epoch } },
+      ...pending.map((op) => ({ store: 'sync_outbox' as const, value: { ...op, dataset_id: binding.dataset_id, epoch: binding.epoch } }))]);
+    await drive.upload(binding, 'dataset.json', JSON.stringify(draft.info));
+    const ready = metadata<Batch>(await readStores(context.db, ['metadata']), 'sync_checkpoint_batch');
+    if (ready) await publishCheckpoint(context, drive, ready); else await checkpoint(context, drive, binding);
+    await saveMetadata(context, 'sync_new_dataset', null); await this.finish({ applied: 0, waiting: false }, 0);
+  }
+  async manual() {
+    return this.lock(() => this.guard(async () => {
+      await this.transition({ state: 'syncing', error: null }); const auth = await this.authorized();
+      if (!auth.binding) throw new Error('Connect this library to a Google dataset first');
+      const draft = metadata<unknown>(await readStores(auth.context.db, ['metadata']), 'sync_new_dataset');
+      if (draft) { await this.create(auth); return; }
+      const remote = await readRemote(auth.context, auth.drive, { binding: auth.binding, previous: await cachedDirectory(auth.context) });
+      const result = await applyRemote(auth.context, remote, { binding: auth.binding });
+      if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return; }
+      await this.publishPending(auth);
+      await this.finish(result, 0);
+    }));
+  }
+  private async publishPending(auth: Awaited<ReturnType<GoogleSync['authorized']>>) {
+      if (!auth.binding) throw new Error('Connect this library first');
+      const frozen = await freeze(auth.context, auth.binding); if (frozen) await publish(auth.context, auth.drive, frozen);
+      const captured = await readStores(auth.context.db, ['metadata']), progress = metadata<{ operations: number; segments: number }>(captured, 'sync_checkpoint_progress');
+      const ready = metadata<Batch>(captured, 'sync_checkpoint_batch');
+      if (ready) { if (!bindingMatches(ready.binding, auth.binding)) throw new Error('Checkpoint belongs to another cloud target'); await publishCheckpoint(auth.context, auth.drive, ready); }
+      else if (progress && (progress.operations >= 2000 || progress.segments >= 50)) await checkpoint(auth.context, auth.drive, auth.binding);
+  }
+  private async finish(result: { readonly applied: number; readonly waiting: boolean }, anomalies: number) {
+    const view = await this.status(), state = anomalies ? 'quarantined' : result.waiting ? 'waiting_for_complete_batch' : view.pending ? 'pending_upload' : 'synced';
+    await this.transition({ state, last_sync_at: new Date().toISOString(), error: anomalies ? 'Some remote objects are damaged. Local learning and pending operations were retained.' : null });
+  }
+  async action(input: SyncAction): Promise<SyncResponse> {
+    const request = syncActionSchema.parse(input);
+    if (request.action === 'manual') { await this.manual(); return { kind: 'accepted', data: { started: true } }; }
+    if (request.action === 'datasets') return { kind: 'datasets', data: await this.discover() };
+    if (request.action === 'connect') return { kind: 'status', data: await this.connect(request.choice, request.folder_id) };
+    if (request.action === 'create_dataset') return { kind: 'status', data: await this.connect('new_dataset', null) };
+    if (request.action === 'oauth_start') { forgetGoogleSession(); window.location.assign('/api/auth/google_drive/login'); return { kind: 'accepted', data: { started: true } }; }
+    if (request.action === 'preview') return { kind: 'preview', data: await this.preview(request.folder_id) };
+    if (request.action === 'provider' && request.provider === 'google_drive') return { kind: 'status', data: await this.status() };
+    return this.localAction(request);
+  }
+  private async localAction(request: SyncAction): Promise<SyncResponse> {
+    const context = await this.context(), snapshot = await exportSnapshot(context);
+    if (request.action === 'conflicts') return syncResponseSchema.parse({ kind: 'conflicts', data: (snapshot.sync_learning?.conflicts ?? []).filter((row) => (row as { resolved_by_op: string | null }).resolved_by_op === null).map((row) => (row as { conflict: unknown }).conflict) });
+    if (request.action === 'card_history') return syncResponseSchema.parse({ kind: 'card_history', data: (snapshot.sync_learning?.history ?? []).map((row) => row.record as HistoryRecord).filter((row) => row.payload.card_sync_id === request.card_sync_id) });
+    if (request.action === 'media_anomalies') return syncResponseSchema.parse({ kind: 'media_anomalies', data: (metadata<{ path: string; error: string }[]>(await readStores(context.db, ['metadata']), 'sync_anomalies') ?? []).map((row) => ({ path: row.path, reason: row.error })) });
+    if (request.action === 'resolve') return this.lock(() => this.guard(async () => { const binding = metadata<Binding>(await readStores(context.db, ['metadata']), 'sync_binding');
+      if (!binding) throw new Error('Connect this library first'); const operation = await resolveConflict(context, binding, request);
+      await this.transition({ state: 'pending_upload', error: null }); return syncResponseSchema.parse({ kind: 'resolution', data: operation }); }));
+    throw new Error(`Web synchronization action is unavailable: ${request.action}`);
+  }
+  private async preview(folder: string | null): Promise<SyncPreview> {
+    const context = await this.context(), state = await readState(context.db), local = { vocabulary: state.records.length, grammar: state.grammar.length, categories: state.categories.length, recent_update: null };
+    if (!folder) return { local, local_empty: !local.vocabulary && !local.grammar, remote: null };
+    const auth = await this.authorized(), found = (await datasets(context, auth.drive)).find((row) => row.folder_id === folder); if (!found) throw new Error('Selected dataset is missing');
+    const file = (await auth.drive.list(`'${folder}' in parents and name = 'dataset.json' and trashed = false`))[0], info = context.core.bytes<Metadata>(15, await auth.drive.bytes(file.id));
+    const binding: Binding = { provider: 'google_drive', account_sub: auth.session.sub, account_email: auth.session.email, dataset_id: info.dataset_id, remote_root_id: folder, name: found.name, epoch: info.epoch };
+    const remote = await readRemote(context, auth.drive, { binding }), checkpoint = selectCheckpoint(context, remote), rows = checkpoint?.rows ?? [];
+    return { local, local_empty: !local.vocabulary && !local.grammar, remote: { summary: { vocabulary: rows.filter((row) => row.record_type === 'vocabulary').length,
+      grammar: rows.filter((row) => row.record_type === 'grammar').length, categories: rows.filter((row) => row.record_type === 'category').length, recent_update: null }, ready: !!checkpoint && !remote.anomalies.length,
+      report: { status: remote.anomalies.length ? 'quarantined' : 'up_to_date', applied: 0, published: 0, pending: 0, conflicts: 0, detail: null } } };
+  }
+  close() { this.listeners.clear(); }
+}
+function connectionFields(binding: Binding | undefined) {
+  return { folder_id: binding?.remote_root_id ?? null, folder_name: binding?.name ?? null, account_email: binding?.account_email ?? null };
+}
+function pendingState(saved: Partial<SyncView> | undefined, pending: number) {
+  return saved?.state === 'synced' && pending > 0 ? { state: 'pending_upload' as const } : {};
+}

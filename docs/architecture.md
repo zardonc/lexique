@@ -64,6 +64,36 @@ WebRuntimeAdapter 评分准入再次检查本机播放资格，再调用原有 W
 语音事件依据 [Web Speech API 标准](https://webaudio.github.io/web-speech-api/#speechsynthesis)，
 事件和生命周期设计参考 MIT 许可的 [VueUse useSpeechSynthesis](https://github.com/vueuse/vueuse/tree/main/packages/core/useSpeechSynthesis)，未引入依赖或复制实现。
 
+## Web Google Drive 手动同步（#285）
+
+`GoogleSync` 通过同源 BFF 获取短期 token；token 和续期 promise 只在模块内存中，提前
+60 秒续期，手动操作重新核对账号 `sub`。数据文件以 CORS 直接访问 Drive，省略 Cookie，
+使用 no-store 和拒绝重定向；续期失败、撤销或账号变化要求重新登录，旧库绑定保持。
+活动目标同时绑定 provider、account_sub、dataset_id、remote_root_id 和 epoch。
+
+Drive 适配器分页发现数据集和 changes，游标 410 重新扫描；扫描前取得 cursor，再补齐
+扫描期间变化。重复 page token、文件身份不匹配和目录循环显式失败。generateIds 结果先
+写 IndexedDB，重试使用同一 ID；不可变对象与文件名／父目录回读核对，随后核对实际字节。
+共享 WASM 入口 15／16 再验证 metadata、manifest、对象摘要、序号和完整事务组。
+损坏的已提交对象隔离并报告，本机内容及待发操作保留；鉴权失败和不兼容协议阻断同步。
+
+首次连接支持合并、备份后使用云库、新建。云端替换沿用 `OverwriteFlow` 的下载／明确确认
+和修订核对；损坏或不完整云库不能覆盖本机。共享 Rust 决定内容、分类重命名、同词身份
+和卡片进度四类冲突、评分分支选择、HLC 与删除屏障。宿主投影完整历史与 retained usage，
+保持原始评分请求和排程；仅宿主的 `projected_revision` 使最新评分在无进度变化的同步后
+仍可撤销，不进入协议或快照。浏览器声音偏好和当前播放资格保持本机边界。
+
+业务写入与 outbox 仍共用 strict 事务。同步冻结原始批次，先上传并验证分段，最后发布
+commit，再原子确认本机 outbox；进程重开和响应丢失继续同一不可变对象，异内容不覆盖。
+2000 操作或 50 分段触发一致捕获的检查点，先发布全部已纳入的本机操作，再发布检查点。
+冻结检查点保留捕获的进度，重试确认不能丢掉之后已发布的分段计数。
+Web Lock 串行化同源同步；BroadcastChannel 只在事务完成后刷新学习与实际同步状态订阅。
+新副本从共享校验与选主后的检查点、完整批次恢复。
+
+接口与已维护参考沿用 [Web 设计来源](wasm-web-learning-design.md#6-一手来源)及
+[BFF 部署](../apps/bff/README.md)。自动调度／PWA／账号清理属于 #286，真实 Google、
+移动端及物理桌面互通由 #287／#294 验收；本票模拟 HTTP 不扩大为这些通过结论。
+
 ## 桌面 OneDrive 同步与持久续传（#288、#289）
 
 桌面同步使用 `sync_runtime/cloud.rs` 的提供商枚举，把 Google Drive 和 OneDrive

@@ -1,0 +1,226 @@
+[
+  {
+    "name": "google_dataset_metadata",
+    "entry": 15,
+    "input": {
+      "protocol_version": 1,
+      "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "epoch": 1,
+      "encryption": "none",
+      "created_at": "2026-12-19T12:00:00Z",
+      "created_by_replica": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "expected": {
+      "/Ok/dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  {
+    "name": "google_dataset_upgrade_required",
+    "entry": 15,
+    "input": {
+      "protocol_version": 2,
+      "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "epoch": 1,
+      "encryption": "none",
+      "created_at": "2026-12-19T12:00:00Z",
+      "created_by_replica": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "error": "Unsupported sync protocol version"
+  },
+  {
+    "name": "google_verified_batch",
+    "entry": 16,
+    "input": {
+      "manifest": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "commit_id": "dddddddddddddddddddddddddddddddd",
+        "commit_type": "oplog_batch",
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": "2026-12-19T12:00:00Z",
+        "parent_commit_ids": [],
+        "covered_frontier": {
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1"
+        },
+        "objects": [
+          {
+            "role": "oplog",
+            "path": "oplogs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/segment.jsonl",
+            "sha256": "ff2952495a3fb89611b699d5b83a338edf65b41a5562562e2424550117d2c625",
+            "bytes": 533,
+            "record_count": 1,
+            "start_seq": "1",
+            "end_seq": "1"
+          }
+        ],
+        "superseded_by": null
+      },
+      "objects": [
+        "{\"protocol_version\": 1, \"dataset_id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"epoch\": 1, \"replica_id\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"seq\": \"1\", \"op_id\": \"first\", \"tx_group_id\": \"ffffffffffffffffffffffffffffffff\", \"entity\": {\"entity_kind\": \"grammar\", \"sync_id\": \"cccccccccccccccccccccccccccccccc\", \"generation\": \"1\", \"parent_op_id\": null}, \"created_at\": \"2026-12-19T12:00:00Z\", \"operation\": {\"op_type\": \"grammar.upsert\", \"payload\": {\"title\": \"Temps\", \"body\": \"One\", \"created_at\": \"1797681599000\", \"updated_at\": \"1797681600000\"}}}\n"
+      ],
+      "base": {}
+    },
+    "expected": {
+      "/Ok/0/op_id": "first"
+    }
+  },
+  {
+    "name": "google_batch_changed_bytes",
+    "entry": 16,
+    "input": {
+      "manifest": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "commit_id": "dddddddddddddddddddddddddddddddd",
+        "commit_type": "oplog_batch",
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "created_at": "2026-12-19T12:00:00Z",
+        "parent_commit_ids": [],
+        "covered_frontier": {
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1"
+        },
+        "objects": [
+          {
+            "role": "oplog",
+            "path": "oplogs/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/segment.jsonl",
+            "sha256": "ff2952495a3fb89611b699d5b83a338edf65b41a5562562e2424550117d2c625",
+            "bytes": 533,
+            "record_count": 1,
+            "start_seq": "1",
+            "end_seq": "1"
+          }
+        ],
+        "superseded_by": null
+      },
+      "objects": [
+        "{\"protocol_version\": 1, \"dataset_id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"epoch\": 1, \"replica_id\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"seq\": \"1\", \"op_id\": \"first\", \"tx_group_id\": \"ffffffffffffffffffffffffffffffff\", \"entity\": {\"entity_kind\": \"grammar\", \"sync_id\": \"cccccccccccccccccccccccccccccccc\", \"generation\": \"1\", \"parent_op_id\": null}, \"created_at\": \"2026-12-19T12:00:00Z\", \"operation\": {\"op_type\": \"grammar.upsert\", \"payload\": {\"title\": \"Temps\", \"body\": \"Two\", \"created_at\": \"1797681599000\", \"updated_at\": \"1797681600000\"}}}\n"
+      ],
+      "base": {}
+    },
+    "error": "SHA-256 mismatch"
+  },
+  {
+    "name": "google_identity_alias",
+    "entry": 6,
+    "input": {
+      "action": "identity",
+      "existing": {
+        "entity_kind": "card",
+        "sync_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "generation": "1",
+        "parent_op_id": null
+      },
+      "incoming": {
+        "entity_kind": "card",
+        "sync_id": "cccccccccccccccccccccccccccccccc",
+        "generation": "1",
+        "parent_op_id": null
+      }
+    },
+    "expected": {
+      "/Ok/canonical": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "/Ok/aliases/0": "cccccccccccccccccccccccccccccccc"
+    }
+  },
+  {
+    "name": "google_identity_kind_mismatch",
+    "entry": 6,
+    "input": {
+      "action": "identity",
+      "existing": {
+        "entity_kind": "card",
+        "sync_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "generation": "1",
+        "parent_op_id": null
+      },
+      "incoming": {
+        "entity_kind": "grammar",
+        "sync_id": "cccccccccccccccccccccccccccccccc",
+        "generation": "1",
+        "parent_op_id": null
+      }
+    },
+    "error": "Identity kind mismatch"
+  },
+  {
+    "name": "google_deletion_missing_local",
+    "entry": 6,
+    "input": {
+      "action": "deletion_conflict",
+      "context": {
+        "operations": {},
+        "baselines": {}
+      },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "delete",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "grammar",
+          "sync_id": "cccccccccccccccccccccccccccccccc",
+          "generation": "1",
+          "parent_op_id": "base"
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "grammar.delete",
+          "payload": {
+            "deleted_at": "1797681600000",
+            "retained_review_usage": [],
+            "deleted_grammar_operations": []
+          }
+        }
+      },
+      "local": null
+    },
+    "expected": {
+      "/Ok": null
+    }
+  },
+  {
+    "name": "google_deleted_edit_conflict",
+    "entry": 6,
+    "input": {
+      "action": "deleted_conflict",
+      "context": {
+        "operations": {},
+        "baselines": {}
+      },
+      "incoming": {
+        "protocol_version": 1,
+        "dataset_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "epoch": 1,
+        "replica_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "seq": "1",
+        "op_id": "right",
+        "tx_group_id": "ffffffffffffffffffffffffffffffff",
+        "entity": {
+          "entity_kind": "grammar",
+          "sync_id": "cccccccccccccccccccccccccccccccc",
+          "generation": "1",
+          "parent_op_id": "base"
+        },
+        "created_at": "2026-12-19T12:00:00Z",
+        "operation": {
+          "op_type": "grammar.upsert",
+          "payload": {
+            "title": "Temps",
+            "body": "Right",
+            "created_at": "1797681599000",
+            "updated_at": "1797681600000"
+          }
+        }
+      },
+      "deletion": "delete"
+    },
+    "expected": {
+      "/Ok/conflict_kind": "note_content"
+    }
+  }
+]

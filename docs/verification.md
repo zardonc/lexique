@@ -1,5 +1,38 @@
 # 骨架验证记录
 
+## Web Google Drive 手动同步（#285，2026-12-20）
+
+Windows x64、Node 26.13.1、pnpm 11.25.0、Rust 1.99.1、MSVC，实际 Edge／IndexedDB／
+共享 WASM。HTTP 是模拟的 Google CORS／同源 BFF，学习文件不经 BFF 中转。
+三种首次连接、强账号／数据集／根绑定、提前续期与重新登录、不可变上传／响应丢失回读、
+持久冻结批次、commit 最后发布及分页／失效游标重扫均由真实 WebRuntimeAdapter 执行。
+四类冲突、评分分支与原始排程、HLC、删除额度／撤销和别名使用共享 Rust 决策；
+损坏对象、写入失败及身份变化保留本机学习与待发操作。
+
+| 检查 | 结果 |
+| --- | --- |
+| `google-sync.spec.ts` 与相邻 snapshot／speech／review／rating-failures／replays／persistence | 55 项通过、2 项跳过，包含全部 27 项 Google 检查；开发模式跳过生产语音检查及未配置的原生 SQLite exchange fixture；日志为本票工作树 `target/issue-285/browser-final.log`，完整 Web 套件仍由父任务执行 |
+| 生产静态包语音评分／刷新／撤销 | 单独通过，1 项，7.9 秒；`WEB_PRODUCTION=1 pnpm test:web speech.spec.ts --grep production` 使用已发出的 WASM 和实际 IndexedDB |
+| 2000 操作检查点 | 最终运行通过，55.8 秒；先前 240 秒超时被定位为每次编辑复制整个 outbox，改用 IndexedDB count 并跳过无订阅者的状态读取；保留原 240 秒检查上限 |
+| 50 分段检查点及重试 | 最终运行通过，37.0 秒；原始冻结字节不变，捕获后已发布的两分段继续计数，新副本恢复完整评分历史、额度与设置 |
+| 桌面 Stored 备份 → Drive → 新 Web 副本 → native shared importer | 已通过；真实原生 executable 在 60 秒限制下重新准入完整浏览器 v6，核对原始记录与评分 |
+| `cargo test --locked -p lexique-core --test json_parity --no-run` 后单独执行 | 通过；1 项聚合测试覆盖独立学习／同步夹具；执行为 `spawnSync` 硬 60 秒，预编译独立 |
+| `pnpm test:learning` | 132 项 native／实际 WASM 完整结果一致，包含 metadata、摘要、完整批次、身份及删除；无宿主导入，缓冲释放／大快照保持 |
+| `pnpm test:learning:backups` | 22 项 native／实际 WASM 完整结果一致 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build` | 通过；WASM 4,551,899 字节、gzip 952,942 字节，高于 358,400 字节设计目标；既有 chunk-size 提示保留 |
+| Rust 格式、文档及差异检查 | 通过；完整命令、退出码、源码身份与红／绿证据见共享 `issue-285.md` |
+
+category-delete／concurrent-rename 回归复现了多余的 note conflict，已按桌面删除规则修复，
+最终双向交换通过；abort、quota、unwritable 三种同步写失败均保留记录、outbox 与副本状态。
+续期网络／坏 JSON 与已存在对象上的 upload 401 均明确要求重新登录；不可当作响应丢失成功。
+Web Lock 与提交后的 BroadcastChannel 刷新实际同步订阅；浏览器声音偏好和当前播放资格保持本机。
+
+相邻快照测试中已有的原生 SQLite／recoverable-switch 夹具需要额外预编译的 Tauri lib 测试
+程序，本票不复验该项；#282 原有证据独立保留。这里的 native round trip 是共享 importer，
+不代表物理桌面 GUI、真实 Google、移动浏览器、Safari／Firefox、离线语音或发行通过。
+自动调度／PWA／账号清理是 #286，真实账号／设备与整体门槛仍在 #287／#294。
+全量后端／native 的累计 60 秒超时由父任务及独立 CI 跟进票管理，本票没有放宽 runner。
+
 ## Web 学习 JSON 备份与安全恢复（#282，2026-12-20）
 
 Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1、MSVC 18.12.1。

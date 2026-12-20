@@ -7,6 +7,9 @@ fn public_json_matches_independent_learning_and_sync_fixtures() {
     fixtures.extend(
         serde_json::from_str::<Vec<Value>>(include_str!("fixtures/learning-host.json")).unwrap(),
     );
+    fixtures.extend(
+        serde_json::from_str::<Vec<Value>>(include_str!("fixtures/web-sync.json")).unwrap(),
+    );
     for fixture in fixtures {
         let input = fixture["input"]
             .as_str()

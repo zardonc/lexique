@@ -8,6 +8,7 @@ import { invokeJson } from './wasm-json.mjs';
 const root=new URL('../',import.meta.url);
 const fixtures=JSON.parse(await readFile(new URL('crates/core/tests/fixtures/learning.json',root),'utf8'));
 fixtures.push(...JSON.parse(await readFile(new URL('crates/core/tests/fixtures/learning-host.json',root),'utf8')));
+fixtures.push(...JSON.parse(await readFile(new URL('crates/core/tests/fixtures/web-sync.json',root),'utf8')));
 const scheduling=JSON.parse(await readFile(new URL('crates/core/tests/fixtures/scheduling.json',root),'utf8'));
 const all=[...fixtures,...scheduling.map(f=>({name:f.name,entry:1,input:f.request,scheduling:f.expected,error:f.error}))];
 const largeSnapshot=structuredClone(fixtures.find(f=>f.name==='snapshot_v6_web_completion').input);

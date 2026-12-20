@@ -1,0 +1,183 @@
+import { readStores, STORES, StalePreparation } from './database';
+import type { Write } from './database';
+import { readState, randomId } from './state';
+import type { State, WebContext } from './state';
+import type { Binding, Directory, OperationRecord, WireRecord, Conflict, HistoryRecord } from './sync-types';
+import { metadata, frontier } from './sync-batches';
+import type { Remote } from './sync-remote';
+import { selectCheckpoint } from './sync-remote';
+import { exportSnapshot, installSyncedSnapshot } from './snapshot';
+import type { LearningSnapshot } from './snapshot';
+import { learningSnapshot, wireSnapshot, entityOf, payload } from './sync-snapshot';
+import type { LearningRow, WireCard } from './sync-snapshot';
+import { Exchange } from './sync-apply';
+import { canonicalJson } from './vocabulary';
+
+export async function applyRemote(context: WebContext, remote: Remote, options: { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number }) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try { return await prepare(context, remote, options); }
+    catch (cause) { if (!(cause instanceof StalePreparation) || options.revision !== undefined || attempt === 3) throw cause; }
+  }
+  throw new Error('Learning data changed during synchronization');
+}
+async function prepare(context: WebContext, remote: Remote, options: { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number }) {
+  const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), prior = await exportSnapshot(context, captured), binding = options.binding;
+  if (options.revision !== undefined && options.revision !== state.local.revision) throw new StalePreparation('Library changed. Prepare the replacement again.');
+  const checkpoint = selectCheckpoint(context, remote), old = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record);
+  const pending = (captured.get('sync_outbox') as OperationRecord[]).map((op) => ({ ...op, dataset_id: binding.dataset_id, epoch: binding.epoch }));
+  const { exchange, covered } = buildExchange(context, { prior, state, binding, checkpoint, old, pending, remote, first: options.first, captured });
+  const incoming = applyCommits(exchange, remote, covered);
+  exchange.rows = exchange.rows.map((row) => exchange.reference(row));
+  if (options.first === 'replace_local' && incoming.waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
+  const snapshot = learningSnapshot(exchange.rows, options.first === 'replace_local' ? empty(prior) : prior, context.core);
+  const sync = options.first === 'replace_local' ? { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: randomId(), next_seq: '1' }
+    : { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch };
+  const extra = projectionWrites({ captured, remote, incoming, binding, covered, exchange });
+  if (options.first === 'merge') for (const op of pending) extra.push({ store: 'sync_outbox', value: op });
+  await installSyncedSnapshot(context, snapshot, { revision: state.local.revision, sync, extra, replace: options.first === 'replace_local' });
+  return { applied: incoming.applied, waiting: incoming.waiting, conflicts: exchange.rows.filter((row) => row.record_type === 'conflict').length };
+}
+function buildExchange(context: WebContext, input: { prior: LearningSnapshot; state: State; binding: Binding; checkpoint: ReturnType<typeof selectCheckpoint>;
+  old: OperationRecord[]; pending: OperationRecord[]; remote: Remote; first?: 'merge' | 'replace_local'; captured: Awaited<ReturnType<typeof readStores>> }) {
+  const { prior, state, binding, checkpoint, old, pending, remote, first, captured } = input;
+  validateReplacement(first, remote, checkpoint);
+  const { rebase, covered, base } = exchangeBase({ first, checkpoint, covered: frontier(captured), localRows: wireSnapshot(prior, state, binding) });
+  const operations = first === 'replace_local' ? [] : [...old, ...pending];
+  const exchange = new Exchange(context.core, { rows: base, operations });
+  if (first === 'merge' && checkpoint) mergeCheckpoint(exchange, checkpoint.rows, binding);
+  if (!first && rebase) replayLocal(exchange, operations, covered);
+  return { exchange, covered };
+}
+function validateReplacement(first: 'merge' | 'replace_local' | undefined, remote: Remote, checkpoint: ReturnType<typeof selectCheckpoint>) {
+  if (first === 'replace_local' && (!checkpoint || remote.anomalies.length)) throw new Error('Remote library is incomplete or damaged. Local learning and outbox were retained.');
+}
+function exchangeBase(input: { first?: 'merge' | 'replace_local'; checkpoint: ReturnType<typeof selectCheckpoint>; covered: Record<string, string>; localRows: WireRecord[] }) {
+  const { first, checkpoint, localRows } = input, rebase = needsCheckpoint(first, checkpoint, input.covered);
+  return { rebase, covered: checkpoint && (first || rebase) ? { ...checkpoint.manifest.covered_frontier } : input.covered,
+    base: checkpoint && rebase ? checkpoint.rows.filter((row) => row.record_type !== 'header') : localRows };
+}
+function needsCheckpoint(first: 'merge' | 'replace_local' | undefined, checkpoint: ReturnType<typeof selectCheckpoint>, covered: Record<string, string>) {
+  if (!checkpoint || first === 'merge') return false;
+  return first === 'replace_local' || Object.entries(checkpoint.manifest.covered_frontier).some(([replica, seq]) => BigInt(seq) > BigInt(covered[replica] ?? '0'));
+}
+function empty(prior: LearningSnapshot): LearningSnapshot {
+  return { ...prior, records: [], grammar_records: [], categories: [], cards: [], progress: [], ratings: [], save_operations: [], grammar_save_operations: [],
+    grammar_exchange_identities: [], deleted_grammar_operations: [], retained_review_usage: [], paused_vocabulary_ids: [], identities: prior.identities,
+    sync_learning: { identities: [], history: [], conflicts: [], aliases: [], tombstones: [], retained_usage: [] } };
+}
+function replayLocal(exchange: Exchange, operations: readonly OperationRecord[], covered: Record<string, string>) {
+  const unique = [...new Map(operations.map((op) => [op.op_id, op])).values()].sort((a, b) => a.replica_id.localeCompare(b.replica_id) || (BigInt(a.seq) < BigInt(b.seq) ? -1 : 1));
+  for (const op of unique) if (BigInt(op.seq) > BigInt(covered[op.replica_id] ?? '0')) exchange.apply(op);
+}
+function applyCommits(exchange: Exchange, remote: Remote, covered: Record<string, string>) {
+  let applied = 0, segments = 0; const pending = [...remote.commits], seen = new Set<string>(), sequences = new Map<string, string>();
+  for (const op of exchange.operations.values()) checkSequence(sequences, op);
+  while (pending.length) {
+    const index = pending.findIndex(({ manifest }) => BigInt(manifest.objects[0].start_seq!) <= BigInt(covered[manifest.replica_id] ?? '0') + 1n &&
+      Object.entries(manifest.covered_frontier).every(([replica, seq]) => replica === manifest.replica_id || BigInt(covered[replica] ?? '0') >= BigInt(seq)));
+    if (index < 0) break;
+    const commit = pending.splice(index, 1)[0]; seen.add(commit.manifest.commit_id);
+    const count = applyRecords(exchange, { records: commit.records, covered, sequences }); applied += count;
+    if (count) segments += commit.manifest.objects.length;
+  }
+  return { applied, segments, waiting: pending.length > 0, seen };
+}
+function applyRecords(exchange: Exchange, { records, covered, sequences }: { records: readonly OperationRecord[]; covered: Record<string, string>; sequences: Map<string, string> }) {
+  let applied = 0;
+  for (const op of records) {
+    checkSequence(sequences, op);
+    const known = exchange.operations.get(op.op_id);
+    if (known && canonicalJson(known) !== canonicalJson(op)) throw new Error('Operation identity collision. Pending operations were retained.');
+    if (BigInt(op.seq) <= BigInt(covered[op.replica_id] ?? '0')) continue;
+    if (BigInt(op.seq) !== BigInt(covered[op.replica_id] ?? '0') + 1n) throw new Error('Remote operation sequence gap');
+    exchange.apply(op); covered[op.replica_id] = op.seq; applied++;
+  }
+  return applied;
+}
+function checkSequence(sequences: Map<string, string>, op: OperationRecord) {
+  const key = `${op.replica_id}:${op.seq}`, previous = sequences.get(key);
+  if (previous && previous !== op.op_id) throw new Error('Replica sequence identity collision. Pending operations were retained.');
+  sequences.set(key, op.op_id);
+}
+function projectionWrites(input: { captured: Awaited<ReturnType<typeof readStores>>; remote: Remote; incoming: ReturnType<typeof applyCommits>; binding: Binding;
+  covered: Record<string, string>; exchange: Exchange }): Write[] {
+  const { captured, remote, incoming, binding, covered, exchange } = input;
+  const progress = metadata<{ operations: number; segments: number }>(captured, 'sync_checkpoint_progress') ?? { operations: 0, segments: 0 };
+  const writes: Write[] = [{ store: 'metadata', value: { key: 'sync_binding', value: binding } }, { store: 'metadata', value: { key: 'sync_directory', value: remote.directory } },
+    { store: 'metadata', value: { key: 'sync_anomalies', value: remote.anomalies } }, { store: 'sync_remote_frontiers', value: { key: 'frontier', frontier: covered } },
+    { store: 'metadata', value: { key: 'sync_heads', value: remoteHeads(input) } },
+    { store: 'metadata', value: { key: 'sync_checkpoint_progress', value: { operations: progress.operations + incoming.applied, segments: progress.segments + incoming.segments } } }];
+  for (const op of exchange.operations.values()) writes.push({ store: 'sync_applied_ops', value: { key: op.op_id, record: op } });
+  for (const row of exchange.rows.filter((row) => row.record_type === 'settings')) { const p = payload<{ setting: { key: string }; clock: object }>(row); writes.push({ store: 'sync_settings_clock', value: { key: p.setting.key, ...p.clock } }); }
+  return writes;
+}
+function remoteHeads(input: { captured: Awaited<ReturnType<typeof readStores>>; remote: Remote; incoming: ReturnType<typeof applyCommits>; covered: Record<string, string> }) {
+  const { captured, remote, incoming, covered } = input, admitted = [...remote.commits.filter((row) => incoming.seen.has(row.manifest.commit_id)),
+    ...remote.checkpoints.filter((row) => Object.entries(row.manifest.covered_frontier).every(([replica, seq]) => BigInt(seq) <= BigInt(covered[replica] ?? '0')))];
+  const heads = new Set([...(metadata<string[]>(captured, 'sync_heads') ?? []), ...admitted.map((row) => row.manifest.commit_id)]);
+  for (const row of admitted) for (const parent of row.manifest.parent_commit_ids) heads.delete(parent); return [...heads].sort();
+}
+export async function cachedDirectory(context: WebContext): Promise<Directory | undefined> {
+  return metadata<Directory>(await readStores(context.db, ['metadata']), 'sync_directory');
+}
+function checkpointOperation(row: WireRecord, binding: Binding): OperationRecord | undefined {
+  const entity = entityOf(row); if (!entity) return undefined;
+  const e = { ...entity, parent_op_id: null }, op_id = entity.parent_op_id ?? `baseline-${entity.sync_id}`;
+  const p = payload<LearningRow>(row), type = { vocabulary: 'vocab.upsert', grammar: 'grammar.upsert', category: 'category.create', card: 'card.ensure' }[row.record_type];
+  if (!type) return undefined;
+  return { protocol_version: 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: binding.dataset_id, seq: '1', op_id,
+    tx_group_id: binding.dataset_id, entity: e, created_at: new Date().toISOString(), operation: { op_type: type, payload: row.record_type === 'card' ? payload<WireCard>(row).record : p.content } };
+}
+function mergeCheckpoint(exchange: Exchange, rows: readonly WireRecord[], binding: Binding) {
+  for (const original of rows) {
+    const row = exchange.reference(original);
+    if (row.record_type === 'header') continue;
+    const entity = entityOf(row);
+    if (!entity) { mergeFact(exchange, row); continue; }
+    const current = exchange.find(entity);
+    const incoming = checkpointOperation(row, binding);
+    if (!current && insertBaseline(exchange, row, incoming)) continue;
+    if (baselineUnchanged(current, row)) continue;
+    if (!incoming) continue;
+    exchange.apply(incoming); exchange.operations.delete(incoming.op_id);
+    if (row.record_type === 'card') mergeBaselineRating(exchange, { row, rows, binding });
+  }
+}
+function baselineUnchanged(current: WireRecord | undefined, row: WireRecord) {
+  return current && entityOf(row)?.parent_op_id === entityOf(current)?.parent_op_id && canonicalJson(row) === canonicalJson(current);
+}
+function mergeBaselineRating(exchange: Exchange, { row, rows, binding }: { row: WireRecord; rows: readonly WireRecord[]; binding: Binding }) {
+  const card = payload<WireCard>(row), history = rows.find((row) => row.record_type === 'rating' && payload<{ op_id: string }>(row).op_id === card.entity.parent_op_id);
+  if (!history) return;
+  const r = payload<Extract<HistoryRecord, { record_type: 'rating' }>['payload']>(history);
+  const op: OperationRecord = { protocol_version: 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: r.replica_id, seq: r.seq,
+    op_id: r.op_id, tx_group_id: binding.dataset_id, created_at: new Date(Number(r.rating.reviewed_at) * 1000).toISOString(),
+    entity: { ...card.entity, parent_op_id: r.parent_op_id }, operation: { op_type: 'card.rate', payload: r.rating } };
+  exchange.apply(op); exchange.operations.delete(op.op_id);
+}
+function insertBaseline(exchange: Exchange, row: WireRecord, incoming: OperationRecord | undefined) {
+  if (incoming && exchange.hasEquivalent(incoming)) return false;
+  exchange.rows.push(structuredClone(row)); return true;
+}
+function mergeFact(exchange: Exchange, row: WireRecord) {
+  const p = row.payload as Record<string, unknown>, existing = exchange.rows.find((item) => item.record_type === row.record_type && (
+    p.op_id ? payload<typeof p>(item).op_id === p.op_id : canonicalJson(item) === canonicalJson(row)));
+  if (existing) { if (p.op_id && canonicalJson(historyContent(existing)) !== canonicalJson(historyContent(row))) throw new Error('Checkpoint history identity collision'); return; }
+  exchange.rows.push(structuredClone(row));
+}
+function historyContent(row: WireRecord) { const value = { ...row.payload as object } as Record<string, unknown>; delete value.active; return value; }
+export async function resolveConflict(context: WebContext, binding: Binding, input: { readonly conflict_id: string; readonly selected_op_id?: string; readonly result?: unknown }) {
+  const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), snapshot = await exportSnapshot(context, captured);
+  const operations = [...captured.get('sync_outbox') as OperationRecord[], ...(captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record)];
+  const exchange = new Exchange(context.core, { rows: wireSnapshot(snapshot, state, binding), operations }), conflict = exchange.rows.find((row) => row.record_type === 'conflict' && payload<Conflict>(row).conflict_id === input.conflict_id);
+  if (!conflict) throw new Error('Conflict is missing or changed');
+  const c = payload<Conflict>(conflict), branch = [c.branch_a, c.branch_b].find((row) => row.op_ids[0] === input.selected_op_id);
+  if (input.selected_op_id && !branch) throw new Error('Selected branch is outside this conflict');
+  const op = context.core.call<OperationRecord>(12, { host: { now: Math.floor(Date.now() / 1000), id: randomId() }, dataset_id: binding.dataset_id, epoch: binding.epoch,
+    replica_id: state.sync.replica_id, seq: state.sync.next_seq, tx_group_id: randomId(), entity: c.entity,
+    operation: { op_type: 'conflict.resolve', payload: { conflict_id: c.conflict_id, branch_a_op_ids: c.branch_a.op_ids, branch_b_op_ids: c.branch_b.op_ids,
+      result: branch?.value ?? input.result, ...input.selected_op_id && c.conflict_kind === 'card_progress' ? { selected_branch: input.selected_op_id } : {} } } });
+  exchange.apply(op); const next = learningSnapshot(exchange.rows, snapshot, context.core);
+  await installSyncedSnapshot(context, next, { revision: state.local.revision, sync: { ...state.sync, next_seq: String(BigInt(state.sync.next_seq) + 1n) },
+    extra: [{ store: 'sync_outbox', value: op }] }); return op;
+}

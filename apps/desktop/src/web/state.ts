@@ -24,6 +24,7 @@ export interface StoredRating {
   readonly before_state: ReviewProgress['card']; readonly learning_day: string; readonly quota: 'new' | 'review' | 'none';
   readonly active: boolean; readonly undone: boolean; readonly order: number; readonly sync_record: Oplog;
   readonly undo_operation?: string; readonly undo_record?: Oplog;
+  readonly projected_revision?: number;
 }
 export interface Scheduled { readonly card: ReviewProgress['card']; readonly elapsed_days: number; readonly step_seconds: number | null;
   readonly interval_days: number | null; readonly model: unknown; readonly retention_percent: number; readonly timezone_database: string }

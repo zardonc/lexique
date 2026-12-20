@@ -24,8 +24,10 @@ Build with `pnpm learning:build` and run the native and actual WebAssembly fixtu
 | 12 | Host context and operation facts for oplog construction | 1 MiB | 2 MiB |
 | 13 | Tagged bounded learning-host plan: `context`, `clock`, `eligibility`, `candidates`, `window` | 16 KiB | 64 KiB |
 | 14 | Eight-byte little-endian signed capture time, followed by raw JSON or desktop Stored ZIP bytes | 64 MiB | 64 MiB |
+| 15 | Dataset metadata, validated with the shared protocol decoder | 1 MiB | 2 MiB |
+| 16 | `{manifest, objects, base}` for complete immutable oplog-batch verification | 64 MiB | 64 MiB |
 
-Entry 6 actions are `conflict`, `headword_conflict`, `clock`, `delete`, `plan` and `history`. Checkpoint objects are JSONL strings; the aggregate request limit applies after JSON escaping. Checkpoints are verified against the manifest before selection. Entry 12 uses the supplied host ID and Unix time, validates the operation, and supplies its protocol header and creation timestamp.
+Entry 6 actions are `conflict`, `headword_conflict`, `clock`, `delete`, `plan`, `history`, `identity`, `deletion_conflict`, `deleted_conflict` and `resolve`. Merge requests validate operations, ancestry and retained history before making decisions. Checkpoint and batch objects are JSONL strings; the aggregate request limit applies after JSON escaping. Objects are verified against the manifest before selection or application, including sequence and transaction-group completeness. Entry 12 uses the supplied host ID and Unix time, validates the operation, and supplies its protocol header and creation timestamp.
 
 The host creates random 128-bit identities and supplies time. Generated IDs, dataset IDs, replica IDs, commit IDs and transaction-group IDs use 32 lowercase hexadecimal characters. Existing portable grammar exchange identities and historical operation names retain their established protocol contracts. Scheduling-clock inputs use milliseconds; learning timestamps and host `now` use Unix seconds. Pure computation reads no system clock or randomness.
 

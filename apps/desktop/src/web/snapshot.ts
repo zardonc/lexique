@@ -6,6 +6,7 @@ import type { Identity, Oplog, StoredRating, State, WebContext, RetainedUsage, S
 import { makeIdentity, nowSeconds, randomId, readState } from './state';
 import { STORES, readStores, commitWrites } from './database';
 import type { StoreName, Write } from './database';
+import { canonicalJson } from './vocabulary';
 
 type CardState = ReviewProgress['card'];
 interface HistoryPayload { readonly op_id: string;
@@ -47,8 +48,8 @@ function history(row: StoredRating): History[] {
 function saved<T>(rows: readonly { readonly request: T & { readonly operation: string }; readonly result: { readonly outcome: string; readonly record: { readonly id: number } } }[]): Saved<T>[] {
   return rows.map(({ request, result }) => ({ operation: request.operation, request, outcome: result.outcome, record_id: result.record.id }));
 }
-export async function exportSnapshot(context: WebContext): Promise<LearningSnapshot> {
-  const rows = await readStores(context.db, STORES), state = await readState(context.db, rows), metadata = rows.get('metadata') as readonly Metadata[];
+export async function exportSnapshot(context: WebContext, captured?: ReadonlyMap<StoreName, readonly unknown[]>): Promise<LearningSnapshot> {
+  const rows = captured ?? await readStores(context.db, STORES), state = await readState(context.db, rows), metadata = rows.get('metadata') as readonly Metadata[];
   const all = [...state.ratings, ...metadata.flatMap((row) => row.rating ? [row.rating] : [])].sort((a, b) => a.order - b.order);
   const histories = new Map([...metadata].sort((a, b) => (a.history_order ?? 0) - (b.history_order ?? 0)).flatMap((row) => row.history ? [[row.history.record.payload.op_id, row.history] as const] : []));
   for (const row of all) for (const item of history(row)) histories.set(item.record.payload.op_id, item);
@@ -86,7 +87,7 @@ function legacyHistory(state: State, rating: Rating, { identity, original }: { r
       learning_day: rating.learning_day, quota: rating.quota, before_state: wireCard(rating.before_state), result: { ...rating.result, card: wireCard(rating.result.card) } } } };
   return { key: rating.operation, request: rating.request, result: rating.result, before_state: rating.before_state, learning_day: rating.learning_day,
     quota: rating.quota, order: rating.sequence, active: true, undone: rating.undo_operation !== null, sync_record: op,
-    ...rating.undo_operation ? { undo_operation: rating.undo_operation, undo_record: { ...op, op_id: randomId(), operation: { op_type: 'card.undo',
+    ...rating.undo_operation && !rating.undo_operation.startsWith('sync-inactive:') ? { undo_operation: rating.undo_operation, undo_record: { ...op, op_id: randomId(), operation: { op_type: 'card.undo',
       payload: { rating_op_id: op.op_id, restored_state: wireCard(rating.before_state), undone_at: String(rating.reviewed_at) } } } } : {} };
 }
 function ratingRow(state: State, rating: Rating, { identities, histories }: { readonly identities: readonly Identity[]; readonly histories: readonly History[] }): StoredRating {
@@ -97,7 +98,7 @@ function ratingRow(state: State, rating: Rating, { identities, histories }: { re
     entity: { ...identity.entity, sync_id: item.record.payload.card_sync_id, parent_op_id: item.record.payload.parent_op_id }, operation: { op_type: `card.${item.record.record_type === 'rating' ? 'rate' : 'undo'}`,
       payload: item.record.payload.rating ?? item.record.payload.undo } });
   const legacy = legacyHistory(state, rating, { identity, original: original ? oplog(original) : undefined });
-  return { ...legacy, active: rating.undo_operation !== null || (original?.record.payload.active ?? true),
+  return { ...legacy, active: original ? original.record.payload.active || undo?.record.payload.active === true : true,
     sync_record: original ? oplog(original) : legacy.sync_record,
     ...rating.undo_operation ? { undo_operation: rating.undo_operation, ...undo ? { undo_record: oplog(undo) } : {} } : {} };
 }
@@ -130,10 +131,12 @@ function installOperations(snapshot: LearningSnapshot, put: Put) {
   for (const item of snapshot.grammar_exchange_identities) put('metadata', { key: `grammar-exchange:${item.record_id}`, ...item });
   for (const operation of snapshot.deleted_grammar_operations) put('metadata', { key: `deleted-grammar:${operation}` });
 }
-function installHistory(snapshot: LearningSnapshot, state: State, { put, identities }: { readonly put: Put; readonly identities: readonly Identity[] }) {
+function installHistory(snapshot: LearningSnapshot, state: State, { put, identities, projected = false }: { readonly put: Put; readonly identities: readonly Identity[]; readonly projected?: boolean }) {
   const histories = snapshot.sync_learning?.history ?? [];
   for (const [index, item] of histories.entries()) put('metadata', { key: `sync-history:${item.record.payload.op_id}`, history: item, history_order: index });
-  for (const item of snapshot.ratings) put('ratings', { ...ratingRow(state, item, { identities, histories }), queue_before: item.queue_before, undo_queue_rebuilt: item.undo_queue_rebuilt });
+  for (const item of snapshot.ratings) { const progress = snapshot.progress.find((row) => row.card_id === item.card_id);
+    put('ratings', { ...ratingRow(state, item, { identities, histories }), queue_before: item.queue_before, undo_queue_rebuilt: item.undo_queue_rebuilt,
+      ...projected && progress && canonicalJson(progress.card) === canonicalJson(item.result.card) ? { projected_revision: progress.revision } : {} }); }
   snapshot.retained_review_usage.forEach((row, index) => put('retained_usage', { key: `restored:${index}`, ...row }));
   installSyncMetadata(snapshot, put);
 }
@@ -172,4 +175,26 @@ export async function restoreSnapshot(context: WebContext, snapshot: LearningSna
   put('metadata', { key: 'state', ...watermarks(snapshot), revision: expectedRevision + 1, rating_order: snapshot.ratings.reduce((max, row) => Math.max(max, row.sequence), 0), undo_blocked: snapshot.preferences.undo_blocked });
   put('sync_state', { key: 'local', dataset_id: randomId(), replica_id: replica, epoch: 1, next_seq: '1' });
   await commitWrites(context.db, expectedRevision, writes); context.listening?.cancel(); context.changed();
+}
+
+/** Sync installs one admitted view while preserving transport, outbox and local preferences. */
+export async function installSyncedSnapshot(context: WebContext, snapshot: LearningSnapshot, options: {
+  readonly revision: number; readonly sync: State['sync']; readonly extra: readonly Write[]; readonly replace?: boolean;
+}): Promise<void> {
+  const admitted = context.core.call<LearningSnapshot>(8, { captured_at: nowSeconds(), snapshot }), state = await readState(context.db);
+  const stores = ['vocabulary', 'grammar', 'categories', 'memberships', 'cards', 'ratings', 'retained_usage', 'sync_identities', 'sync_tombstones', 'sync_conflicts', 'sync_settings_clock'] as const;
+  const writes: Write[] = stores.map((store) => ({ store, clear: true })), old = (await readStores(context.db, ['metadata'])).get('metadata') as readonly Metadata[];
+  const prefixes = ['save:', 'grammar-save:', 'grammar-exchange:', 'deleted-grammar:', 'history:', 'sync-history:', 'alias:', 'sync-usage:', 'pause:'];
+  for (const row of old) if (prefixes.some((prefix) => row.key.startsWith(prefix))) writes.push({ store: 'metadata', remove: row.key });
+  const put: Put = (store, value) => { writes.push({ store, value }); }, identities = snapshotIdentities(admitted);
+  for (const identity of identities) put('sync_identities', identity);
+  installRecords(admitted, put); installOperations(admitted, put); installHistory(admitted, state, { put, identities, projected: true });
+  installPreferences(admitted, { put, replica: options.sync.replica_id });
+  if (!options.replace) for (const clock of state.clocks) put('sync_settings_clock', clock);
+  put('metadata', { key: 'state', ...watermarks(admitted), revision: options.revision + 1,
+    rating_order: admitted.ratings.reduce((max, row) => Math.max(max, row.sequence), 0), undo_blocked: admitted.preferences.undo_blocked });
+  put('sync_state', options.sync);
+  if (options.replace) for (const store of ['sync_outbox', 'sync_batches', 'sync_applied_ops', 'sync_remote_frontiers', 'sync_upload_sessions'] as const) writes.push({ store, clear: true });
+  writes.push(...options.extra); await commitWrites(context.db, options.revision, writes);
+  if (options.replace) context.listening?.cancel(); context.changed();
 }
