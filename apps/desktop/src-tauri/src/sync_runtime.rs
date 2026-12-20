@@ -12,6 +12,7 @@ use std::{
 use tauri::{Emitter, Manager, State};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
+pub(crate) mod cloud;
 mod commands;
 mod connection;
 mod credentials;
@@ -92,6 +93,14 @@ fn valid_sync_request_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c))
 }
 
+fn valid_remote_root_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 256
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.:!".contains(&c))
+}
+
 impl SyncAction {
     fn check_cleanup_pending(&self, pending: bool) -> Result<(), SyncFailure> {
         if pending && matches!(self, Self::Provider { .. }) {
@@ -122,19 +131,27 @@ impl SyncAction {
         let valid = match self {
             Self::Interval { minutes } => matches!(minutes, 0 | 5 | 15 | 30),
             Self::History { limit } => (1..=100).contains(limit),
-            Self::Preview { folder_id } => folder_id.as_deref().is_none_or(valid_sync_request_id),
+            Self::Preview { folder_id } => folder_id.as_deref().is_none_or(valid_remote_root_id),
             Self::Connect { folder_id, choice } => {
-                folder_id.as_deref().is_none_or(valid_sync_request_id)
+                folder_id.as_deref().is_none_or(valid_remote_root_id)
                     && (folder_id.is_some() || *choice == storage::FirstConnectChoice::NewDataset)
             }
             Self::Client {
                 client_id,
                 client_secret,
-            } => credentials::validate_client(
-                client_id.as_deref(),
-                client_secret.as_ref().map(|secret| secret.as_str()),
-            )
-            .is_ok(),
+            } => {
+                credentials::validate_client(
+                    client_id.as_deref(),
+                    client_secret.as_ref().map(|secret| secret.as_str()),
+                )
+                .is_ok()
+                    || credentials::validate_provider_client(
+                        wire::SyncProvider::OneDrive,
+                        client_id.as_deref(),
+                        client_secret.as_ref().map(|secret| secret.as_str()),
+                    )
+                    .is_ok()
+            }
             Self::CardHistory { card_sync_id } => valid_sync_request_id(card_sync_id),
             Self::Resolve {
                 conflict_id,
@@ -460,3 +477,5 @@ fn publish(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use worker::native_cycle;

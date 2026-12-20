@@ -19,7 +19,7 @@ try {
   await openSettings(page, 'sync');
   const status = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_status'));
   assert.ok(['configuration_needed', 'disconnected'].includes(status.state));
-  const panel = page.getByRole('region', { name: '云端同步（Google Drive）' });
+  const panel = page.getByRole('region', { name: '云端同步' });
   await expect(panel).toBeVisible();
   await expect(panel.getByLabel('自动同步', { exact: true })).not.toBeVisible();
   await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_action', { action: { action: 'interval', minutes: 15 } }));
@@ -50,9 +50,9 @@ try {
   page = await fixture.start();
   await expect(page.locator('.app')).toHaveAttribute('data-theme', 'gray_eink');
   await openSettings(page, 'sync');
-  await expect(page.getByRole('region', { name: '云端同步（Google Drive）' }).getByLabel('自动同步', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '云端同步' }).getByLabel('自动同步', { exact: true })).toBeVisible();
   assert.equal((await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_status'))).interval_minutes, 15);
-  const restarted = page.getByRole('region', { name: '云端同步（Google Drive）' });
+  const restarted = page.getByRole('region', { name: '云端同步' });
   await restarted.getByRole('button', { name: /高级设置/ }).click();
   await expect(restarted.getByRole('status')).toContainText('自定义凭据已加密保存在本机');
   assert.equal((await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('sync_status'))).client_mode, 'byo');

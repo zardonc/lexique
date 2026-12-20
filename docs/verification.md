@@ -1,5 +1,21 @@
 # 骨架验证记录
 
+## 桌面 OneDrive 小对象同步（#288）
+
+Windows x64 的锁定原生预编译与现有硬 60 秒执行 runner 分开运行。回环 Graph
+覆盖 approot 一级发现、数据集创建、分页、不可变会话上传、实际字节校验、冲突、
+响应丢失、受限读取、限流、公开 PKCE 授权与续期错误。两份独立 SQLite 目录通过
+同一原生同步周期会合分类、语法笔记、评分及撤销；这不是 Microsoft 实网验收。
+
+三语设置自动化覆盖 UUID-only OneDrive 登录、错误格式阻断、管理员授权错误、
+4 MiB 能力限制和断开 Google 后的显式提供商切换。既有 Google、设置、待清理、
+替换和恢复回归继续单独核对。完整命令、源码 SHA、通过／失败／跳过和原始日志
+由 #288 的集成交接记录保存。
+
+真实 Microsoft 个人及工作／学校账号的 consent、AppFolder、冲突和双设备会合，
+物理 Windows 设置交互、macOS Keychain／设备运行及 release 验收仍未执行。
+大对象续传和 delta 属于 #289；完整存储及集成套件由 #276 集成阶段串行执行。
+
 ## Schema 25 与单活动云盘提供商（#279，2026-12-19）
 
 Windows x64，功能分支 `t3/schema25-multicloud-providers`，实现基线

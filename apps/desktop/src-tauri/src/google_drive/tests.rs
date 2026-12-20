@@ -159,8 +159,8 @@ fn oauth(credentials: Arc<Credentials>) -> OAuth {
 }
 
 pub(crate) struct Mock {
-    url: String,
-    requests: Arc<Mutex<Vec<String>>>,
+    pub(crate) url: String,
+    pub(crate) requests: Arc<Mutex<Vec<String>>>,
     task: tokio::task::JoinHandle<()>,
 }
 impl Drop for Mock {
@@ -176,10 +176,12 @@ pub(crate) async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
+    let base = url.clone();
     let requests = Arc::new(Mutex::new(Vec::new()));
     let captured = requests.clone();
     let task = tokio::spawn(async move {
         for (status, headers, body) in responses {
+            let body = body.replace("$BASE", &base);
             let (mut socket, _) = listener.accept().await.unwrap();
             let mut request = Vec::new();
             loop {
@@ -393,7 +395,7 @@ async fn independent_connection_creates_a_fresh_root_despite_a_selected_existing
     ])
     .await;
     let root = crate::sync_runtime::connection_root(
-        &drive(&service),
+        &crate::sync_runtime::cloud::NativeCloud::Google(drive(&service)),
         Some("existing-root".into()),
         lexique_storage::FirstConnectChoice::NewDataset,
         None,
@@ -422,7 +424,7 @@ async fn independent_connection_reuses_the_root_just_created_by_discovery() {
     )])
     .await;
     let root = crate::sync_runtime::connection_root(
-        &drive(&service),
+        &crate::sync_runtime::cloud::NativeCloud::Google(drive(&service)),
         Some("just-created".into()),
         lexique_storage::FirstConnectChoice::NewDataset,
         Some("just-created"),

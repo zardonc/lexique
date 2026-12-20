@@ -1,7 +1,7 @@
 use super::{
     CycleHistory, MediaAnomaly, RepairChoice, SyncAction, SyncResponse,
     connection::{Backend, set_metadata},
-    credentials::save_client,
+    credentials::save_provider_client,
     publish,
     state::{SyncFailure, SyncState},
 };
@@ -92,7 +92,7 @@ impl Backend {
                 // Commit the intent before OAuth I/O so interruption cannot resume syncing.
                 set_metadata(&self.db, super::DISCONNECT_PENDING, "true")?;
                 self.refresh()?;
-                let revoked = match self.google() {
+                let revoked = match self.cloud() {
                     Ok(_) => {
                         let result = self
                             .oauth
@@ -104,13 +104,18 @@ impl Backend {
                         result.map_err(SyncFailure::from)
                     }
                     Err(error) => {
-                        if super::state::read_view(&self.db, false)?.provider
-                            != lexique_sync::SyncProvider::GoogleDrive
-                        {
-                            return Err(error);
-                        }
-                        crate::translation_store::clear_google_oauth(self.credentials.as_ref())
-                            .map_err(|clear| error.credential_cleanup_failed(clear))?;
+                        let provider = super::state::read_view(&self.db, false)?.provider;
+                        let clear = match provider {
+                            lexique_sync::SyncProvider::GoogleDrive => {
+                                crate::translation_store::clear_google_oauth(
+                                    self.credentials.as_ref(),
+                                )
+                            }
+                            lexique_sync::SyncProvider::OneDrive => self
+                                .credentials
+                                .clear(crate::translation_store::ONEDRIVE_OAUTH_SLOT),
+                        };
+                        clear.map_err(|clear| error.credential_cleanup_failed(clear))?;
                         reset_connection(&mut self.db, SyncState::Disconnected)?;
                         Err(error)
                     }
@@ -132,7 +137,7 @@ impl Backend {
                 self.status_response()
             }
             SyncAction::Datasets {} => Ok(SyncResponse::Datasets(
-                self.google()?
+                self.cloud()?
                     .discover_datasets()
                     .await
                     .map_err(SyncFailure::from)?,
@@ -143,7 +148,7 @@ impl Backend {
                     storage::sync_dataset_summary(&self.db).map_err(SyncFailure::from)?
                 };
                 let remote = if let Some(folder) = folder_id {
-                    let google = self.google()?;
+                    let google = self.cloud()?;
                     if !google
                         .discover_datasets()
                         .await
@@ -193,8 +198,9 @@ impl Backend {
                 client_secret,
             } => {
                 let _admission = self.maintenance.admit()?;
-                let saved = save_client(
+                let saved = save_provider_client(
                     self.credentials.as_ref(),
+                    super::state::read_view(&self.db, false)?.provider,
                     client_id.as_deref(),
                     client_secret.as_ref().map(|secret| secret.as_str()),
                 );

@@ -9,6 +9,7 @@ mod dictionaries;
 mod dictionary_links;
 pub(crate) mod google_drive;
 mod interface;
+mod onedrive;
 mod recent_lookups;
 use recent_lookups::dictionary_recent_lookups;
 mod ai_provider_commands;

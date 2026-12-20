@@ -308,7 +308,7 @@ pub(super) async fn worker(
                 let error = SyncAction::Manual {}
                     .check_cleanup_pending(connected.cleanup_pending)
                     .err()
-                    .unwrap_or_else(|| "Google Drive dataset is not connected".into());
+                    .unwrap_or_else(|| "Cloud dataset is not connected".into());
                 let _ = reply.send(Err(error));
             }
             continue;

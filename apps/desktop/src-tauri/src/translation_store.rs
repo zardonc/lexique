@@ -3,6 +3,8 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 pub(crate) const GOOGLE_DRIVE_CLIENT_SLOT: &str = "sync_client:google_drive";
 pub(crate) const GOOGLE_DRIVE_OAUTH_SLOT: &str = "sync_oauth:google_drive";
+pub(crate) const ONEDRIVE_CLIENT_SLOT: &str = "sync_client:onedrive";
+pub(crate) const ONEDRIVE_OAUTH_SLOT: &str = "sync_oauth:onedrive";
 pub(crate) const LEGACY_GOOGLE_CLIENT_SLOT: &str = "google_drive_client";
 pub(crate) const LEGACY_GOOGLE_OAUTH_SLOT: &str = "google_drive_oauth";
 pub(crate) const TENCENT_OCR_SLOT: &str = "tencent_ocr";
