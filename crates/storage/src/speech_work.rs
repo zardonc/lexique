@@ -43,12 +43,10 @@ pub fn register_speech(connection: &Connection, spec: &SpeechSpec) -> Result<Str
     if !matches!(spec.context.as_str(), "word" | "sentence") {
         return Err(StorageError::Invalid("Invalid speech context".into()));
     }
-    connection.execute("INSERT INTO speech_assets(semantic_key,spec,context) VALUES(?1,?2,?3) ON CONFLICT DO NOTHING",params![key,serialized,spec.context])?;
-    let saved: String = connection.query_row(
-        "SELECT spec FROM speech_assets WHERE semantic_key=?1",
-        [&key],
-        |r| r.get(0),
-    )?;
+    connection.prepare_cached("INSERT INTO speech_assets(semantic_key,spec,context) VALUES(?1,?2,?3) ON CONFLICT DO NOTHING")?.execute(params![key,serialized,spec.context])?;
+    let saved: String = connection
+        .prepare_cached("SELECT spec FROM speech_assets WHERE semantic_key=?1")?
+        .query_row([&key], |r| r.get(0))?;
     if saved != serialized {
         return Err(StorageError::Invalid(
             "Speech semantic identity conflict".into(),
@@ -96,8 +94,8 @@ fn attach_word_voice(
 }
 
 fn protect_word_audio(connection: &Connection, key: &str, now: i64) -> Result<(), StorageError> {
-    connection.execute("UPDATE speech_assets SET retain=1 WHERE semantic_key=?1 AND context='word' AND gc_pending=0 AND expires_at>?2",params![key,now])?;
-    let reusable: Option<(i64,String)> = connection.query_row("SELECT o.vocabulary_id,v.locator FROM speech_assets a JOIN speech_versions v ON v.locator=a.current_version JOIN speech_owners o USING(semantic_key) LEFT JOIN word_audio_selections s USING(vocabulary_id) WHERE a.semantic_key=?1 AND v.gc_state='live' AND v.verification='verified' AND v.expires_at>?2 AND s.current_version IS NULL AND COALESCE(s.desired_generation,0)=0 LIMIT 1",params![key,now],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    connection.prepare_cached("UPDATE speech_assets SET retain=1 WHERE semantic_key=?1 AND context='word' AND gc_pending=0 AND expires_at>?2")?.execute(params![key,now])?;
+    let reusable: Option<(i64,String)> = connection.prepare_cached("SELECT o.vocabulary_id,v.locator FROM speech_assets a JOIN speech_versions v ON v.locator=a.current_version JOIN speech_owners o USING(semantic_key) LEFT JOIN word_audio_selections s USING(vocabulary_id) WHERE a.semantic_key=?1 AND v.gc_state='live' AND v.verification='verified' AND v.expires_at>?2 AND s.current_version IS NULL AND COALESCE(s.desired_generation,0)=0 LIMIT 1")?.query_row(params![key,now],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
     if let Some((id, locator)) = reusable {
         crate::audio_lifecycle::reuse_audio_version_in(connection, id, &locator, 0, now)?;
     }
@@ -234,17 +232,15 @@ fn registered_demand(
     now: i64,
     retry: bool,
 ) -> Result<i64, StorageError> {
-    connection.execute("INSERT INTO speech_tasks(semantic_key,priority,state,wake_at,requested_at) VALUES(?1,?2,'queued',?3,?3) ON CONFLICT(semantic_key) DO UPDATE SET priority=CASE WHEN state='running' THEN priority WHEN state IN ('ready','failed','cancelled') THEN excluded.priority ELSE MIN(priority,excluded.priority) END,requested_at=CASE WHEN state IN ('ready','failed','cancelled') THEN excluded.requested_at ELSE requested_at END",params![key,priority,now])?;
+    connection.prepare_cached("INSERT INTO speech_tasks(semantic_key,priority,state,wake_at,requested_at) VALUES(?1,?2,'queued',?3,?3) ON CONFLICT(semantic_key) DO UPDATE SET priority=CASE WHEN state='running' THEN priority WHEN state IN ('ready','failed','cancelled') THEN excluded.priority ELSE MIN(priority,excluded.priority) END,requested_at=CASE WHEN state IN ('ready','failed','cancelled') THEN excluded.requested_at ELSE requested_at END")?.execute(params![key,priority,now])?;
     // Completion is historical; a new demand validates the current file and TTL.
-    connection.execute("UPDATE speech_tasks SET state='queued',attempts=0,deadline_at=NULL,wake_at=?1,cancel_requested=0,error=NULL WHERE semantic_key=?2 AND (state='ready' OR (?3 AND state IN ('failed','cancelled')))",params![now,key,retry])?;
+    connection.prepare_cached("UPDATE speech_tasks SET state='queued',attempts=0,deadline_at=NULL,wake_at=?1,cancel_requested=0,error=NULL WHERE semantic_key=?2 AND (state='ready' OR (?3 AND state IN ('failed','cancelled')))")?.execute(params![now,key,retry])?;
     if priority == 0 {
         connection.execute("UPDATE speech_tasks SET interactive_requested=1,cancel_requested=0 WHERE semantic_key=?1 AND state='running'", [key])?;
     }
-    Ok(connection.query_row(
-        "SELECT id FROM speech_tasks WHERE semantic_key=?1",
-        [key],
-        |r| r.get(0),
-    )?)
+    Ok(connection
+        .prepare_cached("SELECT id FROM speech_tasks WHERE semantic_key=?1")?
+        .query_row([key], |r| r.get(0))?)
 }
 
 #[derive(Serialize)]
@@ -319,6 +315,8 @@ pub fn add_review_batch_observed(
     if operation.is_empty() || operation.len() > 128 || ids.is_empty() || ids.len() > 10000 {
         return Err(StorageError::Invalid("Invalid batch request".into()));
     }
+    // Retain the batch and sync-outbox working set across every word.
+    connection.set_prepared_statement_cache_capacity(32);
     let request = serde_json::to_string(ids)?;
     let original: Option<(String, String)> = connection
         .query_row(
@@ -367,7 +365,7 @@ pub fn add_review_batch_observed(
         let pending:i64=tx.query_row("SELECT COUNT(*) FROM speech_tasks WHERE priority=1 AND state IN ('queued','running','retry_wait')",[],|r|r.get(0))?;
         let mut remaining = 10000_i64.saturating_sub(pending);
         for (offset, &id) in chunk.iter().enumerate() {
-            let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM review_batch_items WHERE operation=?1 AND vocabulary_id=?2)",params![operation,id],|r|r.get(0))?;
+            let exists:bool=tx.prepare_cached("SELECT EXISTS(SELECT 1 FROM review_batch_items WHERE operation=?1 AND vocabulary_id=?2)")?.query_row(params![operation,id],|r|r.get(0))?;
             if exists {
                 continue;
             }
@@ -387,17 +385,15 @@ pub fn add_review_batch_observed(
                 }
             };
             tx.execute_batch("RELEASE word")?;
-            tx.execute(
-                "INSERT INTO review_batch_items VALUES(?1,?2,?3,?4,?5,?6)",
-                params![
+            tx.prepare_cached("INSERT INTO review_batch_items VALUES(?1,?2,?3,?4,?5,?6)")?
+                .execute(params![
                     operation,
                     (index * 100 + offset) as i64,
                     id,
                     key,
                     created,
                     error
-                ],
-            )?;
+                ])?;
         }
         if cancelled {
             cancel_batch_tasks(&tx, operation)?;
@@ -423,16 +419,12 @@ fn build_word(
     crate::review::ensure_review_cards(tx, id)?;
     let spec = SpeechSpec::word(&record.headword, voice);
     let key = register_speech(tx, &spec)?;
-    tx.execute(
-        "INSERT OR IGNORE INTO speech_owners VALUES(?1,?2)",
-        params![key, id],
-    )?;
+    tx.prepare_cached("INSERT OR IGNORE INTO speech_owners VALUES(?1,?2)")?
+        .execute(params![key, id])?;
     protect_word_audio(tx, &key, now)?;
-    let additional: bool = tx.query_row(
+    let additional: bool = tx.prepare_cached(
         "SELECT NOT EXISTS(SELECT 1 FROM speech_tasks WHERE semantic_key=?1 AND state<>'ready')",
-        [&key],
-        |r| r.get(0),
-    )?;
+    )?.query_row([&key], |r| r.get(0))?;
     if additional && *remaining <= 0 {
         // Speech capacity must not roll back independently usable review cards.
         tx.execute("INSERT INTO speech_tasks(semantic_key,priority,state,wake_at,error) VALUES(?1,1,'failed',?2,'Speech backlog is full') ON CONFLICT(semantic_key) DO UPDATE SET state='failed',error=excluded.error", params![key,now])?;

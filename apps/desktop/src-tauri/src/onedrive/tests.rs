@@ -70,14 +70,11 @@ impl GraphFixture {
             let mut lose_upload_response = true;
             loop {
                 let (mut socket, _) = listener.accept().await.unwrap();
-                let _clock = crate::translation_keyless::test_http::hold_clock_for_io();
                 let mut bytes = Vec::new();
                 let (header_end, body_len) = loop {
                     let mut chunk = [0; 8192];
                     let count = socket.read(&mut chunk).await.unwrap();
-                    if count == 0 {
-                        break (bytes.len(), 0);
-                    }
+                    assert!(count > 0, "Incomplete OneDrive loopback request");
                     bytes.extend_from_slice(&chunk[..count]);
                     if let Some(end) = bytes.windows(4).position(|p| p == b"\r\n\r\n") {
                         let header = String::from_utf8_lossy(&bytes[..end]);

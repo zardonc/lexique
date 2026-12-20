@@ -25,10 +25,18 @@ impl Http {
     pub async fn send(&self, request: RequestBuilder, retry: bool) -> Result<Response, DriveError> {
         let request = request.build().map_err(|_| DriveError::InvalidInput)?;
         for attempt in 0..4 {
+            // Real socket readiness must precede paused-clock timeout advancement in tests.
+            #[cfg(test)]
+            let clock = crate::translation_keyless::test_http::hold_clock_for_io();
             let result = self
                 .client
                 .execute(request.try_clone().ok_or(DriveError::InvalidInput)?)
                 .await;
+            #[cfg(test)]
+            let result = result.map(|mut response| {
+                response.extensions_mut().insert(clock);
+                response
+            });
             match result {
                 Ok(response) => {
                     if response.status() == StatusCode::UNAUTHORIZED
@@ -48,6 +56,8 @@ impl Http {
                                 .get("retry-after")
                                 .and_then(|value| value.to_str().ok()),
                         )?;
+                        // Release the response and its test I/O guard before backoff.
+                        drop(response);
                         tokio::time::sleep(delay).await;
                         continue;
                     }

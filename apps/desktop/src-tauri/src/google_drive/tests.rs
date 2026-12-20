@@ -4,6 +4,25 @@ use lexique_sync::{PutOutcome, RemoteSyncStore};
 use std::sync::{Arc, Mutex};
 
 #[tokio::test(start_paused = true)]
+async fn account_requests_wait_for_real_socket_acceptance_before_retrying() {
+    let service = mock_with_delays(
+        vec![(
+            200,
+            "",
+            "{\"user\":{\"emailAddress\":\"fixture@example.org\"}}".into(),
+        )],
+        std::time::Duration::from_millis(100),
+        std::time::Duration::ZERO,
+    )
+    .await;
+    assert_eq!(
+        drive(&service).account_email().await.unwrap(),
+        "fixture@example.org"
+    );
+    assert_eq!(service.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn retry_after_http_dates_are_honored() {
     let retry_at = chrono::DateTime::<chrono::Utc>::from(
         std::time::SystemTime::now() + std::time::Duration::from_secs(3),
@@ -177,6 +196,14 @@ pub(crate) async fn mock_with_read_delay(
     responses: Vec<(u16, &'static str, String)>,
     read_delay: std::time::Duration,
 ) -> Mock {
+    mock_with_delays(responses, std::time::Duration::ZERO, read_delay).await
+}
+
+async fn mock_with_delays(
+    responses: Vec<(u16, &'static str, String)>,
+    accept_delay: std::time::Duration,
+    read_delay: std::time::Duration,
+) -> Mock {
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -189,8 +216,15 @@ pub(crate) async fn mock_with_read_delay(
     let task = tokio::spawn(async move {
         for (status, headers, body) in responses {
             let body = body.replace("$BASE", &base);
+            if !accept_delay.is_zero() {
+                let (ready, wait) = tokio::sync::oneshot::channel();
+                std::thread::spawn(move || {
+                    std::thread::sleep(accept_delay);
+                    let _ = ready.send(());
+                });
+                wait.await.unwrap();
+            }
             let (mut socket, _) = listener.accept().await.unwrap();
-            let _clock = crate::translation_keyless::test_http::hold_clock_for_io();
             if !read_delay.is_zero() {
                 let (ready, wait) = tokio::sync::oneshot::channel();
                 std::thread::spawn(move || {
@@ -203,9 +237,7 @@ pub(crate) async fn mock_with_read_delay(
             loop {
                 let mut chunk = [0; 8192];
                 let length = socket.read(&mut chunk).await.unwrap();
-                if length == 0 {
-                    break;
-                }
+                assert!(length > 0, "Incomplete Google Drive loopback request");
                 request.extend_from_slice(&chunk[..length]);
                 if let Some(end) = request.windows(4).position(|x| x == b"\r\n\r\n") {
                     let head = String::from_utf8_lossy(&request[..end]);
