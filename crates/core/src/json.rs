@@ -206,7 +206,7 @@ enum MergeRequest {
     },
     Resolve {
         context: wire::merge::MergeContext,
-        incoming: wire::OplogRecord,
+        incoming: Box<wire::OplogRecord>,
         conflict: wire::SnapshotConflict,
         deleted: bool,
     },
