@@ -4,7 +4,8 @@ use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use wire::{EntityIdentity, EntityKind, Operation, OplogRecord, ProtocolRecord};
 
-mod conflict;
+pub(crate) mod conflict;
+mod merge;
 use conflict::{
     apply_resolution, deleted_conflict, deletion_conflict, detect_conflict, same_content,
 };
@@ -178,12 +179,7 @@ fn apply_operations(
                 |r| r.get(0),
             )
             .optional()?;
-        if let Some(existing) = existing {
-            if existing != hash {
-                return Err(invalid(
-                    "Operation ID collision: replica clone or changed remote operation",
-                ));
-            }
+        if wire::merge::known_operation(existing.as_deref(), &hash).map_err(invalid)? {
             continue;
         }
         let frontier: i64 = if op.replica_id == state.replica_id {
@@ -194,9 +190,14 @@ fn apply_operations(
                     |r| r.get(0),
                 )
                 .optional()?;
-            if local.is_some_and(|j| wire::sha256(j.as_bytes()) != hash) {
-                return Err(invalid("Replica sequence collision"));
-            }
+            wire::merge::validate_sequence_hash(
+                local
+                    .as_deref()
+                    .map(|j| wire::sha256(j.as_bytes()))
+                    .as_deref(),
+                &hash,
+            )
+            .map_err(invalid)?;
             sync::sql_counter(state.next_seq - 1)?
         } else {
             tx.query_row(
@@ -207,19 +208,20 @@ fn apply_operations(
             .optional()?
             .unwrap_or(0)
         };
-        if op.seq.0 > frontier as u64 + 1 {
-            return Err(invalid("Waiting for complete sync batch: sequence gap"));
-        }
+        let is_new = wire::merge::sequence_is_new(op.seq, wire::Counter(frontier as u64))
+            .map_err(invalid)?;
         let json = String::from_utf8(bytes).expect("JSON is UTF-8");
         let mut changed = false;
-        if let Some(local) = journal(&tx, &op.op_id)? {
-            if wire::sha256(&wire::encode_json(&local).map_err(sync::protocol_error)?) != hash {
-                return Err(invalid(
-                    "Operation ID collision: replica clone or changed remote operation",
-                ));
-            }
-        } else {
-            if op.seq.0 > frontier as u64 {
+        let journal_hash = journal(&tx, &op.op_id)?
+            .as_ref()
+            .map(|local| {
+                wire::encode_json(local)
+                    .map(|bytes| wire::sha256(&bytes))
+                    .map_err(sync::protocol_error)
+            })
+            .transpose()?;
+        if !wire::merge::known_operation(journal_hash.as_deref(), &hash).map_err(invalid)? {
+            if is_new {
                 apply_operation(&tx, op)?;
                 changed = true;
             }
@@ -303,17 +305,25 @@ pub(crate) fn apply_operation(db: &Connection, op: &OplogRecord) -> Result<(), S
             if content.body.chars().count() > 20_000 {
                 return Err(invalid("Grammar body is too long"));
             }
-            if let Some(id) = sync_local_id(db, e.entity_kind, &e.sync_id)? {
-                db.execute("UPDATE vocabulary SET headword=?1,notes=?2,updated_at=?3,revision=revision+1 WHERE id=?4",params![content.title,content.body,content.updated_at.0,id])?;
-                set_identity(db, id, e, &op.op_id)?;
-            } else {
-                db.execute("INSERT INTO vocabulary(headword,notes,snapshot,record_kind,created_at,updated_at) VALUES(?1,?2,NULL,'grammar',?3,?4)",params![content.title,content.body,content.created_at.0,content.updated_at.0])?;
-                let id = db.last_insert_rowid();
-                db.execute(
-                    "UPDATE grammar_exchange_identities SET exchange_id=?1 WHERE record_id=?2",
-                    params![e.sync_id, id],
-                )?;
-                set_identity(db, id, e, &op.op_id)?;
+            let facts = wire::merge::ApplyFacts {
+                local: sync_local_id(db, e.entity_kind, &e.sync_id)?,
+                ..Default::default()
+            };
+            match wire::merge::plan_operation(&op.operation, &facts).map_err(invalid)? {
+                wire::merge::ApplyPlan::Record(wire::merge::RecordWrite::Update(id)) => {
+                    db.execute("UPDATE vocabulary SET headword=?1,notes=?2,updated_at=?3,revision=revision+1 WHERE id=?4",params![content.title,content.body,content.updated_at.0,id])?;
+                    set_identity(db, id, e, &op.op_id)?;
+                }
+                wire::merge::ApplyPlan::Record(wire::merge::RecordWrite::Insert) => {
+                    db.execute("INSERT INTO vocabulary(headword,notes,snapshot,record_kind,created_at,updated_at) VALUES(?1,?2,NULL,'grammar',?3,?4)",params![content.title,content.body,content.created_at.0,content.updated_at.0])?;
+                    let id = db.last_insert_rowid();
+                    db.execute(
+                        "UPDATE grammar_exchange_identities SET exchange_id=?1 WHERE record_id=?2",
+                        params![e.sync_id, id],
+                    )?;
+                    set_identity(db, id, e, &op.op_id)?;
+                }
+                _ => return Err(invalid("Unexpected core grammar plan")),
             }
         }
         _ => return crate::sync_apply::apply(db, op),
@@ -350,25 +360,12 @@ pub(crate) fn canonical_sync_id(
     kind: EntityKind,
     id: &str,
 ) -> Result<String, StorageError> {
-    let mut id = id.to_owned();
-    let mut seen = std::collections::HashSet::new();
-    while seen.insert(id.clone()) {
-        let next:Option<String>=db.query_row("SELECT canonical_sync_id FROM sync_identity_aliases WHERE entity_kind=?1 AND alias_sync_id=?2",params![sync::kind_key(kind),id],|r|r.get(0)).optional()?;
-        match next {
-            Some(next) => id = next,
-            None => return Ok(id),
-        }
-    }
-    Err(invalid("Sync identity alias cycle"))
-}
-
-fn baseline_value(db: &Connection, id: &str) -> Result<Option<wire::ConflictValue>, StorageError> {
-    let values = baseline_values(db, id)?;
-    Ok(values
-        .iter()
-        .find(|v| !matches!(v, wire::ConflictValue::GrammarCard(_)))
-        .cloned()
-        .or_else(|| values.into_iter().next()))
+    let aliases = db.prepare("WITH RECURSIVE chain AS (SELECT alias_sync_id,canonical_sync_id,generation FROM sync_identity_aliases WHERE entity_kind=?1 AND alias_sync_id=?2 UNION SELECT a.alias_sync_id,a.canonical_sync_id,a.generation FROM sync_identity_aliases a JOIN chain c ON a.alias_sync_id=c.canonical_sync_id WHERE a.entity_kind=?1) SELECT alias_sync_id,canonical_sync_id,generation FROM chain")?
+        .query_map(params![sync::kind_key(kind),id], |r| Ok(wire::IdentityAlias {
+            entity_kind: kind, alias_sync_id: r.get(0)?, canonical_sync_id: r.get(1)?,
+            generation: wire::Counter(r.get::<_, i64>(2)? as u64),
+        }))?.collect::<Result<Vec<_>, _>>()?;
+    wire::merge::canonical_identity(kind, id, &aliases).map_err(invalid)
 }
 
 fn baseline_values(db: &Connection, id: &str) -> Result<Vec<wire::ConflictValue>, StorageError> {

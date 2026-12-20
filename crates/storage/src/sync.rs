@@ -123,14 +123,7 @@ pub fn rotate_sync_replica(db: &mut Connection) -> Result<(), StorageError> {
     Ok(())
 }
 
-pub(crate) fn kind_key(kind: EntityKind) -> &'static str {
-    match kind {
-        EntityKind::Vocabulary => "vocabulary",
-        EntityKind::Grammar => "grammar",
-        EntityKind::Category => "category",
-        EntityKind::Card => "card",
-    }
-}
+pub(crate) use wire::merge::entity_key as kind_key;
 
 pub fn sync_identity(
     connection: &Connection,
@@ -456,16 +449,7 @@ pub(crate) fn scheduling_change(
         [],
         |r| r.get(0),
     )?;
-    let (ms, counter) = if now > ms {
-        (now, 0)
-    } else {
-        (
-            ms,
-            counter
-                .checked_add(1)
-                .ok_or_else(|| StorageError::Invalid("Scheduling clock overflow".into()))?,
-        )
-    };
+    let (ms, counter) = wire::merge::next_scheduling_clock(ms, counter, now).map_err(invalid)?;
     let replica = sync_state(connection)?.replica_id;
     connection.execute("UPDATE sync_settings_clock SET hlc_ms=?1,hlc_counter=?2,replica_id=?3 WHERE setting_key=?4",params![ms,counter,replica,setting.key()])?;
     enqueue(

@@ -2,6 +2,7 @@
 
 mod checkpoint;
 mod codec;
+pub mod merge;
 mod model;
 mod remote;
 
