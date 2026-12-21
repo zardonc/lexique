@@ -42,6 +42,7 @@ pub fn sync_frontier(connection: &Connection) -> Result<wire::Frontier, StorageE
         .entry(state.replica_id)
         .and_modify(|v| v.0 = v.0.max(state.next_seq - 1))
         .or_insert(Counter(state.next_seq - 1));
+    frontier.retain(|_, sequence| sequence.0 > 0);
     Ok(frontier)
 }
 

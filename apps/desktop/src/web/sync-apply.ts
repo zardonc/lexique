@@ -116,7 +116,7 @@ export class Exchange {
   private write(op: OperationRecord) {
     if (op.operation.op_type.endsWith('.delete')) { this.remove(op); return; }
     const plan = this.core.call<{ DeletedCard?: { operation: string; at: number } }>(6, { action: 'plan', incoming: op, facts: this.facts(op) });
-    if (plan.DeletedCard) { this.tombstone({ ...op, op_id: plan.DeletedCard.operation, operation: { ...op.operation, payload: { deleted_at: String(plan.DeletedCard.at) } } }, op.entity!, undefined); return; }
+    if (plan.DeletedCard) { this.tombstone({ ...op, op_id: plan.DeletedCard.operation, operation: { ...op.operation, payload: { deleted_at: String(plan.DeletedCard.at) } } }, op.entity!); return; }
     const type = op.operation.op_type;
     if (['vocab.upsert', 'grammar.upsert', 'category.create', 'category.rename'].includes(type)) this.content(op);
     else if (type.endsWith('.set_paused')) this.paused(op);
@@ -194,9 +194,9 @@ export class Exchange {
     if (e.entity_kind !== 'category') this.conflict(this.core.call(6, { action: 'deletion_conflict', context: this.context(), incoming: op, local: row ? entityOf(row) : null }));
     const cards = this.rows.filter((row) => row.record_type === 'card' && payload<WireCard>(row).record.record_kind === e.entity_kind && payload<WireCard>(row).record.record_sync_id === e.sync_id);
     this.rows = this.rows.filter((item) => item !== row && !cards.includes(item) && !this.deletedMembership(item, e));
-    this.tombstone(op, e, row);
-    for (const card of cards) { this.tombstone(op, entityOf(card)!, card); this.retainDeletedHistory(op, entityOf(card)!); }
     for (const usage of op.operation.payload.retained_review_usage as Record<string, unknown>[] ?? []) this.storeUsage(usage);
+    this.tombstone(op, e);
+    for (const card of cards) { this.tombstone(op, entityOf(card)!); this.retainDeletedHistory(op, entityOf(card)!); }
     for (const operation of op.operation.payload.deleted_grammar_operations as string[] ?? []) this.rows.push({ record_type: 'deleted_grammar_operation', payload: operation });
   }
   private retainDeletedHistory(deletion: OperationRecord, card: Entity) {
@@ -205,7 +205,8 @@ export class Exchange {
       const r = payload<Extract<HistoryRecord, { record_type: 'rating' }>['payload']>(row); if (!r.active) continue;
       const op: OperationRecord = { ...deletion, op_id: r.op_id, replica_id: r.replica_id, seq: r.seq, entity: { ...card, parent_op_id: r.parent_op_id },
         operation: { op_type: 'card.rate', payload: r.rating } };
-      this.conflict(this.core.call(6, { action: 'deleted_conflict', context: this.context(), incoming: op, deletion: deletion.op_id }));
+      const retained = deletion.operation.payload.retained_review_usage as { source_op_id: string }[] ?? [];
+      if (!retained.some((usage) => usage.source_op_id === r.op_id)) this.conflict(this.core.call(6, { action: 'deleted_conflict', context: this.context(), incoming: op, deletion: deletion.op_id }));
       this.retainRating(op); this.rows[this.rows.indexOf(row)] = { ...row, payload: { ...r, active: false } };
     }
   }
@@ -227,9 +228,9 @@ export class Exchange {
     if (row.record_type !== 'membership') return false; const edge = row.payload as Record<string, unknown>;
     return e.entity_kind === 'category' ? edge.category_sync_id === e.sync_id : edge.record_kind === e.entity_kind && edge.record_sync_id === e.sync_id;
   }
-  private tombstone(op: OperationRecord, entity: Entity, row: WireRecord | undefined) {
+  private tombstone(op: OperationRecord, entity: Entity) {
     this.rows.push({ record_type: 'sync_tombstone', payload: { entity_kind: entity.entity_kind, sync_id: entity.sync_id, generation: entity.generation,
-      deleted_by_op: op.op_id, deleted_at: op.operation.payload.deleted_at, context: row ? contentValue(row) ?? null : null } });
+      deleted_by_op: op.op_id, deleted_at: op.operation.payload.deleted_at, context: null } });
   }
   private resolve(op: OperationRecord) {
     const conflict = this.rows.find((row) => row.record_type === 'conflict' && payload<Conflict>(row).conflict_id === op.operation.payload.conflict_id);

@@ -4,6 +4,8 @@ import { readState } from './state';
 import type { WebContext } from './state';
 import type { Binding, Directory, DriveFile } from './sync-types';
 import type { FileQuery, RemoteDrive } from './remote-drive';
+import { deletion, verifyDeletion } from './remote-drive';
+import type { GcReplacement } from './sync-gc';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -19,6 +21,17 @@ function file(value: unknown): DriveFile {
 }
 export class GoogleDrive implements RemoteDrive {
   constructor(private readonly context: WebContext, readonly sub: string) {}
+  async delete(binding: Binding, replacement: GcReplacement, path: string) {
+    const object = deletion(this.context, { binding, replacement, path }), files = paths(await this.scan(binding.remote_root_id), binding.remote_root_id);
+    const datasetFile = files.get('dataset.json'); if (!datasetFile) throw new Error('Selected dataset metadata is missing');
+    const metadata = this.context.core.bytes<{ dataset_id: string }>(15, await this.bytes(datasetFile.id));
+    if (metadata.dataset_id !== object.dataset_id) throw new Error('Managed deletion belongs to another dataset');
+    const file = files.get(path); if (!file) return;
+    try { await verifyDeletion(this.context, object, await this.bytes(file.id)); }
+    catch (cause) { if (cause instanceof DriveError && cause.status === 404) return; throw cause; }
+    const response = await authorizedFetch(`${API}/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' }, this.sub);
+    if (!response.ok && response.status !== 404) throw new DriveError(response.status, `Managed Google deletion failed (${response.status})`);
+  }
   async find({ parent, name, folders }: FileQuery) {
     const query = ['trashed = false', ...parent ? [`'${parent.replaceAll("'", "\\'")}' in parents`] : [],
       ...name ? [`name = '${name.replaceAll("'", "\\'")}'`] : [], ...folders ? [`mimeType = '${FOLDER}'`] : []];

@@ -2,7 +2,7 @@ import { grammarRecordSchema, grammarSaveRequestSchema, grammarCardRequestSchema
 import type { GrammarRecord, GrammarSaveRequest, GrammarCardRequest, GrammarSaveResult } from '../platform/notes';
 import type { VocabularySort } from '../platform/vocabulary';
 import { commitWrites, StalePreparation } from './database';
-import { admit, identityFor, makeIdentity, nowSeconds, randomId, readState, WriteGroup } from './state';
+import { admit, identityFor, makeIdentity, nowSeconds, readState, WriteGroup } from './state';
 import type { Identity, State, StoredCard, WebContext } from './state';
 import { canonicalJson, memberships, searchKey } from './vocabulary';
 import { latestRating } from './learning';
@@ -58,9 +58,9 @@ function prepare(state: State, context: WebContext, request: GrammarSaveRequest 
   const record = 'title' in request ? grammarRecordSchema.parse({ ...base, title: request.title.trim(), body: request.body, category_ids: request.category_ids }) : editedCard(state, base, request);
   const identity = current ? identityFor(state, 'grammar', record.id) : makeIdentity('grammar', record.id);
   const card = record.card ? state.cards.some((row) => row.id === record.card!.id) ? identityFor(state, 'card', record.card.id) : makeIdentity('card', record.card.id) : null;
+  group.append(identity, { op_type: 'grammar.upsert', payload: { title: record.title, body: record.body,
+    created_at: String(record.created_at), updated_at: String(record.updated_at) } });
   if ('title' in request) {
-    group.append(identity, { op_type: 'grammar.upsert', payload: { title: record.title, body: record.body,
-      created_at: String(record.created_at), updated_at: String(record.updated_at) } });
     memberships(state, record, { group, identity });
   } else writeCard(state, record, { group, identity, card: card! });
   admitGrammar(state, record, { context, identity, card });
@@ -102,7 +102,7 @@ function prepareDeletion(context: WebContext, state: State, id: number) {
     const counts = context.core.call<{ readonly new_cards: number; readonly review_cards: number }>(2, { day: row.learning_day,
       now: row.request.now, settings: state.settings, usage: [], ratings: [{ learning_day: row.learning_day, reviewed_at: row.request.now,
         quota: row.quota, before_state: row.before_state, timezone: row.request.timezone, active: true, undone: false }] });
-    const wire = { usage_id: randomId(), learning_day: row.learning_day, reviewed_at: String(row.request.now),
+    const wire = { usage_id: `usage-${row.sync_record.op_id}`, learning_day: row.learning_day, reviewed_at: String(row.request.now),
       new_cards: String(counts.new_cards), review_cards: String(counts.review_cards), source_op_id: row.sync_record.op_id };
     group.writes.push({ store: 'retained_usage', value: { key: `deleted:${row.key}`, learning_day: row.learning_day,
       reviewed_at: row.request.now, new_cards: counts.new_cards, review_cards: counts.review_cards, sync_usage: wire } });
@@ -119,7 +119,7 @@ function prepareDeletion(context: WebContext, state: State, id: number) {
     group.writes.push({ store: 'cards', remove: card.id }, { store: 'sync_identities', remove: identity.key }, { store: 'sync_tombstones', value: tombstone(identity) });
   }
   for (const row of state.ratings.filter((row) => ids.has(row.request.card_id))) group.writes.push({ store: 'ratings', remove: row.key },
-    { store: 'metadata', value: { key: `history:${row.key}`, rating: row } });
+    { store: 'metadata', value: { key: `history:${row.key}`, rating: { ...row, active: false } } });
   for (const edge of state.memberships.filter((row) => row.record_id === id)) group.writes.push({ store: 'memberships', remove: edge.key });
   for (const operation of operations) group.writes.push({ store: 'metadata', remove: `grammar-save:${operation}` },
     { store: 'metadata', value: { key: `deleted-grammar:${operation}` } });

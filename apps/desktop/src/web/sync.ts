@@ -15,6 +15,7 @@ import { exportSnapshot } from './snapshot';
 import { effectiveBinding, roster, acknowledge, retire, installRetirement, ReplicaRetired, MembershipChanged } from './sync-membership';
 import type { Reconfiguration } from './sync-membership';
 import { prepareCheckpoint } from './sync-batches';
+import { collect } from './sync-gc';
 
 export class CloudSync {
   private readonly listeners = new Map<(view: SyncView) => void, (cause: unknown) => void>();
@@ -142,7 +143,7 @@ export class CloudSync {
     const result = await applyRemote(auth.context, remote, { binding: auth.binding });
     await saveMetadata(auth.context, 'sync_replicas', roster(auth.context, remote));
     if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return; }
-    await this.publishPending(auth); await this.confirm(); await this.finish(result, 0);
+    await this.publishPending(auth); await this.confirm(); await collect(auth.context, auth.drive, auth.binding); await this.finish(result, 0);
   }
   private async requireActive() {
     const view = await this.status();

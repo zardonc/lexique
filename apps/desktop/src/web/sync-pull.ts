@@ -63,9 +63,16 @@ function projectedSync(state: State, binding: Binding, { first, rejoin }: ApplyO
 function membershipWrites({ remote, checkpoint, incoming, covered }: { remote: Remote; checkpoint: ReturnType<typeof selectCheckpoint>;
   incoming: ReturnType<typeof applyCommits>; covered: Record<string, string> }): Write[] {
   const writes: Write[] = [{ store: 'metadata', value: { key: 'sync_membership', value: remote.membership ?? null } }, { store: 'metadata', value: { key: 'sync_acks', value: remote.acks ?? [] } }];
+  writes.push(...gcMembershipWrites(remote, checkpoint));
   if (checkpoint && !incoming.waiting && !remote.anomalies.length && Object.entries(checkpoint.manifest.covered_frontier).every(([r, s]) => BigInt(covered[r] ?? '0') >= BigInt(s))) {
     writes.push({ store: 'metadata', value: { key: 'sync_durable_checkpoint', value: checkpoint.manifest } });
   }
+  return writes;
+}
+function gcMembershipWrites(remote: Remote, checkpoint: ReturnType<typeof selectCheckpoint>): Write[] {
+  const writes: Write[] = [], dataset_id = checkpoint?.manifest.dataset_id ?? remote.commits[0]?.manifest.dataset_id;
+  if (remote.replacement) writes.push({ store: 'metadata', value: { key: `sync_gc_proof:${remote.replacement.dataset_id}`, value: remote.replacement.commit_id } });
+  if (dataset_id) writes.push({ store: 'metadata', value: { key: 'sync_known_replicas', value: { dataset_id, replicas: remote.known_replicas ?? [] } } });
   return writes;
 }
 function epochReset(changed: boolean): Write[] { return changed ? [{ store: 'sync_applied_ops', clear: true }, { store: 'sync_batches', clear: true },
@@ -115,6 +122,14 @@ function applyCommits(exchange: Exchange, remote: Remote, covered: Record<string
     if (count) segments += commit.manifest.objects.length;
   }
   return { applied, segments, waiting: pending.length > 0, seen };
+}
+export function replayCheckpoint(context: WebContext, remote: Remote, { previous, latest }: { readonly previous: Remote['checkpoints'][number]; readonly latest: Manifest }) {
+  const exchange = new Exchange(context.core, { rows: previous.rows.filter((r) => r.record_type !== 'header'), operations: [] });
+  const covered = { ...previous.manifest.covered_frontier };
+  const commits = remote.commits.filter(({ manifest }) => BigInt(manifest.objects[0].start_seq!) <= BigInt(latest.covered_frontier[manifest.replica_id] ?? '0'))
+    .map((c) => ({ ...c, records: c.records.filter((o) => BigInt(o.seq) <= BigInt(latest.covered_frontier[o.replica_id] ?? '0')) }));
+  const incoming = applyCommits(exchange, { ...remote, commits }, covered);
+  return { records: exchange.rows.map((r) => exchange.reference(r)), covered, waiting: incoming.waiting };
 }
 function applyRecords(exchange: Exchange, { records, covered, sequences }: { records: readonly OperationRecord[]; covered: Record<string, string>; sequences: Map<string, string> }) {
   let applied = 0;

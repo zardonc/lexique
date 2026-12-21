@@ -574,6 +574,26 @@ impl GoogleDriveStore {
         Ok(path)
     }
 
+    async fn prove_parent(&self, file: &File, path: &str) -> Result<(), DriveError> {
+        let mut parents = file.parents.clone();
+        let mut parent_path = path.rsplit_once('/').map(|(p, _)| p);
+        while let Some(path) = parent_path {
+            if parents.len() != 1 {
+                return Err(DriveError::Conflict);
+            }
+            let folder = self.metadata(&parents[0]).await?;
+            if folder.mime_type != FOLDER || self.file_path(&folder)? != path {
+                return Err(DriveError::Conflict);
+            }
+            parents = folder.parents;
+            parent_path = path.rsplit_once('/').map(|(p, _)| p);
+        }
+        if parents != [self.root()?.to_owned()] {
+            return Err(DriveError::Conflict);
+        }
+        Ok(())
+    }
+
     async fn metadata(&self, id: &str) -> Result<File, DriveError> {
         if !valid_drive_file_id(id) {
             return Err(DriveError::InvalidInput);
@@ -763,6 +783,47 @@ impl RemoteSyncStore for GoogleDriveStore {
         }
         self.put_reserved(path, bytes, &self.generate_id().await?)
             .await
+    }
+    fn supports_delete(&self) -> bool {
+        true
+    }
+    async fn delete(
+        &self,
+        object: &lexique_sync::ManagedDelete,
+    ) -> Result<lexique_sync::DeleteOutcome, DriveError> {
+        let metadata: lexique_sync::DatasetMetadata = lexique_sync::decode_json(
+            self.get("dataset.json", lexique_sync::MAX_LINE_BYTES + 1)
+                .await?
+                .as_slice(),
+        )
+        .map_err(|_| DriveError::Conflict)?;
+        if metadata.dataset_id != object.dataset_id() {
+            return Err(DriveError::Conflict);
+        }
+        for file in self.find_path("dataset.json").await? {
+            self.prove_parent(&file, "dataset.json").await?;
+        }
+        let files = self.find_path(object.path()).await?;
+        if files.is_empty() {
+            return Ok(lexique_sync::DeleteOutcome::AlreadyAbsent);
+        }
+        object
+            .verify(&self.get(object.path(), object.bytes()).await?)
+            .map_err(|_| DriveError::Conflict)?;
+        for file in files {
+            if file.mime_type == FOLDER {
+                return Err(DriveError::Conflict);
+            }
+            self.prove_parent(&file, object.path()).await?;
+            let response = self
+                .request(Method::DELETE, &format!("/files/{}", file.id), &[])
+                .await?;
+            match response.status().as_u16() {
+                200..=299 | 404 => {}
+                status => return Err(DriveError::Http(status)),
+            }
+        }
+        Ok(lexique_sync::DeleteOutcome::Deleted)
     }
 }
 

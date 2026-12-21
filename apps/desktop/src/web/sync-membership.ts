@@ -36,7 +36,7 @@ function validateEpochChange(state: State, captured: Awaited<ReturnType<typeof r
   if (beyond || captured.get('sync_outbox')!.length) throw new MembershipChanged('Membership changed while local edits were pending. Local learning and edits were retained; reconnect before publishing.');
 }
 export function roster(context: WebContext, remote: Remote): SyncView['replicas'] {
-  return context.core.call(20, { known: [...remote.commits, ...remote.checkpoints].map((row) => row.manifest.replica_id), acks: remote.acks ?? [], membership: remote.membership ?? null });
+  return context.core.call(20, { known: remote.known_replicas ?? [...remote.commits, ...remote.checkpoints].map((row) => row.manifest.replica_id), acks: remote.acks ?? [], membership: remote.membership ?? null });
 }
 export async function acknowledge(context: WebContext, drive: RemoteDrive, binding: Binding) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured);

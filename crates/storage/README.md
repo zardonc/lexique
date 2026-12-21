@@ -203,4 +203,21 @@ own connection while maintenance and audio workers are paused. Native installati
 and folder binding, reserved IDs and diagnostic history survive the replacement
 before its next network await, retaining interruption recovery.
 
+## Durable controlled GC
+
+`collect_sync_history` reuses verified remote discovery, staged checkpoint databases
+and the existing operation application path. It verifies previous-plus-retained-chain
+recovery against the entire latest checkpoint before publishing an immutable v2
+replacement. `app_metadata` stores the pending plan, remaining paths and dataset-scoped
+trusted proof. Each call deletes at most 16 proven obsolete transport objects and
+persists each completion. Remote errors, lost responses and SQLite progress aborts
+retain retry work; already absent objects complete idempotently after reopen.
+
+Changed inventory, missing durable acknowledgments, local outbox or conflicts pause
+cleanup. A later safe plan must advance or preserve the recovery baseline and retain
+proof for all visible unfinished deletions, including objects whose commit was already
+removed. Checkpoint objects, learning/history and outbox remain retained. Corrupt latest
+recovery accepts only the previous checkpoint and chain named by the trusted proof;
+missing or forked proofs stop rather than treating removal as ordinary corruption.
+
 See [native IPC contract](../../docs/evidence/issue-236/ipc.md).

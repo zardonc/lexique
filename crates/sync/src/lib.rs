@@ -2,6 +2,7 @@
 
 mod checkpoint;
 mod codec;
+mod gc;
 mod membership;
 pub mod merge;
 mod model;
@@ -9,6 +10,7 @@ mod remote;
 
 pub use checkpoint::*;
 pub use codec::*;
+pub use gc::*;
 pub use membership::*;
 pub use model::*;
 pub use remote::*;

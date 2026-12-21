@@ -315,6 +315,197 @@ fn file(id: &str, path: &str, size: usize) -> serde_json::Value {
         "parents": ["root"], "appProperties": {"lexique_root": "root"}})
 }
 
+pub(crate) fn gc_fixture() -> lexique_sync::GcReplacement {
+    use lexique_sync as wire;
+    let mut previous: wire::CommitManifest = wire::decode_json(
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../crates/sync/tests/fixtures/commit.json"
+        ))
+        .as_slice(),
+    )
+    .unwrap();
+    previous.commit_id = "b".repeat(32);
+    previous
+        .covered_frontier
+        .insert(previous.replica_id.clone(), wire::Counter(1));
+    previous.objects[0].path = format!("snapshots/{}/part.jsonl", previous.commit_id);
+    let mut latest = previous.clone();
+    latest.commit_id = "c".repeat(32);
+    latest
+        .covered_frontier
+        .insert(latest.replica_id.clone(), wire::Counter(2));
+    latest.objects[0].path = format!("snapshots/{}/part.jsonl", latest.commit_id);
+    let mut obsolete = previous.clone();
+    obsolete.commit_id = "a".repeat(32);
+    obsolete.commit_type = wire::CommitType::OplogBatch;
+    obsolete.objects[0] = wire::ObjectDescriptor {
+        role: wire::ObjectRole::Oplog,
+        path: format!("oplogs/{}/1-1.jsonl", obsolete.replica_id),
+        sha256: wire::sha256(b"obsolete\n"),
+        bytes: 9,
+        record_count: 1,
+        start_seq: Some(wire::Counter(1)),
+        end_seq: Some(wire::Counter(1)),
+    };
+    let mut retained = obsolete.clone();
+    retained.commit_id = "d".repeat(32);
+    retained.covered_frontier = latest.covered_frontier.clone();
+    retained.objects[0].path = format!("oplogs/{}/2-2.jsonl", retained.replica_id);
+    retained.objects[0].start_seq = Some(wire::Counter(2));
+    retained.objects[0].end_seq = Some(wire::Counter(2));
+    let ack = wire::ReplicaAck {
+        protocol_version: 1,
+        dataset_id: latest.dataset_id.clone(),
+        epoch: 1,
+        replica_id: latest.replica_id.clone(),
+        ack_id: "f".repeat(32),
+        checkpoint_id: latest.commit_id.clone(),
+        covered_frontier: latest.covered_frontier.clone(),
+        platform: wire::ReplicaPlatform::Windows,
+        first_sync_at: "2026-12-20T00:00:00Z".into(),
+        last_sync_at: "2026-12-20T00:00:00Z".into(),
+    };
+    wire::GcReplacement {
+        protocol_version: 2,
+        dataset_id: latest.dataset_id.clone(),
+        epoch: 1,
+        commit_id: "e".repeat(32),
+        parent_replacement_id: None,
+        cleanup_frontier: previous.covered_frontier.clone(),
+        active_replicas: [latest.replica_id.clone()].into(),
+        latest,
+        previous,
+        retained_chain: vec![retained],
+        obsolete_commits: vec![obsolete],
+        obsolete_acks: vec![],
+        acknowledgments: vec![ack],
+    }
+}
+
+#[tokio::test]
+async fn controlled_gc_delete_checks_dataset_parent_content_and_idempotent_http_results() {
+    let proof = gc_fixture();
+    let object = proof
+        .deletions()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.path().starts_with("commits/"))
+        .unwrap();
+    let metadata = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../crates/sync/tests/fixtures/dataset.json"
+    ));
+    let content =
+        String::from_utf8(lexique_sync::encode_json(&proof.obsolete_commits[0]).unwrap()).unwrap();
+    let mut target = file("old-commit", object.path(), content.len());
+    target["parents"] = serde_json::json!(["commit-folder"]);
+    let dataset =
+        serde_json::json!({"files":[file("dataset","dataset.json",metadata.len())]}).to_string();
+    let list = serde_json::json!({"files":[target]}).to_string();
+    let mut folder = file("commit-folder", "commits", 0);
+    folder["mimeType"] = serde_json::json!("application/vnd.google-apps.folder");
+    for status in [204, 404, 403] {
+        let service = mock(vec![
+            (200, "", dataset.clone()),
+            (200, "", metadata.into()),
+            (200, "", dataset.clone()),
+            (200, "", list.clone()),
+            (200, "", list.clone()),
+            (200, "", content.clone()),
+            (200, "", folder.to_string()),
+            (status, "", String::new()),
+        ])
+        .await;
+        let result = drive(&service).bind("root").unwrap().delete(&object).await;
+        if status == 403 {
+            assert_eq!(result, Err(DriveError::Http(403)));
+        } else {
+            assert!(result.is_ok(), "{result:?}");
+        }
+        assert!(
+            service
+                .requests
+                .lock()
+                .unwrap()
+                .last()
+                .unwrap()
+                .starts_with("DELETE /drive/v3/files/old-commit")
+        );
+    }
+    for fault in ["dataset", "content", "parent"] {
+        let mut wrong = folder.clone();
+        wrong["parents"] = serde_json::json!(["another-root"]);
+        let responses = if fault == "dataset" {
+            vec![
+                (200, "", dataset.clone()),
+                (
+                    200,
+                    "",
+                    metadata.replace(&proof.dataset_id, &"9".repeat(32)),
+                ),
+            ]
+        } else {
+            vec![
+                (200, "", dataset.clone()),
+                (200, "", metadata.into()),
+                (200, "", dataset.clone()),
+                (200, "", list.clone()),
+                (200, "", list.clone()),
+                (
+                    200,
+                    "",
+                    if fault == "content" {
+                        content.replace("2026-12-01", "2026-12-02")
+                    } else {
+                        content.clone()
+                    },
+                ),
+                (200, "", wrong.to_string()),
+            ]
+        };
+        let service = mock(responses).await;
+        assert_eq!(
+            drive(&service).bind("root").unwrap().delete(&object).await,
+            Err(DriveError::Conflict),
+            "{fault}"
+        );
+        assert!(
+            service
+                .requests
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|r| !r.starts_with("DELETE ")),
+            "{fault}"
+        );
+    }
+    let service = mock(vec![
+        (200, "", dataset.clone()),
+        (200, "", metadata.into()),
+        (200, "", dataset),
+        (200, "", "{\"files\":[]}".into()),
+    ])
+    .await;
+    assert_eq!(
+        drive(&service)
+            .bind("root")
+            .unwrap()
+            .delete(&object)
+            .await
+            .unwrap(),
+        lexique_sync::DeleteOutcome::AlreadyAbsent
+    );
+    assert!(
+        service
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|r| !r.starts_with("DELETE "))
+    );
+}
+
 #[tokio::test]
 async fn dataset_discovery_paginates_and_returns_multiple_roots_for_selection() {
     let root = |id: &str| {

@@ -124,6 +124,18 @@ impl RemoteSyncStore for NativeCloud {
             Self::OneDrive(store) => store.put_immutable(path, bytes).await,
         }
     }
+    fn supports_delete(&self) -> bool {
+        true
+    }
+    async fn delete(
+        &self,
+        object: &wire::ManagedDelete,
+    ) -> Result<wire::DeleteOutcome, Self::Error> {
+        match self {
+            Self::Google(store) => store.delete(object).await,
+            Self::OneDrive(store) => store.delete(object).await,
+        }
+    }
 }
 pub(super) enum DurableCloud {
     Google(DurableDrive),
@@ -153,6 +165,18 @@ impl DurableCloud {
 }
 impl RemoteSyncStore for DurableCloud {
     type Error = DurableError;
+    fn supports_delete(&self) -> bool {
+        true
+    }
+    async fn delete(
+        &self,
+        object: &wire::ManagedDelete,
+    ) -> Result<wire::DeleteOutcome, Self::Error> {
+        match self {
+            Self::Google(store) => store.delete(object).await,
+            Self::OneDrive { store, .. } => store.delete(object).await.map_err(Into::into),
+        }
+    }
     async fn list(
         &self,
         prefix: &str,

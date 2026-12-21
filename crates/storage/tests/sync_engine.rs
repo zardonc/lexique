@@ -387,8 +387,9 @@ fn untouched_checkpoint_grammar_answer_keeps_concurrent_branches() {
         .unwrap();
     }
     let mut c = checkpoint_copy(&mut b);
-    let incoming = sync_outbox(&a).unwrap().last().unwrap().clone();
-    apply_sync_operations(&mut c, &[incoming], "incoming").unwrap();
+    // Card edits publish both the note timestamp and the answer in one group.
+    let incoming = sync_outbox(&a).unwrap();
+    apply_sync_operations(&mut c, &incoming, "incoming").unwrap();
     assert_eq!(sync_conflicts(&c).unwrap().len(), 1);
 }
 

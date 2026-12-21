@@ -7,9 +7,9 @@ use serde_json::Value;
 pub fn input_limit(entry: u32) -> Option<usize> {
     match entry {
         1..=3 | 11 | 13 => Some(16 * 1024),
-        4 | 12 | 15 | 17..=20 => Some(1024 * 1024),
+        4 | 12 | 15 | 17..=21 | 25 => Some(1024 * 1024),
         5 | 6 => Some(16 * 1024 * 1024),
-        7..=10 | 14 | 16 => Some(64 * 1024 * 1024),
+        7..=10 | 14 | 16 | 22..=24 | 26 => Some(64 * 1024 * 1024),
         _ => None,
     }
 }
@@ -17,7 +17,7 @@ pub fn output_limit(entry: u32) -> Option<usize> {
     match entry {
         1 | 11 | 13 => Some(64 * 1024),
         2 | 3 => Some(1024 * 1024),
-        4 | 12 | 15 | 17..=20 => Some(2 * 1024 * 1024),
+        4 | 12 | 15 | 17..=26 => Some(2 * 1024 * 1024),
         5 | 6 => Some(32 * 1024 * 1024),
         7..=10 | 14 | 16 => Some(64 * 1024 * 1024),
         _ => None,
@@ -89,6 +89,37 @@ pub fn execute_json(entry: u32, input: &[u8]) -> Vec<u8> {
             wire::decode_current_json::<wire::MembershipTransition>(input.as_bytes())
                 .map_err(|e| e.to_string()),
         ),
+        21 => encode(
+            wire::decode_current_json::<wire::GcReplacement>(input.as_bytes())
+                .map_err(|e| e.to_string()),
+        ),
+        22 => encode(parse::<GcProofSelection>(input).and_then(|r| {
+            wire::select_replacement(&r.dataset_id, &r.replacements)
+                .map(|p| p.cloned())
+                .map_err(|e| e.to_string())
+        })),
+        23 => encode(parse::<GcPlanningRequest>(input).and_then(|r| {
+            let checkpoints = r
+                .candidates
+                .iter()
+                .map(CheckpointRequest::verify)
+                .collect::<Result<Vec<_>, _>>()?;
+            wire::plan_gc(&r.request, &checkpoints.iter().collect::<Vec<_>>())
+                .map_err(|e| e.to_string())
+        })),
+        24 => encode(parse::<GcRecoveryRequest>(input).and_then(|r| {
+            wire::verify_gc_recovery(&r.replacement, &r.manifests, &r.checkpoints)
+                .map_err(|e| e.to_string())
+        })),
+        25 => encode(
+            wire::decode_current_json::<wire::GcReplacement>(input.as_bytes())
+                .and_then(|p| p.deletions())
+                .map_err(|e| e.to_string()),
+        ),
+        26 => encode(parse::<GcReplayRequest>(input).and_then(|r| {
+            wire::verify_gc_replay(&r.replacement, &r.latest.verify()?, &r.records, &r.frontier)
+                .map_err(|e| e.to_string())
+        })),
         18 => encode(parse::<MembershipRequest>(input).and_then(|r| {
             wire::select_membership(&r.dataset_id, &r.transitions)
                 .map(|m| m.cloned())
@@ -454,6 +485,35 @@ impl CheckpointRequest {
 #[serde(deny_unknown_fields)]
 struct CheckpointSelection {
     candidates: Vec<CheckpointRequest>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GcPlanningRequest {
+    request: wire::GcRequest,
+    candidates: Vec<CheckpointRequest>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GcProofSelection {
+    dataset_id: String,
+    replacements: Vec<wire::GcReplacement>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GcRecoveryRequest {
+    replacement: wire::GcReplacement,
+    manifests: Vec<wire::CommitManifest>,
+    checkpoints: std::collections::BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GcReplayRequest {
+    replacement: wire::GcReplacement,
+    latest: CheckpointRequest,
+    records: Vec<wire::SnapshotRecord>,
+    frontier: wire::Frontier,
 }
 
 #[derive(Deserialize)]

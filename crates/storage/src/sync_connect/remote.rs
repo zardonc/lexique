@@ -12,11 +12,15 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
     )?;
     let mut checkpoints = Vec::new();
     let discovered = crate::sync_remote::list_all(remote, "").await?;
+    let proofs = crate::sync_gc::replacements(remote, &discovered, &metadata.dataset_id).await?;
     let transitions = crate::sync_membership::transitions(remote, &discovered).await?;
     if let Some(member) = wire::select_membership(&metadata.dataset_id, &transitions)? {
         metadata.epoch = member.epoch;
     }
     for object in discovered.iter().filter(|o| o.path.starts_with("commits/")) {
+        if proofs.iter().any(|p| p.path() == object.path) {
+            continue;
+        }
         let manifest =
             match crate::sync_download::read_manifest(remote, &object.path, &metadata, false)
                 .await?
@@ -42,6 +46,9 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
             crate::sync_download::ReadResult::Complete(objects) => objects,
             crate::sync_download::ReadResult::Incomplete(_) => continue,
             crate::sync_download::ReadResult::Invalid(detail) => {
+                if proofs.iter().any(|p| p.latest == manifest) {
+                    continue;
+                }
                 return Err(invalid(&detail).into());
             }
         };

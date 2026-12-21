@@ -12,6 +12,8 @@ export class GraphFixture {
   sub = 'microsoft-personal-A'; invalidCursor = false; failAfterBytes = Infinity; loseResponse = false;
   corruptPath = ''; failPath = ''; missingRanges: string[] | undefined; expireSession = false; statusGone = false; status416 = false;
   signedOut = false; goneStatus = 404;
+  failDeletePath = ''; loseDeleteResponsePath = ''; readonly deleted: string[] = [];
+  afterDelete?: () => Promise<void>;
   private next = 1;
   async attach(target: Page | BrowserContext) {
     await target.route('**/api/auth/providers', (route) => this.reply(route, { providers: [{ provider: 'google_drive', client_id_hint: 'goog…test.com', login_enabled: true },
@@ -27,7 +29,7 @@ export class GraphFixture {
     await route.fulfill({ status, contentType: 'application/json', headers: this.cors(route), body: JSON.stringify(body) });
   }
   private cors(route: Route) { return { 'Access-Control-Allow-Origin': route.request().headers().origin ?? '*',
-    'Access-Control-Allow-Headers': 'Authorization,Content-Type,Content-Range', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS', 'Cache-Control': 'no-store' }; }
+    'Access-Control-Allow-Headers': 'Authorization,Content-Type,Content-Range', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS', 'Cache-Control': 'no-store' }; }
   private request(route: Route) {
     const request = route.request(), headers = request.headers();
     this.requests.push({ url: request.url(), method: request.method(), authorization: headers.authorization, range: headers['content-range'] });
@@ -50,9 +52,19 @@ export class GraphFixture {
     if (action === 'delta') { await this.delta(route, id, url); return; }
     if (action === 'children') { await this.children(route, id, url); return; }
     if (path.endsWith('/createUploadSession')) { await this.createUpload(route, path); return; }
-    const row = this.files.get(id); if (!row || row.deleted) { await this.reply(route, { error: 'notFound' }, 404); return; }
+    const row = this.existing(id); if (!row) { await this.reply(route, { error: 'notFound' }, 404); return; }
+    if (method === 'DELETE') { await this.remove(route, row); return; }
     await this.reply(route, this.info(row));
   }
+  private async remove(route: Route, row: GraphFile) {
+    const path = this.path(row);
+    if (this.failDeletePath && path.startsWith(this.failDeletePath)) { await this.reply(route, { error: 'unavailable' }, 503); return; }
+    row.deleted = true; this.events.push(row); this.deleted.push(path);
+    const callback = this.afterDelete; this.afterDelete = undefined; await callback?.();
+    if (this.loseDeleteResponsePath && path.startsWith(this.loseDeleteResponsePath)) { this.loseDeleteResponsePath = ''; await route.abort('failed'); return; }
+    await route.fulfill({ status: 204, headers: this.cors(route) });
+  }
+  private existing(id: string) { const row = this.files.get(id); return row && !row.deleted ? row : undefined; }
   private async children(route: Route, parent: string, url: URL) {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as { name: string; '@microsoft.graph.conflictBehavior': string };

@@ -17,7 +17,7 @@ export class LearningCore {
     try { output = invokeJson(this.instance, entry, input); }
     catch (cause) {
       if (entry === 12 && cause instanceof Error && cause.message === 'Input exceeds entry byte limit') throw new Error('This note is too large to synchronize. Reduce its text or examples.');
-      throw cause;
+      throw new Error(`Learning core entry ${entry} failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
     }
     const result = output as { readonly Ok?: T; readonly Err?: string };
     if ('Err' in result) throw new Error(result.Err);

@@ -35,7 +35,9 @@ pub fn sync_membership(
 }
 pub fn sync_replica_roster(db: &Connection) -> Result<Vec<wire::ReplicaSummary>, StorageError> {
     let state = sync::sync_state(db)?;
-    let mut known = vec![state.replica_id];
+    let mut known = read::<Vec<String>>(db, &format!("sync-known-replicas:{}", state.dataset_id))?
+        .unwrap_or_default();
+    known.push(state.replica_id);
     let creator: String = db.query_row(
         "SELECT created_by_replica FROM sync_state WHERE id=1",
         [],
@@ -118,6 +120,20 @@ pub(crate) async fn prepare<R: wire::RemoteSyncStore>(
         }
         acks.push(ack);
     }
+    let mut known: std::collections::BTreeSet<_> = sync_replica_roster(db)?
+        .into_iter()
+        .map(|r| r.replica_id)
+        .collect();
+    known.extend(
+        acks.iter()
+            .filter(|a| a.epoch == metadata.epoch)
+            .map(|a| a.replica_id.clone()),
+    );
+    save(
+        db,
+        &format!("sync-known-replicas:{}", metadata.dataset_id),
+        &known,
+    )?;
     save(db, ACKS, &acks)?;
     if let Some(node) = selected {
         let state = sync::sync_state(db)?;

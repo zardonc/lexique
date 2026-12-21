@@ -749,6 +749,46 @@ impl RemoteSyncStore for OneDriveStore {
     ) -> Result<wire::PutOutcome, DriveError> {
         self.put_resumable(path, bytes, None, |_| Ok(())).await
     }
+    fn supports_delete(&self) -> bool {
+        true
+    }
+    async fn delete(
+        &self,
+        object: &wire::ManagedDelete,
+    ) -> Result<wire::DeleteOutcome, DriveError> {
+        let metadata: wire::DatasetMetadata = wire::decode_json(
+            self.get("dataset.json", wire::MAX_LINE_BYTES + 1)
+                .await?
+                .as_slice(),
+        )
+        .map_err(|_| DriveError::Conflict)?;
+        if metadata.dataset_id != object.dataset_id() {
+            return Err(DriveError::Conflict);
+        }
+        let item = match self.item(&self.item_path(object.path())?).await {
+            Ok(item) => item,
+            Err(DriveError::NotFound) => return Ok(wire::DeleteOutcome::AlreadyAbsent),
+            Err(error) => return Err(error),
+        };
+        if item.file.is_none() {
+            return Err(DriveError::Conflict);
+        }
+        object
+            .verify(&self.get(object.path(), object.bytes()).await?)
+            .map_err(|_| DriveError::Conflict)?;
+        let response = self
+            .request(
+                Method::DELETE,
+                self.endpoint(&format!("me/drive/items/{}", item.id))?,
+                None,
+            )
+            .await?;
+        match response.status().as_u16() {
+            200..=299 => Ok(wire::DeleteOutcome::Deleted),
+            404 => Ok(wire::DeleteOutcome::AlreadyAbsent),
+            status => Err(DriveError::Http(status)),
+        }
+    }
 }
 
 fn valid_id(id: &str) -> bool {

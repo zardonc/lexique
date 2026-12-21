@@ -161,6 +161,7 @@ pub fn save_grammar_card(
     tx.execute("UPDATE vocabulary SET revision = revision + 1, updated_at = MAX(updated_at + 1, ?1) WHERE id = ?2", params![now, request.id])?;
     tx.execute("INSERT INTO save_operations(operation, request, record_id, outcome) VALUES (?1, ?2, ?3, 'updated')", params![request.operation, payload, request.id])?;
     let record = get_grammar(&tx, request.id)?;
+    crate::sync::record_upsert(&tx, request.id)?;
     if current.card.is_none() {
         crate::sync::card_ensure(&tx, card_id)?;
     }

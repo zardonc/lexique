@@ -615,7 +615,17 @@ fn rating_and_undo_operation_names_keep_their_existing_independent_namespaces() 
     )
     .unwrap();
     undo_rating(&mut db, "same-id", "same-id").unwrap();
-    assert_eq!(sync_outbox(&db).unwrap().len(), 5);
+    let pending = sync_outbox(&db).unwrap();
+    assert_eq!(pending.len(), 6);
+    assert!(matches!(
+        pending[4].operation,
+        lexique_sync::Operation::CardRate(_)
+    ));
+    assert!(matches!(
+        pending[5].operation,
+        lexique_sync::Operation::CardUndo(_)
+    ));
+    assert_ne!(pending[4].op_id, pending[5].op_id);
 }
 
 fn verified_checkpoint(

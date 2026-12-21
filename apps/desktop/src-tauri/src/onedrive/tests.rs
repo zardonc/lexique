@@ -38,6 +38,9 @@ pub(crate) struct GraphFaults {
     pub fail_large: bool,
     pub corrupt_large: bool,
     pub chunks: Vec<(usize, usize, usize)>,
+    pub delete_status: Option<u16>,
+    pub deleted: Vec<String>,
+    pub lose_delete_response: bool,
 }
 pub(crate) struct GraphFixture {
     url: String,
@@ -187,7 +190,27 @@ impl GraphFixture {
                         body = b"{}".to_vec();
                     }
                 } else if let Some(rest) = path.strip_prefix("/v1.0/me/drive/items/") {
-                    if let Some(root) = rest.strip_suffix("/delta") {
+                    if method == "DELETE" {
+                        let key = files
+                            .keys()
+                            .find(|key| format!("file-{}", wire_id(key)) == rest)
+                            .cloned();
+                        let mut faults = fault_state.lock().unwrap();
+                        if let Some(code) = faults.delete_status {
+                            status = code;
+                        } else if let Some(key) = key {
+                            files.remove(&key);
+                            faults.deleted.push(key);
+                            if std::mem::take(&mut faults.lose_delete_response) {
+                                drop(faults);
+                                drop(socket);
+                                continue;
+                            }
+                            status = 204;
+                        } else {
+                            status = 404;
+                        }
+                    } else if let Some(root) = rest.strip_suffix("/delta") {
                         let prefix = folders.get(root).unwrap();
                         let mut entries = Vec::new();
                         for (id, directory) in &folders {
@@ -326,6 +349,86 @@ impl GraphFixture {
 }
 fn wire_id(path: &str) -> String {
     lexique_sync::sha256(path.as_bytes())[..16].to_owned()
+}
+
+#[tokio::test]
+async fn controlled_gc_delete_preserves_failed_work_and_retries_lost_response_and_404() {
+    let fixture = GraphFixture::start().await;
+    let remote = fixture.remote();
+    let proof = crate::google_drive::tests::gc_fixture();
+    let object = proof
+        .deletions()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.path().starts_with("commits/"))
+        .unwrap();
+    let metadata = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../crates/sync/tests/fixtures/dataset.json"
+    ));
+    let content = lexique_sync::encode_json(&proof.obsolete_commits[0]).unwrap();
+    for fault in ["dataset", "content"] {
+        let fixture = GraphFixture::start().await;
+        let remote = fixture.remote();
+        let wrong_metadata = String::from_utf8(metadata.to_vec())
+            .unwrap()
+            .replace(&proof.dataset_id, &"9".repeat(32));
+        let wrong_content = String::from_utf8(content.clone())
+            .unwrap()
+            .replace("2026-12-01", "2026-12-02");
+        remote
+            .put_immutable(
+                "dataset.json",
+                if fault == "dataset" {
+                    wrong_metadata.as_bytes()
+                } else {
+                    metadata
+                },
+            )
+            .await
+            .unwrap();
+        remote
+            .put_immutable(
+                object.path(),
+                if fault == "content" {
+                    wrong_content.as_bytes()
+                } else {
+                    &content
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            remote.delete(&object).await,
+            Err(DriveError::Conflict),
+            "{fault}"
+        );
+        assert!(fixture.faults.lock().unwrap().deleted.is_empty());
+        assert!(remote.get(object.path(), content.len()).await.is_ok());
+    }
+    remote
+        .put_immutable("dataset.json", metadata)
+        .await
+        .unwrap();
+    remote.put_immutable(object.path(), &content).await.unwrap();
+    fixture.faults.lock().unwrap().delete_status = Some(403);
+    assert_eq!(remote.delete(&object).await, Err(DriveError::Http(403)));
+    assert_eq!(
+        remote.get(object.path(), content.len()).await.unwrap(),
+        content
+    );
+    {
+        let mut faults = fixture.faults.lock().unwrap();
+        faults.delete_status = None;
+        faults.lose_delete_response = true;
+    }
+    let _lost = remote.delete(&object).await;
+    assert_eq!(
+        remote.delete(&object).await.unwrap(),
+        lexique_sync::DeleteOutcome::AlreadyAbsent
+    );
+    assert_eq!(fixture.faults.lock().unwrap().deleted, vec![object.path()]);
+    assert!(fixture.violations.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

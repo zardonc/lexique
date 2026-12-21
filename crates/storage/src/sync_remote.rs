@@ -562,6 +562,9 @@ pub async fn synchronize_with_upload<R: RemoteSyncStore>(
                     report.applied > 0 || report.published > 0,
                 )
                 .await?;
+                if remote.supports_delete() {
+                    crate::collect_sync_history(db, remote).await?;
+                }
             }
             Ok(report)
         }
@@ -645,6 +648,8 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             .map_err(SyncError::Remote)?
             .as_slice(),
     )?;
+    let proofs = crate::sync_gc::replacements(remote, &all, &metadata.dataset_id).await?;
+    crate::sync_gc::require_retained_proof(db, &proofs)?;
     if let Some(blocked) = crate::sync_membership::prepare(db, remote, &all, &mut metadata).await? {
         return Ok(blocked);
     }
@@ -656,6 +661,9 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     let mut manifests = Vec::new();
     let mut waiting = None;
     for object in all.iter().filter(|o| o.path.starts_with("commits/")) {
+        if proofs.iter().any(|p| p.path() == object.path) {
+            continue;
+        }
         let verified = known
             .iter()
             .any(|(id, _)| object.path == format!("commits/{id}.json"));
@@ -671,7 +679,9 @@ async fn synchronize_inner<R: RemoteSyncStore>(
                     )
                     .into());
                 }
-                manifests.push(manifest);
+                if !proofs.iter().any(|p| p.supersedes(&manifest)) {
+                    manifests.push(manifest);
+                }
             }
             crate::sync_download::ReadResult::Incomplete(detail) => waiting = Some(detail),
             crate::sync_download::ReadResult::Invalid(detail) => {
@@ -684,7 +694,7 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     }
     for (id, json) in &known {
         let old: CommitManifest = wire::decode_current_json(json.as_bytes())?;
-        if !manifests.iter().any(|m| m == &old) {
+        if !manifests.iter().any(|m| m == &old) && !proofs.iter().any(|p| p.supersedes(&old)) {
             return quarantine(db, format!("Remote commit {id} changed or was deleted"))
                 .map_err(Into::into);
         }
@@ -696,10 +706,16 @@ async fn synchronize_inner<R: RemoteSyncStore>(
         let objects = match crate::sync_download::read_objects(remote, &m, &all, verified).await? {
             crate::sync_download::ReadResult::Complete(objects) => objects,
             crate::sync_download::ReadResult::Incomplete(detail) => {
+                if proofs.iter().any(|p| p.latest == m) {
+                    continue;
+                }
                 waiting = Some(detail);
                 continue;
             }
             crate::sync_download::ReadResult::Invalid(detail) => {
+                if proofs.iter().any(|p| p.latest == m) {
+                    continue;
+                }
                 return quarantine(db, detail).map_err(Into::into);
             }
         };
@@ -722,6 +738,24 @@ async fn synchronize_inner<R: RemoteSyncStore>(
             let batch = wire::verify_oplog_batch(&m, &refs, &base)?;
             complete.push((m, batch, start_seq));
         }
+    }
+    if let Some(proof) = wire::select_replacement(&metadata.dataset_id, &proofs)?
+        && proof.epoch == metadata.epoch
+    {
+        let manifests = checkpoints
+            .iter()
+            .map(|c| c.manifest().clone())
+            .chain(complete.iter().map(|(m, _, _)| m.clone()))
+            .collect::<Vec<_>>();
+        wire::verify_gc_recovery(
+            proof,
+            &manifests,
+            &checkpoints
+                .iter()
+                .map(|c| c.manifest().commit_id.clone())
+                .collect(),
+        )?;
+        crate::sync_gc::remember_proof(db, proof)?;
     }
     if known.is_empty()
         && checkpoints.is_empty()
@@ -781,7 +815,11 @@ async fn synchronize_inner<R: RemoteSyncStore>(
                         || *seq > frontier.get(replica).copied().unwrap_or_default()
                 })
         {
-            crate::reconcile_sync_checkpoint(db, crate::stage_sync_checkpoint(selected)?)?;
+            if crate::sync_local_is_empty(db)? {
+                crate::activate_sync_checkpoint(db, crate::stage_sync_checkpoint(selected)?)?;
+            } else {
+                crate::reconcile_sync_checkpoint(db, crate::stage_sync_checkpoint(selected)?)?;
+            }
         }
     }
     let mut applied = 0;

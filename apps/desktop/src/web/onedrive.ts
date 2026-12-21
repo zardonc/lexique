@@ -1,8 +1,10 @@
 import { authorizedFetch, authorizationGeneration, ReloginRequired } from './cloud-auth';
-import { DriveError } from './google-drive';
+import { DriveError, paths } from './google-drive';
 import type { WebContext } from './state';
 import type { Binding, Directory, DriveFile } from './sync-types';
 import type { FileQuery, RemoteDrive } from './remote-drive';
+import { deletion, verifyDeletion } from './remote-drive';
+import type { GcReplacement } from './sync-gc';
 import { uploadObject } from './onedrive-upload';
 
 export const GRAPH = 'https://graph.microsoft.com/v1.0/';
@@ -38,6 +40,17 @@ function retryDelay(response: Response, attempt: number) {
 export class OneDrive implements RemoteDrive {
   private readonly generation = authorizationGeneration();
   constructor(private readonly context: WebContext, readonly sub: string) {}
+  async delete(binding: Binding, replacement: GcReplacement, path: string) {
+    const object = deletion(this.context, { binding, replacement, path });
+    if (!(await this.children(await this.appRoot())).some((r) => r.id === binding.remote_root_id && r.mimeType === FOLDER)) throw new Error('Selected dataset is outside the OneDrive application folder');
+    const files = paths(await this.directory(binding.remote_root_id), binding.remote_root_id), datasetFile = files.get('dataset.json');
+    if (!datasetFile || this.context.core.bytes<{ dataset_id: string }>(15, await this.bytes(datasetFile.id)).dataset_id !== object.dataset_id) throw new Error('Managed deletion belongs to another dataset');
+    const file = files.get(path); if (!file) return;
+    try { await verifyDeletion(this.context, object, await this.bytes(file.id)); }
+    catch (cause) { if (cause instanceof DriveError && cause.status === 404) return; throw cause; }
+    const response = await this.request(`me/drive/items/${encodeURIComponent(itemId(file.id))}`, { method: 'DELETE' });
+    if (!response.ok && response.status !== 404) throw new DriveError(response.status, `Managed OneDrive deletion failed (${response.status})`);
+  }
   async request(path: string, init: RequestInit = {}): Promise<Response> {
     if (this.generation !== authorizationGeneration()) throw new ReloginRequired('OneDrive authorization was cleared.');
     const url = path.startsWith('https:') ? graphLink(path) : `${GRAPH}${path}`;

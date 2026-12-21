@@ -12,6 +12,8 @@ export class GoogleFixture {
   revokedPath = ''; failCheckpoint = false;
   repeatPages = false;
   revokedUploadPath = '';
+  failDeletePath = ''; loseDeleteResponsePath = ''; readonly deleted: string[] = [];
+  afterDelete?: () => Promise<void>;
   private next = 1;
   async attach(target: Page | BrowserContext) {
     await target.route('**/api/auth/google_drive/session', (route) => route.fulfill({ status: this.tokenFailure ? 401 : 200,
@@ -26,7 +28,7 @@ export class GoogleFixture {
   }
   private async reply(route: Route, value: unknown, status = 200) {
     await route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': new URL(route.request().headers().origin ?? 'http://127.0.0.1').origin,
-      'Access-Control-Allow-Headers': 'Authorization,Content-Type', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
+      'Access-Control-Allow-Headers': 'Authorization,Content-Type', 'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS', 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
   }
   private async handle(route: Route) {
     const request = route.request(), url = new URL(request.url()), method = request.method();
@@ -45,10 +47,19 @@ export class GoogleFixture {
   private async object(route: Route, url: URL) {
     const request = route.request(), id = url.pathname.split('/').at(-1)!, file = this.files.get(id);
     if (!file || file.trashed) { await this.reply(route, { error: 'notFound' }, 404); return; }
+    if (request.method() === 'DELETE') { await this.remove(route, file); return; }
     if (url.searchParams.get('alt') === 'media') { await route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': request.headers().origin ?? '*' },
       status: this.revokedPath && this.path(file).startsWith(this.revokedPath) ? 401 : 200,
       body: this.path(file) === this.corruptPath ? `${file.bytes}bad` : file.bytes ?? '' }); return; }
     await this.reply(route, this.info(file));
+  }
+  private async remove(route: Route, file: RemoteFile) {
+    const path = this.path(file);
+    if (this.failDeletePath && path.startsWith(this.failDeletePath)) { await this.reply(route, { error: 'unavailable' }, 503); return; }
+    file.trashed = true; this.events.push(file); this.deleted.push(path);
+    const callback = this.afterDelete; this.afterDelete = undefined; await callback?.();
+    if (this.loseDeleteResponsePath && path.startsWith(this.loseDeleteResponsePath)) { this.loseDeleteResponsePath = ''; await route.abort('failed'); return; }
+    await route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': route.request().headers().origin ?? '*' } });
   }
   private info(file: RemoteFile) { return { id: file.id, name: file.name, mimeType: file.mimeType, parents: file.parents, trashed: file.trashed ?? false, modifiedTime: '2026-12-20T10:00:00Z' }; }
   path(file: RemoteFile): string {

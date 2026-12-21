@@ -66,6 +66,15 @@ pub(super) fn retain_anomaly(database: &Path, path: &str, reason: &str) -> Resul
 
 impl wire::RemoteSyncStore for DurableDrive {
     type Error = DurableError;
+    fn supports_delete(&self) -> bool {
+        true
+    }
+    async fn delete(
+        &self,
+        object: &wire::ManagedDelete,
+    ) -> Result<wire::DeleteOutcome, Self::Error> {
+        self.store.delete(object).await.map_err(Into::into)
+    }
     async fn list(
         &self,
         prefix: &str,
