@@ -83,9 +83,9 @@ export async function runRustTests(executables, spawnProcess = spawn, timeoutMs 
     // V03 measures SQLite contention without competing test executable workloads.
     const preflight = [...executables].filter((executable) => /^preflight_24-/.test(basename(executable)));
     const queued = [...executables].filter((executable) => !preflight.includes(executable));
-    // Start the long review suites early so they cannot leave a late execution tail.
-    const isLongReview = (executable) => /^(review|review_scope)-/.test(basename(executable));
-    const queue = [...queued.filter(isLongReview), ...queued.filter((executable) => !isLongReview(executable))];
+    // Start the long review and sync suites early to avoid a late execution tail.
+    const isLongSuite = (executable) => /^(review|review_scope|sync_engine|sync_remote|sync_gc)-/.test(basename(executable));
+    const queue = [...queued.filter(isLongSuite), ...queued.filter((executable) => !isLongSuite(executable))];
     for (const executable of preflight) {
       if (failed) break;
       await execute(executable, []);

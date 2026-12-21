@@ -1,6 +1,5 @@
 use super::{credentials::*, state::*, *};
-use crate::translation_store::CredentialStore;
-use rusqlite::Connection;
+use crate::{fixture_database, translation_store::CredentialStore};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -104,8 +103,7 @@ async fn legacy_google_tokens_continue_without_authorization_and_move_to_the_pro
 #[test]
 fn saved_json_requires_a_valid_secret_but_legacy_id_remains_readable() {
     let credentials = Credentials::default();
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     for secret in ["", "has space", "\n", &"s".repeat(4097)] {
         credentials
             .write(
@@ -164,8 +162,7 @@ fn failed_client_save_preserves_previous_client_and_tokens() {
 
 #[test]
 fn saved_client_clears_stale_authorization_feedback_and_discovery() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     let mut view = read_view(&db, false).unwrap();
     view.state = SyncState::ConfigurationNeeded;
     view.error = Some("Previous configuration failure".into());
@@ -191,8 +188,7 @@ async fn provider_switch_rejects_active_connections_and_cleanup_before_dispatch(
         (false, true, "sync_provider_cleanup_pending"),
         (false, false, "sync_provider_unavailable"),
     ] {
-        let db = Connection::open_in_memory().unwrap();
-        storage::initialize(&db).unwrap();
+        let db = fixture_database::open();
         let mut view = read_view(&db, false).unwrap();
         view.folder_id = connected.then(|| "google-root".into());
         view.cleanup_pending = cleanup;
@@ -221,8 +217,7 @@ async fn provider_switch_rejects_active_connections_and_cleanup_before_dispatch(
 
 #[tokio::test]
 async fn client_change_interrupts_authorization_before_dispatch() {
-    let db = Connection::open_in_memory().unwrap();
-    storage::initialize(&db).unwrap();
+    let db = fixture_database::open();
     let view = read_view(&db, false).unwrap();
     let (commands, mut receiver) = mpsc::channel::<Envelope>(1);
     let (interrupt, mut cancellation) = watch::channel(0);

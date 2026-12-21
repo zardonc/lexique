@@ -29,6 +29,12 @@ use interface::interface_preferences;
 mod backup;
 mod backup_operations;
 mod backup_preview;
+#[cfg(test)]
+#[path = "../../../../crates/storage/tests/fixtures/file_database.rs"]
+mod file_database;
+#[cfg(test)]
+#[path = "../../../../crates/storage/tests/fixtures/database.rs"]
+mod fixture_database;
 mod maintenance;
 mod ocr;
 mod ocr_capture;

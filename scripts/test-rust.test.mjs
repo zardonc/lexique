@@ -14,6 +14,17 @@ test('backend execution prioritizes long review suites after exclusive V03', asy
   assert.deepEqual(calls.slice(0, 4), ['preflight_24-abcd.exe', 'review_scope-abcd.exe', 'review-abcd.exe', 'first']);
 });
 
+test('backend execution starts long sync suites before shorter queued artifacts', async () => {
+  const calls = [];
+  const executables = ['first', 'second', 'sync_engine-abcd.exe', 'sync_remote-abcd.exe', 'sync_gc-abcd.exe', 'preflight_24-abcd.exe'];
+  const launch = (command, args, options) => {
+    calls.push(command);
+    return spawn(process.execPath, ['-e', ''], options);
+  };
+  assert.equal(await runRustTests(executables, launch), 0);
+  assert.deepEqual(calls.slice(0, 4), ['preflight_24-abcd.exe', 'sync_engine-abcd.exe', 'sync_remote-abcd.exe', 'sync_gc-abcd.exe']);
+});
+
 test('backend execution runs V03 exclusively, each artifact once, three at a time, then doctests', async () => {
   const events = [];
   const calls = [];

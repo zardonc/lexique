@@ -11,10 +11,7 @@ use crate::{
 };
 use lexique_sync as wire;
 
-#[path = "../../../../../crates/storage/tests/fixtures/file_database.rs"]
-mod file_database;
-#[path = "../../../../../crates/storage/tests/fixtures/database.rs"]
-mod fixture_database;
+use crate::{file_database, fixture_database};
 use rusqlite::Connection;
 use std::{
     collections::BTreeSet,
@@ -499,8 +496,7 @@ async fn onedrive_large_checkpoint_preserves_google_disconnect_history_and_two_n
     std::fs::create_dir_all(root.join("b")).unwrap();
     let path_a = root.join("a/learning.sqlite3");
     let path_b = root.join("b/learning.sqlite3");
-    let mut a = Connection::open(&path_a).unwrap();
-    storage::initialize(&a).unwrap();
+    let mut a = file_database::open(&path_a);
     let category = storage::create_category(&a, "Google history").unwrap();
     let note = storage::save_grammar(
         &a,
@@ -657,8 +653,7 @@ async fn onedrive_large_checkpoint_preserves_google_disconnect_history_and_two_n
     native_cycle(&mut a, &remote_a, true, &mut cancellation)
         .await
         .unwrap();
-    let mut b = Connection::open(&path_b).unwrap();
-    storage::initialize(&b).unwrap();
+    let mut b = file_database::open(&path_b);
     b.execute(
         "UPDATE sync_state SET provider='onedrive',remote_root_id=?1 WHERE id=1",
         [&dataset.folder_id],
@@ -751,8 +746,7 @@ async fn onedrive_delta_pages_survive_reopening_and_apply_renames_and_business_d
         "lexique-onedrive-delta-{}.sqlite",
         credentials::random_id().unwrap()
     ));
-    let db = Connection::open(&database).unwrap();
-    storage::initialize(&db).unwrap();
+    let db = file_database::open(&database);
     drop(db);
     let service = crate::google_drive::tests::mock(vec![
         (200, "", r#"{"value":[{"id":"a","name":"a.json","size":3,"file":{},"parentReference":{"id":"root"}}],"@odata.nextLink":"$BASE/v1.0/me/drive/items/root/delta?page=2"}"#.into()),
@@ -802,8 +796,7 @@ async fn onedrive_reopens_durable_upload_and_queries_missing_ranges_before_resum
         std::process::id(),
         credentials::random_id().unwrap()
     ));
-    let db = Connection::open(&database).unwrap();
-    storage::initialize(&db).unwrap();
+    let db = file_database::open(&database);
     drop(db);
     let bytes = "a".repeat(4_194_305);
     let first = crate::google_drive::tests::mock_with_read_delay(vec![
@@ -867,8 +860,7 @@ fn disconnect_pending_survives_a_fresh_status_read() {
         "lexique-cleanup-{}.sqlite",
         credentials::random_id().unwrap()
     ));
-    let db = Connection::open(&path).unwrap();
-    storage::initialize(&db).unwrap();
+    let db = file_database::open(&path);
     db.execute(
         "UPDATE sync_state SET remote_root_id='folder',status='synced' WHERE id=1",
         [],
@@ -1598,8 +1590,7 @@ fn damaged_dpapi_client_keeps_local_learning_and_other_credentials_during_recove
     assert!(!root.exists());
     std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
     let path = root.join("Lexique-data/db/lexique.sqlite3");
-    let db = Connection::open(&path).unwrap();
-    storage::initialize(&db).unwrap();
+    let db = file_database::open(&path);
     db.execute(
         "INSERT INTO app_metadata(key,value) VALUES('local-learning-fixture','preserved')",
         [],
@@ -1792,8 +1783,7 @@ fn copied_databases_before_first_launch_get_distinct_replicas_and_keep_pending_r
     std::fs::create_dir_all(root.join("second")).unwrap();
     let first = root.join("first/learning.sqlite3");
     let second = root.join("second/learning.sqlite3");
-    let db = Connection::open(&first).unwrap();
-    storage::initialize(&db).unwrap();
+    let db = file_database::open(&first);
     storage::save_grammar(
         &db,
         &storage::GrammarSaveRequest {
@@ -2131,8 +2121,7 @@ async fn failed_first_merge_preserves_connect_controls_after_restart() {
     assert!(!root.exists());
     std::fs::create_dir(&root).unwrap();
     let path = root.join("learning.sqlite3");
-    let mut local = Connection::open(&path).unwrap();
-    storage::initialize(&local).unwrap();
+    let mut local = file_database::open(&path);
     save(&local, "Local note");
     local.execute("INSERT INTO app_metadata(key,value) VALUES('sync-account-email','provider@example.test')", []).unwrap();
     remote.fail_upload.store(true, Ordering::SeqCst);
