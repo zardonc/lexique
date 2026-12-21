@@ -119,6 +119,9 @@ fn acknowledgment_requires_a_durably_installed_checkpoint_and_covered_state() {
         panic!("checkpoint header")
     };
     assert_eq!(published[0].covered_frontier, header.covered_frontier);
+    #[cfg(target_os = "macos")]
+    assert_eq!(published[0].platform, wire::ReplicaPlatform::Macos);
+    #[cfg(not(target_os = "macos"))]
     assert_eq!(published[0].platform, wire::ReplicaPlatform::Windows);
 }
 
