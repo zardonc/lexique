@@ -4,6 +4,13 @@ Use one HTTPS origin for the learning app and authentication BFF. This guide cov
 Google Drive on Workers and Docker; implementation and platform acceptance are recorded
 in [#287 evidence](evidence/issue-287/README.md). Run commands from the repository root.
 
+Current integration checks and their exact artifact identities are recorded in
+[#294 evidence](evidence/issue-294/README.md). Local HTTP checks and Workers dry-run
+passed; they do not establish hosted authorization, Docker/Node 24 execution or mobile
+playback. #287 and #294 remain open for the actual service and platform observations.
+For target switching, offline replica retirement, paused cleanup and corrupt-checkpoint
+recovery, follow the [retirement and recovery guide](cloud-retirement-and-recovery.md).
+
 ## Google project and consent
 
 1. Select one Google Cloud project and enable the Google Drive API. Configure Google
