@@ -1,5 +1,13 @@
 # OneDrive desktop and Web deployment
 
+The [#294 integration evidence](evidence/issue-294/README.md) separates local browser/
+SQLite checks from real Microsoft authorization and physical device acceptance. Both
+protected rejoin choices and corrupt-checkpoint recovery have local fixtures using
+simulated Graph HTTP. Use the [retirement and recovery guide](cloud-retirement-and-recovery.md)
+for expected results, paused deletion, independent backup and failure recovery. Real
+application-folder convergence, provider deletion/recovery, hosted HTTPS and mobile
+observations remain required; #294 stays open.
+
 The Web client and desktop client use the same Microsoft Entra **Application (client) ID** to reach the same application folder. The desktop uses a public PKCE flow; the BFF uses a confidential PKCE flow. All browser learning files travel directly to Microsoft Graph. The BFF handles authorization and sealed refresh sessions only.
 
 ## Register both platforms in one application

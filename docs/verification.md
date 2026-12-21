@@ -1,5 +1,45 @@
 # 骨架验证记录
 
+## 最终集成本机验证与实际验收缺口（#294）
+
+Windows x64 的串行 native/backend cohort 针对 `bdbc148ce773fdd65387c59c0d726ac6e3df39da`
+（tree `78c7384209acf8ba1cbb27502487d39c49f76fce`）执行。使用 pinned Cargo 1.99.1、
+已初始化 MSVC、uv 管理的 Python 和独立缓存；先预编译再执行，保留原硬 60 秒 runner、
+V03 工作负载／预算及每次尝试断言。完整 Rust 479 项与九组 desktop release 测试通过，
+每组实际执行前后留存路径、时间与哈希及 compiler/run logs。#293 的旧日志后曾重编译
+六个共享／storage binary；旧 101+39 项结果不作为本轮最终 artifact pass。
+
+frontend lint／typecheck／build、必需四 crate 严格 all-target Clippy、locked workspace
+编译、格式、BFF 64 项 HTTP、排程／学习／备份 conformance 和实际 WASM ABI 通过。
+额外 workspace Clippy 的既有警告失败单列。desktop 完整 E2E 为 948 通过／11 失败，
+资源准备结束后的同源码 OCR／MDX 定向 27 项通过；不将局部重跑称作完整套件通过。
+Web schema-change 定向用例在显示 Reload 警告后等待不存在的 Save 控件而失败，
+父任务已确认 version-change 进入 block 后卸载 dirty editor 的草稿保留回归。
+完整 Web 为 122 通过／2 失败／5 个 production-only 忽略；另一个 foreground 节流
+失败在恢复精确 WASM 后仍可复现。原日志／trace 保留，修复与受影响验证由父任务处理。
+
+Google／OneDrive × Merge／Replace 的新增 A/B/C 场景使用实际 IndexedDB／共享 WASM，
+验证离线修改、退役晚归隔离、完整备份、新身份当前 epoch 重配、全体活动副本 durable ack、
+清理、最新检查点损坏后 previous+retained chain 精确恢复。比较完整协议记录／frontier，
+再通过当前 native SQLite staging／recoverable switch 导出 desktop ZIP，回到 Web 完整
+比较学习与评分／撤销／额度记录。HTTP/provider 为模拟，不操作真实账号或个人云数据。
+最终精确 artifact 的 12 项组为 11 通过／1 失败：三项重配与八项既有 GC 通过，
+Google/Merge 在 `deuxième` 新建时出现空输入／禁用按钮并超时。早期四场景通过单独保留，
+未通过自动重跑或改断言掩盖最终失败；原因仍待父任务独立处理。
+
+原生程序与 Windows x64 Lite 包构建通过（188 个文件核验），未运行 GUI 验收。
+Workers dry-run 通过；Docker、Node 24、托管 HTTPS 与实际账号／移动设备观察缺失。
+原始 WASM 4,914,326 字节、默认 gzip 1,030,794 字节，350 KiB 设计目标仍未达到。
+生产 bundle 与浏览器实际 byte identity、运行边界及所有失败／忽略项见
+[#294 最终证据](evidence/issue-294/README.md)。最终 emitted production 的精确 byte identity、
+评分／撤销、OneDrive CSP、离线 PWA／SW 更新保护与受控语音共 6 项通过。
+受控 speech start/error 不证明真实声音或
+移动播放。实际网盘删除恢复、Windows GUI 会合、物理 Safari/PWA／音频和托管授权门槛
+尚未完成，#287／#294 保持 OPEN，无关闭引用或发行／全平台通过声明。
+
+操作预期、失败恢复与独立备份要求见[退役与恢复指南](cloud-retirement-and-recovery.md)、
+[Google 自部署](google-web-self-deployment.md)与[OneDrive 配置](onedrive-web-deployment.md)。
+
 ## 双检查点恢复与受控滚动清理（#293）
 
 Windows x64 使用实际 SQLite、native runtime 测试程序、Edge IndexedDB 和共享 WASM。
