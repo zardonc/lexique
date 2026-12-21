@@ -19,6 +19,9 @@ rusqlite = { version = "0.38", features = ["bundled"] }
 lexique-core = { path = "crates/core" }
 lexique-storage = { path = "crates/storage" }
 
-# Resource checksums stay within the precompiled backend execution budget.
+# Keep backend query and sync workloads within the precompiled execution budget.
+[profile.test]
+opt-level = 1
+
 [profile.test.package.sha2]
 opt-level = 3
