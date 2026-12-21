@@ -25,12 +25,16 @@ export async function downloadBackup(host: WebRuntimeAdapter) {
 export interface Replacement {
   readonly counts: Awaited<ReturnType<WebRuntimeAdapter['replacementCounts']>>;
   readonly run: (revision: number) => Promise<void>;
+  readonly title?: string;
+  readonly action?: string;
+  readonly acknowledge?: string;
 }
 /** Shared replacement flow for restore, account switching and replica re-pairing. */
 export function OverwriteFlow({ host, replacement, locale, close }: { readonly host: WebRuntimeAdapter; readonly replacement: Replacement;
   readonly locale: keyof typeof backupText; readonly close: () => void }) {
   const [acknowledged, setAcknowledged] = useState(false), [downloaded, setDownloaded] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const text = backupText[locale], counts = replacement.counts;
+  const original = backupText[locale], text = { ...original, replace: replacement.title ?? original.replace, overwrite: replacement.action ?? original.overwrite,
+    acknowledge: replacement.acknowledge ?? original.acknowledge }, counts = replacement.counts;
   async function download() {
     setBusy(true); setError('');
     try { const current = await host.replacementCounts(); if (current.revision !== counts.revision) throw new Error('Library changed. Cancel and prepare again.');

@@ -2,7 +2,7 @@ import { readStores, STORES, StalePreparation } from './database';
 import type { Write } from './database';
 import { readState, randomId } from './state';
 import type { State, WebContext } from './state';
-import type { Binding, Directory, OperationRecord, WireRecord, Conflict, HistoryRecord } from './sync-types';
+import type { Binding, Directory, OperationRecord, WireRecord, Conflict, HistoryRecord, Manifest } from './sync-types';
 import { metadata, frontier } from './sync-batches';
 import type { Remote } from './sync-remote';
 import { selectCheckpoint } from './sync-remote';
@@ -13,14 +13,16 @@ import type { LearningRow, WireCard } from './sync-snapshot';
 import { Exchange } from './sync-apply';
 import { canonicalJson } from './vocabulary';
 
-export async function applyRemote(context: WebContext, remote: Remote, options: { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number }) {
+interface ApplyOptions { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number; readonly rejoin?: boolean;
+  readonly beforeInstall?: (prepared: { readonly snapshot: LearningSnapshot; readonly state: State; readonly covered: Record<string, string>; readonly heads: readonly string[] }) => Promise<Manifest> }
+export async function applyRemote(context: WebContext, remote: Remote, options: ApplyOptions) {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { return await prepare(context, remote, options); }
     catch (cause) { if (!(cause instanceof StalePreparation) || options.revision !== undefined || attempt === 3) throw cause; }
   }
   throw new Error('Learning data changed during synchronization');
 }
-async function prepare(context: WebContext, remote: Remote, options: { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number }) {
+async function prepare(context: WebContext, remote: Remote, options: ApplyOptions) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), prior = await exportSnapshot(context, captured), binding = options.binding;
   const epochChanged = state.sync.epoch !== binding.epoch;
   if (options.revision !== undefined && options.revision !== state.local.revision) throw new StalePreparation('Library changed. Prepare the replacement again.');
@@ -30,22 +32,32 @@ async function prepare(context: WebContext, remote: Remote, options: { readonly 
   const { exchange, covered } = buildExchange(context, { prior, state, binding, checkpoint, old, pending, remote, first: options.first, captured });
   const incoming = applyCommits(exchange, remote, covered);
   exchange.rows = exchange.rows.map((row) => exchange.reference(row));
-  if (options.first === 'replace_local' && incoming.waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
+  validateComplete(options, incoming.waiting);
   const snapshot = learningSnapshot(exchange.rows, options.first === 'replace_local' ? empty(prior) : prior, context.core);
-  const sync = projectedSync(state, binding, options.first);
+  const sync = projectedSync(state, binding, options);
   const extra = projectionWrites({ captured, remote, incoming, binding, covered, exchange, epochChanged });
   extra.unshift(...epochReset(epochChanged));
   extra.push(...membershipWrites({ remote, checkpoint, incoming, covered }));
-  if (options.first === 'merge') for (const op of pending) extra.push({ store: 'sync_outbox', value: op });
+  if (options.first === 'merge' && !options.rejoin) for (const op of pending) extra.push({ store: 'sync_outbox', value: op });
+  if (options.rejoin) {
+    context.core.call(8, { captured_at: Math.floor(Date.now() / 1000), snapshot });
+    const manifest = await options.beforeInstall!({ snapshot, state: { ...state, sync }, covered, heads: remoteHeads({ captured, remote, incoming, covered, epochChanged }) });
+    extra.unshift(...(['sync_outbox', 'sync_batches', 'sync_upload_sessions'] as const).map((store) => ({ store, clear: true })));
+    extra.push({ store: 'sync_applied_ops', clear: true }, { store: 'metadata', remove: 'sync_reconfiguration' }, { store: 'metadata', value: { key: 'sync_status', value: { state: 'synced', error: null } } },
+      { store: 'metadata', value: { key: 'sync_heads', value: [manifest.commit_id] } }, { store: 'metadata', value: { key: 'sync_durable_checkpoint', value: manifest } });
+  }
   await installSyncedSnapshot(context, snapshot, { revision: state.local.revision, sync, extra, replace: options.first === 'replace_local' });
   return { applied: incoming.applied, waiting: incoming.waiting, conflicts: exchange.rows.filter((row) => row.record_type === 'conflict').length };
 }
 function validateEpochCheckpoint(changed: boolean, checkpoint: ReturnType<typeof selectCheckpoint>, remote: Remote) {
   if (changed && (!checkpoint || remote.anomalies.length)) throw new Error('Membership checkpoint is incomplete. Local learning was retained.');
 }
-function projectedSync(state: State, binding: Binding, first: 'merge' | 'replace_local' | undefined) {
+function validateComplete(options: ApplyOptions, waiting: boolean) {
+  if ((options.first === 'replace_local' || options.rejoin) && waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
+}
+function projectedSync(state: State, binding: Binding, { first, rejoin }: ApplyOptions) {
   const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch };
-  if (first === 'replace_local') return { ...sync, replica_id: randomId(), next_seq: '1' };
+  if (first === 'replace_local' || rejoin) return { ...sync, replica_id: randomId(), next_seq: '1' };
   return state.sync.epoch !== binding.epoch ? { ...sync, next_seq: '1' } : sync;
 }
 function membershipWrites({ remote, checkpoint, incoming, covered }: { remote: Remote; checkpoint: ReturnType<typeof selectCheckpoint>;
@@ -62,7 +74,8 @@ function buildExchange(context: WebContext, input: { prior: LearningSnapshot; st
   old: OperationRecord[]; pending: OperationRecord[]; remote: Remote; first?: 'merge' | 'replace_local'; captured: Awaited<ReturnType<typeof readStores>> }) {
   const { prior, state, binding, checkpoint, old, pending, remote, first, captured } = input;
   validateReplacement(first, remote, checkpoint);
-  const { rebase, covered, base } = exchangeBase({ first, checkpoint, epochChanged: state.sync.epoch !== binding.epoch, covered: frontier(captured), localRows: wireSnapshot(prior, state, binding) });
+  const { rebase, covered, base } = exchangeBase({ first, checkpoint, epochChanged: state.sync.epoch !== binding.epoch, covered: frontier(captured), localRows: wireSnapshot(prior, state, binding),
+    lastCheckpoint: metadata<Manifest>(captured, 'sync_durable_checkpoint')?.commit_id });
   const operations = first === 'replace_local' ? [] : [...old, ...pending];
   const exchange = new Exchange(context.core, { rows: base, operations });
   if (first === 'merge' && checkpoint) mergeCheckpoint(exchange, checkpoint.rows, binding);
@@ -72,14 +85,14 @@ function buildExchange(context: WebContext, input: { prior: LearningSnapshot; st
 function validateReplacement(first: 'merge' | 'replace_local' | undefined, remote: Remote, checkpoint: ReturnType<typeof selectCheckpoint>) {
   if (first === 'replace_local' && (!checkpoint || remote.anomalies.length)) throw new Error('Remote library is incomplete or damaged. Local learning and outbox were retained.');
 }
-function exchangeBase(input: { first?: 'merge' | 'replace_local'; checkpoint: ReturnType<typeof selectCheckpoint>; covered: Record<string, string>; localRows: WireRecord[]; epochChanged: boolean }) {
-  const { first, checkpoint, localRows } = input, rebase = input.epochChanged || needsCheckpoint(first, checkpoint, input.covered);
+function exchangeBase(input: { first?: 'merge' | 'replace_local'; checkpoint: ReturnType<typeof selectCheckpoint>; covered: Record<string, string>; localRows: WireRecord[]; epochChanged: boolean; lastCheckpoint?: string }) {
+  const { first, checkpoint, localRows } = input, rebase = input.epochChanged || needsCheckpoint(input);
   return { rebase, covered: checkpoint && (first || rebase) ? { ...checkpoint.manifest.covered_frontier } : input.covered,
-    base: checkpoint && rebase ? checkpoint.rows.filter((row) => row.record_type !== 'header') : localRows };
+    base: checkpoint && rebase && first !== 'merge' ? checkpoint.rows.filter((row) => row.record_type !== 'header') : localRows };
 }
-function needsCheckpoint(first: 'merge' | 'replace_local' | undefined, checkpoint: ReturnType<typeof selectCheckpoint>, covered: Record<string, string>) {
+function needsCheckpoint({ first, checkpoint, covered, lastCheckpoint }: { first?: 'merge' | 'replace_local'; checkpoint: ReturnType<typeof selectCheckpoint>; covered: Record<string, string>; lastCheckpoint?: string }) {
   if (!checkpoint || first === 'merge') return false;
-  return first === 'replace_local' || Object.entries(checkpoint.manifest.covered_frontier).some(([replica, seq]) => BigInt(seq) > BigInt(covered[replica] ?? '0'));
+  return first === 'replace_local' || checkpoint.manifest.commit_id !== lastCheckpoint || Object.entries(checkpoint.manifest.covered_frontier).some(([replica, seq]) => BigInt(seq) > BigInt(covered[replica] ?? '0'));
 }
 function empty(prior: LearningSnapshot): LearningSnapshot {
   return { ...prior, records: [], grammar_records: [], categories: [], cards: [], progress: [], ratings: [], save_operations: [], grammar_save_operations: [],
@@ -165,7 +178,13 @@ function mergeCheckpoint(exchange: Exchange, rows: readonly WireRecord[], bindin
   }
 }
 function baselineUnchanged(current: WireRecord | undefined, row: WireRecord) {
-  return current && entityOf(row)?.parent_op_id === entityOf(current)?.parent_op_id && canonicalJson(row) === canonicalJson(current);
+  return current && entityOf(row)?.parent_op_id === entityOf(current)?.parent_op_id && baselineJson(row) === baselineJson(current);
+}
+function baselineJson(row: WireRecord) {
+  return JSON.stringify(JSON.parse(canonicalJson(row)), (key, value: unknown) => {
+    if (key === 'parameters' && Array.isArray(value)) return value.map((item: number) => Math.fround(item));
+    return (key === 'difficulty' || key === 'stability') && typeof value === 'number' ? Math.fround(value) : value;
+  });
 }
 function mergeBaselineRating(exchange: Exchange, { row, rows, binding }: { row: WireRecord; rows: readonly WireRecord[]; binding: Binding }) {
   const card = payload<WireCard>(row), history = rows.find((row) => row.record_type === 'rating' && payload<{ op_id: string }>(row).op_id === card.entity.parent_op_id);
@@ -183,7 +202,7 @@ function insertBaseline(exchange: Exchange, row: WireRecord, incoming: Operation
 function mergeFact(exchange: Exchange, row: WireRecord) {
   const p = row.payload as Record<string, unknown>, existing = exchange.rows.find((item) => item.record_type === row.record_type && (
     p.op_id ? payload<typeof p>(item).op_id === p.op_id : canonicalJson(item) === canonicalJson(row)));
-  if (existing) { if (p.op_id && canonicalJson(historyContent(existing)) !== canonicalJson(historyContent(row))) throw new Error('Checkpoint history identity collision'); return; }
+  if (existing) { if (p.op_id && baselineJson({ ...existing, payload: historyContent(existing) }) !== baselineJson({ ...row, payload: historyContent(row) })) throw new Error('Checkpoint history identity collision'); return; }
   exchange.rows.push(structuredClone(row));
 }
 function historyContent(row: WireRecord) { const value = { ...row.payload as object } as Record<string, unknown>; delete value.active; return value; }

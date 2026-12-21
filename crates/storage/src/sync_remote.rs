@@ -607,6 +607,9 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     remote: &R,
     upload: bool,
 ) -> Result<SyncReport, SyncError<R::Error>> {
+    if let Some(member) = crate::sync_membership::sync_reconfiguration(db)? {
+        return report(db, SyncStatus::ReplicaRetired, 0, 0, Some(format!("Cloud epoch {} requires reconfiguration. Local learning and pending edits are retained.",member.epoch))).map_err(Into::into);
+    }
     let all = list_all(remote, "").await?;
     if !all.iter().any(|o| o.path == "dataset.json") {
         if db
@@ -763,14 +766,20 @@ async fn synchronize_inner<R: RemoteSyncStore>(
     }
     if let Some(selected) = wire::select_checkpoint(&checkpoints.iter().collect::<Vec<_>>())? {
         let frontier = crate::sync_frontier(db)?;
-        if selected
-            .manifest()
-            .covered_frontier
-            .iter()
-            .any(|(replica, seq)| {
-                !frontier.contains_key(replica)
-                    || *seq > frontier.get(replica).copied().unwrap_or_default()
-            })
+        let last: Option<String> = db.query_row(
+            "SELECT last_checkpoint_id FROM sync_state WHERE id=1",
+            [],
+            |r| r.get(0),
+        )?;
+        if last.as_deref() != Some(&selected.manifest().commit_id)
+            || selected
+                .manifest()
+                .covered_frontier
+                .iter()
+                .any(|(replica, seq)| {
+                    !frontier.contains_key(replica)
+                        || *seq > frontier.get(replica).copied().unwrap_or_default()
+                })
         {
             crate::reconcile_sync_checkpoint(db, crate::stage_sync_checkpoint(selected)?)?;
         }

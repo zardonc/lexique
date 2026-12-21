@@ -59,6 +59,7 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
 pub struct PreparedSyncReplacement {
     pub checkpoint: Option<StagedSyncCheckpoint>,
     pub report: crate::SyncReport,
+    pub(crate) manifests: Vec<wire::CommitManifest>,
 }
 
 pub async fn prepare_sync_replacement<R: wire::RemoteSyncStore>(
@@ -71,6 +72,7 @@ pub async fn prepare_sync_replacement<R: wire::RemoteSyncStore>(
     crate::initialize(&cloud)?;
     Ok(PreparedSyncReplacement {
         checkpoint: None,
+        manifests: Vec::new(),
         report: crate::sync_remote::report(
             &cloud,
             crate::SyncStatus::WaitingForCompleteBatch,
@@ -101,7 +103,18 @@ pub(super) async fn prepare_replacement<R: wire::RemoteSyncStore>(
     } else {
         None
     };
-    Ok(PreparedSyncReplacement { checkpoint, report })
+    let manifests = cloud
+        .prepare("SELECT manifest_json FROM sync_verified_commits ORDER BY commit_id")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .map(|json| wire::decode_current_json(json.as_bytes()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(PreparedSyncReplacement {
+        checkpoint,
+        report,
+        manifests,
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]

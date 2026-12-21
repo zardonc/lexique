@@ -1,5 +1,22 @@
 # 骨架验证记录
 
+## 退役副本晚归与受保护重配（#292，2026-12-20）
+
+Windows x64 的定向验证使用实际 SQLite／native runtime 测试程序及实际 Chromium
+IndexedDB／共享 WASM。Google 与 OneDrive 数据面使用 HTTP／RemoteSyncStore 边界模拟。
+A／B／C 场景覆盖 C 离线修改、B 显式退役、C 零自动发布、重开隔离、完整备份、取消、
+故障后重试、Merge／ReplaceLocal 新身份与会合。存储检查保留原评分、撤销、语法身份、
+删除屏障和排程；Web 下载文件核对完整学习快照，原生运行时导出并验证真实 Stored ZIP。
+
+备份取消、检查点下载、发布和 SQLite／IndexedDB 事务失败保留旧库、身份与待发操作。
+桌面组件浏览器检查验证两项显式选择、保护未完成时禁用、备份失败及取消，IPC 为模拟。
+Rust 测试独立预编译后执行，保持原硬 60 秒 runner 和 V03 工作负载／门槛。
+
+完整命令、退出码、SHA／tree、可执行文件与 WASM 身份及原始日志见共享 `issue-292.md`，
+原始证据保留于本票工作树 `target/issue-292`。完整集成套件和独立复核由父任务执行。
+实际网盘账号、原生 GUI、macOS／移动设备、Safari、托管与部署验收仍属于 #287／#294；
+上述模拟与编译不能替代这些验收。没有启用 GC。
+
 ## 持久副本确认与显式退役（#291，2026-12-20）
 
 Windows x64 的共享协议／SQLite 检查覆盖不可变 v2 升级、实际 v1 decoder 的

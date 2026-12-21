@@ -4,6 +4,13 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 const MEMBERSHIP: &str = "sync-replica-membership";
 const ACKS: &str = "sync-replica-acks";
+pub(crate) const RECONFIGURATION: &str = "sync-reconfiguration";
+
+pub fn sync_reconfiguration(
+    db: &Connection,
+) -> Result<Option<wire::MembershipTransition>, StorageError> {
+    read(db, RECONFIGURATION)
+}
 
 fn read<T: serde::de::DeserializeOwned>(
     db: &Connection,
@@ -114,12 +121,35 @@ pub(crate) async fn prepare<R: wire::RemoteSyncStore>(
     save(db, ACKS, &acks)?;
     if let Some(node) = selected {
         let state = sync::sync_state(db)?;
-        if node.retired_replicas.contains(&state.replica_id) {
-            db.execute(
+        let installed: bool = db.query_row(
+            "SELECT last_checkpoint_id IS NOT NULL FROM sync_state WHERE id=1",
+            [],
+            |r| r.get(0),
+        )?;
+        if node.retired_replicas.contains(&state.replica_id)
+            || (state.dataset_id == metadata.dataset_id
+                && state.epoch < node.epoch
+                && installed
+                && !node.active_replicas.contains(&state.replica_id))
+        {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            save(&tx, RECONFIGURATION, node)?;
+            save(&tx, MEMBERSHIP, node)?;
+            tx.execute(
                 "UPDATE sync_state SET status='replica_retired' WHERE id=1",
                 [],
             )?;
-            return Ok(Some(crate::sync_remote::report(db,SyncStatus::ReplicaRetired,0,0,Some("This replica was retired. Local learning and pending edits were retained; reconnect with a new identity.".into()))?));
+            tx.commit()?;
+            return Ok(Some(crate::sync_remote::report(
+                db,
+                SyncStatus::ReplicaRetired,
+                0,
+                0,
+                Some(format!(
+                    "Cloud epoch {} retired this replica. Local learning and pending edits were retained; reconnect with a new identity.",
+                    node.epoch
+                )),
+            )?));
         }
         if state.epoch < node.epoch {
             let beyond_checkpoint = crate::sync_frontier(db)?

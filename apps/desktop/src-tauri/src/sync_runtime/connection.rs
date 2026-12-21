@@ -313,7 +313,20 @@ impl Backend {
             .ok_or("Backup directory unavailable")?
             .join("backups");
         let backup = backup_directory.join(format!("pre-sync-{}.lexique-backup", random_id()?));
-        let report = if choice == storage::FirstConnectChoice::ReplaceLocal {
+        let report = if storage::sync_reconfiguration(&self.db)?.is_some() {
+            let maintenance = self.maintenance.begin(cancelled)?;
+            let workers = self.app.state::<crate::speech_tasks::SpeechTasks>();
+            let _pause = workers.pause(cancelled)?;
+            maintenance.close_readers(cancelled)?;
+            std::fs::create_dir_all(&backup_directory).map_err(SyncFailure::from)?;
+            storage::connect_sync_dataset(&mut self.db, &remote, choice, |_| {
+                crate::backup::export_paused(&database, &backup, cancelled)
+                    .map(|_| ())
+                    .map_err(storage::StorageError::Invalid)
+            })
+            .await
+            .map_err(|e| retain_sync_error(&self.db, e))?
+        } else if choice == storage::FirstConnectChoice::ReplaceLocal {
             let prepared = {
                 let _admission = self.maintenance.admit()?;
                 storage::prepare_sync_replacement(&remote)

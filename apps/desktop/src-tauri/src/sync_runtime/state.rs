@@ -302,7 +302,12 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
     let (status, interval, folder_id, folder_name, last_sync_at) = db.query_row(
         "SELECT status,auto_sync_interval_min,remote_root_id,remote_root_name,last_sync_at FROM sync_state WHERE id=1", [],
         |r| Ok((r.get::<_, String>(0)?,r.get(1)?,r.get::<_, Option<String>>(2)?,r.get(3)?,r.get(4)?))).map_err(SyncFailure::from)?;
-    let status = SyncState::read(status)?;
+    let isolation = storage::sync_reconfiguration(db)?;
+    let status = if isolation.is_some() {
+        SyncState::ReplicaRetired
+    } else {
+        SyncState::read(status)?
+    };
     let pending = db
         .query_row(
             "SELECT count(*) FROM sync_outbox WHERE published_at IS NULL",
@@ -363,7 +368,7 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         datasets: vec![],
         created_folder_id: None,
         report: None,
-        error: None,
+        error: isolation.map(|member| format!("Cloud epoch {} requires reconfiguration. Local learning and pending edits are retained.", member.epoch)),
     })
 }
 
@@ -391,6 +396,16 @@ pub(super) fn persisted_failure_state(
     ).map_err(SyncFailure::from).and_then(|(status, folder, authorized)| {
         Ok((SyncState::read(status)?, folder, authorized))
     }).map_err(|read| SyncFailure::unavailable(format!("{error}; could not read persisted sync status: {read}")))?;
+    if storage::sync_reconfiguration(db)
+        .map_err(|read| {
+            SyncFailure::unavailable(format!(
+                "{error}; could not read persisted sync status: {read}"
+            ))
+        })?
+        .is_some()
+    {
+        return Ok(SyncState::ReplicaRetired);
+    }
     Ok(match persisted {
         (SyncState::Quarantined, _, _) => SyncState::Quarantined,
         (SyncState::UpgradeRequired, _, _) => SyncState::UpgradeRequired,

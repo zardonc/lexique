@@ -13,6 +13,8 @@ import { metadata, saveMetadata, freeze, publish, checkpoint, publishCheckpoint 
 import { applyRemote, cachedDirectory, resolveConflict } from './sync-pull';
 import { exportSnapshot } from './snapshot';
 import { effectiveBinding, roster, acknowledge, retire, installRetirement, ReplicaRetired, MembershipChanged } from './sync-membership';
+import type { Reconfiguration } from './sync-membership';
+import { prepareCheckpoint } from './sync-batches';
 
 export class CloudSync {
   private readonly listeners = new Map<(view: SyncView) => void, (cause: unknown) => void>();
@@ -27,7 +29,7 @@ export class CloudSync {
       conflicts, interval_minutes: 0, epoch: state.sync.epoch, replicas: metadata.find((row) => row.key === 'sync_replicas')?.value ?? [], provider: selectedProvider(metadata, binding), available_providers: ['google_drive', 'onedrive'], dataset_id: state.sync.dataset_id,
       replica_id: state.sync.replica_id, ...connectionFields(binding), last_sync_at: null, replica_rotated: false, client_mode: 'external',
       default_client_available: true, datasets: [], created_folder_id: null, report: null, error: null, ...saved,
-      ...pendingState(saved, pending) });
+      ...pendingState(saved, pending), ...isolationFields(metadata, saved?.error) });
   }
   async subscribe(callback: (view: SyncView) => void, failed: (cause: unknown) => void) {
     this.listeners.set(callback, failed);
@@ -65,6 +67,9 @@ export class CloudSync {
   }
   async connect(choice: 'merge' | 'replace_local' | 'new_dataset', folder: string | null, revision?: number) {
     return this.lock(() => this.guard(async () => {
+      const context = await this.context(), rows = await readStores(context.db, ['metadata']);
+      const isolated = metadata<Reconfiguration>(rows, 'sync_reconfiguration');
+      if (isolated) return this.rejoin({ choice, folder, revision }, isolated);
       await this.transition({ state: 'syncing', error: null });
       const auth = await this.authorized();
       await this.validateReplacement(auth.context, choice, revision);
@@ -113,6 +118,7 @@ export class CloudSync {
   }
   async manual() {
     return this.lock(() => this.guard(async () => {
+      await this.requireActive();
       await this.transition({ state: 'syncing', error: null }); const auth = await this.authorized();
       if (!auth.binding) throw new Error('Connect this library to a cloud dataset first');
       const draft = metadata<unknown>(await readStores(auth.context.db, ['metadata']), 'sync_new_dataset');
@@ -122,6 +128,7 @@ export class CloudSync {
   }
   async upload() {
     return this.lock(() => this.guard(async () => {
+      await this.requireActive();
       const auth = await this.authorized(false);
       if (!auth.binding) return;
       await this.transition({ state: 'syncing', error: null });
@@ -136,6 +143,29 @@ export class CloudSync {
     await saveMetadata(auth.context, 'sync_replicas', roster(auth.context, remote));
     if (remote.anomalies.length || result.waiting) { await this.finish(result, remote.anomalies.length); return; }
     await this.publishPending(auth); await this.confirm(); await this.finish(result, 0);
+  }
+  private async requireActive() {
+    const view = await this.status();
+    if (view.state === 'replica_retired') throw new ReplicaRetired(view.error ?? 'Reconfigure this replica before synchronizing.');
+  }
+  private async rejoin({ choice, folder, revision }: { choice: 'merge' | 'replace_local' | 'new_dataset'; folder: string | null; revision?: number }, isolated: Reconfiguration) {
+    if (choice === 'new_dataset' || revision === undefined) throw new ReplicaRetired('Prepare a complete backup or explicitly acknowledge reconfiguration first.');
+    const auth = await this.authorized();
+    if (!auth.binding || folder !== auth.binding.remote_root_id || !bindingMatches(auth.binding, { ...isolated.binding, epoch: auth.binding.epoch })) throw new ReplicaRetired('Reconfigure the bound cloud dataset.');
+    const remote = await readRemote(auth.context, auth.drive, { binding: auth.binding });
+    if (!remote.membership || remote.membership.epoch < isolated.member.epoch) throw new ReplicaRetired('The latest cloud membership is unavailable. Local learning was retained.');
+    const binding = { ...auth.binding, epoch: remote.membership.epoch };
+    const result = await applyRemote(auth.context, remote, { binding, first: choice, revision, rejoin: true,
+      beforeInstall: async ({ snapshot, state, covered, heads }) => {
+        const batch = await prepareCheckpoint(auth.context, { snapshot, state, binding, covered, heads });
+        for (const object of batch.objects) await auth.drive.upload(binding, object.path, object.text);
+        await auth.drive.upload(binding, `commits/${batch.manifest.commit_id}.json`, JSON.stringify(batch.manifest));
+        const visible = await readRemote(auth.context, auth.drive, { binding });
+        if (visible.membership?.commit_id !== remote.membership?.commit_id || visible.anomalies.length || !visible.checkpoints.some((row) => row.manifest.commit_id === batch.manifest.commit_id)) throw new ReplicaRetired('Reconfiguration checkpoint could not be verified. Local learning was retained.');
+        return batch.manifest;
+      } });
+    await saveMetadata(auth.context, 'sync_replicas', roster(auth.context, remote));
+    await this.finish(result, 0); return this.status();
   }
   private async confirm() {
     const auth = await this.authorized(false);
@@ -239,4 +269,8 @@ function connectionFields(binding: Binding | undefined) {
 }
 function pendingState(saved: Partial<SyncView> | undefined, pending: number) {
   return saved?.state === 'synced' && pending > 0 ? { state: 'pending_upload' as const } : {};
+}
+function isolationFields(rows: readonly { key: string; value: unknown }[], error?: string | null): Partial<SyncView> {
+  const isolated = rows.find((row) => row.key === 'sync_reconfiguration')?.value as Reconfiguration | undefined;
+  return isolated ? { state: 'replica_retired', error: [ `Cloud epoch ${isolated.member.epoch} requires reconfiguration. Local learning and pending edits are retained.`, error ].filter(Boolean).join(' ') } : {};
 }

@@ -16,6 +16,7 @@ mod database;
 struct Cloud {
     files: Mutex<BTreeMap<String, Vec<u8>>>,
     fail_path: Mutex<Option<String>>,
+    fail_get: Mutex<Option<String>>,
 }
 impl wire::RemoteSyncStore for Cloud {
     type Error = std::io::Error;
@@ -37,6 +38,15 @@ impl wire::RemoteSyncStore for Cloud {
         })
     }
     async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
+        if self
+            .fail_get
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|p| path.starts_with(p))
+        {
+            return Err(std::io::ErrorKind::ConnectionReset.into());
+        }
         let bytes = self
             .files
             .lock()
@@ -116,8 +126,255 @@ fn join(owner: &Connection, cloud: &Cloud) -> Connection {
     let mut other = db();
     let state = sync_state(owner).unwrap();
     bind_sync_dataset(&mut other, &state.dataset_id, state.epoch).unwrap();
-    run(synchronize(&mut other, cloud)).unwrap();
+    let joined = run(synchronize(&mut other, cloud)).unwrap();
+    assert_eq!(
+        joined.status,
+        SyncStatus::UpToDate,
+        "{joined:?} {:?}",
+        sync_conflicts(&other).unwrap()
+    );
     other
+}
+
+#[test]
+fn retired_replica_rejoins_with_a_backup_and_new_identity_without_replaying_old_outbox() {
+    for provider in [
+        wire::SyncProvider::GoogleDrive,
+        wire::SyncProvider::OneDrive,
+    ] {
+        for choice in [FirstConnectChoice::Merge, FirstConnectChoice::ReplaceLocal] {
+            let cloud = Cloud::default();
+            let mut a = db();
+            a.execute("UPDATE sync_state SET provider=?1", [provider.as_str()])
+                .unwrap();
+            create_category(&a, "shared").unwrap();
+            let removed = create_category(&a, "removed before rejoin").unwrap();
+            delete_category(&a, removed.id).unwrap();
+            let grammar = save_grammar(
+                &a,
+                &GrammarSaveRequest {
+                    operation: "grammar-baseline".into(),
+                    id: None,
+                    revision: None,
+                    title: "Passé composé".into(),
+                    body: "être".into(),
+                    category_ids: vec![],
+                },
+                100,
+            )
+            .unwrap()
+            .record;
+            let grammar = save_grammar_card(
+                &a,
+                &GrammarCardRequest {
+                    operation: "grammar-card".into(),
+                    id: grammar.id,
+                    revision: grammar.revision,
+                    question: "Auxiliaire ?".into(),
+                    answer: "être".into(),
+                },
+                101,
+            )
+            .unwrap()
+            .record;
+            run(synchronize(&mut a, &cloud)).unwrap();
+            let mut b = join(&a, &cloud);
+            let mut c = join(&a, &cloud);
+            let old = sync_state(&c).unwrap();
+            let card = grammar.card.unwrap().id;
+            let progress = review_progress(&c, card).unwrap();
+            rate_card(
+                &mut c,
+                &RatingRequest {
+                    operation: "offline-rating".into(),
+                    card_id: card,
+                    expected_revision: progress.revision,
+                    rating: Rating::Good,
+                    now: 1_800_000_100,
+                    timezone: "Europe/Paris".into(),
+                },
+            )
+            .unwrap();
+            undo_rating(&mut c, "offline-undo", "offline-rating").unwrap();
+            let restored = review_progress(&c, card).unwrap();
+            rate_card(
+                &mut c,
+                &RatingRequest {
+                    operation: "offline-after-undo".into(),
+                    card_id: card,
+                    expected_revision: restored.revision,
+                    rating: Rating::Good,
+                    now: 1_800_000_101,
+                    timezone: "Europe/Paris".into(),
+                },
+            )
+            .unwrap();
+            let saved_progress =
+                serde_json::to_value(review_progress(&c, card).unwrap().card).unwrap();
+            create_category(&c, "late local").unwrap();
+            let pending = sync_outbox(&c).unwrap();
+            run(retire_sync_replica(&mut b, &cloud, &old.replica_id, true)).unwrap();
+            let files = cloud.files.lock().unwrap().clone();
+            assert_eq!(
+                run(synchronize(&mut c, &cloud)).unwrap().status,
+                SyncStatus::ReplicaRetired
+            );
+            assert_eq!(*cloud.files.lock().unwrap(), files);
+            assert_eq!(sync_outbox(&c).unwrap(), pending);
+            let backed_up = std::cell::Cell::new(false);
+            let report = run(connect_sync_dataset(&mut c, &cloud, choice, |snapshot| {
+                assert_eq!(snapshot.categories.len(), 2);
+                backed_up.set(true);
+                Ok(())
+            }))
+            .unwrap();
+            assert!(
+                backed_up.get(),
+                "both explicit choices require a complete backup"
+            );
+            assert_eq!(report.status, SyncStatus::UpToDate);
+            let rejoined = sync_state(&c).unwrap();
+            assert_ne!(rejoined.replica_id, old.replica_id);
+            assert_eq!(rejoined.epoch, 2);
+            assert_eq!(
+                sync_dataset_summary(&c).unwrap().categories,
+                if choice == FirstConnectChoice::Merge {
+                    2
+                } else {
+                    1
+                }
+            );
+            assert!(sync_outbox(&c).unwrap().is_empty());
+            if choice == FirstConnectChoice::Merge {
+                let exported = export_learning_snapshot(&mut c, 1_800_000_200).unwrap();
+                assert_eq!(
+                    serde_json::to_value(review_progress(&c, card).unwrap().card).unwrap(),
+                    saved_progress
+                );
+                assert_eq!(exported.ratings.len(), 2);
+                let learning = exported.sync_learning.unwrap();
+                assert!(learning.history.iter().any(|r| matches!(&r.record, wire::SnapshotRecord::Rating(r) if r.replica_id == old.replica_id)));
+                assert!(learning.history.iter().any(|r| matches!(&r.record, wire::SnapshotRecord::Undo(r) if r.replica_id == old.replica_id)));
+                assert!(
+                    learning
+                        .tombstones
+                        .iter()
+                        .any(|r| r.entity_kind == wire::EntityKind::Category)
+                );
+            }
+            assert!(
+                !cloud
+                    .files
+                    .lock()
+                    .unwrap()
+                    .keys()
+                    .any(|p| p.starts_with(&format!("oplogs/{}/", old.replica_id)))
+            );
+            let caught = run(synchronize(&mut a, &cloud)).unwrap();
+            assert_eq!(
+                caught.status,
+                SyncStatus::UpToDate,
+                "{caught:?} {:?}",
+                sync_conflicts(&a).unwrap()
+            );
+            assert_eq!(
+                sync_dataset_summary(&a).unwrap().categories,
+                sync_dataset_summary(&c).unwrap().categories
+            );
+        }
+    }
+}
+
+#[test]
+fn failed_reconfiguration_preserves_the_old_sqlite_library_outbox_and_isolation_after_reopen() {
+    for choice in [FirstConnectChoice::Merge, FirstConnectChoice::ReplaceLocal] {
+        let cloud = Cloud::default();
+        let mut a = db();
+        run(synchronize(&mut a, &cloud)).unwrap();
+        let mut b = join(&a, &cloud);
+        let c = join(&a, &cloud);
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/issue-292/reopen");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join(format!("{}.sqlite", sync_state(&c).unwrap().replica_id));
+        let mut local = Connection::open(&path).unwrap();
+        rusqlite::backup::Backup::new(&c, &mut local)
+            .unwrap()
+            .run_to_completion(128, std::time::Duration::ZERO, None)
+            .unwrap();
+        drop(c);
+        create_category(&local, "offline pending").unwrap();
+        let old = sync_state(&local).unwrap();
+        let pending = sync_outbox(&local).unwrap();
+        run(retire_sync_replica(&mut b, &cloud, &old.replica_id, true)).unwrap();
+        assert_eq!(
+            run(synchronize(&mut local, &cloud)).unwrap().status,
+            SyncStatus::ReplicaRetired
+        );
+        let original =
+            serde_json::to_value(export_learning_snapshot(&mut local, 1_800_000_200).unwrap())
+                .unwrap();
+        for fault in ["backup", "download", "transaction", "publication"] {
+            if fault == "download" {
+                *cloud.fail_get.lock().unwrap() = Some("snapshots/".into());
+            }
+            if fault == "publication" {
+                *cloud.fail_path.lock().unwrap() = Some("commits/".into());
+            }
+            if fault == "transaction" {
+                if choice == FirstConnectChoice::Merge {
+                    local.execute_batch("CREATE TRIGGER rejoin_abort BEFORE UPDATE OF replica_id ON sync_state BEGIN SELECT RAISE(ABORT,'injected rejoin transaction abort'); END").unwrap();
+                } else {
+                    local.execute_batch("BEGIN IMMEDIATE").unwrap();
+                }
+            }
+            let result = run(connect_sync_dataset(&mut local, &cloud, choice, |_| {
+                if fault == "backup" {
+                    Err(StorageError::Invalid("Backup was cancelled".into()))
+                } else {
+                    Ok(())
+                }
+            }));
+            assert!(result.is_err(), "{fault}");
+            if fault == "transaction" {
+                if choice == FirstConnectChoice::Merge {
+                    local.execute_batch("DROP TRIGGER rejoin_abort").unwrap();
+                } else {
+                    local.execute_batch("ROLLBACK").unwrap();
+                }
+            }
+            *cloud.fail_get.lock().unwrap() = None;
+            *cloud.fail_path.lock().unwrap() = None;
+            drop(local);
+            local = Connection::open(&path).unwrap();
+            initialize(&local).unwrap();
+            assert_eq!(
+                sync_state(&local).unwrap().replica_id,
+                old.replica_id,
+                "{fault}"
+            );
+            assert_eq!(sync_outbox(&local).unwrap(), pending, "{fault}");
+            assert_eq!(
+                serde_json::to_value(export_learning_snapshot(&mut local, 1_800_000_200).unwrap())
+                    .unwrap(),
+                original,
+                "{fault}"
+            );
+            let published = cloud.files.lock().unwrap().clone();
+            assert_eq!(
+                run(synchronize(&mut local, &cloud)).unwrap().status,
+                SyncStatus::ReplicaRetired
+            );
+            assert_eq!(*cloud.files.lock().unwrap(), published);
+        }
+        assert_eq!(
+            run(connect_sync_dataset(&mut local, &cloud, choice, |_| Ok(())))
+                .unwrap()
+                .status,
+            SyncStatus::UpToDate
+        );
+        assert_ne!(sync_state(&local).unwrap().replica_id, old.replica_id);
+    }
 }
 
 #[test]

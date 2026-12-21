@@ -14,6 +14,7 @@ import { providerSyncError, providerSyncText, providerSwitchHint } from './sync-
 import { syncDate, type SyncText } from './sync-content';
 import { SyncConnectDialog } from './sync-connect';
 import { isSyncConnected } from './sync-credentials';
+import { requiresRejoin, rejoinText } from './replica-rejoin-content';
 import { SyncMedia } from './sync-media';
 import { ReplicaRoster } from './replica-roster';
 import type { SyncController } from './use-sync';
@@ -59,7 +60,7 @@ function credentialBadge(view: SyncView | null | undefined, text: SyncText): { r
 
 function canChooseDataset(view: SyncController['view']) {
   if (view?.cleanup_pending) return false;
-  return view?.state === 'needs_first_connect' || (view?.state === 'upgrade_required' && !view.folder_id);
+  return view?.state === 'needs_first_connect' || requiresRejoin(view?.state) || (view?.state === 'upgrade_required' && !view.folder_id);
 }
 
 function showDetailsCard(view: SyncView | null | undefined): boolean {
@@ -125,7 +126,7 @@ function PrimaryHeroButton({ view, busy, credentials, text }: {
     return <Button variant="default" disabled={busy} onClick={() => { void credentials.startLogin(); }}><LogIn size={16} aria-hidden="true" />{reauth ? text.reconnect : text.connect}</Button>;
   }
   if (view.folder_id) {
-    return <Button variant="default" disabled={busy || view.state === 'upgrade_required'} onClick={() => { void credentials.startSync(); }}><RefreshCw size={16} aria-hidden="true" />{text.syncNow}</Button>;
+    return <Button variant="default" disabled={busy || view.state === 'upgrade_required' || requiresRejoin(view.state)} onClick={() => { void credentials.startSync(); }}><RefreshCw size={16} aria-hidden="true" />{text.syncNow}</Button>;
   }
   return null;
 }
@@ -137,7 +138,7 @@ function ReadyHeroActions({ sync, credentials, locale, onDataset, onConflicts }:
   const text = providerSyncText(locale, sync.view?.provider), view = sync.view!, connected = isSyncConnected(view);
   return <div className="actions">
     <PrimaryHeroButton view={view} busy={sync.busy} credentials={credentials} text={text} />
-    {canChooseDataset(view) && <Button variant="outline" disabled={sync.busy} onClick={onDataset}>{text.firstTitle}</Button>}
+    {canChooseDataset(view) && <Button variant="outline" disabled={sync.busy} onClick={onDataset}>{requiresRejoin(view.state) ? rejoinText[locale].title : text.firstTitle}</Button>}
     {view.conflicts > 0 && <Button variant="outline" onClick={onConflicts}><ShieldAlert size={16} aria-hidden="true" />{text.openConflicts} · {view.conflicts}</Button>}
     {connected && <Button variant="outline" disabled={sync.busy} onClick={() => { void sync.run({ action: 'disconnect' }); }}>{text.disconnect}</Button>}
     {!connected && view.client_mode === 'byo' && <Button variant="outline" disabled={sync.busy} onClick={() => { void credentials.requestReset(); }}>{text.restoreDefault}</Button>}

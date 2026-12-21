@@ -1,4 +1,5 @@
 import type { WebRuntimeAdapter } from './runtime';
+const isolated = new Set(['replica_retired', 'membership_changed']);
 
 /** Local transactions are durable before any of these network triggers run. */
 export class AutomaticSync {
@@ -39,7 +40,7 @@ export class AutomaticSync {
     try {
       await this.host.checkAccount();
       const view = await this.host.sync.status();
-      if (!view.folder_id) return;
+      if (!view.folder_id || isolated.has(view.state)) return;
       if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
     } catch { /* Sync retains frozen batches and exposes its failure status. */ }
     finally { this.running = false; await this.next(); }
@@ -50,6 +51,7 @@ export class AutomaticSync {
   }
   private async retryPending() {
     try { const state = await this.host.pendingWork(); this.pending = state.pending; this.signature = state.signature;
+      const view = await this.host.sync.status(); if (isolated.has(view.state)) return;
       if (state.pending) this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
     } catch { /* Account/storage failures are shown by the runtime. */ }
   }

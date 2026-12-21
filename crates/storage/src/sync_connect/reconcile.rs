@@ -31,6 +31,21 @@ fn apply_checkpoint_content(
     entity: &EntityIdentity,
     operation: Operation,
 ) -> Result<(), StorageError> {
+    if let Operation::GrammarUpsert(incoming) = &operation
+        && let Some(id) = sync_engine::sync_local_id(tx, EntityKind::Grammar, &entity.sync_id)?
+    {
+        let current = crate::get_grammar(tx, id)?;
+        if current.title == incoming.title
+            && current.body == incoming.body
+            && current.created_at == incoming.created_at.0
+        {
+            tx.execute(
+                "UPDATE vocabulary SET updated_at=MAX(updated_at,?1) WHERE id=?2",
+                params![incoming.updated_at.0, id],
+            )?;
+            return Ok(());
+        }
+    }
     // An unedited checkpoint baseline cannot replace a local content version.
     if entity.parent_op_id.is_none()
         && sync_engine::sync_local_id(tx, entity.entity_kind, &entity.sync_id)?.is_some()

@@ -1,12 +1,13 @@
 import { commitWrites, readStores, STORES } from './database';
 import type { StoreName, Write } from './database';
 import { nowSeconds, randomId, readState } from './state';
-import type { WebContext } from './state';
+import type { State, WebContext } from './state';
 import type { Batch, Binding, Descriptor, Manifest, OperationRecord, WireRecord } from './sync-types';
 import { jsonl, sha256 } from './sync-types';
 import type { RemoteDrive } from './remote-drive';
 import { bindingMatches } from './sync-remote';
 import { exportSnapshot } from './snapshot';
+import type { LearningSnapshot } from './snapshot';
 import { wireSnapshot } from './sync-snapshot';
 
 type Capture = ReadonlyMap<StoreName, readonly unknown[]>;
@@ -73,17 +74,23 @@ export async function checkpoint(context: WebContext, drive: RemoteDrive, bindin
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), snapshot = await exportSnapshot(context, captured);
   await publishCaptured(context, drive, { binding, captured });
   const covered = frontier(captured); covered[state.sync.replica_id] = String(BigInt(state.sync.next_seq) - 1n);
+  const frozen = await prepareCheckpoint(context, { snapshot, state, binding, covered, heads: metadataHeads(await readStores(context.db, ['metadata'])) });
+  const progress = metadata<{ operations: number; segments: number }>(await readStores(context.db, ['metadata']), 'sync_checkpoint_progress');
+  const batch = { ...frozen, checkpoint_progress: progress };
+  await saveMetadata(context, 'sync_checkpoint_batch', batch); await publishCheckpoint(context, drive, batch);
+}
+export async function prepareCheckpoint(context: WebContext, { snapshot, state, binding, covered, heads }: {
+  readonly snapshot: LearningSnapshot; readonly state: State; readonly binding: Binding; readonly covered: Record<string, string>; readonly heads: readonly string[];
+}): Promise<Batch> {
   const id = randomId(), rows = wireSnapshot(snapshot, state, binding), info = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch,
     encryption: 'none', created_at: new Date().toISOString(), created_by_replica: state.sync.replica_id };
   const header: WireRecord = { record_type: 'header', payload: { metadata: info, checkpoint_id: id, covered_frontier: covered } };
   const path = `snapshots/${id}.jsonl`, text = jsonl([header, ...rows]), descriptor = await describe(path, text);
   const manifest: Manifest = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: id, commit_type: 'checkpoint', replica_id: state.sync.replica_id,
-    created_at: new Date(nowSeconds() * 1000).toISOString(), parent_commit_ids: metadataHeads(await readStores(context.db, ['metadata'])),
+    created_at: new Date(nowSeconds() * 1000).toISOString(), parent_commit_ids: heads,
     covered_frontier: covered, objects: [descriptor], superseded_by: null };
   context.core.call(9, { manifest, objects: [text] });
-  const progress = metadata<{ operations: number; segments: number }>(await readStores(context.db, ['metadata']), 'sync_checkpoint_progress');
-  const frozen: Batch = { key: id, binding, manifest, objects: [{ path, text }], op_ids: [], checkpoint_progress: progress };
-  await saveMetadata(context, 'sync_checkpoint_batch', frozen); await publishCheckpoint(context, drive, frozen);
+  return { key: id, binding, manifest, objects: [{ path, text }], op_ids: [] };
 }
 async function publishCaptured(context: WebContext, drive: RemoteDrive, { binding, captured }: { binding: Binding; captured: Capture }) {
   const original = captured.get('sync_outbox') as OperationRecord[], included = new Set(original.map((row) => row.op_id));

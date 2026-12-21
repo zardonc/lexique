@@ -61,16 +61,16 @@ export async function failWrite(page: Page, fault: 'abort' | 'quota' | 'unwritab
     };
   }, { fault, store });
 }
-export async function stored(page: Page) {
-  return page.evaluate(async () => {
+export async function stored(page: Page, additional: readonly string[] = []) {
+  return page.evaluate(async (additional) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('lexique_learning_v1'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
     });
-    const names = ['vocabulary', 'grammar', 'categories', 'memberships', 'cards', 'ratings', 'retained_usage', 'metadata', 'sync_settings_clock', 'sync_state', 'sync_identities', 'sync_outbox', 'sync_batches', 'sync_upload_sessions'];
+    const names = ['vocabulary', 'grammar', 'categories', 'memberships', 'cards', 'ratings', 'retained_usage', 'metadata', 'sync_settings_clock', 'sync_state', 'sync_identities', 'sync_outbox', 'sync_batches', 'sync_upload_sessions', ...additional];
     const result: Record<string, unknown[]> = {};
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(names, 'readonly'); tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error);
       for (const name of names) { const request = tx.objectStore(name).getAll(); request.onsuccess = () => { result[name] = request.result; }; }
     }); db.close(); return result;
-  });
+  }, additional);
 }

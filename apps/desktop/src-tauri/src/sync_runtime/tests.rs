@@ -1888,6 +1888,93 @@ struct BatchRemote {
 }
 
 #[tokio::test]
+async fn retired_native_replica_reopens_isolated_and_rejoins_with_a_complete_retained_backup() {
+    for provider in [
+        wire::SyncProvider::GoogleDrive,
+        wire::SyncProvider::OneDrive,
+    ] {
+        for choice in [
+            storage::FirstConnectChoice::Merge,
+            storage::FirstConnectChoice::ReplaceLocal,
+        ] {
+            let remote = BatchRemote::default();
+            let mut a = fixture_database::open();
+            storage::create_category(&a, "shared native library").unwrap();
+            storage::synchronize(&mut a, &remote).await.unwrap();
+            let mut b = fixture_database::open();
+            bootstrap_empty_dataset(&mut b, &remote).await.unwrap();
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../target/issue-292/native-rejoin");
+            std::fs::create_dir_all(&root).unwrap();
+            let unique = storage::sync_state(&fixture_database::open())
+                .unwrap()
+                .replica_id;
+            let database = root.join(format!("{unique}.sqlite"));
+            let mut c = file_database::open(&database);
+            bootstrap_empty_dataset(&mut c, &remote).await.unwrap();
+            c.execute("UPDATE sync_state SET provider=?1,remote_root_id='native-root',remote_root_name='Native cloud',status='synced' WHERE id=1", [provider.as_str()]).unwrap();
+            storage::synchronize(&mut c, &remote).await.unwrap();
+            let old = storage::sync_state(&c).unwrap();
+            storage::create_category(&c, "late native changes").unwrap();
+            let pending = storage::sync_outbox(&c).unwrap();
+            storage::retire_sync_replica(&mut b, &remote, &old.replica_id, true)
+                .await
+                .unwrap();
+            let uploads = remote.uploads.load(Ordering::SeqCst);
+            let (_interrupt, mut cancellation) = watch::channel(0);
+            let report = native_cycle(&mut c, &remote, true, &mut cancellation)
+                .await
+                .unwrap();
+            assert_eq!(report.status, storage::SyncStatus::ReplicaRetired);
+            assert_eq!(remote.uploads.load(Ordering::SeqCst), uploads);
+            drop(c);
+            let mut c = Connection::open(&database).unwrap();
+            storage::initialize(&c).unwrap();
+            let view = read_view(&c, false).unwrap();
+            assert_eq!(view.state, SyncState::ReplicaRetired);
+            assert!(!view.can_sync());
+            assert!(view.error.as_deref().unwrap().contains("Cloud epoch 2"));
+            assert_eq!(storage::sync_outbox(&c).unwrap(), pending);
+            let requests = remote.requests.load(Ordering::SeqCst);
+            native_cycle(&mut c, &remote, false, &mut cancellation)
+                .await
+                .unwrap();
+            assert_eq!(remote.requests.load(Ordering::SeqCst), requests);
+            let backup = root.join(format!("{unique}.lexique-backup"));
+            let cancelled = AtomicBool::new(false);
+            storage::connect_sync_dataset(&mut c, &remote, choice, |snapshot| {
+                assert_eq!(snapshot.categories.len(), 2);
+                crate::backup::export_paused(
+                    &crate::vocabulary::DatabasePath(database.clone()),
+                    &backup,
+                    &cancelled,
+                )
+                .map(|result| {
+                    assert_eq!(result.counts.categories, 2);
+                })
+                .map_err(storage::StorageError::Invalid)
+            })
+            .await
+            .unwrap();
+            let staging = root.join(format!("{unique}-backup-validation"));
+            std::fs::create_dir(&staging).unwrap();
+            let validated = crate::backup::validate_backup(&backup, &staging, &cancelled).unwrap();
+            assert_eq!(validated.snapshot.categories.len(), 2);
+            assert_ne!(read_view(&c, false).unwrap().replica_id, old.replica_id);
+            assert_eq!(read_view(&c, false).unwrap().state, SyncState::Synced);
+            assert_eq!(
+                storage::sync_dataset_summary(&c).unwrap().categories,
+                if choice == storage::FirstConnectChoice::Merge {
+                    2
+                } else {
+                    1
+                }
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn upgraded_google_connection_continues_its_frozen_batch_in_the_native_cycle() {
     mod schema24 {
         include!(concat!(
