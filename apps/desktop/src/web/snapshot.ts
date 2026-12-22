@@ -7,6 +7,7 @@ import { makeIdentity, nowSeconds, randomId, readState } from './state';
 import { STORES, readStores, commitWrites } from './database';
 import type { StoreName, Write } from './database';
 import { canonicalJson } from './vocabulary';
+import { TEMPORARY_SESSION } from './device-session';
 
 type CardState = ReviewProgress['card'];
 interface HistoryPayload { readonly op_id: string;
@@ -166,7 +167,7 @@ function watermarks(snapshot: LearningSnapshot) {
 export async function restoreSnapshot(context: WebContext, snapshot: LearningSnapshot, expectedRevision: number): Promise<void> {
   const state = await readState(context.db), replica = randomId(), writes: Write[] = STORES.filter((store) => store !== 'metadata').map((store) => ({ store, clear: true }));
   const old = (await readStores(context.db, ['metadata'])).get('metadata') as readonly Metadata[];
-  for (const row of old) if (!['interface', 'browser_speech'].includes(row.key)) writes.push({ store: 'metadata', remove: row.key });
+  for (const row of old) if (!['interface', 'browser_speech', TEMPORARY_SESSION].includes(row.key)) writes.push({ store: 'metadata', remove: row.key });
   const put: Put = (store, value) => { writes.push({ store, value }); }, identities = snapshotIdentities(snapshot);
   for (const identity of identities) put('sync_identities', identity);
   for (const record of snapshot.grammar_records) if (!snapshot.grammar_exchange_identities.some((item) => item.record_id === record.id)) put('metadata', {

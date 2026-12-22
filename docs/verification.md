@@ -1,5 +1,22 @@
 # 骨架验证记录
 
+## Web 临时会话与编辑保护（PR #295）
+
+Windows x64 使用实际 Edge、IndexedDB 与共享 WASM，受影响 Web cohort 37 项及独立账号
+隔离／备份清库流程 1 项通过。覆盖直接打开的临时多标签共享记录／outbox、最后会话关闭后
+重新打开清理、快照恢复保留本机生命周期且不导出标记，以及生词／语法 schema 变更草稿
+可访问但写入阻断。数据库删除与账号失配仍切换保护界面，隐藏未保存输入并保留待保护数据。
+
+设置导航的保存／放弃／继续编辑、无效值、strict 事务中止及重试通过；失败保持草稿、设置
+时钟和 outbox，成功只提交实际变化。共享设置组件的桌面 browser/native-fixture 保存重开
+及失败保稿 2 项通过，相关检查不代替原生存储或 GUI 验收。`pnpm lint`、`pnpm typecheck`、`pnpm build`
+及独立 Web Vite build 通过。桌面 debug.log 取消跟踪并保持物理日志，根 .gitignore 保持。
+
+完整命令、红／绿回归、精确源码与 WASM 身份及结果保留于本次修复检出的
+`target/review-295/`。本轮未修改 Rust 或执行 backend/native cohort，原硬 60 秒限制保持。
+Google/Merge 与 foreground 节流的原缺口继续保留；实际网盘、移动／Safari/PWA、物理声音、
+托管授权、Docker／Node 24 与发行门槛不由这些定向检查证明。
+
 ## 最终集成本机验证与实际验收缺口（#294）
 
 Windows x64 的串行 native/backend cohort 针对 `bdbc148ce773fdd65387c59c0d726ac6e3df39da`

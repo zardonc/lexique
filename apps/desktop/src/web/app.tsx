@@ -105,6 +105,16 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [settingsDestination, setSettingsDestination] = useState<typeof page | null>(null);
+  function navigate(destination: typeof page) {
+    if (destination === page) return;
+    if (page === 'settings' && settingsDirty) setSettingsDestination(destination);
+    else setPage(destination);
+  }
+  function finishSettings(leave: boolean) {
+    const destination = settingsDestination; setSettingsDestination(null);
+    if (leave && destination) { setSettingsDirty(false); setPage(destination); }
+  }
   useEffect(() => { let stop: (() => void) | undefined; void host.adapter.onReviewChanged(() => setVersion((v) => v + 1)).then((value) => { stop = value; }); return () => stop?.(); }, [host]);
   useEffect(() => { void host.storageStatus().then(setStorage).catch((cause: unknown) => setError(String(cause))); }, [host]);
   useEffect(() => { void host.pendingCount().then(setPending).catch((cause: unknown) => setError(String(cause))); }, [host, version]);
@@ -113,9 +123,9 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
     <header className="app-header"><strong>Lexique</strong><label>{text.language}<select aria-label="Language" value={locale} disabled={preferences.disabled}
       onChange={(event) => { void preferences.choose({ ...preferences.value, locale: event.target.value as typeof locale }); }}>
       <option value="zh">中文</option><option value="en">English</option><option value="fr">Français</option></select></label></header>
-    <nav className="web-navigation">{(['notes', 'review', 'settings'] as const).map((value) => <Button key={value} onClick={() => setPage(value)}>{label[value]}</Button>)}</nav>
+    <nav className="web-navigation">{(['notes', 'review', 'settings'] as const).map((value) => <Button key={value} onClick={() => navigate(value)}>{label[value]}</Button>)}</nav>
     <WebUpdate host={host} dirty={dirty || settingsDirty} pending={pending} locale={locale} /><main id="main-content" className="workspace" tabIndex={-1}><h1>{label[page]}</h1>
-      {page === 'settings' && <><WebDevicePanel host={host} locale={locale} /><WebSyncPanel host={host} locale={locale} /><WebSpeechSettings speech={host.speech} locale={locale} /><ReviewSettingsPanel onDirty={setSettingsDirty} runtime={host.adapter} locale={locale} /><WebBackupPanel host={host} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
+      {page === 'settings' && <><WebDevicePanel host={host} locale={locale} /><WebSyncPanel host={host} locale={locale} /><WebSpeechSettings speech={host.speech} locale={locale} /><ReviewSettingsPanel onDirty={setSettingsDirty} navigation={{ pending: settingsDestination !== null, finish: finishSettings }} runtime={host.adapter} locale={locale} /><WebBackupPanel host={host} locale={locale} /><label>{text.theme}<select aria-label="Theme" value={theme} onChange={(event) => { void preferences.choose({ ...preferences.value, theme: event.target.value as typeof theme }); }}>
         <option value="neo_ink">Neo-Ink</option><option value="e_ink">E-Ink</option><option value="gray_eink">Grayscale E-Ink</option></select></label>
       </>}{page === 'review' && <ReviewQueuePanel runtime={host.adapter} locale={locale} text={notebookMessages[locale]}
         listening={(props) => <WebListeningCard key={props.card.id} {...props} speech={host.speech} locale={locale} />} />}

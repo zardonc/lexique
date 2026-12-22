@@ -1,6 +1,46 @@
 import { test, expect } from '@playwright/test';
 import { start, create, save, stored, runtimeCall, failWrite, grammar } from './helpers';
 
+test('settings navigation offers save, discard and cancel with atomic failure and retry', async ({ page }) => {
+  await start(page); await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const original = (await runtimeCall(page, 'reviewSettings')).result as { new_limit: number };
+  const before = await stored(page);
+  await page.getByLabel('New cards/day', { exact: true }).fill('7');
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep editing', exact: true }).click();
+  await expect(page.getByLabel('New cards/day', { exact: true })).toHaveValue('7');
+  expect((await stored(page)).sync_outbox).toEqual(before.sync_outbox);
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard changes', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Review', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByLabel('New cards/day', { exact: true })).toHaveValue(String(original.new_limit));
+  expect((await stored(page)).sync_outbox).toEqual(before.sync_outbox);
+  await page.getByLabel('New cards/day', { exact: true }).fill('7');
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await failWrite(page, 'abort', 'sync_settings_clock');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save and leave', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('aborted');
+  await expect(page.getByLabel('New cards/day', { exact: true })).toHaveValue('7');
+  const failed = await stored(page); expect(failed.sync_outbox).toEqual(before.sync_outbox);
+  expect(failed.sync_settings_clock).toEqual(before.sync_settings_clock);
+  expect((await runtimeCall(page, 'reviewSettings')).result).toMatchObject(original);
+  await page.getByRole('dialog').getByRole('button', { name: 'Save and leave', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Notes', exact: true })).toBeVisible();
+  const after = await stored(page); expect(after.sync_outbox).toHaveLength(before.sync_outbox.length + 1);
+  expect(after.sync_settings_clock).toMatchObject([{ key: 'new_limit' }]);
+  expect((await runtimeCall(page, 'reviewSettings')).result).toMatchObject({ new_limit: 7 });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByLabel('New cards/day', { exact: true })).toHaveValue('7');
+  await page.getByLabel('Target retention (%)', { exact: true }).fill('69');
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Save and leave', exact: true })).toBeDisabled();
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep editing', exact: true }).click();
+  await expect(page.getByLabel('Target retention (%)', { exact: true })).toHaveValue('69');
+  expect((await stored(page)).sync_outbox).toEqual(after.sync_outbox);
+});
+
 test('five scheduling fields commit their HLC and outbox together and failed saves retain settings input', async ({ page }) => {
   await start(page); await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Automatically add future saved words to review', { exact: true }).click();

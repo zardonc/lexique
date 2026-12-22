@@ -19,7 +19,7 @@ import type { LearningSnapshot } from './snapshot';
 import { BrowserSpeech } from './speech';
 import { CloudSync } from './sync';
 import { AutomaticSync } from './automatic-sync';
-import { deviceDatabase, markTemporary, TEMPORARY_SESSION } from './device-session';
+import { deviceDatabase, closeDeviceDatabase, markTemporary, TEMPORARY_SESSION } from './device-session';
 import { accountSession, forgetCloudSession, ReloginRequired, AccountUnavailable } from './cloud-auth';
 import type { Binding, CloudProvider } from './sync-types';
 
@@ -36,9 +36,10 @@ export class WebRuntimeAdapter {
   private readonly ready: Promise<{ readonly db: IDBDatabase; readonly core: LearningCore }>;
   private readonly database: typeof this.ready;
   blocked = '';
+  schemaBlocked = false;
   constructor(private readonly onStatus: (message: string) => void) {
-    this.database = deviceDatabase((message) => { if (message.includes('isolated') || message.includes('Reload this tab')) this.block(message); else onStatus(message); })
-      .then(async (db) => { try { return { db, core: await LearningCore.load() }; } catch (cause) { db.close(); throw cause; } });
+    this.database = deviceDatabase((message) => { if (message.includes('isolated') || message.includes('Reload this tab')) this.block(message, !message.includes('isolated')); else onStatus(message); })
+      .then(async (db) => { try { return { db, core: await LearningCore.load() }; } catch (cause) { closeDeviceDatabase(db); throw cause; } });
     this.ready = this.database.then(async (value) => { await this.checkAccount(); return value; });
     void this.ready.catch(() => {});
     this.sync = new CloudSync(() => this.context());
@@ -129,7 +130,11 @@ export class WebRuntimeAdapter {
     return { pending: rows.length, ratings: rows.filter((row) => row.operation.op_type === 'card.rate').length,
       signature: rows.map((row) => row.op_id).join(',') };
   }
-  private block(message: string) { this.blocked = message; forgetCloudSession(); this.automatic?.close(); this.speech?.cancel(); this.onStatus(message); }
+  private block(message: string, schema = false) {
+    if (schema && this.blocked && !this.schemaBlocked) return;
+    this.blocked = message; this.schemaBlocked = schema;
+    forgetCloudSession(); this.automatic?.close(); this.speech?.cancel(); this.onStatus(message);
+  }
   async checkAccount() {
     if (this.blocked) throw new ReloginRequired(this.blocked);
     const { db } = await this.database, rows = await readStores(db, ['metadata']);
@@ -162,7 +167,7 @@ export class WebRuntimeAdapter {
     if (current.local.revision !== revision) throw new Error('Library changed. Cancel and prepare again.');
     await commitWrites(db, revision, [{ store: 'metadata', value: { ...current.local, revision: revision + 1, cleanup_pending: true } }]);
     this.block('Device cleanup in progress. Learning data is isolated.');
-    db.close(); await deleteDatabase((message) => this.block(message));
+    closeDeviceDatabase(db); await deleteDatabase((message) => this.block(message));
     sessionStorage.removeItem(TEMPORARY_SESSION); forgetCloudSession();
     if (mode === 'temporary') { const fresh = await openDatabase(this.onStatus); try { await markTemporary(fresh); } finally { fresh.close(); } }
     if (mode === 'logout') {
@@ -192,5 +197,5 @@ export class WebRuntimeAdapter {
     return readSnapshot(await this.context(), new Uint8Array(await file.arrayBuffer()));
   }
   async restoreSnapshot(snapshot: LearningSnapshot, revision: number) { await restoreSnapshot(await this.context(), snapshot, revision); }
-  async close() { this.automatic?.close(); this.sync.close(); this.speech.close(); this.channel.close(); this.listeners.clear(); (await this.database).db.close(); }
+  async close() { this.automatic?.close(); this.sync.close(); this.speech.close(); this.channel.close(); this.listeners.clear(); closeDeviceDatabase((await this.database).db); }
 }

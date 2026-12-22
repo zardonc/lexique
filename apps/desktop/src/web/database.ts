@@ -36,7 +36,9 @@ export function openDatabase(onStatus: (message: string) => void): Promise<IDBDa
     request.onsuccess = () => {
       const db = request.result;
       onStatus('');
-      db.onversionchange = () => { db.close(); onStatus('Database changed. Reload this tab before saving.'); };
+      db.onversionchange = (event) => { db.close(); onStatus(event.newVersion === null
+        ? 'Database changed. Device data cleared. Learning data is isolated. Reload this tab before saving.'
+        : 'Database changed. Reload this tab before saving.'); };
       resolve(db);
     };
   });
