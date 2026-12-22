@@ -1,8 +1,15 @@
 import type { Plugin } from 'vite';
+import { deviceLifecycleWorker } from './web-device-lifecycle';
 
 /** The generated allowlist is the whole cache boundary; requests never add entries. */
 export function webServiceWorker(): Plugin {
-  return { name: 'web-static-service-worker', apply: 'build', enforce: 'post', generateBundle(_options, bundle) {
+  return { name: 'web-static-service-worker', enforce: 'post', configureServer(server) {
+    server.middlewares.use('/sw.js', (_request, response) => {
+      response.setHeader('Content-Type', 'text/javascript');
+      response.end(deviceLifecycleWorker + `self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));`);
+    });
+  }, generateBundle(_options, bundle) {
     this.emitFile({ type: 'asset', fileName: 'icon.svg', source: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#f4f1ea"/><path d="M60 44h20v92h60v20H60z" fill="#303632"/></svg>' });
     this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: JSON.stringify({ name: 'Lexique', short_name: 'Lexique',
       start_url: '/', scope: '/', display: 'standalone', background_color: '#f4f1ea', theme_color: '#f4f1ea',
@@ -11,6 +18,7 @@ export function webServiceWorker(): Plugin {
     const html = bundle['index.html'];
     const version = assets.join('|') + (html?.type === 'asset' ? String(html.source) : '');
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
+${deviceLifecycleWorker}
 const ASSETS = ${JSON.stringify(assets)};
 const CACHE = 'lexique-static-' + ${JSON.stringify(version)};
 self.addEventListener('install', event => {

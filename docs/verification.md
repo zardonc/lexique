@@ -1,5 +1,25 @@
 # 骨架验证记录
 
+## Web 清库隔离广播与刷新交接（PR #295）
+
+Windows x64 使用实际 Edge、IndexedDB、Web Locks 与共享 WASM，升级／设备会话 15 项
+检查通过。升级阻塞保留可访问的生词与语法草稿；另一个标签页完成退出清库后，已关闭数据库
+连接的旧页面也收到隔离广播并隐藏草稿。过期清库确认保持原记录，删除阻塞仍显示关闭标签指导。
+
+临时页面刷新时延迟加载主模块，确认原页面已无共享锁后直接打开新标签；生词、outbox 与
+临时标记保持，刷新恢复后数据仍可读，所有参与页关闭再打开则清空数据。浏览器 client 身份
+保存在本机临时元数据中，由现有 service worker 交接导航身份并核对活跃页面；不依赖固定等待
+时限。快照恢复继续保留本机标记且不导出该元数据。
+
+生产 PWA 3 项通过：临时多标签／刷新与最后关闭清理、离线重开评分和重连同步、真实 waiting
+worker 的草稿与 pending 更新保护。更新检查先确认笔记读取完成、草稿已保存、outbox 为零及
+worker 已安装等待，再执行更新。`pnpm lint`、`pnpm typecheck`、`pnpm build`、独立 Web Vite
+build 与文档检查通过；WASM 沿用源码匹配的已编译产物，未重编译 Rust。
+
+精确 base／head／tree、红绿证据、执行命令和 artifact 身份保留于该修复工作树的
+`target/review-295/receipt.md`。本轮未执行 backend/native 全量、真实网盘、移动／Safari、
+物理音频、托管授权或发行验收；相应门槛保持。
+
 ## Web 临时会话与编辑保护（PR #295）
 
 Windows x64 使用实际 Edge、IndexedDB 与共享 WASM，受影响 Web cohort 37 项及独立账号

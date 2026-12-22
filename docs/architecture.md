@@ -97,9 +97,13 @@ ReplaceLocal 从云端完整状态重建；两项都分配新 replica_id，从�
 临时模式在同一个 strict 元数据事务中保存生命周期标记，快照恢复保留该本机元数据且不将其导出。
 同源 Web Lock 串行化启动与清理；每个活跃学习连接持有对应标记的共享锁，直接打开的新标签页
 加入现有会话，不清空记录或 outbox。最后一个会话关闭后，下一次启动先隔离删库再开放学习；
-同标签刷新仅用匹配的 `sessionStorage` 标记交接。`deleteDatabase.onblocked` 立即阻断新标签
+同标签刷新核对匹配的 `sessionStorage` 标记；本机临时元数据保存参与页面的浏览器 client 身份，
+现有 service worker 在导航时交接原 client 与 resulting client。启动除共享锁外还核对活跃
+client，刷新页面主模块尚未加载时仍保留记录与 outbox，不将加载空档视为最后会话关闭。
+`deleteDatabase.onblocked` 立即阻断新标签
 读取并提示关闭其他标签。旧连接收到 versionchange 后关闭并阻断读写／同步，已挂载的生词和
-语法草稿仍可访问；账号隔离与显式清库则切换保护界面，隐藏草稿。清理不依赖 unload 异步删除。
+语法草稿仍可访问；账号隔离与显式清库则切换保护界面，隐藏草稿。显式清库在修订核对与清理
+标记事务成功后、删库前广播隔离，已因升级关闭连接的页面也切换保护界面。清理不依赖 unload 异步删除。
 
 正式 Vite 构建发出 manifest、图标和精确静态缓存清单的 `sw.js`，只缓存同源 HTML/JS/CSS/WASM/
 字体，认证、令牌和网盘文件不进入缓存。新 worker 保持 waiting，更新按钮须用户点击且没有草稿或

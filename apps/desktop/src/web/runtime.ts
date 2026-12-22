@@ -166,7 +166,8 @@ export class WebRuntimeAdapter {
     const current = await readState(db);
     if (current.local.revision !== revision) throw new Error('Library changed. Cancel and prepare again.');
     await commitWrites(db, revision, [{ store: 'metadata', value: { ...current.local, revision: revision + 1, cleanup_pending: true } }]);
-    this.block('Device cleanup in progress. Learning data is isolated.');
+    const message = 'Device cleanup in progress. Learning data is isolated.';
+    this.block(message); this.channel.postMessage({ type: 'account-blocked', message });
     closeDeviceDatabase(db); await deleteDatabase((message) => this.block(message));
     sessionStorage.removeItem(TEMPORARY_SESSION); forgetCloudSession();
     if (mode === 'temporary') { const fresh = await openDatabase(this.onStatus); try { await markTemporary(fresh); } finally { fresh.close(); } }

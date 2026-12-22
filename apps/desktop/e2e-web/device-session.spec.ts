@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 async function enterTemporary(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Use temporary public-device mode', exact: true }).click();
-  await page.getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('checkbox').check();
   await Promise.all([page.waitForEvent('domcontentloaded'), page.getByRole('button', { name: 'Overwrite without backup', exact: true }).click()]);
   await expect(page.getByTestId('web-storage')).toBeVisible();
   await page.getByLabel('Language', { exact: true }).selectOption('en');
@@ -23,6 +23,33 @@ test('direct-address temporary tabs share live records and outbox until the last
   await other.close(); const reopened = await context.newPage(); await start(reopened);
   expect((await runtimeCall(reopened, 'listVocabulary', '', 'updated-desc')).result).toEqual([]);
   expect((await stored(reopened)).sync_outbox).toEqual([]);
+});
+
+test('a direct-address tab retains temporary data while another tab reloads before its runtime loads', async ({ page, context }) => {
+  await start(page); await enterTemporary(page); await create(page, 'rechargé'); await save(page);
+  const before = await stored(page);
+  let resume = () => {}, loading = () => {};
+  const paused = new Promise<void>((resolve) => { resume = resolve; });
+  const requested = new Promise<void>((resolve) => { loading = resolve; });
+  await page.route('**/src/web/main.tsx', async (route) => { loading(); await paused; await route.continue(); });
+  const other = await context.newPage();
+  try {
+    await page.reload({ waitUntil: 'commit' }); await requested;
+    expect(await page.evaluate(() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type)).toBe('reload');
+    expect(await page.evaluate(async () => (await navigator.locks.query()).held?.some((lock) => lock.name?.startsWith('lexique-temporary-session:')))).toBe(false);
+    await start(other);
+    const during = await stored(other);
+    expect(during.vocabulary).toEqual(before.vocabulary); expect(during.sync_outbox).toEqual(before.sync_outbox);
+    const marker = (rows: typeof before) => (rows.metadata.find((row) => (row as { key: string }).key === 'lexique-temporary-session') as { value: string }).value;
+    expect(marker(during)).toEqual(marker(before));
+  } finally { resume(); }
+  await expect(page.getByTestId('web-storage')).toBeVisible();
+  expect((await stored(page)).vocabulary).toEqual(before.vocabulary);
+  await page.close(); await other.close();
+  const reopened = await context.newPage(); await start(reopened);
+  const after = await stored(reopened);
+  expect(after.vocabulary).toEqual([]); expect(after.sync_outbox).toEqual([]);
+  expect(after.metadata.some((row) => (row as { key: string }).key === 'lexique-temporary-session')).toBe(false);
 });
 
 test('abnormal reopening deletes temporary records and pending work before the learning UI mounts', async ({ page, context }) => {
