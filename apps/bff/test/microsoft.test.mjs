@@ -16,10 +16,10 @@ test('personal Microsoft account uses confidential PKCE, rotates sealed refresh 
   const renewed = await post(fixture); assert.equal(renewed.status, 200);
   assert.equal((await renewed.json()).sub, fixture.subject);
   assert.equal(fixture.jar.values.get('__Host-lexique_session') === sealed, true);
-  const rotated = fixture.jar.values.get('__Host-lexique_refresh');
+  const rotated = fixture.jar.renewal();
   assert.ok(rotated);
   assert.equal((await post(fixture)).status, 200);
-  assert.equal(fixture.jar.values.get('__Host-lexique_refresh') !== rotated, true);
+  assert.equal(fixture.jar.renewal() !== rotated, true);
   assert.equal((await post(fixture, 'logout')).status, 204);
   assert.equal(fixture.jar.values.size, 0);
   assert.equal((await post(fixture)).status, 401);

@@ -17,7 +17,11 @@ for (const [provider, initialize] of [['google_drive', setup], ['onedrive', micr
       await issued;
       assert.equal((await post(fixture, 'logout')).status, 204);
       assert.equal(fixture.jar.values.size, 0);
-      if (signInAgain) assert.equal((await callback(fixture, await login(fixture))).status, 302);
+      if (signInAgain) {
+        assert.equal((await callback(fixture, await login(fixture))).status, 302);
+        fixture.idp.state.afterRefresh = undefined;
+        assert.equal((await post(fixture)).status, 200);
+      }
       const loginCookie = fixture.jar.values.get('__Host-lexique_session');
       release();
       assert.equal((await pending).status, 200);

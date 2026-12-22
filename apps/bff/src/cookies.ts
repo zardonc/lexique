@@ -4,6 +4,7 @@ import type { BffEnvironment, Identity } from './config.ts';
 export const oauthCookie = '__Host-lexique_oauth';
 export const sessionCookie = '__Host-lexique_session';
 export const refreshCookie = '__Host-lexique_refresh';
+export const sessionRefreshCookie = (session: SessionCookie) => `${refreshCookie}-${session.session_id}`;
 const encoder = new TextEncoder();
 
 export interface OAuthCookie {
@@ -66,8 +67,14 @@ export function cookieHeader(name: string, value: string, maxAge: number): strin
   return `${name}=${value}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
-export function clearCookies(): readonly string[] {
-  return [cookieHeader(oauthCookie, '', 0), cookieHeader(sessionCookie, '', 0), cookieHeader(refreshCookie, '', 0)];
+export function clearRefreshCookies(request?: Request): readonly string[] {
+  const names = (request?.headers.get('cookie') ?? '').split(';').map((part) => part.trim().split('=')[0])
+    .filter((name) => /^__Host-lexique_refresh-[\w-]+$/u.test(name));
+  return [...new Set([refreshCookie, ...names])].map((name) => cookieHeader(name, '', 0));
+}
+
+export function clearCookies(request?: Request): readonly string[] {
+  return [cookieHeader(oauthCookie, '', 0), cookieHeader(sessionCookie, '', 0), ...clearRefreshCookies(request)];
 }
 
 export function createCookies(env: BffEnvironment) {
@@ -79,8 +86,9 @@ export function createCookies(env: BffEnvironment) {
   function key(id: string, name: string): Promise<CryptoKey> {
     const master = keys.get(id);
     if (!master) throw new Error('unknown_key');
-    const tag = `${id}|${name}`;
-    if (!derived.has(tag)) derived.set(tag, derive(master, name));
+    const purpose = name.startsWith(`${refreshCookie}-`) ? refreshCookie : name;
+    const tag = `${id}|${purpose}`;
+    if (!derived.has(tag)) derived.set(tag, derive(master, purpose));
     return derived.get(tag)!;
   }
   async function seal(name: string, value: OAuthCookie | SessionCookie): Promise<string> {

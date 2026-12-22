@@ -58,6 +58,11 @@ ReplaceLocal 从云端完整状态重建；两项都分配新 replica_id，从�
 评分／撤销保留已有协议记录，只调整待发历史的副本／序号元数据，不重新计算排程。
 缺口或不完整检查点保留原库与待发修改。
 
+Web 显式断开后连接其他数据集时，原 dataset_id／epoch 仅属于旧同步状态，不用于新数据集
+成员链校验。首次 Merge 保留本机学习及待发修改，ReplaceLocal 使用新云端完整状态；
+两者原子安装新绑定、epoch、序号与投影，清除旧批次／frontier／应用标记，再发布新检查点。
+同一数据集跨 epoch 仍沿原成员链过滤已覆盖操作。
+
 ## 持久副本确认与显式退役（#291）
 
 `lexique-sync` 定义匿名平台标签、不可变 `ReplicaAck`、`MembershipTransition` 和成员链选取。
@@ -280,9 +285,11 @@ SQLite 在原迁移事务中升级至 Schema 25，Google 目录、游标及冻�
 目录和限流边界。`PUBLIC_ORIGIN` 为唯一公开回调／Origin 来源。长期令牌仅进入 HttpOnly 密封 Cookie，
 短期令牌只通过禁止缓存的 token JSON 返回；无服务端会话数据库，也不代理同步文件。
 每次登录生成独立 `session_id`，`__Host-lexique_session` 作为登录锚点只在登录回调写入；
-续期只写 `__Host-lexique_refresh`，读取须同时存在有效锚点，且 session_id、provider、sub
-匹配。退出清除两枚会话 Cookie 和 OAuth Cookie；迟到续期不能重建已清除的锚点，也不能
-替换随后登录的锚点。缺少 session_id 的旧会话须重新登录。密封密钥轮换保留旧锚点的解密
+续期只写 `__Host-lexique_refresh-<session_id>`，仅按有效锚点的 session_id 读取对应 Cookie，
+并核对 provider、sub；Cookie 名称继续绑定密封 AAD。旧登录的迟到响应不能覆盖新登录的
+轮换令牌。登录清理已有续期 Cookie，退出清除请求携带的全部续期 Cookie、锚点及 OAuth
+Cookie；迟到续期不能重建已清除的锚点。缺少 session_id 或已使用旧共用续期 Cookie 轮换
+令牌的旧会话须重新登录。密封密钥轮换保留旧锚点的解密
 密钥直到原会话到期；续期不会重写锚点，提前移除旧密钥会要求重新登录，学习库保持。
 配置、Cookie 轮换与 API 契约见 [BFF 自部署说明](../apps/bff/README.md)。独立 HTML／WASM 夹具用于
 控制面验证，正式在线学习端与真实账号／移动端验收由后续装配任务交付。

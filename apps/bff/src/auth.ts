@@ -1,7 +1,7 @@
 import * as oauth from 'oauth4webapi';
 import { admitted, BffError, requireAdmission } from './config.ts';
 import type { BffConfig, Provider } from './config.ts';
-import { clearCookies, constantTimeEqual, cookieHeader, oauthCookie, sessionCookie, refreshCookie } from './cookies.ts';
+import { clearCookies, clearRefreshCookies, constantTimeEqual, cookieHeader, oauthCookie, sessionCookie, sessionRefreshCookie } from './cookies.ts';
 import type { createCookies, OAuthCookie, SessionCookie } from './cookies.ts';
 import type { createGoogle } from './google.ts';
 import type { RateLimit, RatePolicy } from './rate-limit.ts';
@@ -36,7 +36,7 @@ function sessionValue(value: Record<string, unknown> | undefined, provider: Prov
 
 async function requestSession(context: AuthContext, request: Request): Promise<SessionCookie> {
   const session = sessionValue(await context.cookies.open(request, sessionCookie), context.provider);
-  const renewed = await context.cookies.open(request, refreshCookie);
+  const renewed = await context.cookies.open(request, sessionRefreshCookie(session));
   if (!renewed || renewed.session_id !== session.session_id || renewed.provider !== session.provider || renewed.sub !== session.sub) return session;
   return sessionValue(renewed, context.provider);
 }
@@ -105,7 +105,7 @@ async function completeLogin(context: AuthContext, { request, temporary, result 
   const now = Math.floor(Date.now() / 1000);
   const session: SessionCookie = { ...result.identity, provider: context.provider, refresh_token: refresh,
     session_id: crypto.randomUUID(), iat: now, exp: now + context.config.sessionTtl, kid: context.cookies.kid };
-  return redirect(`${context.config.origin}/`, [cookieHeader(oauthCookie, '', 0), cookieHeader(refreshCookie, '', 0),
+  return redirect(`${context.config.origin}/`, [cookieHeader(oauthCookie, '', 0), ...clearRefreshCookies(request),
     await sealSession(context, session)]);
 }
 
@@ -130,7 +130,7 @@ export async function token(context: AuthContext, request: Request, ip: string):
   }
   const updated: SessionCookie = { ...session, ...result.identity, kid: context.cookies.kid,
     refresh_token: result.tokens.refresh_token ?? session.refresh_token };
-  const headers = { 'set-cookie': await sealSession(context, updated, refreshCookie) };
+  const headers = { 'set-cookie': await sealSession(context, updated, sessionRefreshCookie(session)) };
   return Response.json({ access_token: result.tokens.access_token, expires_in: result.tokens.expires_in,
     sub: updated.sub, email: updated.email }, { headers });
 }
@@ -139,7 +139,7 @@ export async function logout(context: AuthContext, request: Request): Promise<Re
   const prior = await requestSession(context, request).catch(() => undefined);
   if (prior?.provider === context.provider && typeof prior.refresh_token === 'string') await context.oauth.revoke(prior.refresh_token);
   const headers = new Headers();
-  for (const cookie of clearCookies()) headers.append('set-cookie', cookie);
+  for (const cookie of clearCookies(request)) headers.append('set-cookie', cookie);
   return new Response(null, { status: 204, headers });
 }
 

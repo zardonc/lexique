@@ -71,13 +71,13 @@ async function route(context: HandlerContext, request: Request, ip: string): Pro
   return authAction(context, request, ip);
 }
 
-function errorResponse(error: unknown, api: boolean): Response {
+function errorResponse(error: unknown, api: boolean, request: Request): Response {
   const failure = error instanceof BffError ? error : new BffError('service_unavailable', 503);
   const headers = new Headers();
   if (failure.status === 429) headers.set('retry-after', '60');
   const clear = !['csrf_rejected', 'rate_limited', 'not_found', 'method_not_allowed',
     'provider_unavailable', 'service_unavailable'].includes(failure.message);
-  if (api && clear) for (const cookie of clearCookies()) headers.append('set-cookie', cookie);
+  if (api && clear) for (const cookie of clearCookies(request)) headers.append('set-cookie', cookie);
   return Response.json({ error: failure.message }, { status: failure.status, headers });
 }
 
@@ -91,6 +91,6 @@ export function createBff(env: BffEnvironment, dependencies: BffDependencies = {
     const api = new URL(request.url).pathname.startsWith('/api/');
     try { return secureResponse(await route(context, request, requestContext.ip ?? 'unknown'), config, api); }
     catch (error) { const sessionRead = /^\/api\/auth\/(google_drive|onedrive)\/session$/u.test(new URL(request.url).pathname);
-      return secureResponse(errorResponse(error, api && !sessionRead), config, api); }
+      return secureResponse(errorResponse(error, api && !sessionRead, request), config, api); }
   };
 }

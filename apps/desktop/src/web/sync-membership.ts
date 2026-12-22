@@ -40,7 +40,7 @@ export function previousFrontier(remote: Remote, epoch: number): Readonly<Record
   return member.previous_frontier;
 }
 function validateEpochChange(state: State, captured: Awaited<ReturnType<typeof readStores>>, remote: Remote) {
-  if (remote.membership!.epoch === state.sync.epoch) return;
+  if (remote.membership!.dataset_id !== state.sync.dataset_id || remote.membership!.epoch === state.sync.epoch) return;
   const previous = previousFrontier(remote, state.sync.epoch);
   const beyond = Object.entries(frontier(captured)).some(([r, s]) => r !== state.sync.replica_id && BigInt(s) > BigInt(previous[r] ?? '0'));
   if (beyond) throw new MembershipChanged('Membership changed beyond the available checkpoint. Local learning and edits were retained.');

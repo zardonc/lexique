@@ -23,7 +23,7 @@ test('authorized learner completes PKCE login, rotates refresh cookies, and logs
   assert.equal(renewed.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await renewed.json(), { access_token: 'renewed-fixture', expires_in: 3600, sub: 'learner-1', email: 'learner@example.com' });
   assert.equal(fixture.jar.values.get('__Host-lexique_session') === cookie, true);
-  assert.ok(fixture.jar.values.has('__Host-lexique_refresh'));
+  assert.ok(fixture.jar.renewal());
   assert.equal((await post(fixture)).status, 200);
   const logout = await post(fixture, 'logout');
   assert.equal(logout.status, 204);

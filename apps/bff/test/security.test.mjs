@@ -54,6 +54,19 @@ test('duplicate host session cookies are rejected', async (t) => {
   assert.equal(response.status, 401);
 });
 
+test('a renewal cookie cannot be transplanted to another login session name', async (t) => {
+  const fixture = await setup(t);
+  await callback(fixture, await login(fixture));
+  assert.equal((await post(fixture)).status, 200);
+  const prior = fixture.jar.renewal();
+  await callback(fixture, await login(fixture));
+  assert.equal((await post(fixture)).status, 200);
+  const name = [...fixture.jar.values.keys()].find((key) => key.startsWith('__Host-lexique_refresh-'));
+  fixture.jar.values.set(name, prior);
+  assert.equal((await post(fixture)).status, 401);
+  assert.equal(fixture.jar.values.size, 0);
+});
+
 async function restart(t, fixture, overrides) {
   const app = await serve(createBff({ ...environment, ...overrides }, {
     google: fixture.idp.metadata, insecureLoopback: true,
@@ -71,7 +84,7 @@ test('retained previous sealing key accepts the login anchor and seals renewals 
     PREVIOUS_COOKIE_SEALING_KEYS: JSON.stringify({ first: environment.COOKIE_SEALING_KEY }) });
   assert.equal((await post(fixture)).status, 200);
   assert.equal(fixture.jar.values.get('__Host-lexique_session') === original, true);
-  assert.ok(fixture.jar.values.get('__Host-lexique_refresh').startsWith('v1.second.'));
+  assert.ok(fixture.jar.renewal().startsWith('v1.second.'));
 });
 
 test('removing a sealing key invalidates sessions from the previous generation', async (t) => {

@@ -45,10 +45,14 @@ SameSite=Lax. OAuth temporary cookies expire after ten minutes and bind provider
 PKCE verifier, nonce and the one-time consent retry. Cookie size is bounded below 4096 bytes.
 
 Each login creates a unique `session_id` in `__Host-lexique_session`. This login anchor
-is written only by the callback. Renewal writes `__Host-lexique_refresh`; requests accept
-it only alongside a valid anchor with matching session ID, provider and subject. Logout
-clears both cookies and the OAuth cookie. A late renewal cannot restore a signed-out
-anchor or replace a subsequent login. Existing cookies without a session ID require login again.
+is written only by the callback. Renewal writes `__Host-lexique_refresh-<session_id>`;
+requests read only the cookie named by the valid anchor and require matching session ID,
+provider and subject. A late response from an earlier login cannot overwrite a newer
+login's rotated credential. Cookie names remain authenticated by the sealing AAD.
+Login removes prior renewal cookies, and logout clears all presented renewal cookies,
+the anchor and the OAuth cookie. A late renewal cannot restore a signed-out anchor.
+Existing cookies without a session ID, or sessions whose credential rotated into the
+previous shared renewal cookie, require login again.
 
 For graceful key rotation, set the new key/kid and put the previous key in the optional
 `PREVIOUS_COOKIE_SEALING_KEYS` JSON object keyed by its previous kid. Renewals use the current

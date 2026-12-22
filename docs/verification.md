@@ -1,5 +1,31 @@
 # 骨架验证记录
 
+## PR #295 数据集切换与登录续期隔离（2026-12-22）
+
+基于 `e4fbca58cd09325edac77cc104c63d1eab2e5bc7` 的补充修复：Web 首次连接其他数据集时
+不再用旧 dataset 的 epoch 查找新成员链；Merge 保留本机学习与待发修改，ReplaceLocal
+使用目标检查点，原子重建同步绑定与序号。对同一数据集的跨 epoch 去重规则保持。
+BFF 续期 Cookie 按 session_id 命名，旧响应不能覆盖新登录已轮换的令牌；登录清理旧续期
+Cookie，退出清除请求携带的全部续期 Cookie。密封 AAD 绑定完整名称，解密密钥按用途复用。
+
+本轮红绿及审查证据保留于 `target/spec-276-resume/followup-2/`：
+
+| 检查 | 结果 |
+| --- | --- |
+| BFF HTTP／OIDC 全套 | 69 项通过，`renewal-overwrite-green.log`；增强的 Google／OneDrive 回归先复现下一次刷新 401，再验证新登录已续期后仍接受后续刷新；跨登录名称移植续期 Cookie 被拒绝 |
+| Edge 数据集切换及成员管理 | 13 项通过，`dataset-and-membership-green.log`；两种提供商的 epoch 2 → 其他 epoch 1 数据集合并／替换、待发学习保持、后续云端会合及原成员回归 |
+| Edge 退出／新登录 Cookie 竞态 | 4 项通过，`renewal-browser-green.log`；两种提供商退出后迟到响应保持隔离，新登录已续期后旧响应不影响后续刷新，退出清理全部会话续期 Cookie |
+| lint、typecheck、桌面／Web 构建、BFF lint/typecheck、文档及 diff | 通过，`review-2-*.log`；Web 构建重编译锁定 WASM |
+
+`dataset-switch-red.log` 保留四个成员链失败，`renewal-overwrite-red.log` 保留两种提供商
+的 401。浏览器与云盘使用真实 IndexedDB／Cookie 及合成服务，不替代真实账号、托管 HTTPS
+或原生 GUI 验收。此次未修改 Rust，原生 481／11 项结果保持原测试提交归属；未重新运行
+原生全套或清除历史 V03 失败样本。基线最新 CI 为 11 项通过、arm64 取消，后续提交须
+分别确认自身 CI；Intel 重跑通过只证明该次通过，原时延超限原因仍未确定。
+Standards 与 Spec 在本线程对本轮修复差异分别完成审查，无新增阻断发现；并非独立或
+穷尽整个大型 PR 的审查。已报告的 Google 浏览器测试 disposed-response 失败样本仍保留；
+本轮测试在停止夹具前等待路由完成，不能据此断言历史不稳定原因已确认。
+
 ## PR #295 并发退出与跨 epoch 待发操作（2026-12-22）
 
 本轮修复基于 `cdb8dd078bec4b90ed2e0d398d916ba5a481e001`。BFF 登录锚点与续期 Cookie
