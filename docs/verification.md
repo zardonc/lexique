@@ -21,6 +21,13 @@ Windows x64 本轮执行证据保留于 `target/spec-276-resume/followup-2/`，�
 | lint、typecheck、桌面／Web 构建及 BFF lint/typecheck | 通过，`lint.log`、`typecheck.log`、`build.log`、`web-build.log`、`bff-lint.log`、`bff-typecheck.log`；Web 构建重新编译锁定 WASM |
 | Rust 格式及文档链接检查 | `pnpm rust:fmt`、`pnpm test:docs` 通过，`rust-fmt.log`、`docs.log` |
 
+后续 backend CI 在 `3baadf04` 的 Clippy 步骤发现检查点对账函数改为接收 `&Connection`
+后仍有 42 处重复借用。修复仅移除该函数内部多余的 `&`；与 CI 相同的
+`cargo clippy --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --all-targets -- -D warnings`
+及 `pnpm rust:fmt` 在本地通过，见 `backend-clippy-green.log`、`backend-rust-fmt.log`。
+预编译后的 11 项原生副本回归及文档链接检查通过，见 `native-membership-green.log`、
+`backend-docs.log`；执行仍保留硬 60 秒上限。远端检查结果仍须与后续提交匹配。
+
 Standards 与 Spec 由本线程分别审查本轮修复差异，未发现新的阻断问题；没有独立或逐行
 穷尽整个大型 PR 的审查结论。481 项为共享后端测试，不替代历史 458 项桌面原生库测试。
 基线 `cdb8dd07` 的 12 项 CI 已全部通过，后续提交须匹配其自身 CI 结果。

@@ -85,10 +85,10 @@ pub(crate) fn reconcile_in_transaction(
     let SnapshotRecord::Header(header) = &rows[0] else {
         return Err(invalid("Checkpoint has no header"));
     };
-    let state = sync::sync_state(&tx)?;
+    let state = sync::sync_state(tx)?;
     if state.dataset_id != header.metadata.dataset_id || state.epoch != header.metadata.epoch {
         sync_engine::bind_dataset_in_transaction(
-            &tx,
+            tx,
             &header.metadata.dataset_id,
             header.metadata.epoch,
         )?;
@@ -97,7 +97,7 @@ pub(crate) fn reconcile_in_transaction(
     let shared_checkpoint_covered = tx
         .prepare("SELECT 1 FROM sync_state WHERE id=1 AND last_checkpoint_id IS NOT NULL")?
         .exists([])?
-        && crate::sync_frontier(&tx)?.iter().all(|(replica, seq)| {
+        && crate::sync_frontier(tx)?.iter().all(|(replica, seq)| {
             header
                 .covered_frontier
                 .get(replica)
@@ -120,10 +120,10 @@ pub(crate) fn reconcile_in_transaction(
                 generation: t.generation,
                 parent_op_id: None,
             };
-            if let Some(id) = sync_engine::sync_local_id(&tx, e.entity_kind, &e.sync_id)? {
-                let current = sync::sync_identity(&tx, e.entity_kind, id)?;
+            if let Some(id) = sync_engine::sync_local_id(tx, e.entity_kind, &e.sync_id)? {
+                let current = sync::sync_identity(tx, e.entity_kind, id)?;
                 if let Some(head) = current.parent_op_id.as_deref() {
-                    let covered = match sync_engine::journal(&tx, head)? {
+                    let covered = match sync_engine::journal(tx, head)? {
                         Some(op) => {
                             header
                                 .covered_frontier
@@ -154,14 +154,14 @@ pub(crate) fn reconcile_in_transaction(
                     deleted_grammar_operations: vec![],
                 }),
                 EntityKind::Card => {
-                    sync_apply::tombstone(&tx, &e, &t.deleted_by_op, t.deleted_at.0)?;
+                    sync_apply::tombstone(tx, &e, &t.deleted_by_op, t.deleted_at.0)?;
                     continue;
                 }
             };
             let mut op = checkpoint_op(header, &e, operation);
             op.entity = Some(e);
             sync_engine::apply_operation(
-                &tx,
+                tx,
                 &OplogRecord {
                     op_id: t.deleted_by_op.clone(),
                     ..op
@@ -169,30 +169,30 @@ pub(crate) fn reconcile_in_transaction(
             )?;
         }
     }
-    seed_local_records(&tx, rows)?;
+    seed_local_records(tx, rows)?;
     for row in rows {
         match row {
             SnapshotRecord::Vocabulary(r) => {
                 apply_checkpoint_content(
-                    &tx,
+                    tx,
                     header,
                     &r.entity,
                     Operation::VocabUpsert(Box::new(r.content.clone())),
                 )?;
-                pause(&tx, header, &r.entity, r.review_paused)?;
+                pause(tx, header, &r.entity, r.review_paused)?;
             }
             SnapshotRecord::Grammar(r) => {
                 apply_checkpoint_content(
-                    &tx,
+                    tx,
                     header,
                     &r.entity,
                     Operation::GrammarUpsert(r.content.clone()),
                 )?;
-                pause(&tx, header, &r.entity, r.review_paused)?;
+                pause(tx, header, &r.entity, r.review_paused)?;
             }
             SnapshotRecord::Category(r) => {
                 apply_checkpoint_content(
-                    &tx,
+                    tx,
                     header,
                     &r.entity,
                     Operation::CategoryCreate(r.content.clone()),
@@ -217,35 +217,35 @@ pub(crate) fn reconcile_in_transaction(
                     parent_op_id: None,
                 };
                 sync_apply::apply(
-                    &tx,
+                    tx,
                     &checkpoint_op(header, &e, Operation::CategorySetMembership(c.clone())),
                 )?;
             }
             SnapshotRecord::Card(c) => {
-                if sync_apply::is_deleted(&tx, &c.entity)? {
+                if sync_apply::is_deleted(tx, &c.entity)? {
                     deleted_cards.insert(c.entity.sync_id.clone());
                     continue;
                 }
                 sync_apply::apply(
-                    &tx,
+                    tx,
                     &checkpoint_op(header, &c.entity, Operation::CardEnsure(c.record.clone())),
                 )?;
-                if sync_apply::is_deleted(&tx, &c.entity)? {
+                if sync_apply::is_deleted(tx, &c.entity)? {
                     deleted_cards.insert(c.entity.sync_id.clone());
                     continue;
                 }
-                let id = sync_engine::sync_local_id(&tx, EntityKind::Card, &c.entity.sync_id)?
+                let id = sync_engine::sync_local_id(tx, EntityKind::Card, &c.entity.sync_id)?
                     .ok_or_else(|| invalid("Missing checkpoint card"))?;
                 if let (Some(question), Some(answer)) = (&c.question, &c.answer) {
                     let record = sync_engine::sync_local_id(
-                        &tx,
+                        tx,
                         EntityKind::Grammar,
                         &c.record.record_sync_id,
                     )?
                     .ok_or_else(|| invalid("Missing grammar owner"))?;
-                    let e = sync::sync_identity(&tx, EntityKind::Grammar, record)?;
+                    let e = sync::sync_identity(tx, EntityKind::Grammar, record)?;
                     sync_engine::apply_operation(
-                        &tx,
+                        tx,
                         &checkpoint_op(
                             header,
                             &e,
@@ -268,8 +268,8 @@ pub(crate) fn reconcile_in_transaction(
                     if let Some(existing) = existing {
                         let current =
                             crate::sync_history::card_state(&serde_json::from_str(&existing)?)?;
-                        let identity = sync::sync_identity(&tx, EntityKind::Card, id)?;
-                        let local_history = crate::sync_card_history(&tx, &identity.sync_id)?;
+                        let identity = sync::sync_identity(tx, EntityKind::Card, id)?;
+                        let local_history = crate::sync_card_history(tx, &identity.sync_id)?;
                         let mut local_heads = local_history
                             .iter()
                             .filter_map(|r| match r {
@@ -298,16 +298,16 @@ pub(crate) fn reconcile_in_transaction(
                         remote_heads.sort();
                         if current != *incoming || local_heads != remote_heads {
                             if progress_descends_from(
-                                &tx,
+                                tx,
                                 rows,
                                 &local_history,
                                 c.entity.parent_op_id.as_deref(),
                                 identity.parent_op_id.as_deref(),
                             )? && c.entity.parent_op_id != identity.parent_op_id
                             {
-                                sync_apply::progress(&tx, id, incoming)?;
+                                sync_apply::progress(tx, id, incoming)?;
                                 sync_engine::set_identity(
-                                    &tx,
+                                    tx,
                                     id,
                                     &c.entity,
                                     c.entity
@@ -319,7 +319,7 @@ pub(crate) fn reconcile_in_transaction(
                                 continue;
                             }
                             if progress_descends_from(
-                                &tx,
+                                tx,
                                 rows,
                                 &local_history,
                                 identity.parent_op_id.as_deref(),
@@ -339,7 +339,7 @@ pub(crate) fn reconcile_in_transaction(
                                 remote.insert(0, head.clone());
                             }
                             sync_engine::create_conflict(
-                                &tx,
+                                tx,
                                 &identity,
                                 wire::ConflictKind::CardProgress,
                                 None,
@@ -367,10 +367,10 @@ pub(crate) fn reconcile_in_transaction(
                             conflicted.insert(c.entity.sync_id.clone());
                         }
                     } else {
-                        sync_apply::progress(&tx, id, incoming)?;
+                        sync_apply::progress(tx, id, incoming)?;
                         adopted.insert(c.entity.sync_id.clone());
                         sync_engine::set_identity(
-                            &tx,
+                            tx,
                             id,
                             &c.entity,
                             c.entity
@@ -395,13 +395,13 @@ pub(crate) fn reconcile_in_transaction(
                     let mut row = r.clone();
                     if deleted_cards.contains(&r.card_sync_id) {
                         if r.active {
-                            crate::sync_history::retain_rating(&tx, &r.op_id, &r.rating)?;
+                            crate::sync_history::retain_rating(tx, &r.op_id, &r.rating)?;
                         }
                         row.active = false;
                     } else if conflicted.contains(&r.card_sync_id) {
                         row.active = false;
                     }
-                    crate::sync_history::store(&tx, &r.op_id, &SnapshotRecord::Rating(row))?;
+                    crate::sync_history::store(tx, &r.op_id, &SnapshotRecord::Rating(row))?;
                 }
             }
             SnapshotRecord::Undo(r) => {
@@ -414,22 +414,22 @@ pub(crate) fn reconcile_in_transaction(
                     if deleted_cards.contains(&r.card_sync_id) {
                         if r.active {
                             tx.execute("DELETE FROM sync_retained_usage WHERE json_extract(record_json,?2)=?1", params![r.undo.rating_op_id,sync::JSON_SOURCE_OP_ID])?;
-                            sync_apply::set_history_active(&tx, &r.undo.rating_op_id, false)?;
+                            sync_apply::set_history_active(tx, &r.undo.rating_op_id, false)?;
                         }
                         row.active = false;
                     } else if conflicted.contains(&r.card_sync_id) {
                         row.active = false;
                     }
-                    crate::sync_history::store(&tx, &r.op_id, &SnapshotRecord::Undo(row))?;
+                    crate::sync_history::store(tx, &r.op_id, &SnapshotRecord::Undo(row))?;
                 }
             }
-            SnapshotRecord::RetainedReviewUsage(u) => crate::sync_history::store_usage(&tx, u)?,
+            SnapshotRecord::RetainedReviewUsage(u) => crate::sync_history::store_usage(tx, u)?,
             SnapshotRecord::DeletedGrammarOperation(o) => {
                 tx.execute("INSERT INTO deleted_grammar_operations(operation) VALUES(?1) ON CONFLICT DO NOTHING",[o])?;
             }
-            SnapshotRecord::Settings(s) => sync_apply::setting(&tx, s)?,
+            SnapshotRecord::Settings(s) => sync_apply::setting(tx, s)?,
             SnapshotRecord::Conflict(c) => sync_engine::create_conflict(
-                &tx,
+                tx,
                 &c.entity,
                 c.conflict_kind,
                 c.base.clone(),
@@ -441,16 +441,16 @@ pub(crate) fn reconcile_in_transaction(
     }
     for row in rows {
         if let SnapshotRecord::Card(c) = row {
-            sync_apply::project_history(&tx, &c.entity.sync_id)?;
+            sync_apply::project_history(tx, &c.entity.sync_id)?;
         }
     }
-    sync_apply::project_usage(&tx)?;
+    sync_apply::project_usage(tx)?;
     for (replica, seq) in &header.covered_frontier {
         tx.execute("INSERT INTO sync_remote_frontiers(replica_id,max_contiguous_seq,commit_id) VALUES(?1,?2,?3) ON CONFLICT(replica_id) DO UPDATE SET max_contiguous_seq=MAX(max_contiguous_seq,excluded.max_contiguous_seq),commit_id=excluded.commit_id",params![replica,sync::sql_counter(seq.0)?,header.checkpoint_id])?;
     }
     tx.execute("UPDATE sync_state SET last_checkpoint_id=?1,created_at=?2,created_by_replica=?3 WHERE id=1",params![header.checkpoint_id,header.metadata.created_at,header.metadata.created_by_replica])?;
-    crate::validate_learning_database(&tx)?;
-    sync_engine::seed_baselines(&tx, rows)?;
+    crate::validate_learning_database(tx)?;
+    sync_engine::seed_baselines(tx, rows)?;
     Ok(())
 }
 
