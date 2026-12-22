@@ -1,5 +1,33 @@
 # 骨架验证记录
 
+## PR #295 退出、缓存与活动副本追平（2026-12-21）
+
+修复源码 `c05229d8` 保留待退出 provider 标记，重开及跨标签继续隔离；服务端退出成功后才
+解除。未提交清理标记的非空库须重新确认，避免重试删除期间新增的数据。静态缓存保留当前、
+等待安装和存活页面所需版本，旧页面未响应时暂缓回收；关闭或更新后在下一次查询回收。
+有效离线 Web 副本保留原身份，将检查点之外的本机操作与 outbox 去重后以新 epoch／序号
+发布，评分和撤销保留原协议身份。
+
+Windows x64／实际 Edge、IndexedDB、Web Locks 与源码匹配 WASM 的验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| 退出、离线重开、事务中止后再次确认及跨标签过期确认 | 最终 5 项通过，`target/spec-276-resume/logout-final.log` |
+| Google／OneDrive 有效离线副本携编辑、评分和撤销追平 | 两种提供商通过，保留身份、操作 ID 及后续序号；`final-focused.log` |
+| 正式 PWA 的临时会话、离线评分恢复、旧缓存回收及真正离线退出重开 | 最终 4 项通过，`production-delivery.log`；保留旧页面离线资源及无关缓存 |
+| 扩展同步、重配、GC、快照、复习和失败回归 | 91 项通过、1 项跳过、2 项失败；`review-stable.log` |
+| 原生库十个串行分区 | 458 项通过、10 项既有忽略；`native-partitions.log`；Rust 源码未变，预编译独立，每区硬 60 秒保持 |
+| lint、typecheck、桌面／Web 构建 | 通过；`final-{lint,typecheck,desktop-build,web-build}.log` |
+
+扩展回归的失败为前台拉取节流及自动失败上传状态等待；后者在保持原超时和断言的定向
+检查中通过，超时样本仍保留。真实 waiting worker 更新用例仍有 `domcontentloaded` 超时，
+不能宣称稳定性问题已解决。Standards／Spec 在本线程对修复差异分别复核，三项新审查问题
+已处理；不声称整个大型 PR 已逐行穷尽或独立审查通过。完整差异、命令和来源保留于
+`target/spec-276-resume/followup-receipt.md`。
+
+旧提交 `fe7a809` 的 12 项 CI 已恢复通过；新提交须单独等待 CI。真实 Google／Microsoft、
+原生 GUI、托管 HTTPS、移动 Safari／PWA、物理播放与发行验收继续保持原门槛。
+
 ## PR #295 修复集成验证
 
 集成源码 `6728709c` 在 Windows x64／实际 Edge 中通过 40 项受影响 Web 回归及 1 项
