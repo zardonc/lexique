@@ -26,16 +26,17 @@ export async function applyRemote(context: WebContext, remote: Remote, options: 
 async function prepare(context: WebContext, remote: Remote, options: ApplyOptions) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), prior = await exportSnapshot(context, captured), binding = options.binding;
   const epochChanged = state.sync.dataset_id !== binding.dataset_id || state.sync.epoch !== binding.epoch;
+  const replica = state.sync.dataset_id !== binding.dataset_id || options.first === 'replace_local' || options.rejoin ? randomId() : state.sync.replica_id;
   if (options.revision !== undefined && options.revision !== state.local.revision) throw new StalePreparation('Library changed. Prepare the replacement again.');
   const checkpoint = selectCheckpoint(context, remote), old = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record).filter((op) => op.dataset_id === binding.dataset_id && op.epoch === binding.epoch);
   validateEpochCheckpoint(epochChanged, checkpoint, remote);
-  const pending = pendingOperations(captured, { state, binding, remote, changed: epochChanged });
+  const pending = pendingOperations(captured, { state, binding, remote, changed: epochChanged, replica });
   const { exchange, covered } = buildExchange(context, { prior, state, binding, checkpoint, old, pending, remote, first: options.first, captured });
   const incoming = applyCommits(exchange, remote, covered);
   exchange.rows = exchange.rows.map((row) => exchange.reference(row));
   validateComplete(options, incoming.waiting, epochChanged);
   const snapshot = learningSnapshot(exchange.rows, options.first === 'replace_local' ? empty(prior) : prior, context.core);
-  const sync = projectedSync(state, options, pending.length);
+  const sync = projectedSync(state, { ...options, replica }, pending.length);
   const extra = projectionWrites({ captured, remote, incoming, binding, covered, exchange, epochChanged });
   extra.unshift(...epochReset(epochChanged));
   extra.push(...pendingWrites(options, pending, epochChanged));
@@ -62,7 +63,7 @@ function pendingWrites(options: ApplyOptions, pending: OperationRecord[], change
   if (changed) return [{ store: 'sync_outbox', clear: true }, ...writes];
   return options.first === 'merge' ? writes : [];
 }
-function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { state, binding, remote, changed }: { state: State; binding: Binding; remote: Remote; changed: boolean }): OperationRecord[] {
+function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { state, binding, remote, changed, replica }: { state: State; binding: Binding; remote: Remote; changed: boolean; replica: string }): OperationRecord[] {
   const outbox = captured.get('sync_outbox') as OperationRecord[];
   if (!changed) return outbox.map((op) => ({ ...op, dataset_id: binding.dataset_id, epoch: binding.epoch }));
   const sameDataset = state.sync.dataset_id === binding.dataset_id;
@@ -72,11 +73,11 @@ function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { s
     .filter((op) => op.replica_id === state.sync.replica_id && beyond(op)) : [];
   return [...new Map([...applied, ...outbox.filter((op) => !sameDataset || beyond(op))].map((op) => [op.op_id, op])).values()]
     .sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
-    .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, seq: String(index + 1) }));
+    .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica, seq: String(index + 1) }));
 }
-function projectedSync(state: State, { binding, first, rejoin }: ApplyOptions, pending: number) {
-  const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch };
-  if (first === 'replace_local' || rejoin) return { ...sync, replica_id: randomId(), next_seq: '1' };
+function projectedSync(state: State, { binding, first, rejoin, replica }: ApplyOptions & { readonly replica: string }, pending: number) {
+  const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica };
+  if (first === 'replace_local' || rejoin) return { ...sync, next_seq: '1' };
   return state.sync.dataset_id !== binding.dataset_id || state.sync.epoch !== binding.epoch ? { ...sync, next_seq: String(pending + 1) } : sync;
 }
 function membershipWrites({ remote, checkpoint, incoming, covered }: { remote: Remote; checkpoint: ReturnType<typeof selectCheckpoint>;

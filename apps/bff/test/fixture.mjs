@@ -101,7 +101,10 @@ async function grant(req, state) {
 
 async function refresh(params, state) {
   const token = params.get('refresh_token');
-  if (!state.refreshTokens.delete(token) || state.rejectRefresh) return Response.json({ error: 'invalid_grant' }, { status: 400 });
+  if (!state.refreshTokens.delete(token) || state.rejectRefresh) {
+    await state.afterRefreshFailure?.();
+    return Response.json({ error: 'invalid_grant' }, { status: 400 });
+  }
   const next = `refresh-${crypto.randomUUID()}${state.largeRefresh ? 'x'.repeat(4000) : ''}`;
   state.refreshTokens.add(next);
   const now = Math.floor(Date.now() / 1000);

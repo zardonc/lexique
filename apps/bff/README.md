@@ -51,6 +51,11 @@ provider and subject. A late response from an earlier login cannot overwrite a n
 login's rotated credential. Cookie names remain authenticated by the sealing AAD.
 Login removes prior renewal cookies, and logout clears all presented renewal cookies,
 the anchor and the OAuth cookie. A late renewal cannot restore a signed-out anchor.
+Token errors leave login and renewal cookies unchanged and retain their real HTTP error;
+an older failure cannot delete a newer login or a successful concurrent renewal.
+The Web client serializes token requests across same-origin tabs with a per-provider
+Web Lock held through response processing, so rotating refresh tokens are used in order.
+Access tokens and page-local request deduplication remain in memory.
 Existing cookies without a session ID, or sessions whose credential rotated into the
 previous shared renewal cookie, require login again.
 

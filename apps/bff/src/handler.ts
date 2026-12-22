@@ -90,7 +90,7 @@ export function createBff(env: BffEnvironment, dependencies: BffDependencies = {
   return async (request: Request, requestContext: RequestContext = {}): Promise<Response> => {
     const api = new URL(request.url).pathname.startsWith('/api/');
     try { return secureResponse(await route(context, request, requestContext.ip ?? 'unknown'), config, api); }
-    catch (error) { const sessionRead = /^\/api\/auth\/(google_drive|onedrive)\/session$/u.test(new URL(request.url).pathname);
-      return secureResponse(errorResponse(error, api && !sessionRead, request), config, api); }
+    catch (error) { const sessionRequest = /^\/api\/auth\/(google_drive|onedrive)\/(session|token)$/u.test(new URL(request.url).pathname);
+      return secureResponse(errorResponse(error, api && !sessionRequest, request), config, api); }
   };
 }

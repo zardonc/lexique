@@ -9,13 +9,17 @@ export const authorizationGeneration = () => generation;
 
 async function requestSession(provider: CloudProvider): Promise<Session> {
   const requestedGeneration = generation;
-  const response = await fetch(`/api/auth/${provider}/token`, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: { 'x-lexique-csrf': '1' }, redirect: 'error' });
-  if (!response.ok) throw new ReloginRequired(`Sign in to ${provider === 'onedrive' ? 'OneDrive' : 'Google Drive'} again (${response.status}).`);
-  const value = await response.json() as Record<string, unknown>;
-  requireSignedIn();
-  if (requestedGeneration !== generation) throw new ReloginRequired('Authorization was cleared. Sign in again.');
-  const session = parseSession(value); sessions.set(provider, session); return session;
+  return navigator.locks.request(`lexique-cloud-token:${provider}`, async () => {
+    requireSignedIn();
+    if (requestedGeneration !== generation) throw new ReloginRequired('Authorization was cleared. Sign in again.');
+    const response = await fetch(`/api/auth/${provider}/token`, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'x-lexique-csrf': '1' }, redirect: 'error' });
+    if (!response.ok) throw new ReloginRequired(`Sign in to ${provider === 'onedrive' ? 'OneDrive' : 'Google Drive'} again (${response.status}).`);
+    const value = await response.json() as Record<string, unknown>;
+    requireSignedIn();
+    if (requestedGeneration !== generation) throw new ReloginRequired('Authorization was cleared. Sign in again.');
+    const session = parseSession(value); sessions.set(provider, session); return session;
+  });
 }
 function parseSession(value: Record<string, unknown>): Session {
   if (typeof value.access_token !== 'string' || !value.access_token || typeof value.sub !== 'string' || !value.sub ||

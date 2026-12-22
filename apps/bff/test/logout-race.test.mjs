@@ -3,6 +3,55 @@ import { test } from 'node:test';
 import { setup, microsoftSetup, login, callback, post } from './fixture.mjs';
 
 for (const [provider, initialize] of [['google_drive', setup], ['onedrive', microsoftSetup]]) {
+  test(`late failed ${provider} refresh preserves a newer login`, async (t) => {
+    const fixture = await initialize(t);
+    assert.equal((await callback(fixture, await login(fixture))).status, 302);
+    let release, entered;
+    const paused = new Promise((resolve) => { release = resolve; });
+    const issued = new Promise((resolve) => { entered = resolve; });
+    fixture.idp.state.rejectRefresh = true;
+    fixture.idp.state.afterRefreshFailure = async () => { entered(); await paused; };
+    const pending = post(fixture);
+    t.after(release);
+    await issued;
+    fixture.idp.state.rejectRefresh = false;
+    assert.equal((await callback(fixture, await login(fixture))).status, 302);
+    assert.equal((await post(fixture)).status, 200);
+    release();
+    assert.equal((await pending).status, 401);
+    const session = await fetch(`${fixture.app.url}/api/auth/${provider}/session`, { headers: { cookie: fixture.jar.header() } });
+    assert.equal(session.status, 200, 'An old failed response must not sign out the newer login');
+    assert.equal((await post(fixture)).status, 200);
+  });
+
+  for (const lateFailure of [false, true]) test(`concurrent ${provider} refresh failure preserves the successful renewal (${lateFailure ? 'late' : 'early'} failure)`, async (t) => {
+    const fixture = await initialize(t);
+    assert.equal((await callback(fixture, await login(fixture))).status, 302);
+    let release, entered;
+    const paused = new Promise((resolve) => { release = resolve; });
+    const issued = new Promise((resolve) => { entered = resolve; });
+    let releaseFailure, failed;
+    const failurePaused = new Promise((resolve) => { releaseFailure = resolve; });
+    const failureIssued = new Promise((resolve) => { failed = resolve; });
+    fixture.idp.state.afterRefreshFailure = async () => { failed(); if (lateFailure) await failurePaused; };
+    fixture.idp.state.afterRefresh = async () => { entered(); await paused; };
+    const pending = post(fixture);
+    t.after(release);
+    t.after(releaseFailure);
+    await issued;
+    const rejected = post(fixture);
+    await failureIssued;
+    if (!lateFailure) assert.equal((await rejected).status, 401);
+    release();
+    assert.equal((await pending).status, 200);
+    releaseFailure();
+    assert.equal((await rejected).status, 401);
+    const session = await fetch(`${fixture.app.url}/api/auth/${provider}/session`, { headers: { cookie: fixture.jar.header() } });
+    assert.equal(session.status, 200, 'The rejected duplicate must not delete the login anchor');
+    fixture.idp.state.afterRefresh = undefined;
+    assert.equal((await post(fixture)).status, 200);
+  });
+
   for (const signInAgain of [false, true]) {
     test(`late refresh cannot restore ${provider} logout${signInAgain ? ' or overwrite a new login' : ''}`, async (t) => {
       const fixture = await initialize(t);

@@ -35,7 +35,7 @@ test('session cookies satisfy host-prefix constraints, stay sealed, and reject t
   fixture.jar.values.set('__Host-lexique_session', `${session.slice(0, -3)}XXX`);
   const denied = await post(fixture);
   assert.equal(denied.status, 401);
-  assert.equal(fixture.jar.values.size, 0);
+  assert.equal(denied.headers.getSetCookie().length, 0);
 });
 
 test('sealed OAuth cookie cannot be transplanted under the session cookie name', async (t) => {
@@ -63,8 +63,9 @@ test('a renewal cookie cannot be transplanted to another login session name', as
   assert.equal((await post(fixture)).status, 200);
   const name = [...fixture.jar.values.keys()].find((key) => key.startsWith('__Host-lexique_refresh-'));
   fixture.jar.values.set(name, prior);
-  assert.equal((await post(fixture)).status, 401);
-  assert.equal(fixture.jar.values.size, 0);
+  const response = await post(fixture);
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.getSetCookie().length, 0);
 });
 
 async function restart(t, fixture, overrides) {
@@ -91,8 +92,9 @@ test('removing a sealing key invalidates sessions from the previous generation',
   const fixture = await setup(t);
   await callback(fixture, await login(fixture));
   await restart(t, fixture, { COOKIE_SEALING_KID: 'second', COOKIE_SEALING_KEY: Buffer.alloc(32, 2).toString('base64url') });
-  assert.equal((await post(fixture)).status, 401);
-  assert.equal(fixture.jar.values.size, 0);
+  const response = await post(fixture);
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.getSetCookie().length, 0);
 });
 
 for (const allowlist of ['', 'other-account']) {
@@ -100,8 +102,9 @@ for (const allowlist of ['', 'other-account']) {
     const fixture = await setup(t);
     await callback(fixture, await login(fixture));
     await restart(t, fixture, { ALLOWED_GOOGLE_SUBS: allowlist });
+    const cookies = fixture.jar.header();
     assert.equal((await post(fixture)).status, allowlist ? 403 : 503);
-    assert.equal(fixture.jar.values.size, 0);
+    assert.equal(fixture.jar.header(), cookies);
     assert.equal(fixture.idp.state.revoked.length, 1);
   });
 }
@@ -135,7 +138,7 @@ test('expired sealed session is rejected before refresh and cannot extend its li
   }));
   const response = await post(fixture);
   assert.equal(response.status, 401);
-  assert.equal(fixture.jar.values.size, 0);
+  assert.equal(response.headers.getSetCookie().length, 0);
   assert.equal(fixture.idp.state.revoked.length, 0);
 });
 

@@ -54,8 +54,9 @@ test('Microsoft refresh cannot move accounts and shares CSRF, rate and outage ha
   assert.ok(fixture.jar.values.has('__Host-lexique_session'));
   fixture.idp.state.unavailable = false;
   fixture.idp.state.refreshClaims = { tid: fixture.idp.state.claims.tid, sub: 'other-learner' };
-  assert.equal((await post(fixture)).status, 403);
-  assert.equal(fixture.jar.values.size, 0);
+  const response = await post(fixture);
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.getSetCookie().length, 0);
   const limited = await microsoftSetup(t, { dependencies: { rateLimit: async () => false } });
   assert.equal((await login(limited)).status, 429);
 });

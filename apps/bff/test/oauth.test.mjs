@@ -36,10 +36,12 @@ test('provider response without a usable access-token lifetime is rejected and r
   const fixture = await setup(t);
   assert.equal((await callback(fixture, await login(fixture))).status, 302);
   fixture.idp.state.omitExpiry = true;
+  const cookies = fixture.jar.header();
   const response = await post(fixture);
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: 'invalid_provider_response' });
-  assert.equal(fixture.jar.values.size, 0);
+  assert.equal(fixture.jar.header(), cookies);
+  assert.equal(response.headers.getSetCookie().length, 0);
   assert.equal(fixture.idp.state.revoked.length, 1);
 });
 
@@ -80,21 +82,25 @@ for (const [name, claims, fault, status] of [
     await callback(fixture, await login(fixture));
     fixture.idp.state.refreshClaims = claims;
     fixture.idp.state.fault = fault;
+    const cookies = fixture.jar.header();
     const response = await post(fixture);
     assert.equal(response.status, status);
-    assert.equal(fixture.jar.values.size, 0);
+    assert.equal(fixture.jar.header(), cookies);
+    assert.equal(response.headers.getSetCookie().length, 0);
     assert.equal(fixture.idp.state.revoked.length, 1);
   });
 }
 
-test('revoked refresh credential returns a real error and clears the local session', async (t) => {
+test('revoked refresh credential returns a real error without changing login cookies', async (t) => {
   const fixture = await setup(t);
   await callback(fixture, await login(fixture));
   fixture.idp.state.rejectRefresh = true;
+  const cookies = fixture.jar.header();
   const response = await post(fixture);
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: 'refresh_failed' });
-  assert.equal(fixture.jar.values.size, 0);
+  assert.equal(fixture.jar.header(), cookies);
+  assert.equal(response.headers.getSetCookie().length, 0);
 });
 
 test('logout clears cookies when remote revocation is temporarily unavailable', async (t) => {
@@ -110,10 +116,12 @@ for (const phase of ['login', 'refresh']) {
     const fixture = await setup(t);
     if (phase === 'refresh') await callback(fixture, await login(fixture));
     fixture.idp.state.largeRefresh = true;
+    const cookies = fixture.jar.header();
     const response = phase === 'login' ? await callback(fixture, await login(fixture)) : await post(fixture);
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: 'session_cookie_too_large' });
-    assert.equal(fixture.jar.values.size, 0);
+    assert.equal(fixture.jar.header(), phase === 'login' ? '' : cookies);
+    if (phase === 'refresh') assert.equal(response.headers.getSetCookie().length, 0);
     assert.equal(fixture.idp.state.revoked.length, 1);
   });
 }
