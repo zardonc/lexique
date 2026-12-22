@@ -107,6 +107,7 @@ async function refresh(params, state) {
   const idToken = state.refreshClaims ? await signJwt(state.key, { iss: state.tokenIssuer ?? state.issuer, aud: state.clientId,
     sub: 'learner-1', exp: now + 3600, iat: now, email: 'learner@example.com', email_verified: true,
     ...state.refreshClaims }, state.fault) : undefined;
+  await state.afterRefresh?.();
   return Response.json({ access_token: 'renewed-fixture', token_type: 'Bearer',
     expires_in: state.omitExpiry ? undefined : 3600, refresh_token: next, id_token: idToken });
 }

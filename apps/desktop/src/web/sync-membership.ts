@@ -22,7 +22,7 @@ export async function effectiveBinding(context: WebContext, remote: Remote, bind
     await saveMetadata(context, 'sync_replicas', roster(context, remote));
     throw new ReplicaRetired(`Cloud epoch ${member.epoch} retired this replica. Local learning and pending edits were retained. Reconnect with a new identity.`);
   }
-  if (member) validateEpochChange(state, captured, member);
+  if (member) validateEpochChange(state, captured, remote);
   if (!member && state.sync.epoch > 1 && state.sync.dataset_id === binding.dataset_id) throw new MembershipChanged('Remote membership transition was removed. Local learning was retained.');
   return member ? { ...binding, epoch: member.epoch } : binding;
 }
@@ -30,9 +30,19 @@ function inactiveReplica(state: State, captured: Awaited<ReturnType<typeof readS
   return member.retired_replicas.includes(state.sync.replica_id) || state.sync.dataset_id === binding.dataset_id && state.sync.epoch < member.epoch &&
     !!metadata<Manifest>(captured, 'sync_durable_checkpoint') && !member.active_replicas.includes(state.sync.replica_id);
 }
-function validateEpochChange(state: State, captured: Awaited<ReturnType<typeof readStores>>, member: MembershipTransition) {
-  if (member.epoch === state.sync.epoch) return;
-  const beyond = member.previous_epoch === state.sync.epoch && Object.entries(frontier(captured)).some(([r, s]) => r !== state.sync.replica_id && BigInt(s) > BigInt(member.previous_frontier[r] ?? '0'));
+export function previousFrontier(remote: Remote, epoch: number): Readonly<Record<string, string>> {
+  let member = remote.membership;
+  while (member && member.previous_epoch > epoch) {
+    const parent = member.parent_transition_id;
+    member = remote.transitions?.find((node) => node.commit_id === parent);
+  }
+  if (!member || member.previous_epoch !== epoch) throw new MembershipChanged('Membership epoch chain is incomplete. Local learning and edits were retained.');
+  return member.previous_frontier;
+}
+function validateEpochChange(state: State, captured: Awaited<ReturnType<typeof readStores>>, remote: Remote) {
+  if (remote.membership!.epoch === state.sync.epoch) return;
+  const previous = previousFrontier(remote, state.sync.epoch);
+  const beyond = Object.entries(frontier(captured)).some(([r, s]) => r !== state.sync.replica_id && BigInt(s) > BigInt(previous[r] ?? '0'));
   if (beyond) throw new MembershipChanged('Membership changed beyond the available checkpoint. Local learning and edits were retained.');
 }
 export function roster(context: WebContext, remote: Remote): SyncView['replicas'] {

@@ -44,9 +44,16 @@ version and kid authenticated as AAD. Cookies have `__Host-`, HttpOnly, Secure, 
 SameSite=Lax. OAuth temporary cookies expire after ten minutes and bind provider, state,
 PKCE verifier, nonce and the one-time consent retry. Cookie size is bounded below 4096 bytes.
 
+Each login creates a unique `session_id` in `__Host-lexique_session`. This login anchor
+is written only by the callback. Renewal writes `__Host-lexique_refresh`; requests accept
+it only alongside a valid anchor with matching session ID, provider and subject. Logout
+clears both cookies and the OAuth cookie. A late renewal cannot restore a signed-out
+anchor or replace a subsequent login. Existing cookies without a session ID require login again.
+
 For graceful key rotation, set the new key/kid and put the previous key in the optional
-`PREVIOUS_COOKIE_SEALING_KEYS` JSON object keyed by its previous kid. Valid old cookies are
-rewritten with the current key during refresh. Remove the old entry to invalidate that generation.
+`PREVIOUS_COOKIE_SEALING_KEYS` JSON object keyed by its previous kid. Renewals use the current
+key, while the login anchor keeps its original key until expiry. Retain previous keys for the
+remaining anchor lifetime; removing an entry requires affected sessions to log in again.
 For emergency revocation remove old entries immediately; individual session revocation requires
 revoking the Google grant. Zero-database sessions do not support a server-side session denylist.
 
@@ -57,9 +64,9 @@ revoking the Google grant. Zero-database sessions do not support a server-side s
 | `GET /api/auth/providers` | `{ providers: [{ provider, client_id_hint, login_enabled }] }`; configured Google Drive and OneDrive are listed with masked public identifiers. |
 | `GET /api/auth/google_drive/login` | Redirect to Google with PKCE S256, nonce, state and offline access. |
 | `GET /api/auth/google_drive/callback` | Validate state, OIDC RS256 signature, issuer, audience, expiry, nonce and admission, then redirect to `/`. Missing first-session refresh token triggers `prompt=consent` once. |
-| `POST /api/auth/google_drive/token` | Return `{ access_token, expires_in, sub, email? }` and replace the sealed cookie if Google rotates its refresh token. |
+| `POST /api/auth/google_drive/token` | Return `{ access_token, expires_in, sub, email? }` and write the sealed renewal cookie; preserve the login anchor. |
 | `GET /api/auth/google_drive/session` | Return the admitted `{ provider, sub, email }` without refreshing or disclosing tokens; no-store and no cookie changes on failure. |
-| `POST /api/auth/google_drive/logout` | Best-effort remote revocation, clear OAuth and session cookies, return 204. |
+| `POST /api/auth/google_drive/logout` | Best-effort remote revocation, clear OAuth, login and renewal cookies, return 204. |
 | `/api/auth/onedrive/{login,callback,token,session,logout}` | Same methods and control-plane contract as Google; confidential `/common` authorization, tenant-scoped signature/admission, sealed refresh rotation and local logout. |
 
 All POST API requests require exact `Origin: PUBLIC_ORIGIN`, `Sec-Fetch-Site: same-origin`

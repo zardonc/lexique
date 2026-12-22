@@ -1,5 +1,35 @@
 # 骨架验证记录
 
+## PR #295 并发退出与跨 epoch 待发操作（2026-12-22）
+
+本轮修复基于 `cdb8dd078bec4b90ed2e0d398d916ba5a481e001`。BFF 登录锚点与续期 Cookie
+分离，迟到续期不能恢复退出后的登录，也不能替换后续登录。活动 SQLite／Web 副本沿成员
+转换链取得原 epoch 的覆盖边界，仅重排未覆盖操作；云端已发布但本地未确认的操作不再
+发布。SQLite 检查点对账、学习投影、历史序号与新 epoch/outbox 同事务提交，失败原子回滚。
+
+Windows x64 本轮执行证据保留于 `target/spec-276-resume/followup-2/`，提交及 tree 身份
+见该目录的 `receipt.md`。新增故障回归分别先复现并发退出、原生 `MembershipChanged`
+及 Web 已覆盖操作再次发布，再核对修复结果。
+
+| 检查 | 结果 |
+| --- | --- |
+| BFF 全套 HTTP／OIDC 测试 | 68 项通过，`bff-all.log`；包括两种提供商退出后迟到续期及随后重新登录 |
+| Edge 并发退出 | 2 项通过，`browser-auth.log`；另一标签清库退出，迟到响应不恢复登录 Cookie，重开 session 返回 401 |
+| Edge 成员／副本同步 | 7 项通过，`web-membership-green.log`；包括两次 epoch 转换、本地确认事务中止、已覆盖操作去重、评分／撤销及后续同步 |
+| 共享后端全套 | 481 项通过、0 项忽略，`native-all.log`；先 `pnpm rust:test:build`，再 `pnpm test:rust`，执行保留硬 60 秒上限 |
+| SQLite 活动副本定向回归 | 两种提供商覆盖待发修改、发布响应丢失、两次 epoch 转换、操作／事务组身份、评分／撤销历史与后续序号；安装失败保持学习、outbox 和计数器 |
+| lint、typecheck、桌面／Web 构建及 BFF lint/typecheck | 通过，`lint.log`、`typecheck.log`、`build.log`、`web-build.log`、`bff-lint.log`、`bff-typecheck.log`；Web 构建重新编译锁定 WASM |
+| Rust 格式及文档链接检查 | `pnpm rust:fmt`、`pnpm test:docs` 通过，`rust-fmt.log`、`docs.log` |
+
+Standards 与 Spec 由本线程分别审查本轮修复差异，未发现新的阻断问题；没有独立或逐行
+穷尽整个大型 PR 的审查结论。481 项为共享后端测试，不替代历史 458 项桌面原生库测试。
+基线 `cdb8dd07` 的 12 项 CI 已全部通过，后续提交须匹配其自身 CI 结果。
+
+Edge 退出测试将 HTTPS 测试域路由至本地实际 BFF 和合成 IdP，验证真实 Cookie 处理，
+不作为托管 HTTPS 或真实账号验收。历史扩展 Web 回归的 91 通过／1 跳过／2 失败、
+waiting-worker 导航超时样本及已有同步限制继续保留。真实 Google／Microsoft、原生 GUI、
+托管 HTTPS、物理移动／音频、Docker／Node 24 和正式发行仍按 #287／#294 分别验收。
+
 ## PR #295 退出、缓存与活动副本追平（2026-12-21）
 
 修复源码 `c05229d8` 保留待退出 provider 标记，重开及跨标签继续隔离；服务端退出成功后才

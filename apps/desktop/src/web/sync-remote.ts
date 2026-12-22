@@ -15,7 +15,7 @@ export interface Metadata { readonly protocol_version: 1; readonly dataset_id: s
 export interface RemoteCommit { readonly manifest: Manifest; readonly objects: readonly string[]; readonly records: readonly OperationRecord[] }
 export interface Remote { readonly directory: Directory; readonly checkpoints: readonly { manifest: Manifest; objects: readonly string[]; rows: readonly WireRecord[] }[];
   readonly commits: readonly RemoteCommit[]; readonly anomalies: readonly { id: string; path: string; error: string }[];
-  readonly membership?: MembershipTransition | null; readonly acks?: readonly ReplicaAck[]; readonly replacements?: readonly GcReplacement[]; readonly replacement?: GcReplacement | null; readonly known_replicas?: readonly string[] }
+  readonly membership?: MembershipTransition | null; readonly transitions?: readonly MembershipTransition[]; readonly acks?: readonly ReplicaAck[]; readonly replacements?: readonly GcReplacement[]; readonly replacement?: GcReplacement | null; readonly known_replicas?: readonly string[] }
 const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 export function bindingMatches(a: Binding, b: Binding) {
   return a.provider === b.provider && a.account_sub === b.account_sub && a.dataset_id === b.dataset_id && a.remote_root_id === b.remote_root_id && a.epoch === b.epoch;
@@ -43,7 +43,7 @@ export async function readRemote(context: WebContext, drive: RemoteDrive, input:
   const bodies = await readBodies(context, drive, { files, manifests: headers.manifests.filter(({ manifest }) => !headers.replacements.some((p) => p.obsolete_commits.some((m) => canonicalJson(m) === canonicalJson(manifest)))), epoch, replacement });
   if (replacement?.epoch === epoch) context.core.call(24, { replacement, manifests: [...bodies.checkpoints, ...bodies.commits].map((r) => r.manifest), checkpoints: bodies.checkpoints.map((r) => r.manifest.commit_id) });
   const acks = await readAcks(context, drive, { files, binding }), known_replicas = knownReplicas({ captured, headers, binding, epoch, acks, replacement });
-  return { directory, ...bodies, anomalies: [...headers.anomalies, ...bodies.anomalies], membership, acks, replacements: headers.replacements, replacement, known_replicas };
+  return { directory, ...bodies, anomalies: [...headers.anomalies, ...bodies.anomalies], membership, transitions: headers.transitions, acks, replacements: headers.replacements, replacement, known_replicas };
 }
 async function trustedReplacements(context: WebContext, { binding, headers }: { binding: Binding; headers: Awaited<ReturnType<typeof readHeaders>> }) {
   const replacement = context.core.call<GcReplacement | null>(22, { dataset_id: binding.dataset_id, replacements: headers.replacements });

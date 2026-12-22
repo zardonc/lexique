@@ -3,6 +3,7 @@ import type { BffEnvironment, Identity } from './config.ts';
 
 export const oauthCookie = '__Host-lexique_oauth';
 export const sessionCookie = '__Host-lexique_session';
+export const refreshCookie = '__Host-lexique_refresh';
 const encoder = new TextEncoder();
 
 export interface OAuthCookie {
@@ -15,6 +16,7 @@ export interface OAuthCookie {
 }
 
 export interface SessionCookie extends Identity {
+  readonly session_id: string;
   readonly provider: string;
   readonly refresh_token: string;
   readonly iat: number;
@@ -65,7 +67,7 @@ export function cookieHeader(name: string, value: string, maxAge: number): strin
 }
 
 export function clearCookies(): readonly string[] {
-  return [cookieHeader(oauthCookie, '', 0), cookieHeader(sessionCookie, '', 0)];
+  return [cookieHeader(oauthCookie, '', 0), cookieHeader(sessionCookie, '', 0), cookieHeader(refreshCookie, '', 0)];
 }
 
 export function createCookies(env: BffEnvironment) {

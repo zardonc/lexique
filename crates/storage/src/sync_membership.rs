@@ -168,15 +168,25 @@ pub(crate) async fn prepare<R: wire::RemoteSyncStore>(
             )?));
         }
         if state.epoch < node.epoch {
-            let beyond_checkpoint = crate::sync_frontier(db)?
+            let boundary = nodes
                 .iter()
-                .any(|(r, s)| *s > node.previous_frontier.get(r).copied().unwrap_or_default());
-            if beyond_checkpoint
-                || db
-                    .prepare("SELECT 1 FROM sync_outbox WHERE published_at IS NULL LIMIT 1")?
-                    .exists([])?
-            {
-                return Ok(Some(crate::sync_remote::report(db,SyncStatus::MembershipChanged,0,0,Some("Membership changed while local edits were pending. Learning and edits were retained; reconnect before publishing.".into()))?));
+                .find(|edge| edge.previous_epoch == state.epoch)
+                .ok_or_else(|| {
+                    wire::ProtocolError::IncompleteBatch(
+                        "Membership epoch chain is incomplete".into(),
+                    )
+                })?;
+            let beyond_checkpoint = crate::sync_frontier(db)?.iter().any(|(r, s)| {
+                *r != state.replica_id
+                    && *s
+                        > boundary
+                            .previous_frontier
+                            .get(r)
+                            .copied()
+                            .unwrap_or_default()
+            });
+            if beyond_checkpoint {
+                return Ok(Some(crate::sync_remote::report(db,SyncStatus::MembershipChanged,0,0,Some("Membership changed beyond the available checkpoint. Learning and edits were retained.".into()))?));
             }
             let objects =
                 match crate::sync_download::read_objects(remote, &node.checkpoint, all, false)
@@ -204,28 +214,13 @@ pub(crate) async fn prepare<R: wire::RemoteSyncStore>(
             // Reconcile the covered state at the current epoch; epoch installation is atomic below.
             if let wire::SnapshotRecord::Header(header) = &mut records[0] {
                 header.metadata.epoch = state.epoch;
-                header.covered_frontier = node.previous_frontier.clone();
+                header.covered_frontier = boundary.previous_frontier.clone();
             }
-            crate::reconcile_sync_checkpoint(
-                db,
-                crate::sync_checkpoint::stage_sync_records(
-                    &records,
-                    crate::SnapshotIdentities::default(),
-                )?,
+            let checkpoint = crate::sync_checkpoint::stage_sync_records(
+                &records,
+                crate::SnapshotIdentities::default(),
             )?;
-            if !crate::sync_conflicts(db)?.is_empty() {
-                return Ok(Some(crate::sync_remote::report(
-                    db,
-                    SyncStatus::MembershipChanged,
-                    0,
-                    0,
-                    Some(
-                        "Resolve local conflicts before installing the membership checkpoint"
-                            .into(),
-                    ),
-                )?));
-            }
-            install(db, node)?;
+            install(db, node, checkpoint, &boundary.previous_frontier)?;
         } else if state.epoch != node.epoch {
             return Err(wire::ProtocolError::Invalid(
                 "Local membership epoch is ahead of remote".into(),
@@ -247,27 +242,49 @@ pub(crate) async fn prepare<R: wire::RemoteSyncStore>(
     Ok(None)
 }
 
-fn install(db: &mut Connection, node: &wire::MembershipTransition) -> Result<(), StorageError> {
+fn install(
+    db: &mut Connection,
+    node: &wire::MembershipTransition,
+    checkpoint: crate::StagedSyncCheckpoint,
+    previous: &wire::Frontier,
+) -> Result<(), StorageError> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if tx
-        .prepare("SELECT 1 FROM sync_outbox WHERE published_at IS NULL LIMIT 1")?
-        .exists([])?
-    {
+    let state = sync::sync_state(&tx)?;
+    let wire::SnapshotRecord::Header(header) = &checkpoint.records()[0] else {
+        return Err(sync::invalid("Checkpoint has no header"));
+    };
+    if state.epoch != header.metadata.epoch || state.dataset_id != node.dataset_id {
         return Err(sync::invalid(
-            "Local learning changed while membership was being installed; pending edits were retained",
+            "Local membership changed while preparing the checkpoint; retry synchronization",
         ));
     }
-    // Published history stays in the operation journal and review history, outside epoch counters.
-    tx.execute("DELETE FROM sync_outbox WHERE published_at IS NOT NULL", [])?;
+    crate::sync_connect::reconcile_in_transaction(&tx, &checkpoint)?;
+    let pending = pending_operations(&tx, &state, previous)?;
+    tx.execute("DELETE FROM sync_outbox", [])?;
     for table in [
         "sync_remote_frontiers",
         "sync_applied_ops",
         "sync_verified_commits",
         "sync_batches",
+        "sync_upload_sessions",
     ] {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
-    tx.execute("UPDATE sync_state SET epoch=?1,next_seq=1,last_checkpoint_id=?2,write_group_id=NULL,ops_since_checkpoint=0,segments_since_checkpoint=0 WHERE id=1",params![node.epoch,node.commit_id])?;
+    for (index, mut op) in pending.iter().cloned().enumerate() {
+        op.protocol_version = 2;
+        op.epoch = node.epoch;
+        op.replica_id = state.replica_id.clone();
+        op.seq = wire::Counter(index as u64 + 1);
+        let json = sync::encode_local_operation(&op)?;
+        let operation = serde_json::to_value(&op.operation)?;
+        tx.execute("INSERT INTO sync_outbox(seq,replica_id,op_id,tx_group_id,op_type,entity_kind,entity_sync_id,payload_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![sync::sql_counter(op.seq.0)?,op.replica_id,op.op_id,op.tx_group_id,operation["op_type"].as_str(),op.entity.as_ref().map(|e|sync::kind_key(e.entity_kind)),op.entity.as_ref().map(|e|&e.sync_id),json,op.created_at])?;
+        tx.execute(
+            "UPDATE sync_operation_records SET record_json=?1 WHERE op_id=?2",
+            params![json, op.op_id],
+        )?;
+        tx.execute("UPDATE sync_review_history SET record_json=json_set(record_json,'$.payload.replica_id',?1,'$.payload.seq',?2) WHERE op_id=?3", params![op.replica_id,op.seq.0.to_string(),op.op_id])?;
+    }
+    tx.execute("UPDATE sync_state SET epoch=?1,next_seq=?2,last_checkpoint_id=?3,write_group_id=NULL,ops_since_checkpoint=?4,segments_since_checkpoint=0 WHERE id=1",params![node.epoch,sync::sql_counter(pending.len() as u64 + 1)?,node.commit_id,pending.len() as i64])?;
     tx.execute(
         "INSERT INTO sync_verified_commits(commit_id,manifest_json) VALUES(?1,?2)",
         params![
@@ -279,6 +296,38 @@ fn install(db: &mut Connection, node: &wire::MembershipTransition) -> Result<(),
     save(&tx, MEMBERSHIP, node)?;
     tx.commit()?;
     Ok(())
+}
+
+fn pending_operations(
+    db: &Connection,
+    state: &crate::SyncState,
+    previous: &wire::Frontier,
+) -> Result<Vec<wire::OplogRecord>, StorageError> {
+    let journal = db
+        .prepare("SELECT record_json FROM sync_operation_records WHERE record_json IS NOT NULL")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut pending = std::collections::BTreeMap::new();
+    for json in journal {
+        let op = sync::decode_local_operation(&json)?;
+        if op.dataset_id == state.dataset_id
+            && op.epoch == state.epoch
+            && op.replica_id == state.replica_id
+            && op.seq > previous.get(&op.replica_id).copied().unwrap_or_default()
+        {
+            pending.insert(op.op_id.clone(), op);
+        }
+    }
+    for op in sync::sync_outbox(db)? {
+        if op.epoch == state.epoch
+            && op.seq > previous.get(&op.replica_id).copied().unwrap_or_default()
+        {
+            pending.insert(op.op_id.clone(), op);
+        }
+    }
+    let mut pending = pending.into_values().collect::<Vec<_>>();
+    pending.sort_by(|a, b| a.seq.cmp(&b.seq).then_with(|| a.op_id.cmp(&b.op_id)));
+    Ok(pending)
 }
 
 pub(crate) async fn acknowledge<R: wire::RemoteSyncStore>(
@@ -540,7 +589,13 @@ pub async fn retire_sync_replica<R: wire::RemoteSyncStore>(
     if wire::select_membership(&node.dataset_id, &visible)? != Some(&node) {
         return Err(wire::ProtocolError::MembershipFork.into());
     }
-    install(db, &node)?;
+    if let wire::SnapshotRecord::Header(header) = &mut records[0] {
+        header.metadata.epoch = node.previous_epoch;
+        header.covered_frontier = node.previous_frontier.clone();
+    }
+    let staged =
+        crate::sync_checkpoint::stage_sync_records(&records, crate::SnapshotIdentities::default())?;
+    install(db, &node, staged, &node.previous_frontier)?;
     acknowledge(db, remote, true).await?;
     Ok(node)
 }

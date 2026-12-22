@@ -11,6 +11,7 @@ mod remote;
 mod replacement;
 use remote::{download_sync_checkpoint, prepare_replacement};
 
+pub(crate) use reconcile::reconcile_in_transaction;
 pub use reconcile::reconcile_sync_checkpoint;
 pub use remote::{
     PreparedSyncReplacement, SyncDatasetPreview, SyncDatasetSummary, prepare_sync_replacement,

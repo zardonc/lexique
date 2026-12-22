@@ -12,6 +12,7 @@ import { learningSnapshot, wireSnapshot, entityOf, payload } from './sync-snapsh
 import type { LearningRow, WireCard } from './sync-snapshot';
 import { Exchange } from './sync-apply';
 import { canonicalJson } from './vocabulary';
+import { previousFrontier } from './sync-membership';
 
 interface ApplyOptions { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number; readonly rejoin?: boolean;
   readonly beforeInstall?: (prepared: { readonly snapshot: LearningSnapshot; readonly state: State; readonly covered: Record<string, string>; readonly heads: readonly string[] }) => Promise<Manifest> }
@@ -64,10 +65,11 @@ function pendingWrites(options: ApplyOptions, pending: OperationRecord[], change
 function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { state, binding, remote, changed }: { state: State; binding: Binding; remote: Remote; changed: boolean }): OperationRecord[] {
   const outbox = captured.get('sync_outbox') as OperationRecord[];
   if (!changed) return outbox.map((op) => ({ ...op, dataset_id: binding.dataset_id, epoch: binding.epoch }));
-  const cutoff = remote.membership?.previous_epoch === state.sync.epoch ? remote.membership.previous_frontier[state.sync.replica_id] ?? '0' : '0';
+  const previous = previousFrontier(remote, state.sync.epoch);
+  const beyond = (op: OperationRecord) => op.epoch === state.sync.epoch && BigInt(op.seq) > BigInt(previous[op.replica_id] ?? '0');
   const applied = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record)
-    .filter((op) => op.epoch === state.sync.epoch && op.replica_id === state.sync.replica_id && BigInt(op.seq) > BigInt(cutoff));
-  return [...new Map([...applied, ...outbox].map((op) => [op.op_id, op])).values()]
+    .filter((op) => op.replica_id === state.sync.replica_id && beyond(op));
+  return [...new Map([...applied, ...outbox.filter(beyond)].map((op) => [op.op_id, op])).values()]
     .sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
     .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, seq: String(index + 1) }));
 }

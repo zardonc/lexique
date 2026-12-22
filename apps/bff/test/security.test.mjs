@@ -62,7 +62,7 @@ async function restart(t, fixture, overrides) {
   fixture.app = app;
 }
 
-test('retained previous sealing key accepts old session and rewrites it under the current kid', async (t) => {
+test('retained previous sealing key accepts the login anchor and seals renewals under the current kid', async (t) => {
   const fixture = await setup(t);
   await callback(fixture, await login(fixture));
   const original = fixture.jar.values.get('__Host-lexique_session');
@@ -70,7 +70,8 @@ test('retained previous sealing key accepts old session and rewrites it under th
   await restart(t, fixture, { COOKIE_SEALING_KID: 'second', COOKIE_SEALING_KEY: Buffer.alloc(32, 2).toString('base64url'),
     PREVIOUS_COOKIE_SEALING_KEYS: JSON.stringify({ first: environment.COOKIE_SEALING_KEY }) });
   assert.equal((await post(fixture)).status, 200);
-  assert.ok(fixture.jar.values.get('__Host-lexique_session').startsWith('v1.second.'));
+  assert.equal(fixture.jar.values.get('__Host-lexique_session') === original, true);
+  assert.ok(fixture.jar.values.get('__Host-lexique_refresh').startsWith('v1.second.'));
 });
 
 test('removing a sealing key invalidates sessions from the previous generation', async (t) => {

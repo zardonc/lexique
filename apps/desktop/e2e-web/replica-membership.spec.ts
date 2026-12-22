@@ -94,6 +94,56 @@ for (const provider of ['google_drive', 'onedrive'] as const) test(`active offli
   } finally { await retiredContext.close(); await activeContext.close(); }
 });
 
+for (const provider of ['google_drive', 'onedrive'] as const) test(`active Web ${provider} replica skips checkpoint-covered outbox after a lost publication response and two epochs`, async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const drive = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();
+  await drive.attach(page); await start(page); await runtimeCall(page, 'syncAction', { action: 'provider', provider });
+  await create(page, 'shared'); await save(page); expect((await syncCall(page, 'create')).ok).toBe(true);
+  const peers = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
+  for (const context of peers) await drive.attach(context);
+  try {
+    const [first, second, active] = await Promise.all(peers.map((context) => context.newPage()));
+    for (const peer of [first, second, active]) {
+      await start(peer); await runtimeCall(peer, 'syncAction', { action: 'provider', provider });
+      expect((await syncCall(peer, 'merge')).ok).toBe(true);
+    }
+    const firstId = (await syncCall(first, 'status')).view!.replica_id;
+    const secondId = (await syncCall(second, 'status')).view!.replica_id;
+    const identity = (await syncCall(active, 'status')).view!.replica_id;
+    await create(active, 'covered'); await save(active);
+    const covered = (await stored(active)).sync_outbox as { op_id: string }[];
+    await active.evaluate((id) => {
+      const original = IDBObjectStore.prototype.delete;
+      IDBObjectStore.prototype.delete = function (key) {
+        const request = original.call(this, key);
+        if (this.name === 'sync_outbox' && key === id) {
+          IDBObjectStore.prototype.delete = original;
+          request.addEventListener('success', () => this.transaction.abort(), { once: true });
+        }
+        return request;
+      };
+    }, covered[0].op_id);
+    expect((await syncCall(active, 'manual')).ok).toBe(false);
+    expect((await stored(active)).sync_outbox).toHaveLength(covered.length);
+    await create(active, 'offline pending'); await save(active);
+    const pending = ((await stored(active)).sync_outbox as { op_id: string }[]).filter((op) => !covered.some((old) => old.op_id === op.op_id));
+    expect((await runtimeCall(page, 'syncAction', { action: 'retire_replica', replica_id: firstId, confirmed: true })).ok).toBe(true);
+    await openWord(page, 'covered'); await page.locator('#personal-notes').fill('latest cloud note'); await save(page);
+    expect((await syncCall(page, 'manual')).ok).toBe(true);
+    expect((await runtimeCall(page, 'syncAction', { action: 'retire_replica', replica_id: secondId, confirmed: true })).ok).toBe(true);
+    const caught = await syncCall(active, 'manual'); expect(caught.ok, caught.error).toBe(true);
+    expect(caught.view!.epoch).toBe(3); expect(caught.view!.replica_id).toBe(identity); expect(caught.view!.pending).toBe(0);
+    const operations = [...drive.files.values()].filter((file) => file.name.endsWith('.jsonl')).flatMap((file) => String(file.bytes ?? '').trim().split('\n').map((line) => JSON.parse(line)))
+      .filter((op: { epoch: number; op_id?: string }) => op.epoch === 3 && op.op_id);
+    const ids = operations.map((op: { op_id: string }) => op.op_id);
+    expect(ids).toEqual(expect.arrayContaining(pending.map((op) => op.op_id)));
+    expect(ids.some((id: string) => covered.some((old) => old.op_id === id))).toBe(false);
+    expect(caught.snapshot!.records.find((row) => row.headword === 'covered')!.notes).toBe('latest cloud note');
+    expect(caught.view!.conflicts).toBe(0);
+    expect((await syncCall(page, 'manual')).ok).toBe(true);
+  } finally { for (const context of peers) await context.close(); }
+});
+
 for (const provider of ['google_drive', 'onedrive'] as const) test(`failed Web ${provider} membership publication retains the epoch, active member and learning`, async ({ page, browser }) => {
   const drive = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();
   await drive.attach(page); await start(page); await runtimeCall(page, 'syncAction', { action: 'provider', provider });

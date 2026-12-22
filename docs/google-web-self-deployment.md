@@ -166,9 +166,10 @@ See [Google client-secret rotation](https://support.google.com/cloud/answer/6158
 
 **Cookie sealing key:** generate a new key and unique kid. Deploy them together with
 `PREVIOUS_COOKIE_SEALING_KEYS={"old-kid":"old-base64url-key"}` in the private configuration.
-Old sessions are rewritten with the new key on successful token refresh. Verify that
-path before removing the previous entry. The grace period is an operator decision:
-clients that have not refreshed by its end need login again. For emergency invalidation,
+Renewals use the new key, while each login anchor keeps its original sealing key until
+expiry. Verify both an existing session's renewal and a fresh login, and retain previous
+keys for the remaining anchor lifetime. Removing an old key requires affected sessions
+to log in again, including sessions that have refreshed. For emergency invalidation,
 remove compromised previous keys immediately; removing a key does not revoke Google's
 grant. Revoke that grant separately when needed. Stateless sessions have no individual
 server-side cookie denylist. Keep a protected configuration backup; a missing sealing

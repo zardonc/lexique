@@ -17,6 +17,7 @@ struct Cloud {
     files: Mutex<BTreeMap<String, Vec<u8>>>,
     fail_path: Mutex<Option<String>>,
     fail_get: Mutex<Option<String>>,
+    lose_put_response: Mutex<Option<String>>,
 }
 impl wire::RemoteSyncStore for Cloud {
     type Error = std::io::Error;
@@ -81,6 +82,11 @@ impl wire::RemoteSyncStore for Cloud {
             return Ok(wire::PutOutcome::AlreadyPresent);
         }
         files.insert(path.into(), bytes.into());
+        let mut lost = self.lose_put_response.lock().unwrap();
+        if lost.as_ref().is_some_and(|prefix| path.starts_with(prefix)) {
+            *lost = None;
+            return Err(std::io::ErrorKind::ConnectionReset.into());
+        }
         Ok(wire::PutOutcome::Created)
     }
 }
@@ -437,6 +443,193 @@ fn ghost_browser_retirement_keeps_long_offline_members_and_old_sequences_out_of_
         assert_eq!(ops.last().unwrap().epoch, 2);
         assert_eq!(ops.last().unwrap().seq, wire::Counter(1));
     }
+}
+
+#[test]
+fn active_offline_replica_rebases_pending_edits_without_republishing_covered_operations() {
+    for provider in [
+        wire::SyncProvider::GoogleDrive,
+        wire::SyncProvider::OneDrive,
+    ] {
+        for lost_response in [false, true] {
+            let cloud = Cloud::default();
+            let mut owner = db();
+            owner
+                .execute("UPDATE sync_state SET provider=?1", [provider.as_str()])
+                .unwrap();
+            let grammar = save_grammar(
+                &owner,
+                &GrammarSaveRequest {
+                    operation: "active-baseline".into(),
+                    id: None,
+                    revision: None,
+                    title: "Question".into(),
+                    body: "Answer".into(),
+                    category_ids: vec![],
+                },
+                100,
+            )
+            .unwrap()
+            .record;
+            save_grammar_card(
+                &owner,
+                &GrammarCardRequest {
+                    operation: "active-card".into(),
+                    id: grammar.id,
+                    revision: grammar.revision,
+                    question: "Question?".into(),
+                    answer: "Answer".into(),
+                },
+                101,
+            )
+            .unwrap();
+            run(synchronize(&mut owner, &cloud)).unwrap();
+            let ghost = join(&owner, &cloud);
+            let next_ghost = join(&owner, &cloud);
+            let mut offline = join(&owner, &cloud);
+            let identity = sync_state(&offline).unwrap().replica_id;
+            let ghost_id = sync_state(&ghost).unwrap().replica_id;
+            if lost_response {
+                create_category(&offline, "covered edit").unwrap();
+                *cloud.lose_put_response.lock().unwrap() = Some("commits/".into());
+                let interrupted = run(synchronize(&mut offline, &cloud));
+                assert!(
+                    interrupted.is_err() || interrupted.unwrap().status != SyncStatus::UpToDate
+                );
+                assert!(!sync_outbox(&offline).unwrap().is_empty());
+            }
+            let covered = sync_outbox(&offline).unwrap();
+            create_category(&offline, "offline edit").unwrap();
+            let card = offline
+                .query_row("SELECT id FROM review_cards LIMIT 1", [], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .unwrap();
+            let progress = review_progress(&offline, card).unwrap();
+            rate_card(
+                &mut offline,
+                &RatingRequest {
+                    operation: "active-offline-rating".into(),
+                    card_id: card,
+                    expected_revision: progress.revision,
+                    rating: Rating::Good,
+                    now: 1_800_000_100,
+                    timezone: "UTC".into(),
+                },
+            )
+            .unwrap();
+            undo_rating(&mut offline, "active-offline-undo", "active-offline-rating").unwrap();
+            let pending = sync_outbox(&offline)
+                .unwrap()
+                .into_iter()
+                .filter(|op| !covered.iter().any(|old| old.op_id == op.op_id))
+                .collect::<Vec<_>>();
+            let transition = run(retire_sync_replica(&mut owner, &cloud, &ghost_id, true)).unwrap();
+            assert_eq!(transition.epoch, 2);
+            let epoch = if lost_response {
+                let id = sync_state(&next_ghost).unwrap().replica_id;
+                assert_eq!(
+                    run(retire_sync_replica(&mut owner, &cloud, &id, true))
+                        .unwrap()
+                        .epoch,
+                    3
+                );
+                3
+            } else {
+                2
+            };
+            let caught = run(synchronize(&mut offline, &cloud)).unwrap();
+            assert_eq!(caught.status, SyncStatus::UpToDate, "{caught:?}");
+            assert_eq!(caught.pending, 0);
+            assert_eq!(sync_state(&offline).unwrap().replica_id, identity);
+            assert_eq!(sync_state(&offline).unwrap().epoch, epoch);
+            let rebased = sync_outbox(&offline).unwrap();
+            assert_eq!(rebased.len(), pending.len());
+            for (index, (op, expected)) in rebased.iter().zip(&pending).enumerate() {
+                assert_eq!(op.op_id, expected.op_id);
+                assert_eq!(op.tx_group_id, expected.tx_group_id);
+                assert_eq!(op.operation, expected.operation);
+                assert_eq!(op.epoch, epoch);
+                assert_eq!(op.seq, wire::Counter(index as u64 + 1));
+            }
+            assert_eq!(
+                run(synchronize(&mut owner, &cloud)).unwrap().status,
+                SyncStatus::UpToDate
+            );
+            let names = |db: &Connection| {
+                db.prepare("SELECT name FROM learning_categories ORDER BY name")
+                    .unwrap()
+                    .query_map([], |r| r.get::<_, String>(0))
+                    .unwrap()
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap()
+            };
+            assert_eq!(names(&offline), names(&owner));
+            assert_eq!(names(&owner).len(), if lost_response { 2 } else { 1 });
+            let history = |db: &Connection| {
+                db.prepare("SELECT record_json FROM sync_review_history ORDER BY op_id")
+                    .unwrap()
+                    .query_map([], |r| r.get::<_, String>(0))
+                    .unwrap()
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap()
+            };
+            assert_eq!(history(&offline).len(), 2);
+            assert_eq!(history(&offline), history(&owner));
+            create_category(&offline, "after catchup").unwrap();
+            assert_eq!(
+                run(synchronize(&mut offline, &cloud)).unwrap().status,
+                SyncStatus::UpToDate
+            );
+            assert_eq!(
+                sync_outbox(&offline).unwrap().last().unwrap().seq,
+                wire::Counter(pending.len() as u64 + 1)
+            );
+        }
+    }
+}
+
+#[test]
+fn failed_active_epoch_install_rolls_back_learning_outbox_and_counters_before_retry() {
+    let cloud = Cloud::default();
+    let mut owner = db();
+    run(synchronize(&mut owner, &cloud)).unwrap();
+    let ghost = join(&owner, &cloud);
+    let mut offline = join(&owner, &cloud);
+    create_category(&offline, "local pending").unwrap();
+    let pending = sync_outbox(&offline).unwrap();
+    let state = sync_state(&offline).unwrap();
+    create_category(&owner, "new cloud category").unwrap();
+    let ghost_id = sync_state(&ghost).unwrap().replica_id;
+    run(retire_sync_replica(&mut owner, &cloud, &ghost_id, true)).unwrap();
+    let count = cloud.files.lock().unwrap().len();
+    offline.execute_batch("CREATE TRIGGER abort_epoch_install BEFORE UPDATE OF epoch ON sync_state WHEN NEW.epoch>OLD.epoch BEGIN SELECT RAISE(ABORT,'Injected epoch install failure'); END;").unwrap();
+    assert!(run(synchronize(&mut offline, &cloud)).is_err());
+    assert_eq!(sync_outbox(&offline).unwrap(), pending);
+    assert_eq!(sync_state(&offline).unwrap().epoch, state.epoch);
+    assert_eq!(sync_state(&offline).unwrap().next_seq, state.next_seq);
+    assert_eq!(cloud.files.lock().unwrap().len(), count);
+    assert_eq!(
+        offline
+            .query_row("SELECT COUNT(*) FROM learning_categories", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    offline
+        .execute_batch("DROP TRIGGER abort_epoch_install")
+        .unwrap();
+    assert_eq!(
+        run(synchronize(&mut offline, &cloud)).unwrap().status,
+        SyncStatus::UpToDate
+    );
+    assert_eq!(
+        offline
+            .query_row("SELECT COUNT(*) FROM learning_categories", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
 }
 
 #[test]

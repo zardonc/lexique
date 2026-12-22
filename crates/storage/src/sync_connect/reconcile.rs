@@ -71,11 +71,20 @@ pub fn reconcile_sync_checkpoint(
     db: &mut Connection,
     checkpoint: StagedSyncCheckpoint,
 ) -> Result<(), StorageError> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    reconcile_in_transaction(&tx, &checkpoint)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn reconcile_in_transaction(
+    tx: &Connection,
+    checkpoint: &StagedSyncCheckpoint,
+) -> Result<(), StorageError> {
     let rows = checkpoint.records();
     let SnapshotRecord::Header(header) = &rows[0] else {
         return Err(invalid("Checkpoint has no header"));
     };
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let state = sync::sync_state(&tx)?;
     if state.dataset_id != header.metadata.dataset_id || state.epoch != header.metadata.epoch {
         sync_engine::bind_dataset_in_transaction(
@@ -442,7 +451,6 @@ pub fn reconcile_sync_checkpoint(
     tx.execute("UPDATE sync_state SET last_checkpoint_id=?1,created_at=?2,created_by_replica=?3 WHERE id=1",params![header.checkpoint_id,header.metadata.created_at,header.metadata.created_by_replica])?;
     crate::validate_learning_database(&tx)?;
     sync_engine::seed_baselines(&tx, rows)?;
-    tx.commit()?;
     Ok(())
 }
 
