@@ -22,6 +22,7 @@ import { AutomaticSync } from './automatic-sync';
 import { deviceDatabase, closeDeviceDatabase, markTemporary, TEMPORARY_SESSION } from './device-session';
 import { accountSession, forgetCloudSession, ReloginRequired, AccountUnavailable } from './cloud-auth';
 import type { Binding, CloudProvider } from './sync-types';
+import { beginLogout, completeLogout, pendingLogout, logoutMessage } from './logout';
 
 const mutations = new Set(['saveVocabulary', 'saveGrammar', 'saveGrammarCard', 'deleteGrammar', 'createCategory', 'renameCategory',
   'deleteCategory', 'bulkClassify', 'addReview', 'rateReview', 'undoReview', 'reviewSettings', 'reviewAutoEnroll', 'reviewPause', 'reviewScope', 'restoreLearningSnapshot']);
@@ -38,8 +39,9 @@ export class WebRuntimeAdapter {
   blocked = '';
   schemaBlocked = false;
   constructor(private readonly onStatus: (message: string) => void) {
+    window.addEventListener('storage', this.logoutChanged);
     this.database = deviceDatabase((message) => { if (message.includes('isolated') || message.includes('Reload this tab')) this.block(message, !message.includes('isolated')); else onStatus(message); })
-      .then(async (db) => { try { return { db, core: await LearningCore.load() }; } catch (cause) { closeDeviceDatabase(db); throw cause; } });
+      .then(async (db) => { try { if (pendingLogout()) this.block(logoutMessage); return { db, core: await LearningCore.load() }; } catch (cause) { closeDeviceDatabase(db); throw cause; } });
     this.ready = this.database.then(async (value) => { await this.checkAccount(); return value; });
     void this.ready.catch(() => {});
     this.sync = new CloudSync(() => this.context());
@@ -135,6 +137,7 @@ export class WebRuntimeAdapter {
     this.blocked = message; this.schemaBlocked = schema;
     forgetCloudSession(); this.automatic?.close(); this.speech?.cancel(); this.onStatus(message);
   }
+  private logoutChanged = () => { if (pendingLogout()) this.block(logoutMessage); };
   async checkAccount() {
     if (this.blocked) throw new ReloginRequired(this.blocked);
     const { db } = await this.database, rows = await readStores(db, ['metadata']);
@@ -162,10 +165,12 @@ export class WebRuntimeAdapter {
   async exportSnapshot() { return exportSnapshot({ ...await this.database, changed: this.changed }); }
   async clearDevice(revision: number, mode: 'clear' | 'logout' | 'temporary') {
     const { db } = await this.database;
-    const provider = await this.authProvider();
+    const provider = pendingLogout() ?? await this.authProvider();
     const current = await readState(db);
     if (current.local.revision !== revision) throw new Error('Library changed. Cancel and prepare again.');
-    await commitWrites(db, revision, [{ store: 'metadata', value: { ...current.local, revision: revision + 1, cleanup_pending: true } }]);
+    if (mode === 'logout') beginLogout(provider);
+    try { await commitWrites(db, revision, [{ store: 'metadata', value: { ...current.local, revision: revision + 1, cleanup_pending: true } }]); }
+    catch (cause) { if (mode === 'logout') this.block(logoutMessage); throw cause; }
     const message = 'Device cleanup in progress. Learning data is isolated.';
     this.block(message); this.channel.postMessage({ type: 'account-blocked', message });
     closeDeviceDatabase(db); await deleteDatabase((message) => this.block(message));
@@ -183,6 +188,8 @@ export class WebRuntimeAdapter {
   }
   async finishLogout(provider?: CloudProvider) {
     forgetCloudSession();
+    if (pendingLogout()) await this.clearPendingLogout();
+    provider ??= pendingLogout() ?? undefined;
     if (!provider) { provider = await this.authProvider().catch(() => 'google_drive' as const);
       const { db } = await this.database;
       try { const state = await readState(db); await commitWrites(db, state.local.revision, [{ store: 'sync_upload_sessions', clear: true }]); }
@@ -191,6 +198,17 @@ export class WebRuntimeAdapter {
     const response = await fetch(`/api/auth/${provider}/logout`, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
       headers: { 'x-lexique-csrf': '1' }, redirect: 'error' });
     if (!response.ok) throw new Error(`Server sign out failed (${response.status}).`);
+    completeLogout();
+  }
+  private async clearPendingLogout() {
+    const db = await openDatabase(this.onStatus);
+    try {
+      const state = await readState(db);
+      if (state.local.revision > 0 && !state.local.cleanup_pending) throw new Error('Local cleanup needs a new confirmation. Protect your data and clear this device again.');
+    } finally { db.close(); }
+    closeDeviceDatabase((await this.database).db);
+    await deleteDatabase((message) => this.block(message));
+    sessionStorage.removeItem(TEMPORARY_SESSION);
   }
   async temporaryMode() { return sessionStorage.getItem(TEMPORARY_SESSION) !== null; }
   async prepareSnapshot(file: File) {
@@ -198,5 +216,5 @@ export class WebRuntimeAdapter {
     return readSnapshot(await this.context(), new Uint8Array(await file.arrayBuffer()));
   }
   async restoreSnapshot(snapshot: LearningSnapshot, revision: number) { await restoreSnapshot(await this.context(), snapshot, revision); }
-  async close() { this.automatic?.close(); this.sync.close(); this.speech.close(); this.channel.close(); this.listeners.clear(); closeDeviceDatabase((await this.database).db); }
+  async close() { window.removeEventListener('storage', this.logoutChanged); this.automatic?.close(); this.sync.close(); this.speech.close(); this.channel.close(); this.listeners.clear(); closeDeviceDatabase((await this.database).db); }
 }

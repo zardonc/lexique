@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { start, create, save, runtimeCall, stored } from './helpers';
+import { start, create, save, runtimeCall, stored, failWrite } from './helpers';
 import { GoogleFixture, syncCall } from './google-fixture';
+import { GraphFixture } from './onedrive-fixture';
 import type { Page } from '@playwright/test';
 
 async function enterTemporary(page: Page) {
@@ -142,6 +143,57 @@ test('protected logout clears the library, pending batches and upload session ha
   const rows = await stored(page); expect(rows.sync_upload_sessions).toEqual([]); expect(rows.sync_outbox).toEqual([]); expect(rows.sync_batches).toEqual([]);
 });
 
+for (const provider of ['google_drive', 'onedrive'] as const) test(`failed offline ${provider} logout stays isolated after reopen until server sign out succeeds`, async ({ page, context }) => {
+  const cloud = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture(); await cloud.attach(context);
+  let fail = true, signedOut = false, authRequests = 0;
+  context.on('request', (request) => { if (/\/api\/auth\/[^/]+\/(?:token|session)$/.test(new URL(request.url()).pathname)) authRequests++; });
+  await context.route(`**/api/auth/${provider}/logout`, async (route) => {
+    if (fail) await route.abort('internetdisconnected');
+    else { signedOut = true; await route.fulfill({ status: 204 }); }
+  });
+  await start(page); await create(page, 'private logout'); await save(page);
+  expect((await runtimeCall(page, 'syncAction', { action: 'provider', provider })).ok).toBe(true);
+  expect((await syncCall(page, 'create')).ok).toBe(true);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out and clear this device', exact: true }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Overwrite without backup', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Retry server sign out', exact: true })).toBeVisible();
+  const requests = authRequests;
+  await page.close(); const reopened = await context.newPage(); await reopened.goto('/web.html');
+  await expect(reopened.getByTestId('web-account-gate')).toContainText('Server sign out');
+  await expect(reopened.getByRole('link', { name: 'Sign in to the original account' })).toHaveCount(0);
+  expect(authRequests).toBe(requests); expect(signedOut).toBe(false);
+  await reopened.getByRole('button', { name: 'Retry server sign out', exact: true }).click();
+  await expect(reopened.getByTestId('web-account-gate')).toContainText('Server sign out');
+  fail = false;
+  await Promise.all([reopened.waitForEvent('domcontentloaded'), reopened.getByRole('button', { name: 'Retry server sign out', exact: true }).click()]);
+  await expect(reopened.getByTestId('web-storage')).toBeVisible();
+  expect(signedOut).toBe(true); expect((await stored(reopened)).vocabulary).toEqual([]);
+  await reopened.reload(); await expect(reopened.getByTestId('web-account-gate')).toHaveCount(0);
+});
+
+test('aborted logout cleanup keeps data isolated until fresh confirmation', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/api/auth/google_drive/logout', (route) => { requests++; return route.fulfill({ status: 204 }); });
+  await start(page); await create(page, 'retained logout data'); await save(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out and clear this device', exact: true }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check(); await failWrite(page, 'abort', 'metadata');
+  await page.getByRole('button', { name: 'Overwrite without backup', exact: true }).click();
+  await expect(page.getByTestId('web-account-gate')).toContainText('Local learning is isolated');
+  expect((await stored(page)).vocabulary).toHaveLength(1);
+  await page.reload(); await expect(page.getByTestId('web-account-gate')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry server sign out', exact: true }).click();
+  await expect(page.getByTestId('web-account-gate')).toContainText('new confirmation');
+  expect((await stored(page)).vocabulary).toHaveLength(1); expect(requests).toBe(0);
+  await page.getByRole('button', { name: 'Protect data and clear this device', exact: true }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await Promise.all([page.waitForEvent('domcontentloaded'), page.getByRole('button', { name: 'Overwrite without backup', exact: true }).click()]);
+  await expect(page.getByTestId('web-storage')).toBeVisible(); expect((await stored(page)).vocabulary).toHaveLength(0);
+  expect(requests).toBe(1);
+});
+
 test('a later edit in another tab cancels stale cleanup and both records remain until fresh confirmation', async ({ page, context }) => {
   await context.route('**/api/auth/google_drive/logout', (route) => route.fulfill({ status: 204 }));
   await start(page); await create(page, 'gardé'); await save(page);
@@ -154,7 +206,7 @@ test('a later edit in another tab cancels stale cleanup and both records remain 
   expect((await runtimeCall(page, 'listVocabulary', '', 'updated-desc')).result).toHaveLength(2);
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out and clear this device', exact: true }).click();
-  await page.getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('checkbox').check();
   await Promise.all([page.waitForEvent('domcontentloaded'), page.getByRole('button', { name: 'Overwrite without backup', exact: true }).click()]);
   await expect(page.getByTestId('web-storage')).toBeVisible();
   await expect(other.getByTestId('web-account-gate')).toContainText('Database changed');

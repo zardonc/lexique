@@ -28,17 +28,17 @@ async function prepare(context: WebContext, remote: Remote, options: ApplyOption
   if (options.revision !== undefined && options.revision !== state.local.revision) throw new StalePreparation('Library changed. Prepare the replacement again.');
   const checkpoint = selectCheckpoint(context, remote), old = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record).filter((op) => op.epoch === binding.epoch);
   validateEpochCheckpoint(epochChanged, checkpoint, remote);
-  const pending = (captured.get('sync_outbox') as OperationRecord[]).map((op) => ({ ...op, dataset_id: binding.dataset_id, epoch: binding.epoch }));
+  const pending = pendingOperations(captured, { state, binding, remote, changed: epochChanged });
   const { exchange, covered } = buildExchange(context, { prior, state, binding, checkpoint, old, pending, remote, first: options.first, captured });
   const incoming = applyCommits(exchange, remote, covered);
   exchange.rows = exchange.rows.map((row) => exchange.reference(row));
-  validateComplete(options, incoming.waiting);
+  validateComplete(options, incoming.waiting, epochChanged);
   const snapshot = learningSnapshot(exchange.rows, options.first === 'replace_local' ? empty(prior) : prior, context.core);
-  const sync = projectedSync(state, binding, options);
+  const sync = projectedSync(state, options, pending.length);
   const extra = projectionWrites({ captured, remote, incoming, binding, covered, exchange, epochChanged });
   extra.unshift(...epochReset(epochChanged));
+  extra.push(...pendingWrites(options, pending, epochChanged));
   extra.push(...membershipWrites({ remote, checkpoint, incoming, covered }));
-  if (options.first === 'merge' && !options.rejoin) for (const op of pending) extra.push({ store: 'sync_outbox', value: op });
   if (options.rejoin) {
     context.core.call(8, { captured_at: Math.floor(Date.now() / 1000), snapshot });
     const manifest = await options.beforeInstall!({ snapshot, state: { ...state, sync }, covered, heads: remoteHeads({ captured, remote, incoming, covered, epochChanged }) });
@@ -52,13 +52,29 @@ async function prepare(context: WebContext, remote: Remote, options: ApplyOption
 function validateEpochCheckpoint(changed: boolean, checkpoint: ReturnType<typeof selectCheckpoint>, remote: Remote) {
   if (changed && (!checkpoint || remote.anomalies.length)) throw new Error('Membership checkpoint is incomplete. Local learning was retained.');
 }
-function validateComplete(options: ApplyOptions, waiting: boolean) {
-  if ((options.first === 'replace_local' || options.rejoin) && waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
+function validateComplete(options: ApplyOptions, waiting: boolean, epochChanged: boolean) {
+  if ((options.first === 'replace_local' || options.rejoin || epochChanged) && waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
 }
-function projectedSync(state: State, binding: Binding, { first, rejoin }: ApplyOptions) {
+function pendingWrites(options: ApplyOptions, pending: OperationRecord[], changed: boolean): Write[] {
+  if (options.rejoin || options.first === 'replace_local') return [];
+  const writes: Write[] = pending.map((value) => ({ store: 'sync_outbox', value }));
+  if (changed) return [{ store: 'sync_outbox', clear: true }, ...writes];
+  return options.first === 'merge' ? writes : [];
+}
+function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { state, binding, remote, changed }: { state: State; binding: Binding; remote: Remote; changed: boolean }): OperationRecord[] {
+  const outbox = captured.get('sync_outbox') as OperationRecord[];
+  if (!changed) return outbox.map((op) => ({ ...op, dataset_id: binding.dataset_id, epoch: binding.epoch }));
+  const cutoff = remote.membership?.previous_epoch === state.sync.epoch ? remote.membership.previous_frontier[state.sync.replica_id] ?? '0' : '0';
+  const applied = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record)
+    .filter((op) => op.epoch === state.sync.epoch && op.replica_id === state.sync.replica_id && BigInt(op.seq) > BigInt(cutoff));
+  return [...new Map([...applied, ...outbox].map((op) => [op.op_id, op])).values()]
+    .sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
+    .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, seq: String(index + 1) }));
+}
+function projectedSync(state: State, { binding, first, rejoin }: ApplyOptions, pending: number) {
   const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch };
   if (first === 'replace_local' || rejoin) return { ...sync, replica_id: randomId(), next_seq: '1' };
-  return state.sync.epoch !== binding.epoch ? { ...sync, next_seq: '1' } : sync;
+  return state.sync.epoch !== binding.epoch ? { ...sync, next_seq: String(pending + 1) } : sync;
 }
 function membershipWrites({ remote, checkpoint, incoming, covered }: { remote: Remote; checkpoint: ReturnType<typeof selectCheckpoint>;
   incoming: ReturnType<typeof applyCommits>; covered: Record<string, string> }): Write[] {
@@ -75,7 +91,7 @@ function gcMembershipWrites(remote: Remote, checkpoint: ReturnType<typeof select
   if (dataset_id) writes.push({ store: 'metadata', value: { key: 'sync_known_replicas', value: { dataset_id, replicas: remote.known_replicas ?? [] } } });
   return writes;
 }
-function epochReset(changed: boolean): Write[] { return changed ? [{ store: 'sync_applied_ops', clear: true }, { store: 'sync_batches', clear: true },
+function epochReset(changed: boolean): Write[] { return changed ? [{ store: 'sync_applied_ops', clear: true }, { store: 'sync_batches', clear: true }, { store: 'sync_upload_sessions', clear: true },
   { store: 'metadata', value: { key: 'sync_checkpoint_batch', value: undefined } }] : []; }
 function buildExchange(context: WebContext, input: { prior: LearningSnapshot; state: State; binding: Binding; checkpoint: ReturnType<typeof selectCheckpoint>;
   old: OperationRecord[]; pending: OperationRecord[]; remote: Remote; first?: 'merge' | 'replace_local'; captured: Awaited<ReturnType<typeof readStores>> }) {

@@ -60,13 +60,62 @@ test('production BFF PWA reopens offline, rates durably and automatically retrie
   for (const value of urls) { const url = new URL(value); expect(url.origin).toBe(new URL(reopened.url()).origin); expect(url.pathname).toMatch(/\.(?:html|js|css|wasm|woff2?|ttf|otf)$/); expect(url.pathname).not.toContain('/api/'); }
 });
 
+test('obsolete static caches are reclaimed after their open documents close', async ({ page, context }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    await (await navigator.serviceWorker.getRegistration())!.unregister();
+    for (const key of await caches.keys()) await caches.delete(key);
+    await (await caches.open('lexique-static-obsolete')).put('/old.js', new Response('old asset'));
+    await (await caches.open('unrelated-cache')).put('/unrelated.js', new Response('unrelated asset'));
+  });
+  await context.route('**/legacy.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Old Lexique document</title>' }));
+  const legacy = await context.newPage(); await legacy.goto('/legacy.html');
+  await page.reload(); await open(page);
+  await expect.poll(() => legacy.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  expect(await page.evaluate(() => caches.keys())).toContain('lexique-static-obsolete');
+  await context.setOffline(true);
+  expect(await legacy.evaluate(() => fetch('/old.js').then((response) => response.text()))).toBe('old asset');
+  await context.setOffline(false); await legacy.close();
+  await page.reload(); await open(page);
+  await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('lexique-static-obsolete');
+  expect(await page.evaluate(() => caches.keys())).toContain('unrelated-cache');
+});
+
+test('production offline logout stays isolated after reopen and clears only after retry', async ({ page, context }) => {
+  const cloud = new GoogleFixture(); await cloud.attach(context); await open(page);
+  await create(page, 'private offline logout'); await save(page); await connect(page);
+  let fail = true;
+  await context.route('**/api/auth/google_drive/logout', (route) => fail ? route.abort('internetdisconnected') : route.fulfill({ status: 204 }));
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out and clear this device', exact: true }).click();
+  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Overwrite without backup', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Retry server sign out', exact: true })).toBeVisible();
+  const requests = cloud.tokenRequests; await page.close();
+  const reopened = await context.newPage(); await reopened.goto('/');
+  await expect(reopened.getByTestId('web-account-gate')).toContainText('Server sign out');
+  await expect(reopened.getByRole('link', { name: 'Sign in to the original account' })).toHaveCount(0);
+  expect(cloud.tokenRequests).toBe(requests);
+  fail = false; await context.setOffline(false);
+  await Promise.all([reopened.waitForEvent('domcontentloaded'), reopened.getByRole('button', { name: 'Retry server sign out', exact: true }).click()]);
+  await expect(reopened.getByTestId('web-storage')).toBeVisible();
+  await expect(reopened.locator('body')).not.toContainText('private offline logout');
+});
+
 test('a real waiting worker preserves drafts in another tab and waits for pending data before update', async ({ page, context }) => {
   test.setTimeout(90_000); const cloud = new GoogleFixture(); await cloud.attach(context); await open(page);
   await create(page, 'mise à jour'); await save(page); await connect(page); await openWord(page, 'mise à jour');
   await page.locator('#personal-notes').fill('draft preserved across worker activation');
   const path = new URL('../dist-web/sw.js', import.meta.url), original = await readFile(path, 'utf8');
+  const htmlPath = new URL('../dist-web/index.html', import.meta.url), originalHtml = await readFile(htmlPath, 'utf8');
+  async function publish(version: number) {
+    await writeFile(htmlPath, originalHtml.replace('content="lexique-static-', `content="lexique-static-update-${version}-`));
+    await writeFile(path, original.replace("const CACHE = 'lexique-static-'", `const CACHE = 'lexique-static-update-${version}-'`));
+  }
   try {
-    await writeFile(path, original.replace("const CACHE = 'lexique-static-'", "const CACHE = 'lexique-static-update-1-'"));
+    const initialCaches = await page.evaluate(() => caches.keys());
+    await publish(1);
     await page.evaluate(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration!.update(); });
     await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
     const other = await context.newPage(); await open(other);
@@ -77,7 +126,8 @@ test('a real waiting worker preserves drafts in another tab and waits for pendin
     await Promise.all([other.waitForEvent('domcontentloaded', { timeout: 10_000 }), other.getByRole('button', { name: 'Update Lexique', exact: true }).click()]);
     await expect(other.getByTestId('web-storage')).toBeVisible();
     await expect(page.locator('#personal-notes')).toHaveValue('draft preserved across worker activation');
-    await writeFile(path, original.replace("const CACHE = 'lexique-static-'", "const CACHE = 'lexique-static-update-2-'"));
+    expect(await page.evaluate(() => caches.keys())).toEqual(expect.arrayContaining(initialCaches));
+    await publish(2);
     await page.evaluate(async () => { const registration = await navigator.serviceWorker.getRegistration(); await registration!.update(); });
     await expect(page.getByRole('button', { name: 'Update Lexique', exact: true })).toBeDisabled();
     cloud.failPath = 'oplogs/'; await save(page); await expect(page.getByTestId('web-pending')).toContainText(': 1');
@@ -97,5 +147,8 @@ test('a real waiting worker preserves drafts in another tab and waits for pendin
     await Promise.all([page.waitForEvent('domcontentloaded', { timeout: 10_000 }), page.getByRole('button', { name: 'Update Lexique', exact: true }).click()]);
     await expect(page.getByTestId('web-storage')).toBeVisible();
     await openWord(page, 'mise à jour'); await expect(page.locator('#personal-notes')).toHaveValue('draft preserved across worker activation'); await other.close();
-  } finally { await writeFile(path, original); }
+    await page.reload(); await open(page);
+    await expect.poll(() => page.evaluate(() => caches.keys())).toHaveLength(1);
+    await openWord(page, 'mise à jour'); await expect(page.locator('#personal-notes')).toHaveValue('draft preserved across worker activation');
+  } finally { await writeFile(path, original); await writeFile(htmlPath, originalHtml); }
 });

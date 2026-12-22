@@ -1,4 +1,5 @@
 import type { CloudProvider } from './sync-types';
+import { requireSignedIn } from './logout';
 interface Session { readonly access_token: string; readonly sub: string; readonly email: string; readonly expires_at: number }
 const sessions = new Map<CloudProvider, Session>(), renewals = new Map<CloudProvider, Promise<Session>>();
 let generation = 0;
@@ -12,6 +13,7 @@ async function requestSession(provider: CloudProvider): Promise<Session> {
     headers: { 'x-lexique-csrf': '1' }, redirect: 'error' });
   if (!response.ok) throw new ReloginRequired(`Sign in to ${provider === 'onedrive' ? 'OneDrive' : 'Google Drive'} again (${response.status}).`);
   const value = await response.json() as Record<string, unknown>;
+  requireSignedIn();
   if (requestedGeneration !== generation) throw new ReloginRequired('Authorization was cleared. Sign in again.');
   const session = parseSession(value); sessions.set(provider, session); return session;
 }
@@ -24,6 +26,7 @@ function parseSession(value: Record<string, unknown>): Session {
 }
 /** Access tokens and in-flight renewals never enter persistent storage. */
 export async function cloudSession(provider: CloudProvider, force = false): Promise<Session> {
+  requireSignedIn();
   const current = sessions.get(provider); if (!force && current && current.expires_at > Date.now() + 60_000) return current;
   if (!renewals.has(provider)) {
     const started = generation;
@@ -38,12 +41,14 @@ export async function cloudSession(provider: CloudProvider, force = false): Prom
 }
 export function forgetCloudSession() { generation++; sessions.clear(); renewals.clear(); }
 export async function accountSession(provider: CloudProvider) {
+  requireSignedIn();
   let response: Response;
   try { response = await fetch(`/api/auth/${provider}/session`, { credentials: 'same-origin', cache: 'no-store', redirect: 'error' }); }
   catch (cause) { throw new AccountUnavailable('Account check is offline. Saved learning remains available; synchronization will retry.', { cause }); }
   if (response.status >= 500 || response.status === 429) throw new AccountUnavailable('Account service is unavailable. Synchronization will retry.');
   if (!response.ok) throw new ReloginRequired(`Sign in to the original account again (${response.status}).`);
   const value = await response.json() as { provider?: unknown; sub?: unknown };
+  requireSignedIn();
   if (value.provider !== provider || typeof value.sub !== 'string' || !value.sub) throw new ReloginRequired('Invalid account session. Sign in again.');
   return value;
 }

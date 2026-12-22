@@ -3,6 +3,7 @@ import { Button } from '../components/ui/button';
 import { OverwriteFlow } from './overwrite-flow';
 import type { Replacement, backupText } from './overwrite-flow';
 import type { WebRuntimeAdapter } from './runtime';
+import { pendingLogout } from './logout';
 
 const text = {
   en: { clear: 'Protect data and clear this device', logout: 'Sign out and clear this device', temporary: 'Use temporary public-device mode',
@@ -26,6 +27,11 @@ function RetryLogout({ host }: { readonly host: WebRuntimeAdapter }) {
 function DeviceCounts({ counts }: { readonly counts: Awaited<ReturnType<WebRuntimeAdapter['replacementCounts']>> | null }) {
   return counts && <p>Vocabulary / grammar / cards / categories: {counts.vocabulary} / {counts.grammar} / {counts.cards} / {counts.categories}. Pending operations: {counts.pending}</p>;
 }
+function AccountRecovery({ host, login, clear }: { readonly host: WebRuntimeAdapter; readonly login: string; readonly clear: { readonly label: string; readonly run: () => void } }) {
+  if (pendingLogout()) return <><Button onClick={clear.run}>{clear.label}</Button><RetryLogout host={host} /></>;
+  return <><Button onClick={clear.run}>{clear.label}</Button>
+    {host.blocked.startsWith('Local data cleared') && <RetryLogout host={host} />}<a href={login}>Sign in to the original account</a></>;
+}
 export function WebDevicePanel({ host, locale, blocked = false }: { readonly host: WebRuntimeAdapter; readonly locale: keyof typeof backupText; readonly blocked?: boolean }) {
   const [replacement, setReplacement] = useState<Replacement | null>(null), [error, setError] = useState(''), [temporary, setTemporary] = useState(false);
   const label = text[locale];
@@ -42,9 +48,7 @@ export function WebDevicePanel({ host, locale, blocked = false }: { readonly hos
   return <section data-testid={blocked ? 'web-account-gate' : 'web-device'}>
     {blocked && <><p role="alert">{host.blocked || 'Device data is isolated. Close other tabs and reload to complete cleanup.'}</p>
       <DeviceCounts counts={counts} />
-      <Button onClick={() => { void prepare('clear'); }}>{label.clear}</Button>
-      {host.blocked.startsWith('Local data cleared') && <RetryLogout host={host} />}
-      <a href={login}>Sign in to the original account</a></>}
+      <AccountRecovery host={host} login={login} clear={{ label: label.clear, run: () => { void prepare(pendingLogout() ? 'logout' : 'clear'); } }} /></>}
     {!blocked && <><Button onClick={() => { void prepare('logout'); }}>{label.logout}</Button>
       <Button onClick={() => { void prepare('temporary'); }}>{label.temporary}</Button>
       <Button onClick={() => { void host.requestPersistence().then(() => window.location.reload()).catch((cause: unknown) => setError(String(cause))); }}>{label.persistent}</Button>

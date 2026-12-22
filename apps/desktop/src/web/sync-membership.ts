@@ -32,8 +32,8 @@ function inactiveReplica(state: State, captured: Awaited<ReturnType<typeof readS
 }
 function validateEpochChange(state: State, captured: Awaited<ReturnType<typeof readStores>>, member: MembershipTransition) {
   if (member.epoch === state.sync.epoch) return;
-  const beyond = member.previous_epoch === state.sync.epoch && Object.entries(frontier(captured)).some(([r, s]) => BigInt(s) > BigInt(member.previous_frontier[r] ?? '0'));
-  if (beyond || captured.get('sync_outbox')!.length) throw new MembershipChanged('Membership changed while local edits were pending. Local learning and edits were retained; reconnect before publishing.');
+  const beyond = member.previous_epoch === state.sync.epoch && Object.entries(frontier(captured)).some(([r, s]) => r !== state.sync.replica_id && BigInt(s) > BigInt(member.previous_frontier[r] ?? '0'));
+  if (beyond) throw new MembershipChanged('Membership changed beyond the available checkpoint. Local learning and edits were retained.');
 }
 export function roster(context: WebContext, remote: Remote): SyncView['replicas'] {
   return context.core.call(20, { known: remote.known_replicas ?? [...remote.commits, ...remote.checkpoints].map((row) => row.manifest.replica_id), acks: remote.acks ?? [], membership: remote.membership ?? null });

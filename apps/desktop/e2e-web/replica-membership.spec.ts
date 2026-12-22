@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { start, create, save, runtimeCall, openWord, failWrite } from './helpers';
+import { start, create, save, runtimeCall, openWord, failWrite, stored } from './helpers';
 import { GoogleFixture, syncCall } from './google-fixture';
 import { GraphFixture } from './onedrive-fixture';
 
@@ -42,6 +42,56 @@ for (const provider of ['google_drive', 'onedrive'] as const) test(`actual Web $
     const ackFiles = files().filter((f) => f.path.startsWith('acks/') && f.path.endsWith('.json'));
     expect(ackFiles.some((f) => { const ack = JSON.parse(f.bytes!); return ack.epoch === 2 && ack.platform === 'web'; })).toBe(true);
   } finally { await context.close(); await activeContext.close(); }
+});
+
+for (const provider of ['google_drive', 'onedrive'] as const) test(`active offline Web ${provider} replica rebases pending edits after another replica is retired`, async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const drive = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();
+  await drive.attach(page); await start(page); await runtimeCall(page, 'syncAction', { action: 'provider', provider });
+  await create(page, 'shared'); await save(page); expect((await syncCall(page, 'create')).ok).toBe(true);
+  expect((await runtimeCall(page, 'addReview', 1)).ok).toBe(true); expect((await syncCall(page, 'manual')).ok).toBe(true);
+  const retiredContext = await browser.newContext(), activeContext = await browser.newContext();
+  await drive.attach(retiredContext); await drive.attach(activeContext);
+  try {
+    const retired = await retiredContext.newPage(), active = await activeContext.newPage();
+    for (const peer of [retired, active]) {
+      await start(peer); await runtimeCall(peer, 'syncAction', { action: 'provider', provider });
+      expect((await syncCall(peer, 'merge')).ok).toBe(true);
+    }
+    const retiredId = (await syncCall(retired, 'status')).view!.replica_id;
+    const activeId = (await syncCall(active, 'status')).view!.replica_id;
+    expect((await syncCall(page, 'manual')).ok).toBe(true);
+    await activeContext.setOffline(true);
+    await openWord(active, 'shared'); await active.locator('#personal-notes').fill('offline retained edit'); await save(active);
+    await create(active, 'offline new word'); await save(active);
+    expect((await stored(active)).sync_outbox).toHaveLength(2);
+    await active.getByRole('button', { name: 'Review', exact: true }).click();
+    await active.getByRole('button', { name: 'Show answer', exact: true }).click();
+    await active.getByRole('button', { name: 'Easy', exact: true }).click();
+    await active.getByRole('button', { name: 'Undo last rating', exact: true }).click();
+    await expect.poll(async () => (await stored(active)).sync_outbox.some((op: { operation: { op_type: string } }) => op.operation.op_type === 'card.undo')).toBe(true);
+    const pending = (await stored(active)).sync_outbox;
+    expect(pending.some((op: { operation: { op_type: string } }) => op.operation.op_type === 'card.rate')).toBe(true);
+    expect(pending.some((op: { operation: { op_type: string } }) => op.operation.op_type === 'card.undo')).toBe(true);
+    expect((await runtimeCall(page, 'syncAction', { action: 'retire_replica', replica_id: retiredId, confirmed: true })).ok).toBe(true);
+    await activeContext.setOffline(false);
+    const caught = await syncCall(active, 'manual'); expect(caught.ok, caught.error).toBe(true);
+    expect(caught.view!.epoch).toBe(2); expect(caught.view!.replica_id).toBe(activeId); expect(caught.view!.pending).toBe(0);
+    const remote = await syncCall(page, 'manual'); expect(remote.ok, remote.error).toBe(true);
+    expect(remote.snapshot!.records.find((r) => r.headword === 'shared')!.notes).toBe('offline retained edit');
+    expect(remote.snapshot!.records.some((r) => r.headword === 'offline new word')).toBe(true);
+    const operations = [...drive.files.values()].filter((file) => file.name.endsWith('.jsonl')).flatMap((file) => String(file.bytes ?? '').trim().split('\n').map((line) => JSON.parse(line)))
+      .filter((op: { epoch: number; op_id?: string }) => op.epoch === 2 && op.op_id);
+    const appliedIds = operations.map((op: { op_id: string }) => op.op_id);
+    expect(appliedIds).toEqual(expect.arrayContaining(pending.map((op: { op_id: string }) => op.op_id)));
+    expect(new Set(appliedIds).size).toBe(appliedIds.length);
+    expect(remote.snapshot!.sync_learning.history.map((row) => row.record)).toEqual(caught.snapshot!.sync_learning.history.map((row) => row.record));
+    expect(remote.snapshot!.ratings).toHaveLength(1); expect(remote.snapshot!.ratings[0].undo_operation).toBeTruthy();
+    await active.getByRole('button', { name: 'Notes', exact: true }).click();
+    await create(active, 'after catchup'); await save(active); expect((await syncCall(active, 'manual')).ok).toBe(true);
+    const followed = await syncCall(page, 'manual'); expect(followed.ok, followed.error).toBe(true);
+    expect(followed.snapshot!.records.some((r) => r.headword === 'after catchup')).toBe(true);
+  } finally { await retiredContext.close(); await activeContext.close(); }
 });
 
 for (const provider of ['google_drive', 'onedrive'] as const) test(`failed Web ${provider} membership publication retains the epoch, active member and learning`, async ({ page, browser }) => {

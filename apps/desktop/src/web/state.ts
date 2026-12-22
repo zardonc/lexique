@@ -15,6 +15,7 @@ export interface Identity {
     readonly generation: string; readonly parent_op_id: string | null };
 }
 export interface LocalState { readonly key: 'state'; readonly revision: number; readonly records: number; readonly cards: number; readonly categories: number;
+  readonly cleanup_pending?: boolean;
   readonly rating_order?: number; readonly undo_blocked?: boolean }
 export interface SyncState { readonly key: 'local'; readonly dataset_id: string; readonly replica_id: string; readonly epoch: number; readonly next_seq: string }
 export interface StoredCard extends ReviewCard { readonly vocabulary_id: number; readonly revision: number;
