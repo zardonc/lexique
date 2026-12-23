@@ -1,5 +1,33 @@
 # 骨架验证记录
 
+## PR #295 成功回调迟到于退出（2026-12-22）
+
+本轮修复基于 `bee1de103abeff1f6f3e714ba70c3e0f778ee3a1`。开始登录时建立不含凭据的
+密封锚点，并将同一登录身份绑定到临时 OAuth Cookie。成功回调与续期只写该身份的凭据
+Cookie，不修改锚点或临时授权；退出清除锚点后，迟到成功响应不能恢复 BFF 会话。
+新登录进行中及完成后，旧回调不能覆盖其锚点、临时授权或凭据。重新授权保留一个当前
+会话，继续支持同账号回调未返回 refresh token 的既有回退。
+
+Windows x64／Node 26，完整日志位于仓库 `target/`：
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 原始复现 | 在 `apps/bff` 执行 `node --test --test-timeout=60000 --test-name-pattern='late successful.*callback cannot restore logout' test/logout-race.test.mjs`，修复前两种提供商在退出后应用迟到成功响应，session 返回 200 而非 401；修复后 session 与 token 均返回 401。`pr295-successful-callback-red.log`、`pr295-successful-callback-green.log` |
+| BFF HTTP／OIDC | `pnpm bff:test`，88 项通过；`pr295-successful-callback-bff.log`。覆盖退出后的无新登录、新登录进行中及完成后、正常重新授权、旧失败回调、迟到续期、单次 consent retry、凭据撤销、旧会话迁移及密钥轮换 |
+| Edge 新回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/auth-race.spec.ts --grep 'late successful'`，2 项通过；`pr295-successful-callback-edge-focused.log`。真实浏览器在另一标签退出后安装成功回调的 Set-Cookie，仍没有登录锚点；重载后 session 返回 401，前端 `cloudSession` 拒绝认证。使用手动重定向隔离模拟域名导航 |
+| Edge 认证与检查点回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/auth-race.spec.ts e2e-web/dataset-switch.spec.ts --grep 'previous epoch checkpoint\|callback\|refresh'`，12 项通过；`pr295-successful-callback-edge.log`。覆盖两种提供商的成功／失败迟到响应、退出、跨标签续期和旧 epoch 检查点去重，保持安装事务中止与重试检查 |
+| BFF 规范及构建 | `pnpm bff:lint`、`pnpm bff:typecheck`、`pnpm --filter @lexique/bff build` 通过；`pr295-successful-callback-lint.log`、`pr295-successful-callback-typecheck.log`、`pr295-successful-callback-bff-build.log`。Node 与 Workers 产物构建成功 |
+| 前端规范与构建 | `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pr295-successful-callback-frontend-lint.log`、`pr295-successful-callback-frontend-typecheck.log`、`pr295-successful-callback-frontend-build.log` |
+
+临时授权 Cookie 由下一次登录覆盖、显式退出清理或十分钟到期，不由成功回调清理。
+迟到响应可以留下旧身份凭据 Cookie，但没有匹配锚点不能用于 session 或 token 请求；
+下一次登录或退出清理这些 Cookie。旧凭据型锚点须重新登录，旧版应用拒绝新锚点，
+应用回滚同样须重新登录；没有服务端数据库或本机学习数据迁移。
+
+云盘与身份服务使用模拟服务，尚未执行真实 Google／Microsoft 账号、托管 HTTPS、
+移动端及原生 GUI 验收；没有新的 Rust 或原生测试结果。本轮 Edge 只验证响应安装、
+重载后的 BFF 与前端认证拒绝；完整登录界面交互尚未验收。
+
 ## PR #295 检查点去重与进行中登录隔离（2026-12-22）
 
 本轮修复基于 `19d898949c264d0c1e19c19b1ffbb6df21007a37`。

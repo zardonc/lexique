@@ -50,7 +50,7 @@ export class CookieJar {
     }
   }
   header() { return [...this.values].map(([key, value]) => `${key}=${value}`).join('; '); }
-  renewal() { return [...this.values].find(([name]) => name.startsWith('__Host-lexique_refresh-'))?.[1]; }
+  renewal() { return [...this.values].findLast(([name]) => name.startsWith('__Host-lexique_refresh-'))?.[1]; }
 }
 
 async function signJwt(key, claims, fault) {

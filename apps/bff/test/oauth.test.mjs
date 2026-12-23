@@ -15,7 +15,7 @@ test('authorized learner completes PKCE login, rotates refresh cookies, and logs
   const completed = await callback(fixture, started);
   assert.equal(completed.status, 302);
   assert.equal(completed.headers.get('location'), `${publicOrigin}/`);
-  assert.ok(!fixture.jar.values.has('__Host-lexique_oauth'));
+  assert.ok(fixture.jar.values.has('__Host-lexique_oauth'));
   const cookie = fixture.jar.values.get('__Host-lexique_session');
   assert.ok(cookie && !cookie.includes('refresh-'));
   const renewed = await post(fixture);

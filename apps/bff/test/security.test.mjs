@@ -61,7 +61,7 @@ test('a renewal cookie cannot be transplanted to another login session name', as
   const prior = fixture.jar.renewal();
   await callback(fixture, await login(fixture));
   assert.equal((await post(fixture)).status, 200);
-  const name = [...fixture.jar.values.keys()].find((key) => key.startsWith('__Host-lexique_refresh-'));
+  const name = [...fixture.jar.values.keys()].findLast((key) => key.startsWith('__Host-lexique_refresh-'));
   fixture.jar.values.set(name, prior);
   const response = await post(fixture);
   assert.equal(response.status, 401);
@@ -95,6 +95,19 @@ test('removing a sealing key invalidates sessions from the previous generation',
   const response = await post(fixture);
   assert.equal(response.status, 401);
   assert.equal(response.headers.getSetCookie().length, 0);
+});
+
+test('a legacy credential-bearing anchor requires a new login', async (t) => {
+  const fixture = await setup(t), now = Math.floor(Date.now() / 1000);
+  fixture.jar.values.set('__Host-lexique_session', await sealedFixtureCookie('__Host-lexique_session', {
+    provider: 'google_drive', sub: 'learner-1', email_verified: true, refresh_token: 'legacy-refresh',
+    session_id: 'legacy-session', iat: now, exp: now + 600,
+  }));
+  const rejected = await post(fixture);
+  assert.equal(rejected.status, 401);
+  assert.equal(rejected.headers.getSetCookie().length, 0);
+  assert.equal((await callback(fixture, await login(fixture))).status, 302);
+  assert.equal((await post(fixture)).status, 200);
 });
 
 for (const allowlist of ['', 'other-account']) {

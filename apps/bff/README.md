@@ -44,20 +44,27 @@ version and kid authenticated as AAD. Cookies have `__Host-`, HttpOnly, Secure, 
 SameSite=Lax. OAuth temporary cookies expire after ten minutes and bind provider, state,
 PKCE verifier, nonce and the one-time consent retry. Cookie size is bounded below 4096 bytes.
 
-Each login creates a unique `session_id` in `__Host-lexique_session`. This login anchor
-is written only by the callback. Renewal writes `__Host-lexique_refresh-<session_id>`;
-requests read only the cookie named by the valid anchor and require matching session ID,
-provider and subject. A late response from an earlier login cannot overwrite a newer
-login's rotated credential. Cookie names remain authenticated by the sealing AAD.
-Login removes prior renewal cookies, and logout clears all presented renewal cookies,
-the anchor and the OAuth cookie. A late renewal cannot restore a signed-out anchor.
-Token errors leave login and renewal cookies unchanged and retain their real HTTP error;
-an older failure cannot delete a newer login or a successful concurrent renewal.
+Starting login creates a unique `session_id` in a sealed `kind: login` anchor at
+`__Host-lexique_session` and binds the same ID into the temporary OAuth cookie. The anchor
+contains no refresh credential. Successful callbacks and renewals write only
+`__Host-lexique_refresh-<session_id>`; they never write or clear the anchor or temporary
+OAuth cookie. Requests require the valid anchor plus its matching credential cookie and
+provider. During reauthorization, the anchor can retain one previous session ID and its
+credential until the new login completes. A late callback cannot restore a signed-out
+anchor, interrupt a newer pending login, or overwrite that login's credential.
+Cookie names remain authenticated by the sealing AAD.
+Starting login removes unrelated renewal cookies; logout clears all presented renewal
+cookies, the anchor and the OAuth cookie. The temporary OAuth cookie expires after ten
+minutes or is replaced by the next login. All error responses leave cookies unchanged
+and retain their real HTTP error; an older failure cannot delete a newer login or a
+successful concurrent renewal.
 The Web client serializes token requests across same-origin tabs with a per-provider
 Web Lock held through response processing, so rotating refresh tokens are used in order.
 Access tokens and page-local request deduplication remain in memory.
-Existing cookies without a session ID, or sessions whose credential rotated into the
-previous shared renewal cookie, require login again.
+Existing credential-bearing anchors without `kind: login`, or sessions whose credential
+rotated into the previous shared renewal cookie, require login again. Older application
+versions reject the new anchor; application rollback requires a new login and does not
+change local learning data.
 
 For graceful key rotation, set the new key/kid and put the previous key in the optional
 `PREVIOUS_COOKIE_SEALING_KEYS` JSON object keyed by its previous kid. Renewals use the current

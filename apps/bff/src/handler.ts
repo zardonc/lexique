@@ -60,7 +60,7 @@ async function authAction(parent: HandlerContext, request: Request, ip: string):
   if (action === 'token') return token(context, request, ip);
   if (action === 'session') return currentSession(context, request);
   await rate(context, `ip:${ip}`, 'authorization');
-  return action === 'login' ? login(context) : callback(context, request);
+  return action === 'login' ? login(context, request) : callback(context, request);
 }
 
 async function route(context: HandlerContext, request: Request, ip: string): Promise<Response> {

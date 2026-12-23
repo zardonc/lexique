@@ -3,6 +3,36 @@ import { test } from 'node:test';
 import { setup, microsoftSetup, login, callback, post } from './fixture.mjs';
 
 for (const [provider, initialize] of [['google_drive', setup], ['onedrive', microsoftSetup]]) {
+  for (const nextLogin of ['none', 'pending', 'complete']) test(`late successful ${provider} callback cannot restore logout (${nextLogin} new login)`, async (t) => {
+    const fixture = await initialize(t);
+    const started = await login(fixture), cookies = fixture.jar.header();
+    const completed = await callback({ ...fixture, jar: { header: () => cookies, apply: () => {} } }, started);
+    assert.equal(completed.status, 302);
+    assert.ok(completed.headers.getSetCookie().every((cookie) => cookie.startsWith('__Host-lexique_refresh-')));
+    assert.equal((await post(fixture, 'logout')).status, 204);
+    const next = nextLogin === 'none' ? undefined : await login(fixture);
+    if (nextLogin === 'complete') {
+      assert.equal((await callback(fixture, next)).status, 302);
+      assert.equal((await post(fixture)).status, 200);
+    }
+    const anchor = fixture.jar.values.get('__Host-lexique_session');
+    fixture.jar.apply(completed);
+    assert.equal(fixture.jar.values.get('__Host-lexique_session'), anchor);
+    const session = await fetch(`${fixture.app.url}/api/auth/${provider}/session`, { headers: { cookie: fixture.jar.header() } });
+    assert.equal(session.status, nextLogin === 'complete' ? 200 : 401, 'A successful callback delivered after logout must not restore the old session');
+    if (nextLogin === 'pending') assert.equal((await callback(fixture, next)).status, 302);
+    assert.equal((await post(fixture)).status, nextLogin === 'none' ? 401 : 200);
+  });
+
+  test(`${provider} preserves its current session during reauthorization`, async (t) => {
+    const fixture = await initialize(t);
+    assert.equal((await callback(fixture, await login(fixture))).status, 302);
+    const next = await login(fixture);
+    assert.equal((await post(fixture)).status, 200);
+    assert.equal((await callback(fixture, next)).status, 302);
+    assert.equal((await post(fixture)).status, 200);
+  });
+
   test(`late failed ${provider} callback preserves an in-progress login`, async (t) => {
     const fixture = await initialize(t);
     const started = await login(fixture), cookies = fixture.jar.header();

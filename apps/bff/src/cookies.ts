@@ -4,16 +4,25 @@ import type { BffEnvironment, Identity } from './config.ts';
 export const oauthCookie = '__Host-lexique_oauth';
 export const sessionCookie = '__Host-lexique_session';
 export const refreshCookie = '__Host-lexique_refresh';
-export const sessionRefreshCookie = (session: SessionCookie) => `${refreshCookie}-${session.session_id}`;
+export const sessionRefreshCookie = (session: Pick<SessionCookie, 'session_id'>) => `${refreshCookie}-${session.session_id}`;
 const encoder = new TextEncoder();
 
 export interface OAuthCookie {
   readonly provider: string;
+  readonly session_id: string;
   readonly state: string;
   readonly code_verifier: string;
   readonly nonce: string;
   readonly exp: number;
   readonly consent_retry: boolean;
+}
+
+export interface LoginCookie {
+  readonly kind: 'login';
+  readonly provider: string;
+  readonly session_id: string;
+  readonly previous_session_id?: string;
+  readonly exp: number;
 }
 
 export interface SessionCookie extends Identity {
@@ -67,10 +76,10 @@ export function cookieHeader(name: string, value: string, maxAge: number): strin
   return `${name}=${value}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
-export function clearRefreshCookies(request?: Request): readonly string[] {
+export function clearRefreshCookies(request?: Request, retained?: string): readonly string[] {
   const names = (request?.headers.get('cookie') ?? '').split(';').map((part) => part.trim().split('=')[0])
     .filter((name) => /^__Host-lexique_refresh-[\w-]+$/u.test(name));
-  return [...new Set([refreshCookie, ...names])].map((name) => cookieHeader(name, '', 0));
+  return [...new Set([refreshCookie, ...names])].filter((name) => name !== retained).map((name) => cookieHeader(name, '', 0));
 }
 
 export function clearCookies(request?: Request): readonly string[] {
@@ -91,7 +100,7 @@ export function createCookies(env: BffEnvironment) {
     if (!derived.has(tag)) derived.set(tag, derive(master, purpose));
     return derived.get(tag)!;
   }
-  async function seal(name: string, value: OAuthCookie | SessionCookie): Promise<string> {
+  async function seal(name: string, value: OAuthCookie | SessionCookie | LoginCookie): Promise<string> {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = encoder.encode(JSON.stringify({ ...value, kid }));
     const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv,

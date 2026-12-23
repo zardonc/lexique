@@ -296,16 +296,19 @@ SQLite 在原迁移事务中升级至 Schema 25，Google 目录、游标及冻�
 账号白名单、HKDF／AES-GCM 密封会话及 CSRF；Workers Static Assets 与 Node 24 Docker 只装配静态
 目录和限流边界。`PUBLIC_ORIGIN` 为唯一公开回调／Origin 来源。长期令牌仅进入 HttpOnly 密封 Cookie，
 短期令牌只通过禁止缓存的 token JSON 返回；无服务端会话数据库，也不代理同步文件。
-每次登录生成独立 `session_id`，`__Host-lexique_session` 作为登录锚点只在登录回调写入；
-续期只写 `__Host-lexique_refresh-<session_id>`，仅按有效锚点的 session_id 读取对应 Cookie，
-并核对 provider、sub；Cookie 名称继续绑定密封 AAD。旧登录的迟到响应不能覆盖新登录的
-轮换令牌。登录清理已有续期 Cookie，退出清除请求携带的全部续期 Cookie、锚点及 OAuth
-Cookie；迟到续期不能重建已清除的锚点。缺少 session_id 或已使用旧共用续期 Cookie 轮换
-令牌的旧会话须重新登录。密封密钥轮换保留旧锚点的解密
+开始登录时生成独立 `session_id`，写入 `kind: login` 的密封 `__Host-lexique_session` 锚点，
+并在临时 OAuth Cookie 中绑定同一身份。锚点不含续期凭据；成功回调与续期只写该身份的
+`__Host-lexique_refresh-<session_id>`，不写入或清理锚点及临时授权 Cookie。会话必须同时
+持有有效锚点和匹配身份／provider 的凭据。重新授权保留一个当前已登录身份及其凭据，
+新身份有凭据后优先使用它；缺少新凭据时仍允许原会话及缺 refresh token 的同账号授权。
+Cookie 名称继续绑定密封 AAD。开始登录清理无关续期 Cookie，退出清除请求携带的全部
+续期 Cookie、锚点及 OAuth Cookie；迟到成功回调或续期不能重建已清除的锚点，也不能
+覆盖新登录的凭据或临时授权。临时授权由下一次登录覆盖、显式退出清理或自然到期。
+旧凭据型锚点或已使用旧共用续期 Cookie 轮换的会话须重新登录；旧版应用拒绝新锚点，
+回滚应用后须重新登录，本机学习不变。密封密钥轮换保留旧锚点的解密
 密钥直到原会话到期；续期不会重写锚点，提前移除旧密钥会要求重新登录，学习库保持。
 失败响应不修改任何 Cookie，保留真实错误、OIDC 拒绝与凭据撤销，避免迟到失败清除后续
-登录的临时授权、登录锚点或续期 Cookie。临时授权 Cookie 由成功登录及显式退出清理，
-失败后由下一次登录覆盖或自然到期；新登录进行中及完成后均保持该边界。
+登录的临时授权、登录锚点或续期 Cookie；新登录进行中及完成后均保持该边界。
 Web 通过同源、按提供商的 Web Lock 串行执行 token 请求，锁覆盖响应处理；后续标签使用
 浏览器已安装的轮换 Cookie 请求。短期令牌与页面内去重仍只留在内存，不增加服务端状态。
 配置、Cookie 轮换与 API 契约见 [BFF 自部署说明](../apps/bff/README.md)。独立 HTML／WASM 夹具用于

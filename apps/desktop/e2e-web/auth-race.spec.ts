@@ -41,6 +41,45 @@ async function signIn(context: BrowserContext, fixture: Awaited<ReturnType<typeo
   })));
 }
 
+for (const provider of ['google_drive', 'onedrive'] as const) test(`late successful ${provider} callback cannot restore browser login after logout`, async ({ page, context }) => {
+  const cleanup: (() => Promise<void>)[] = [];
+  const fixture = await (provider === 'google_drive' ? setup : microsoftSetup)({ after: (close: () => Promise<void>) => cleanup.push(close) });
+  let release = () => {}, entered = () => {};
+  let late: Promise<number> | undefined;
+  try {
+    await attach(context, fixture, provider); await open(page); await signIn(context, fixture);
+    const other = await context.newPage(); await open(other);
+    const started = await login(fixture), cookies = fixture.jar.header();
+    const completed = await callback({ ...fixture, jar: { header: () => cookies, apply: () => {} } }, started);
+    expect(completed.status).toBe(302);
+    await context.addCookies([...fixture.jar.values].map(([name, value]: [string, string]) => ({
+      name, value, url: `${publicOrigin}/`, secure: true, httpOnly: true, sameSite: 'Lax' as const,
+    })));
+    const issued = new Promise<void>((resolve) => { entered = resolve; });
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    await context.route(`**/api/auth/${provider}/callback?fixture=late-success`, async (route) => {
+      entered(); await paused;
+      await route.fulfill({ status: completed.status, headers: Object.fromEntries(completed.headers), body: '' });
+    });
+    late = page.evaluate(async (provider) => (await fetch(`/api/auth/${provider}/callback?fixture=late-success`, { redirect: 'manual' })).status, provider);
+    await Promise.race([issued, late.then(() => { throw new Error('Callback did not reach the paused response'); })]);
+    await signOut(other, provider);
+    expect((await context.cookies()).some((cookie) => cookie.name === '__Host-lexique_session')).toBe(false);
+    release(); expect(await late).toBe(0);
+    expect((await context.cookies()).some((cookie) => cookie.name === '__Host-lexique_session')).toBe(false);
+    await page.reload(); await expect(page.getByTestId('web-storage')).toBeVisible();
+    expect(await page.evaluate(async (provider) => (await fetch(`/api/auth/${provider}/session`)).status, provider)).toBe(401);
+    expect(await page.evaluate(async (provider) => {
+      const path = '/src/web/cloud-auth.ts', auth = await import(path) as typeof CloudAuth;
+      try { await auth.cloudSession(provider, true); return 'accepted'; }
+      catch { return 'blocked'; }
+    }, provider)).toBe('blocked');
+  } finally {
+    release(); await late?.catch(() => {}); await context.unrouteAll({ behavior: 'wait' });
+    for (const close of cleanup.reverse()) await close();
+  }
+});
+
 for (const provider of ['google_drive', 'onedrive'] as const) test(`late failed ${provider} refresh preserves browser login in another tab`, async ({ page, context }) => {
   const cleanup: (() => Promise<void>)[] = [];
   const fixture = await (provider === 'google_drive' ? setup : microsoftSetup)({ after: (close: () => Promise<void>) => cleanup.push(close) });
