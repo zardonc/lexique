@@ -45,6 +45,25 @@ test('production offline reopen retains the unload reminder for pending work', a
   } finally { await context.setOffline(false); await offline.close(); }
 });
 
+test('production offline tabs refresh unload reminders after a peer commits', async ({ page, context }) => {
+  await open(page); await expect(page.getByTestId('web-pending')).toContainText(': 0');
+  await page.close(); await context.setOffline(true);
+  const receiver = await context.newPage(), writer = await context.newPage();
+  try {
+    await open(receiver); await open(writer);
+    for (const tab of [receiver, writer]) {
+      expect(await tab.evaluate(() => navigator.onLine)).toBe(false);
+      await expect(tab.getByTestId('web-pending')).toContainText(': 0');
+      expect(await reminder(tab)).toBe(false);
+    }
+    await create(writer, 'offline peer commit'); await save(writer);
+    for (const tab of [receiver, writer]) await expect(tab.getByTestId('web-pending')).toContainText(': 1');
+    await expect(receiver.locator('.vocabulary-list')).toContainText('offline peer commit');
+    await expect.poll(() => reminder(writer)).toBe(true);
+    await expect.poll(() => reminder(receiver)).toBe(true);
+  } finally { await context.setOffline(false); await receiver.close(); await writer.close(); }
+});
+
 test('production temporary tabs retain their session across reload and clear after the final close', async ({ page, context }) => {
   await open(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

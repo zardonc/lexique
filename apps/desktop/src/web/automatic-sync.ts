@@ -18,7 +18,7 @@ export class AutomaticSync {
     document.addEventListener('visibilitychange', this.visibility);
     this.running = true;
     await this.changed();
-    this.stop = await this.host.sync.subscribe(() => { void this.changed(); }, () => {});
+    this.stop = await this.host.sync.subscribe(() => { void this.changed(); }, () => { void this.changed(); });
     this.running = false;
     await this.run('pull');
   }
