@@ -3,6 +3,24 @@ import { test } from 'node:test';
 import { setup, microsoftSetup, login, callback, post } from './fixture.mjs';
 
 for (const [provider, initialize] of [['google_drive', setup], ['onedrive', microsoftSetup]]) {
+  test(`late failed ${provider} callback preserves a newer login`, async (t) => {
+    const fixture = await initialize(t);
+    const started = await login(fixture);
+    const cookies = fixture.jar.header();
+    fixture.idp.state.fault = 'signature';
+    const rejected = await callback({ ...fixture, jar: { header: () => cookies, apply: () => {} } }, started);
+    assert.equal(rejected.status, 403);
+    assert.deepEqual(await rejected.clone().json(), { error: 'invalid_identity_or_authorization' });
+    fixture.idp.state.fault = null;
+    assert.equal((await callback(fixture, await login(fixture))).status, 302);
+    assert.equal((await post(fixture)).status, 200);
+    fixture.jar.apply(rejected);
+    const session = await fetch(`${fixture.app.url}/api/auth/${provider}/session`, { headers: { cookie: fixture.jar.header() } });
+    assert.equal(session.status, 200, 'An old failed callback response must not sign out the newer login');
+    assert.equal((await post(fixture)).status, 200);
+    assert.deepEqual(rejected.headers.getSetCookie().map((cookie) => cookie.split('=')[0]), ['__Host-lexique_oauth']);
+  });
+
   test(`late failed ${provider} refresh preserves a newer login`, async (t) => {
     const fixture = await initialize(t);
     assert.equal((await callback(fixture, await login(fixture))).status, 302);

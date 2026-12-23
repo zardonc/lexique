@@ -1,9 +1,76 @@
 import { test, expect } from '@playwright/test';
-import { start, create, save, runtimeCall } from './helpers';
+import type { Page } from '@playwright/test';
+import { start, create, save, runtimeCall, stored } from './helpers';
 import { GoogleFixture, syncCall } from './google-fixture';
 import { GraphFixture } from './onedrive-fixture';
 
+async function loseConfirmation(page: Page) {
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (key) {
+      const request = original.call(this, key);
+      if (this.name === 'sync_outbox') {
+        IDBObjectStore.prototype.delete = original;
+        request.addEventListener('success', () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+}
+async function alterPendingContent(page: Page, opId: string) {
+  await page.evaluate(async (opId) => {
+    const db = await new Promise<IDBDatabase>((resolve) => { const request = indexedDB.open('lexique_learning_v1'); request.onsuccess = () => resolve(request.result); });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('sync_outbox', 'readwrite', { durability: 'strict' }); tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error);
+        const store = tx.objectStore('sync_outbox'), request = store.get(opId);
+        request.onsuccess = () => { const op = request.result; store.put({ ...op, operation: { ...op.operation, payload: { ...op.operation.payload, notes: 'Changed pending content' } } }); };
+      });
+    } finally { db.close(); }
+  }, opId);
+}
+
 for (const provider of ['google_drive', 'onedrive'] as const) {
+  for (const altered of [false, true]) test(`${provider} returns to a dataset after lost local confirmation and a failed switch upload (${altered ? 'rejects changed content' : 'preserves pending edits'})`, async ({ page, browser }) => {
+    test.setTimeout(60_000);
+    const first = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();
+    const second = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();
+    const peer = await browser.newContext();
+    try {
+      await first.attach(page); await start(page);
+      await runtimeCall(page, 'syncAction', { action: 'provider', provider });
+      await create(page, 'first library'); await save(page); expect((await syncCall(page, 'create')).ok).toBe(true);
+      const owner = await peer.newPage(); await second.attach(owner); await start(owner);
+      await runtimeCall(owner, 'syncAction', { action: 'provider', provider });
+      await create(owner, 'second library'); await save(owner); expect((await syncCall(owner, 'create')).ok).toBe(true);
+      await create(page, 'unconfirmed edit'); await save(page);
+      const original = (await stored(page)).sync_outbox;
+      const opId = (original[0] as { readonly op_id: string }).op_id;
+      await loseConfirmation(page);
+      const unconfirmed = await syncCall(page, 'manual'); expect(unconfirmed.ok).toBe(false);
+      expect([...first.files.values()].some((file) => file.bytes?.toString().includes(opId))).toBe(true);
+      expect((await stored(page)).sync_outbox).toEqual(original);
+      await create(page, 'never published'); await save(page);
+      expect((await runtimeCall(page, 'syncAction', { action: 'disconnect' })).ok).toBe(true);
+      second.failPath = 'oplogs/'; await second.attach(page);
+      const switched = await syncCall(page, 'merge'); expect(switched.ok).toBe(false);
+      expect((await stored(page)).sync_outbox).toHaveLength(2);
+      expect((await runtimeCall(page, 'syncAction', { action: 'disconnect' })).ok).toBe(true);
+      await first.attach(page);
+      if (altered) await alterPendingContent(page, opId);
+      const pending = (await stored(page)).sync_outbox, returned = await syncCall(page, 'merge');
+      if (altered) {
+        expect(returned.ok).toBe(false); expect(returned.error).toContain('Operation identity collision');
+        expect((await stored(page)).sync_outbox).toEqual(pending); return;
+      }
+      expect(returned.ok, returned.error).toBe(true);
+      expect(returned.view!.pending).toBe(0);
+      expect(returned.snapshot!.records.map((row) => row.headword).sort()).toEqual(['first library', 'never published', 'second library', 'unconfirmed edit']);
+      const repeated = await syncCall(page, 'manual'); expect(repeated.ok, repeated.error).toBe(true);
+      expect(repeated.view!.pending).toBe(0);
+    } finally { await peer.close(); }
+  });
+
   test(`${provider} merges back into a previously used dataset and publishes fresh operations`, async ({ page, browser }) => {
     test.setTimeout(120_000);
     const first = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();

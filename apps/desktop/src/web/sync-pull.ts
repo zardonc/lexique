@@ -30,7 +30,7 @@ async function prepare(context: WebContext, remote: Remote, options: ApplyOption
   if (options.revision !== undefined && options.revision !== state.local.revision) throw new StalePreparation('Library changed. Prepare the replacement again.');
   const checkpoint = selectCheckpoint(context, remote), old = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record).filter((op) => op.dataset_id === binding.dataset_id && op.epoch === binding.epoch);
   validateEpochCheckpoint(epochChanged, checkpoint, remote);
-  const pending = pendingOperations(captured, { state, binding, remote, changed: epochChanged, replica });
+  const pending = options.first === 'replace_local' ? [] : pendingOperations(captured, { state, binding, remote, changed: epochChanged, replica });
   const { exchange, covered } = buildExchange(context, { prior, state, binding, checkpoint, old, pending, remote, first: options.first, captured });
   const incoming = applyCommits(exchange, remote, covered);
   exchange.rows = exchange.rows.map((row) => exchange.reference(row));
@@ -71,9 +71,20 @@ function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { s
   const beyond = (op: OperationRecord) => op.epoch === state.sync.epoch && BigInt(op.seq) > BigInt(previous[op.replica_id] ?? '0');
   const applied = sameDataset ? (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record)
     .filter((op) => op.replica_id === state.sync.replica_id && beyond(op)) : [];
-  return [...new Map([...applied, ...outbox.filter((op) => !sameDataset || beyond(op))].map((op) => [op.op_id, op])).values()]
+  const unpublished = sameDataset ? outbox.filter(beyond) : unpublishedOperations(outbox, remote);
+  return [...new Map([...applied, ...unpublished].map((op) => [op.op_id, op])).values()]
     .sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
     .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica, seq: String(index + 1) }));
+}
+function unpublishedOperations(outbox: readonly OperationRecord[], remote: Remote) {
+  const published = new Map(remote.commits.flatMap((commit) => commit.records).map((op) => [op.op_id, op]));
+  return outbox.filter((op) => {
+    const known = published.get(op.op_id);
+    if (!known) return true;
+    const original = { ...op, protocol_version: known.protocol_version, dataset_id: known.dataset_id, epoch: known.epoch, replica_id: known.replica_id, seq: known.seq };
+    if (canonicalJson(original) !== canonicalJson(known)) throw new Error('Operation identity collision. Pending operations were retained.');
+    return false;
+  });
 }
 function projectedSync(state: State, { binding, first, rejoin, replica }: ApplyOptions & { readonly replica: string }, pending: number) {
   const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica };

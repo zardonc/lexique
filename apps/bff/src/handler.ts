@@ -2,7 +2,7 @@ import { callback, login, logout, rate, token, currentSession } from './auth.ts'
 import type { AuthContext } from './auth.ts';
 import { BffError, configure } from './config.ts';
 import type { BffEnvironment, BffConfig, Provider } from './config.ts';
-import { clearCookies, createCookies } from './cookies.ts';
+import { cookieHeader, createCookies, oauthCookie } from './cookies.ts';
 import { createGoogle } from './google.ts';
 import type { GoogleDependencies } from './google.ts';
 import { createMicrosoft } from './microsoft.ts';
@@ -77,7 +77,9 @@ function errorResponse(error: unknown, api: boolean, request: Request): Response
   if (failure.status === 429) headers.set('retry-after', '60');
   const clear = !['csrf_rejected', 'rate_limited', 'not_found', 'method_not_allowed',
     'provider_unavailable', 'service_unavailable'].includes(failure.message);
-  if (api && clear) for (const cookie of clearCookies(request)) headers.append('set-cookie', cookie);
+  if (api && clear && /^\/api\/auth\/(google_drive|onedrive)\/callback$/u.test(new URL(request.url).pathname)) {
+    headers.append('set-cookie', cookieHeader(oauthCookie, '', 0));
+  }
   return Response.json({ error: failure.message }, { status: failure.status, headers });
 }
 

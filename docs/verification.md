@@ -1,5 +1,26 @@
 # 骨架验证记录
 
+## PR #295 确认丢失后的数据集返回与失败回调隔离（2026-12-23）
+
+本轮修复基于 `25265cf4bae9385bfe6ad91b0c39b0d0bd55e74e`。
+跨数据集返回时，已在目标发布且内容一致的待发操作沿用目标原记录，本机确认与学习投影
+在同一严格事务安装。未发布编辑继续使用新副本身份及连续序号发布；同 ID 内容不一致
+仍拒绝合并并完整保留 outbox。OAuth 回调失败只清理临时授权 Cookie，登录锚点和续期
+Cookie 保留，错误状态、OIDC 拒绝与既有凭据撤销路径保持。
+
+Windows x64／Node 26，完整日志位于仓库 `target/`：
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| BFF HTTP／OIDC | `pnpm bff:test`，77 项通过；`pr295-bff-test.log`。两种提供商均验证旧失败回调的 Cookie 在新登录及续期成功后应用，session 和后续 token 请求仍成功 |
+| Edge 定向回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/dataset-switch.spec.ts e2e-web/auth-race.spec.ts`，18 项通过；`pr295-browser-final.log`。包含两种提供商的云端已接收／本机确认事务中止、切换上传失败、返回后未发布编辑继续同步，以及真实内容冲突保留队列；原有往返、跨 epoch、迟到刷新和跨标签刷新回归保持 |
+| 前端规范与构建 | `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pr295-frontend-lint.log`、`pr295-frontend-typecheck.log`、`pr295-frontend-build.log` |
+| BFF／Web 规范与构建 | `pnpm bff:lint`、`pnpm bff:typecheck`、`pnpm bff:build` 通过；`pr295-bff-lint.log`、`pr295-bff-typecheck.log`、`pr295-bff-build.log`。Web 构建使用锁定 Rust WASM，BFF Node 与 Workers 产物均构建成功 |
+
+云盘与身份服务使用模拟服务，未执行真实 Google／Microsoft 账号、托管 HTTPS、移动端、
+原生 GUI 或发行验收。此次没有 Rust 源码修改或新的原生测试结果。
+基线 PR 的 CI 为 11 项通过、macOS ARM64 任务取消，不能计作这些修复的 CI 结果。
+
 ## PR #295 数据集往返与刷新失败隔离（2026-12-22）
 
 本轮修复基于 `88c04cbbdc77b4081bd8fd35fc9db57af3bb5bbb`，该基线的 12 项 CI 均通过。
