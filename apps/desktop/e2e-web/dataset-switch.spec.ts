@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { start, create, save, runtimeCall, stored } from './helpers';
+import { start, create, save, runtimeCall, stored, failWrite } from './helpers';
 import { GoogleFixture, syncCall } from './google-fixture';
 import { GraphFixture } from './onedrive-fixture';
+import { activeFiles } from './gc-fixture';
 
 async function loseConfirmation(page: Page) {
   await page.evaluate(() => {
@@ -31,6 +32,57 @@ async function alterPendingContent(page: Page, opId: string) {
 }
 
 for (const provider of ['google_drive', 'onedrive'] as const) {
+  test(`${provider} confirms a returned operation retained only in the previous epoch checkpoint`, async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    const first = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();
+    const second = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();
+    const peers = await Promise.all([browser.newContext(), browser.newContext()]);
+    try {
+      await first.attach(page); await start(page); await runtimeCall(page, 'syncAction', { action: 'provider', provider });
+      await create(page, 'first library'); await save(page); expect((await syncCall(page, 'create')).ok).toBe(true);
+      const originalReplica = (await syncCall(page, 'status')).view!.replica_id;
+      const owner = await peers[0].newPage(); await first.attach(owner); await start(owner);
+      await runtimeCall(owner, 'syncAction', { action: 'provider', provider }); expect((await syncCall(owner, 'merge')).ok).toBe(true);
+      const other = await peers[1].newPage(); await second.attach(other); await start(other);
+      await runtimeCall(other, 'syncAction', { action: 'provider', provider });
+      await create(other, 'second library'); await save(other); expect((await syncCall(other, 'create')).ok).toBe(true);
+      await create(page, 'unconfirmed edit'); await save(page);
+      const pending = (await stored(page)).sync_outbox;
+      const opId = (pending[0] as { readonly op_id: string }).op_id;
+      await loseConfirmation(page); expect((await syncCall(page, 'manual')).ok).toBe(false);
+      expect((await stored(page)).sync_outbox).toEqual(pending);
+      await create(page, 'never published edit'); await save(page);
+      const neverPublished = ((await stored(page)).sync_outbox as { readonly op_id: string }[])
+        .filter((op) => !(pending as { readonly op_id: string }[]).some((old) => old.op_id === op.op_id));
+      expect(neverPublished.length).toBeGreaterThan(0);
+      expect((await runtimeCall(page, 'syncAction', { action: 'disconnect' })).ok).toBe(true);
+      second.failPath = 'oplogs/'; await second.attach(page); expect((await syncCall(page, 'merge')).ok).toBe(false);
+      const retained = await stored(page);
+      const origins = retained.metadata.filter((row) => (row as { readonly key: string }).key === 'sync_pending_origins');
+      expect(origins).toHaveLength(1);
+      await start(page);
+      const reopened = await stored(page);
+      expect(reopened.sync_outbox).toEqual(retained.sync_outbox);
+      expect(reopened.metadata.filter((row) => (row as { readonly key: string }).key === 'sync_pending_origins')).toEqual(origins);
+      expect((await runtimeCall(owner, 'syncAction', { action: 'retire_replica', replica_id: originalReplica, confirmed: true })).ok).toBe(true);
+      expect((await syncCall(owner, 'status')).view!.epoch).toBe(2);
+      expect(activeFiles(first).some((file) => file.path.startsWith('snapshots/') && file.text.includes(opId))).toBe(true);
+      expect((await runtimeCall(page, 'syncAction', { action: 'disconnect' })).ok).toBe(true); await first.attach(page);
+      await failWrite(page, 'abort', 'sync_state'); expect((await syncCall(page, 'merge')).ok).toBe(false);
+      const aborted = await stored(page);
+      expect(aborted.sync_outbox).toEqual(retained.sync_outbox);
+      expect(aborted.metadata.filter((row) => (row as { readonly key: string }).key === 'sync_pending_origins')).toEqual(origins);
+      const returned = await syncCall(page, 'merge'); expect(returned.ok, returned.error).toBe(true);
+      expect(returned.view!.epoch).toBe(2); expect(returned.view!.pending).toBe(0);
+      const operations = activeFiles(first).filter((file) => file.path.startsWith('oplogs/') && file.path.endsWith('.jsonl')).flatMap((file) => file.text.trim().split('\n').map((line) => JSON.parse(line) as { readonly op_id: string }));
+      expect(operations.filter((op) => op.op_id === opId)).toHaveLength(1);
+      for (const op of neverPublished) expect(operations.filter((published) => published.op_id === op.op_id)).toHaveLength(1);
+      expect((await stored(page)).metadata).toContainEqual({ key: 'sync_pending_origins', value: [] });
+      expect(returned.snapshot!.records.map((row) => row.headword).sort()).toEqual(['first library', 'never published edit', 'second library', 'unconfirmed edit']);
+      const converged = await syncCall(owner, 'manual'); expect(converged.ok, converged.error).toBe(true);
+    } finally { for (const peer of peers) await peer.close(); }
+  });
+
   for (const altered of [false, true]) test(`${provider} returns to a dataset after lost local confirmation and a failed switch upload (${altered ? 'rejects changed content' : 'preserves pending edits'})`, async ({ page, browser }) => {
     test.setTimeout(60_000);
     const first = provider === 'google_drive' ? new GoogleFixture() : new GraphFixture();

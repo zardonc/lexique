@@ -1,25 +1,34 @@
 # 骨架验证记录
 
-## PR #295 确认丢失后的数据集返回与失败回调隔离（2026-12-23）
+## PR #295 检查点去重与进行中登录隔离（2026-12-22）
 
-本轮修复基于 `25265cf4bae9385bfe6ad91b0c39b0d0bd55e74e`。
-跨数据集返回时，已在目标发布且内容一致的待发操作沿用目标原记录，本机确认与学习投影
-在同一严格事务安装。未发布编辑继续使用新副本身份及连续序号发布；同 ID 内容不一致
-仍拒绝合并并完整保留 outbox。OAuth 回调失败只清理临时授权 Cookie，登录锚点和续期
-Cookie 保留，错误状态、OIDC 拒绝与既有凭据撤销路径保持。
+本轮修复基于 `19d898949c264d0c1e19c19b1ffbb6df21007a37`。
+跨数据集改写前将原操作记录保存在本机元数据中，返回时核对目标日志、检查点及有效成员链
+的覆盖边界。已在目标发布且内容一致的待发操作不再重排发布，即使旧 epoch 日志不再加载；
+未发布编辑继续使用新副本身份及连续序号发布，同 ID 内容不一致仍拒绝合并并保留 outbox。
+原位置、本机确认与学习投影在同一严格事务安装，发布确认原子移除对应原位置。
+OAuth 失败响应不修改任何 Cookie，保护新登录进行中所需的临时授权及成功后的会话；
+错误状态、OIDC 拒绝与既有凭据撤销路径保持，成功登录及显式退出继续清理 Cookie。
 
 Windows x64／Node 26，完整日志位于仓库 `target/`：
 
 | 检查 | 命令与结果 |
 | --- | --- |
-| BFF HTTP／OIDC | `pnpm bff:test`，77 项通过；`pr295-bff-test.log`。两种提供商均验证旧失败回调的 Cookie 在新登录及续期成功后应用，session 和后续 token 请求仍成功 |
-| Edge 定向回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/dataset-switch.spec.ts e2e-web/auth-race.spec.ts`，18 项通过；`pr295-browser-final.log`。包含两种提供商的云端已接收／本机确认事务中止、切换上传失败、返回后未发布编辑继续同步，以及真实内容冲突保留队列；原有往返、跨 epoch、迟到刷新和跨标签刷新回归保持 |
-| 前端规范与构建 | `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pr295-frontend-lint.log`、`pr295-frontend-typecheck.log`、`pr295-frontend-build.log` |
-| BFF／Web 规范与构建 | `pnpm bff:lint`、`pnpm bff:typecheck`、`pnpm bff:build` 通过；`pr295-bff-lint.log`、`pr295-bff-typecheck.log`、`pr295-bff-build.log`。Web 构建使用锁定 Rust WASM，BFF Node 与 Workers 产物均构建成功 |
+| BFF 原始复现 | 在 `apps/bff` 执行 `node --test --test-timeout=60000 --test-name-pattern='in-progress login' test/logout-race.test.mjs`，修复前两种提供商均返回 403 而非 302，修复后通过；`pr295-pending-login-red.log` |
+| 检查点原始复现 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/dataset-switch.spec.ts --grep 'previous epoch checkpoint'`，修复前两种提供商均将同一 op_id 发布两次，修复后通过；`pr295-checkpoint-red.log`、`pr295-checkpoint-green.log` |
+| BFF HTTP／OIDC | `pnpm bff:test`，79 项通过；`pr295-followup-bff.log`。两种提供商均验证旧失败响应在新登录回调前、完成后及续期成功后应用，session 和后续 token 请求仍成功 |
+| Edge 定向回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/dataset-switch.spec.ts e2e-web/auth-race.spec.ts e2e-web/replica-membership.spec.ts`，29 项通过；`pr295-followup-edge.log`。覆盖确认丢失、切换上传失败、旧 epoch 仅检查点保留、重开保存、安装事务中止与重试；已发布操作仅出现一次，未发布编辑仍上传，原位置在确认后移除；内容冲突、正常往返、多个 epoch、成员管理与并发刷新回归通过 |
+| 前端规范与构建 | `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pr295-followup-lint.log`、`pr295-followup-typecheck.log`、`pr295-followup-build.log` |
+| BFF／Web 规范与构建 | `pnpm bff:lint`、`pnpm bff:typecheck`、`pnpm bff:build` 通过；`pr295-followup-bff-lint.log`、`pr295-followup-bff-typecheck.log`、`pr295-followup-bff-build.log`。Web 构建使用锁定 Rust WASM，BFF Node 与 Workers 产物均构建成功 |
+| 文档及 diff 检查 | `pnpm test:docs` 与 `git diff --check` 通过；`pr295-followup-docs.log` |
+
+原位置元数据只属于本机，不改变云端协议或快照形状，旧版应用可忽略它；回滚到旧应用
+会失去上述检查点去重保证。ReplaceLocal、重配和完整备份恢复清除原位置；备份恢复
+保留学习内容并分配新本机身份，不恢复旧待发操作的发布位置。
 
 云盘与身份服务使用模拟服务，未执行真实 Google／Microsoft 账号、托管 HTTPS、移动端、
 原生 GUI 或发行验收。此次没有 Rust 源码修改或新的原生测试结果。
-基线 PR 的 CI 为 11 项通过、macOS ARM64 任务取消，不能计作这些修复的 CI 结果。
+远端 CI 须与本轮提交 SHA 匹配后另行判断。
 
 ## PR #295 数据集往返与刷新失败隔离（2026-12-22）
 

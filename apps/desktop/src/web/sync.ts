@@ -9,7 +9,7 @@ import { GoogleDrive } from './google-drive';
 import { OneDrive } from './onedrive';
 import { datasets, readRemote, bindingMatches, selectCheckpoint } from './sync-remote';
 import type { Metadata } from './sync-remote';
-import { metadata, saveMetadata, freeze, publish, checkpoint, publishCheckpoint } from './sync-batches';
+import { metadata, saveMetadata, freeze, publish, checkpoint, publishCheckpoint, pendingOrigins } from './sync-batches';
 import { applyRemote, cachedDirectory, resolveConflict } from './sync-pull';
 import { exportSnapshot } from './snapshot';
 import { effectiveBinding, roster, acknowledge, retire, installRetirement, ReplicaRetired, MembershipChanged } from './sync-membership';
@@ -108,8 +108,9 @@ export class CloudSync {
       encryption: 'none', created_at: new Date().toISOString(), created_by_replica: state.sync.replica_id } }; await saveMetadata(context, 'sync_new_dataset', draft); }
     if (draft.binding.provider !== auth.provider || draft.binding.account_sub !== session.sub) throw new ReloginRequired('New dataset belongs to a different cloud account');
     if (draft.binding.remote_root_id === 'root') { const root = await drive.root(draft.binding); draft = { ...draft, binding: { ...draft.binding, remote_root_id: root } }; await saveMetadata(context, 'sync_new_dataset', draft); }
-    const latest = await readState(context.db), binding = draft.binding, pending = (await readStores(context.db, ['sync_outbox'])).get('sync_outbox') as OperationRecord[];
+    const latestRows = await readStores(context.db, STORES), latest = await readState(context.db, latestRows), binding = draft.binding, pending = latestRows.get('sync_outbox') as OperationRecord[];
     await commitWrites(context.db, latest.local.revision, [{ store: 'metadata', value: { key: 'sync_binding', value: binding } },
+      { store: 'metadata', value: { key: 'sync_pending_origins', value: pendingOrigins(latestRows, pending) } },
       { store: 'sync_state', value: { ...latest.sync, dataset_id: binding.dataset_id, epoch: binding.epoch } },
       ...pending.map((op) => ({ store: 'sync_outbox' as const, value: { ...op, dataset_id: binding.dataset_id, epoch: binding.epoch } }))]);
     await drive.upload(binding, 'dataset.json', JSON.stringify(draft.info));

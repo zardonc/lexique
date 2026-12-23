@@ -2,7 +2,7 @@ import { callback, login, logout, rate, token, currentSession } from './auth.ts'
 import type { AuthContext } from './auth.ts';
 import { BffError, configure } from './config.ts';
 import type { BffEnvironment, BffConfig, Provider } from './config.ts';
-import { cookieHeader, createCookies, oauthCookie } from './cookies.ts';
+import { createCookies } from './cookies.ts';
 import { createGoogle } from './google.ts';
 import type { GoogleDependencies } from './google.ts';
 import { createMicrosoft } from './microsoft.ts';
@@ -71,15 +71,10 @@ async function route(context: HandlerContext, request: Request, ip: string): Pro
   return authAction(context, request, ip);
 }
 
-function errorResponse(error: unknown, api: boolean, request: Request): Response {
+function errorResponse(error: unknown): Response {
   const failure = error instanceof BffError ? error : new BffError('service_unavailable', 503);
   const headers = new Headers();
   if (failure.status === 429) headers.set('retry-after', '60');
-  const clear = !['csrf_rejected', 'rate_limited', 'not_found', 'method_not_allowed',
-    'provider_unavailable', 'service_unavailable'].includes(failure.message);
-  if (api && clear && /^\/api\/auth\/(google_drive|onedrive)\/callback$/u.test(new URL(request.url).pathname)) {
-    headers.append('set-cookie', cookieHeader(oauthCookie, '', 0));
-  }
   return Response.json({ error: failure.message }, { status: failure.status, headers });
 }
 
@@ -92,7 +87,6 @@ export function createBff(env: BffEnvironment, dependencies: BffDependencies = {
   return async (request: Request, requestContext: RequestContext = {}): Promise<Response> => {
     const api = new URL(request.url).pathname.startsWith('/api/');
     try { return secureResponse(await route(context, request, requestContext.ip ?? 'unknown'), config, api); }
-    catch (error) { const sessionRequest = /^\/api\/auth\/(google_drive|onedrive)\/(session|token)$/u.test(new URL(request.url).pathname);
-      return secureResponse(errorResponse(error, api && !sessionRequest, request), config, api); }
+    catch (error) { return secureResponse(errorResponse(error), config, api); }
   };
 }

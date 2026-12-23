@@ -3,7 +3,7 @@ import type { Write } from './database';
 import { readState, randomId } from './state';
 import type { State, WebContext } from './state';
 import type { Binding, Directory, OperationRecord, WireRecord, Conflict, HistoryRecord, Manifest } from './sync-types';
-import { metadata, frontier } from './sync-batches';
+import { metadata, frontier, pendingOrigins } from './sync-batches';
 import type { Remote } from './sync-remote';
 import { selectCheckpoint } from './sync-remote';
 import { exportSnapshot, installSyncedSnapshot } from './snapshot';
@@ -30,7 +30,7 @@ async function prepare(context: WebContext, remote: Remote, options: ApplyOption
   if (options.revision !== undefined && options.revision !== state.local.revision) throw new StalePreparation('Library changed. Prepare the replacement again.');
   const checkpoint = selectCheckpoint(context, remote), old = (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record).filter((op) => op.dataset_id === binding.dataset_id && op.epoch === binding.epoch);
   validateEpochCheckpoint(epochChanged, checkpoint, remote);
-  const pending = options.first === 'replace_local' ? [] : pendingOperations(captured, { state, binding, remote, changed: epochChanged, replica });
+  const pending = options.first === 'replace_local' ? [] : pendingOperations(captured, { state, binding, remote, changed: epochChanged, replica, checkpoint });
   const { exchange, covered } = buildExchange(context, { prior, state, binding, checkpoint, old, pending, remote, first: options.first, captured });
   const incoming = applyCommits(exchange, remote, covered);
   exchange.rows = exchange.rows.map((row) => exchange.reference(row));
@@ -39,7 +39,7 @@ async function prepare(context: WebContext, remote: Remote, options: ApplyOption
   const sync = projectedSync(state, { ...options, replica }, pending.length);
   const extra = projectionWrites({ captured, remote, incoming, binding, covered, exchange, epochChanged });
   extra.unshift(...epochReset(epochChanged));
-  extra.push(...pendingWrites(options, pending, epochChanged));
+  extra.push(...pendingWrites(options, pending, { changed: epochChanged, captured }));
   extra.push(...membershipWrites({ remote, checkpoint, incoming, covered }));
   if (options.rejoin) {
     context.core.call(8, { captured_at: Math.floor(Date.now() / 1000), snapshot });
@@ -57,13 +57,14 @@ function validateEpochCheckpoint(changed: boolean, checkpoint: ReturnType<typeof
 function validateComplete(options: ApplyOptions, waiting: boolean, epochChanged: boolean) {
   if ((options.first === 'replace_local' || options.rejoin || epochChanged) && waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
 }
-function pendingWrites(options: ApplyOptions, pending: OperationRecord[], changed: boolean): Write[] {
-  if (options.rejoin || options.first === 'replace_local') return [];
-  const writes: Write[] = pending.map((value) => ({ store: 'sync_outbox', value }));
+function pendingWrites(options: ApplyOptions, pending: OperationRecord[], { changed, captured }: { changed: boolean; captured: Awaited<ReturnType<typeof readStores>> }): Write[] {
+  const origins: Write = { store: 'metadata', value: { key: 'sync_pending_origins', value: pendingOrigins(captured, options.rejoin || options.first === 'replace_local' ? [] : pending) } };
+  if (options.rejoin || options.first === 'replace_local') return [origins];
+  const writes: Write[] = [origins, ...pending.map((value): Write => ({ store: 'sync_outbox', value }))];
   if (changed) return [{ store: 'sync_outbox', clear: true }, ...writes];
   return options.first === 'merge' ? writes : [];
 }
-function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { state, binding, remote, changed, replica }: { state: State; binding: Binding; remote: Remote; changed: boolean; replica: string }): OperationRecord[] {
+function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { state, binding, remote, changed, replica, checkpoint }: { state: State; binding: Binding; remote: Remote; changed: boolean; replica: string; checkpoint: ReturnType<typeof selectCheckpoint> }): OperationRecord[] {
   const outbox = captured.get('sync_outbox') as OperationRecord[];
   if (!changed) return outbox.map((op) => ({ ...op, dataset_id: binding.dataset_id, epoch: binding.epoch }));
   const sameDataset = state.sync.dataset_id === binding.dataset_id;
@@ -71,20 +72,30 @@ function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { s
   const beyond = (op: OperationRecord) => op.epoch === state.sync.epoch && BigInt(op.seq) > BigInt(previous[op.replica_id] ?? '0');
   const applied = sameDataset ? (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record)
     .filter((op) => op.replica_id === state.sync.replica_id && beyond(op)) : [];
-  const unpublished = sameDataset ? outbox.filter(beyond) : unpublishedOperations(outbox, remote);
+  const unpublished = sameDataset ? outbox.filter(beyond) : unpublishedOperations(outbox, { remote, binding, checkpoint, origins: pendingOrigins(captured, outbox) });
   return [...new Map([...applied, ...unpublished].map((op) => [op.op_id, op])).values()]
     .sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
     .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica, seq: String(index + 1) }));
 }
-function unpublishedOperations(outbox: readonly OperationRecord[], remote: Remote) {
+function unpublishedOperations(outbox: readonly OperationRecord[], { remote, binding, origins, checkpoint }: { remote: Remote; binding: Binding; origins: OperationRecord[]; checkpoint: ReturnType<typeof selectCheckpoint> }) {
   const published = new Map(remote.commits.flatMap((commit) => commit.records).map((op) => [op.op_id, op]));
+  for (const origin of origins.filter((op) => op.dataset_id === binding.dataset_id && op.epoch <= binding.epoch)) {
+    const covered = origin.epoch === binding.epoch ? checkpoint?.manifest.covered_frontier ?? {} : previousFrontier(remote, origin.epoch);
+    if (checkpoint && BigInt(origin.seq) <= BigInt(covered[origin.replica_id] ?? '0')) {
+      const pending = outbox.find((op) => op.op_id === origin.op_id)!;
+      validateOperationContent(pending, origin); if (!published.has(origin.op_id)) published.set(origin.op_id, origin);
+    }
+  }
   return outbox.filter((op) => {
     const known = published.get(op.op_id);
     if (!known) return true;
-    const original = { ...op, protocol_version: known.protocol_version, dataset_id: known.dataset_id, epoch: known.epoch, replica_id: known.replica_id, seq: known.seq };
-    if (canonicalJson(original) !== canonicalJson(known)) throw new Error('Operation identity collision. Pending operations were retained.');
+    validateOperationContent(op, known);
     return false;
   });
+}
+function validateOperationContent(op: OperationRecord, known: OperationRecord) {
+  const original = { ...op, protocol_version: known.protocol_version, dataset_id: known.dataset_id, epoch: known.epoch, replica_id: known.replica_id, seq: known.seq };
+  if (canonicalJson(original) !== canonicalJson(known)) throw new Error('Operation identity collision. Pending operations were retained.');
 }
 function projectedSync(state: State, { binding, first, rejoin, replica }: ApplyOptions & { readonly replica: string }, pending: number) {
   const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica };

@@ -17,6 +17,11 @@ export function metadata<T>(rows: Capture, key: string): T | undefined {
 export function frontier(rows: Capture): Record<string, string> {
   return { ...((rows.get('sync_remote_frontiers') as { key: string; frontier: Record<string, string> }[]).find((row) => row.key === 'frontier')?.frontier ?? {}) };
 }
+export function pendingOrigins(rows: Capture, operations: readonly OperationRecord[]): OperationRecord[] {
+  const ids = new Set(operations.map((op) => op.op_id));
+  const origins = [...rows.get('sync_outbox') as OperationRecord[], ...metadata<OperationRecord[]>(rows, 'sync_pending_origins') ?? []];
+  return [...new Map(origins.filter((op) => ids.has(op.op_id)).map((op) => [`${op.op_id}:${op.dataset_id}:${op.epoch}`, op])).values()];
+}
 export async function saveMetadata(context: WebContext, key: string, value: unknown) {
   const state = await readState(context.db); await commitWrites(context.db, state.local.revision, [{ store: 'metadata', value: { key, value } }]);
 }
@@ -63,6 +68,8 @@ export async function publish(context: WebContext, drive: RemoteDrive, batch: Ba
   const covered = frontier(rows);
   for (const [replica, seq] of Object.entries(batch.manifest.covered_frontier)) if (BigInt(seq) > BigInt(covered[replica] ?? '0')) covered[replica] = seq;
   const writes: Write[] = batch.op_ids.map((remove) => ({ store: 'sync_outbox', remove }));
+  const confirmed = new Set(batch.op_ids), remaining = (rows.get('sync_outbox') as OperationRecord[]).filter((op) => !confirmed.has(op.op_id));
+  writes.push({ store: 'metadata', value: { key: 'sync_pending_origins', value: pendingOrigins(rows, remaining) } });
   for (const object of batch.objects) for (const op of context.core.bytes<OperationRecord[]>(5, new TextEncoder().encode(object.text))) writes.push({ store: 'sync_applied_ops', value: { key: op.op_id, record: op } });
   const progress = metadata<{ operations: number; segments: number }>(rows, 'sync_checkpoint_progress') ?? { operations: 0, segments: 0 };
   writes.push({ store: 'sync_batches', remove: batch.key }, { store: 'sync_remote_frontiers', value: { key: 'frontier', frontier: covered } },

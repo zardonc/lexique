@@ -14,10 +14,12 @@ for (const [name, claims, fault] of [
     const fixture = await setup(t);
     fixture.idp.state.claims = claims;
     fixture.idp.state.fault = fault;
-    const response = await callback(fixture, await login(fixture));
+    const started = await login(fixture), cookies = fixture.jar.header();
+    const response = await callback(fixture, started);
     assert.equal(response.status, 403);
     assert.deepEqual(await response.json(), { error: 'invalid_identity_or_authorization' });
-    assert.equal(fixture.jar.values.size, 0);
+    assert.equal(fixture.jar.header(), cookies);
+    assert.equal(response.headers.getSetCookie().length, 0);
     assert.equal(fixture.idp.state.revoked.length, 1);
   });
 }
@@ -25,10 +27,12 @@ for (const [name, claims, fault] of [
 test('non-allowlisted account is denied and its refresh credential is revoked', async (t) => {
   const fixture = await setup(t);
   fixture.idp.state.claims = { sub: 'stranger' };
-  const response = await callback(fixture, await login(fixture));
+  const started = await login(fixture), cookies = fixture.jar.header();
+  const response = await callback(fixture, started);
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: 'account_not_allowed' });
-  assert.equal(fixture.jar.values.size, 0);
+  assert.equal(fixture.jar.header(), cookies);
+  assert.equal(response.headers.getSetCookie().length, 0);
   assert.equal(fixture.idp.state.revoked.length, 1);
 });
 
@@ -41,16 +45,18 @@ for (const verified of [false, true, 'true']) {
   });
 }
 
-test('callback rejects substituted state and clears the temporary cookie', async (t) => {
+test('callback rejects substituted state without changing authorization cookies', async (t) => {
   const fixture = await setup(t);
   await login(fixture);
+  const cookies = fixture.jar.header();
   const response = await fetch(`${fixture.app.url}/api/auth/google_drive/callback?code=bogus&state=wrong`, {
     headers: { cookie: fixture.jar.header() }, redirect: 'manual',
   });
   fixture.jar.apply(response);
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: 'state_rejected' });
-  assert.equal(fixture.jar.values.size, 0);
+  assert.equal(fixture.jar.header(), cookies);
+  assert.equal(response.headers.getSetCookie().length, 0);
   assert.equal(fixture.idp.state.codes.size, 0);
 });
 
@@ -60,10 +66,12 @@ test('Google consent retry happens once and reports a real missing-refresh-token
   const retried = await callback(fixture, await login(fixture));
   assert.equal(retried.status, 302);
   assert.equal(new URL(retried.headers.get('location')).searchParams.get('prompt'), 'consent');
+  const cookies = fixture.jar.header();
   const rejected = await callback(fixture, retried);
   assert.equal(rejected.status, 502);
   assert.deepEqual(await rejected.json(), { error: 'refresh_token_missing' });
-  assert.equal(fixture.jar.values.size, 0);
+  assert.equal(fixture.jar.header(), cookies);
+  assert.equal(rejected.headers.getSetCookie().length, 0);
 });
 
 test('existing same-account session supplies an omitted refresh token without another consent prompt', async (t) => {

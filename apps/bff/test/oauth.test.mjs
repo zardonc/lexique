@@ -116,12 +116,13 @@ for (const phase of ['login', 'refresh']) {
     const fixture = await setup(t);
     if (phase === 'refresh') await callback(fixture, await login(fixture));
     fixture.idp.state.largeRefresh = true;
+    const started = phase === 'login' ? await login(fixture) : undefined;
     const cookies = fixture.jar.header();
-    const response = phase === 'login' ? await callback(fixture, await login(fixture)) : await post(fixture);
+    const response = phase === 'login' ? await callback(fixture, started) : await post(fixture);
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: 'session_cookie_too_large' });
-    assert.equal(fixture.jar.header(), phase === 'login' ? '' : cookies);
-    if (phase === 'refresh') assert.equal(response.headers.getSetCookie().length, 0);
+    assert.equal(fixture.jar.header(), cookies);
+    assert.equal(response.headers.getSetCookie().length, 0);
     assert.equal(fixture.idp.state.revoked.length, 1);
   });
 }
