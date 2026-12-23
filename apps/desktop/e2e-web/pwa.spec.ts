@@ -19,6 +19,32 @@ async function connect(page: Page) {
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
 }
 
+async function reminder(page: Page) {
+  return page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event); return event.defaultPrevented;
+  });
+}
+
+test('production offline reopen retains the unload reminder for pending work', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await context.route('**/api/auth/providers', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ providers: [{ provider: 'google_drive', client_id_hint: 'goog…test.com', login_enabled: true }] }) }));
+  await open(page); await create(page, 'offline reminder'); await save(page);
+  await expect(page.getByTestId('web-pending')).not.toContainText(': 0');
+  await expect.poll(() => reminder(page)).toBe(true);
+  const pending = await page.getByTestId('web-pending').textContent();
+  await context.unroute('**/api/auth/providers'); await context.setOffline(true); await page.close();
+  const offline = await context.newPage();
+  try {
+    await open(offline);
+    await expect(offline.getByTestId('web-pending')).toHaveText(pending!);
+    await expect(offline.locator('.vocabulary-list')).toContainText('offline reminder');
+    expect(await offline.evaluate(() => navigator.onLine)).toBe(false);
+    await expect.poll(() => reminder(offline)).toBe(true);
+  } finally { await context.setOffline(false); await offline.close(); }
+});
+
 test('production temporary tabs retain their session across reload and clear after the final close', async ({ page, context }) => {
   await open(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

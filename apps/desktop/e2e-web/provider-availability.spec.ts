@@ -61,6 +61,23 @@ test('discovery failure stays visible and a retry can load the configured provid
   expect(await runtimeCall(page, 'syncStatus')).toMatchObject({ ok: true, result: { provider: 'onedrive', available_providers: ['onedrive'] } });
 });
 
+for (const trigger of ['online', 'commit'] as const) {
+  test(`mounted settings recover after provider discovery fails: ${trigger}`, async ({ page }) => {
+    await page.route('**/api/auth/providers', (route) => route.fulfill({ status: 503 }));
+    await start(page); await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: '503' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in with Google Drive', exact: true })).toBeDisabled();
+    await providers(page, [onedrive]);
+    if (trigger === 'online') await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    else expect((await runtimeCall(page, 'createCategory', 'service recovery')).ok).toBe(true);
+    await expect(page.getByTestId('web-sync-status')).not.toContainText('Loading');
+    await expect(page.getByLabel('Cloud provider', { exact: true })).toHaveValue('onedrive');
+    await expect(page.getByRole('button', { name: 'Sign in with OneDrive', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Load cloud datasets', exact: true })).toBeEnabled();
+    await expect(page.getByRole('alert').filter({ hasText: '503' })).toHaveCount(0);
+  });
+}
+
 test('malformed discovery data does not enable login', async ({ page }) => {
   await page.route('**/api/auth/providers', (route) => route.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify({ providers: [{ ...google, login_enabled: 'true' }] }) }));

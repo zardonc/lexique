@@ -17,6 +17,7 @@ export class AutomaticSync {
     window.addEventListener('beforeunload', this.leave);
     document.addEventListener('visibilitychange', this.visibility);
     this.running = true;
+    await this.changed();
     this.stop = await this.host.sync.subscribe(() => { void this.changed(); }, () => {});
     this.running = false;
     await this.run('pull');
@@ -39,7 +40,7 @@ export class AutomaticSync {
     this.running = true; window.clearTimeout(this.timer);
     try {
       await this.host.checkAccount();
-      const view = await this.host.sync.status();
+      const view = await this.host.sync.refresh();
       if (!view.folder_id || isolated.has(view.state)) return;
       if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
     } catch { /* Sync retains frozen batches and exposes its failure status. */ }

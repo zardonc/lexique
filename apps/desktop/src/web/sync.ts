@@ -39,10 +39,10 @@ export class CloudSync {
   }
   async subscribe(callback: (view: SyncView) => void, failed: (cause: unknown) => void) {
     this.listeners.set(callback, failed);
-    try { callback(await this.status()); } catch (cause) { this.listeners.delete(callback); failed(cause); }
+    try { callback(await this.status()); } catch (cause) { failed(cause); }
     return () => { this.listeners.delete(callback); };
   }
-  async refresh() { if (!this.listeners.size) return; const view = await this.status(); for (const callback of this.listeners.keys()) callback(view); }
+  async refresh() { const view = await this.status(); for (const callback of this.listeners.keys()) callback(view); return view; }
   failed(cause: unknown) { for (const callback of this.listeners.values()) callback(cause); }
   private async transition(value: Partial<SyncView>) {
     const context = await this.context(), rows = await readStores(context.db, ['metadata']);
