@@ -1,8 +1,23 @@
 import { expect, test } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { nativeFixture } from './native-fixture';
 import conjugation from './fixtures/conjugation.json' with { type: 'json' };
 import order from './fixtures/conjugation-order.json' with { type: 'json' };
+
+async function expectLookupActionsAligned(actions: Locator) {
+  const play = await actions.locator('.speech-action button').boundingBox();
+  const collect = await actions.getByRole('button', { name: '加入生词本', exact: true }).boundingBox();
+  expect(play).not.toBeNull();
+  expect(collect).not.toBeNull();
+  expect(Math.abs(play!.y - collect!.y)).toBeLessThan(1);
+  expect(Math.abs(play!.height - collect!.height)).toBeLessThan(1);
+  const icons = await actions.locator('button > svg').evaluateAll((elements) => elements.map((element) => {
+    const box = element.getBoundingClientRect();
+    return box.y + box.height / 2;
+  }));
+  expect(Math.max(...icons) - Math.min(...icons)).toBeLessThan(1);
+}
 
 for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
   for (const width of [1366, 360]) {
@@ -24,6 +39,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
       await page.getByRole('button', { name: '查词', exact: true }).click();
       await expect(page.locator('.lookup-aside')).toBeVisible();
       await expect(page.locator('.dictionary').getByRole('alert')).toHaveCount(0);
+      await expectLookupActionsAligned(page.locator('.lookup-actions'));
       if (theme === 'e_ink') {
         await expect(page.getByRole('tab', { selected: true })).toHaveCSS('color', 'rgb(255, 255, 255)');
         await expect(page.locator('.lookup-actions .speech-action button')).toHaveCSS('color', 'rgb(10, 10, 10)');

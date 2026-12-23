@@ -2,6 +2,14 @@ import type { Locale } from './content';
 import type { SyncProvider } from './platform/sync';
 import { syncMessages, type SyncText } from './sync-content';
 
+export const syncProviders = ['google_drive', 'onedrive'] as const;
+export const syncProviderNames: Readonly<Record<SyncProvider, string>> = { google_drive: 'Google Drive', onedrive: 'OneDrive' };
+export const providerSettingsMessages = {
+  zh: { hint: '选择用于同步的网盘，每次使用一个网盘。各网盘的授权配置分别保存在本机。', unavailable: '当前客户端未启用', connection: '连接与授权' },
+  en: { hint: 'Choose one cloud for synchronization at a time. Each provider’s authorization settings are saved separately on this device.', unavailable: 'Unavailable in this client', connection: 'Connection and authorization' },
+  fr: { hint: 'Choisissez un cloud à la fois pour la synchronisation. Les paramètres d’autorisation de chaque fournisseur sont enregistrés séparément sur cet appareil.', unavailable: 'Indisponible dans ce client', connection: 'Connexion et autorisation' },
+};
+
 const oneDrive = {
   zh: { connect: '登录 OneDrive', client: 'Application (client) ID', email: 'OneDrive 账号',
     clientSaved: 'Application ID 已加密保存在本机。填写新的 ID 可更换应用，或清除已保存的 ID。',

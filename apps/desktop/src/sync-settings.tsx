@@ -10,7 +10,7 @@ import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
 import type { SyncView, SyncProvider } from './platform/sync';
 import { googleClientIdMaxLength, googleClientIdPattern, googleClientSecretMaxLength, googleClientSecretPattern, onedriveClientIdPattern } from './platform/sync';
-import { providerSyncError, providerSyncText, providerSwitchHint } from './sync-provider-content';
+import { providerSettingsMessages, providerSyncError, providerSyncText, providerSwitchHint, syncProviderNames, syncProviders } from './sync-provider-content';
 import { syncDate, type SyncText } from './sync-content';
 import { SyncConnectDialog } from './sync-connect';
 import { isSyncConnected } from './sync-credentials';
@@ -26,15 +26,29 @@ function providerError(message: string, text: SyncText): string {
   return errors[message] ?? message;
 }
 
-function SyncProviderSelect({ sync, text }: { readonly sync: SyncController; readonly text: SyncText }) {
-  const view = sync.view;
+function SyncProviderPicker({ sync, locale }: { readonly sync: SyncController; readonly locale: Locale }) {
+  const view = sync.view, text = providerSyncText(locale, view?.provider), settings = providerSettingsMessages[locale];
   if (!view) return null;
-  const providers = view.available_providers.includes(view.provider) ? view.available_providers : [view.provider, ...view.available_providers];
-  return <label className="field">{text.provider}<select aria-label={text.provider} value={view.provider}
-    disabled={sync.busy || view.cleanup_pending || isSyncConnected(view) || view.state === 'authorizing'}
-    onChange={(event) => { const provider = event.target.value; if (provider === 'google_drive' || provider === 'onedrive') void sync.run({ action: 'provider', provider }); }}>
-    {providers.map((provider) => <option key={provider} value={provider} disabled={!view.available_providers.includes(provider)}>{provider === 'google_drive' ? 'Google Drive' : 'OneDrive'}</option>)}
-  </select></label>;
+  const blocked = sync.busy || view.cleanup_pending || isSyncConnected(view) || view.state === 'authorizing';
+  return <fieldset className="sync-provider-picker" aria-describedby="sync-provider-hint">
+    <legend>{text.provider}</legend>
+    <div className="sync-provider-options">{syncProviders.map((provider) => {
+      const available = view.available_providers.includes(provider);
+      return <label key={provider} className="sync-provider-option" data-selected={view.provider === provider} data-disabled={blocked || !available}>
+        <input type="radio" name="sync-provider" value={provider} aria-label={syncProviderNames[provider]} checked={view.provider === provider}
+          disabled={blocked || !available} onChange={() => { void sync.run({ action: 'provider', provider }); }} />
+        <span>{syncProviderNames[provider]}{!available && <small>{settings.unavailable}</small>}</span>
+      </label>;
+    })}</div>
+    <p id="sync-provider-hint" className="sync-hint">{settings.hint}</p>
+    {(isSyncConnected(view) || view.state === 'authorizing') && <p className="sync-hint">{text.providerSwitchConnected}</p>}
+    {view.cleanup_pending && <p className="sync-hint">{text.providerCleanupPending}</p>}
+  </fieldset>;
+}
+
+function providerSettingsHeading(locale: Locale, view: SyncController['view']): string {
+  const connection = providerSettingsMessages[locale].connection;
+  return view ? `${syncProviderNames[view.provider]} · ${connection}` : connection;
 }
 
 type CredentialsHandle = ReturnType<typeof useSyncCredentials>;
@@ -267,12 +281,15 @@ export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
   }, [visible, view?.state, view?.cleanup_pending]);
   return <section className="sync-settings" aria-labelledby="sync-settings-heading">
     <h3 id="sync-settings-heading">{text.title}</h3>
-    <SyncProviderSelect sync={sync} text={text} />
+    <SyncProviderPicker sync={sync} locale={locale} />
     <p className="sync-hint">{providerSwitchHint(locale)}</p>
-    <SyncHeroCard sync={sync} credentials={credentials} locale={locale} onDataset={() => setDialog('connect')} onConflicts={onConflicts} />
+    <div className="sync-provider-settings" role="group" aria-labelledby="sync-provider-settings-heading">
+      <h4 id="sync-provider-settings-heading">{providerSettingsHeading(locale, view)}</h4>
+      <SyncHeroCard sync={sync} credentials={credentials} locale={locale} onDataset={() => setDialog('connect')} onConflicts={onConflicts} />
+      <SyncAdvancedCard sync={sync} credentials={credentials} locale={locale} />
+    </div>
     <SyncDetailsCard runtime={runtime} sync={sync} locale={locale} onNewDataset={() => setDialog('repair')} />
     <ReplicaRoster sync={sync} locale={locale} />
-    <SyncAdvancedCard sync={sync} credentials={credentials} locale={locale} />
     <CredentialSwitchDialog pending={cleanupPending ? null : credentials.pendingSwitch} locale={locale} provider={view?.provider} busy={sync.busy}
       onConfirm={() => { void credentials.confirmSwitch(); }} onCancel={credentials.cancelSwitch} />
     {visible && dialog && !cleanupPending && <SyncConnectDialog key={dialog} runtime={runtime} sync={sync} locale={locale} repair={dialog === 'repair'} onClose={() => setDialog(null)} />}

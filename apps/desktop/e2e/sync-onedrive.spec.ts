@@ -8,6 +8,31 @@ const onedrive: SyncView = { ...syncView, provider: 'onedrive', available_provid
   state: 'disconnected', folder_id: null, folder_name: null, account_email: null, default_client_available: false };
 const client = '12345678-1234-1234-1234-123456789abc';
 
+test('provider cards switch authorization fields and clear unsaved credentials', async ({ page }) => {
+  const google = { ...syncView, state: 'disconnected', folder_id: null, account_email: null, available_providers: ['google_drive', 'onedrive'] };
+  await nativeFixture(page, { sync_status: [{ value: google }], 'sync_action:provider': [
+    { value: { kind: 'status', data: onedrive } }, { value: { kind: 'status', data: google } },
+  ] });
+  await page.goto('/');
+  await page.locator('.sidebar > button[data-page="7"]').click();
+  await page.getByRole('tab', { name: syncMessages.zh.title, exact: true }).click();
+  await page.getByRole('button', { name: '高级设置', exact: true }).click();
+  await page.locator('#sync-client-id').fill('google-draft');
+  await page.locator('#sync-client-secret').fill('google-secret-draft');
+  await page.getByRole('radio', { name: 'OneDrive', exact: true }).check();
+  await expect(page.getByRole('group', { name: 'OneDrive · 连接与授权', exact: true })).toBeVisible();
+  await expect(page.locator('#sync-client-id')).toHaveValue('');
+  await expect(page.locator('#sync-client-secret')).toHaveCount(0);
+  await page.locator('#sync-client-id').fill(client);
+  await page.getByRole('radio', { name: 'Google Drive', exact: true }).check();
+  await expect(page.getByRole('group', { name: 'Google Drive · 连接与授权', exact: true })).toBeVisible();
+  await expect(page.locator('#sync-client-id')).toHaveValue('');
+  await expect(page.locator('#sync-client-secret')).toHaveValue('');
+  expect(await page.evaluate(() => window.testNative.calls.filter(c => c.command === 'sync_action').map(c => c.args?.action))).toEqual([
+    { action: 'provider', provider: 'onedrive' }, { action: 'provider', provider: 'google_drive' },
+  ]);
+});
+
 for (const [locale, admin] of [
   ['zh', '组织管理员尚未允许此应用访问 OneDrive。'],
   ['en', 'Your organization has not allowed this app to access OneDrive.'],
@@ -63,11 +88,11 @@ test('disconnecting Google enables an explicit OneDrive provider switch with loc
   await page.goto('/');
   await page.locator('.sidebar > button[data-page="7"]').click();
   await page.getByRole('tab', { name: syncMessages.zh.title, exact: true }).click();
-  const provider = page.getByLabel('云盘提供商', { exact: true });
+  const provider = page.getByRole('radio', { name: 'OneDrive', exact: true });
   await expect(provider).toBeDisabled();
   await page.locator('.sync-settings').getByRole('button', { name: '断开连接', exact: true }).click();
   await expect(provider).toBeEnabled();
-  await provider.selectOption('onedrive');
-  await expect(provider).toHaveValue('onedrive');
+  await provider.check();
+  await expect(provider).toBeChecked();
   await expect(page.locator('#sync-client-id')).toBeVisible();
 });

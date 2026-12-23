@@ -5,6 +5,46 @@ import { nativeFixture } from './native-fixture';
 const screen = { width: 948, height: 159,
   data_url: `data:image/png;base64,${readFileSync(new URL('./fixtures/ocr-french.png', import.meta.url)).toString('base64')}` };
 
+test('capture hint is compact and disappears without blocking selection', async ({ page }) => {
+  await nativeFixture(page, { ocr_screen: [{ value: screen }] });
+  await page.goto('/?capture=7');
+  await expect(page.getByRole('img', { name: '冻结屏幕', exact: true })).toBeVisible();
+  const hint = page.locator('.capture-hint');
+  await expect(hint).toBeVisible();
+  const box = await hint.boundingBox();
+  expect(box!.width).toBeLessThanOrEqual(380);
+  expect(box!.height).toBeLessThanOrEqual(44);
+  await expect(hint).toHaveCSS('pointer-events', 'none');
+  await expect(hint).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => window.testNative.calls.find((call) => call.command === 'ocr_abort')?.args)).toEqual({ request: 7 });
+});
+
+test('selection can start over the hint and hides it immediately', async ({ page }) => {
+  await nativeFixture(page, { ocr_screen: [{ value: screen }] });
+  await page.setViewportSize({ width: 474, height: 318 });
+  await page.goto('/?capture=7');
+  await expect(page.getByRole('img', { name: '冻结屏幕', exact: true })).toBeVisible();
+  await page.mouse.move(12, 12); await page.mouse.down();
+  await expect(page.locator('.capture-hint')).toHaveCount(0);
+  await page.mouse.move(200, 200); await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.testNative.calls.find((call) => call.command === 'ocr_region')?.args)).toEqual({
+    request: 7, region: { x: 24, y: 6, width: 376, height: 94 },
+  });
+});
+
+test('screen selection includes every bitmap pixel from edge to edge', async ({ page }) => {
+  await nativeFixture(page, { ocr_screen: [{ value: screen }] });
+  await page.setViewportSize({ width: 474, height: 318 });
+  await page.goto('/?capture=7');
+  await expect(page.getByRole('img', { name: '冻结屏幕', exact: true })).toBeVisible();
+  await page.mouse.move(0, 0); await page.mouse.down();
+  await page.mouse.move(474, 318); await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.testNative.calls.find((call) => call.command === 'ocr_region')?.args)).toEqual({
+    request: 7, region: { x: 0, y: 0, width: 948, height: 159 },
+  });
+});
+
 for (const locale of [
   { code: 'en', label: 'Screen selection', image: 'Frozen screen', cancel: 'Cancel capture', empty: 'Select an area.' },
   { code: 'fr', label: 'Sélection de l’écran', image: 'Écran figé', cancel: 'Annuler la capture', empty: 'Sélectionnez une zone.' },
