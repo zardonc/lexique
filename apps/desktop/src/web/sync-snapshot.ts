@@ -5,6 +5,7 @@ import type { Binding, Entity, WireRecord, HistoryRecord } from './sync-types';
 import { categoryNameKey } from '../platform/notes';
 import { recordSchema } from '../platform/vocabulary';
 import { canonicalJson } from './vocabulary';
+import { wireCard } from './state';
 
 export interface LearningRow { readonly entity: Entity; readonly content: Record<string, unknown>; readonly review_paused?: boolean }
 export interface WireCard { readonly entity: Entity; readonly record: { readonly record_kind: 'vocabulary' | 'grammar'; readonly record_sync_id: string; readonly card_kind: 'recognition' | 'listening' | 'grammar' };
@@ -15,7 +16,6 @@ export function entityOf(row: WireRecord): Entity | undefined {
 }
 export const entityKey = (entity: Pick<Entity, 'entity_kind' | 'sync_id'>) => `${entity.entity_kind}:${entity.sync_id}`;
 const record = (record_type: string, payload: unknown): WireRecord => ({ record_type, payload: payload as WireRecord['payload'] });
-const wireCard = (card: LearningSnapshot['progress'][number]['card']) => ({ ...card, last_review_at: card.last_review_at === null ? null : String(card.last_review_at), due_at: card.due_at === null ? null : String(card.due_at) });
 
 export function wireSnapshot(snapshot: LearningSnapshot, state: State, binding: Binding): WireRecord[] {
   const identity = identityLookup(snapshot);
@@ -180,9 +180,16 @@ function extraSnapshot(rows: readonly WireRecord[], projection: Projection) {
   for (const row of rows.filter((row) => row.record_type === 'settings')) { const { setting } = payload<{ setting: { key: string; value: unknown } }>(row); settings[setting.key] = setting.value; }
   const retained = rows.filter((row) => row.record_type === 'retained_review_usage').map((row) => row.payload as { learning_day: string; reviewed_at: string; new_cards: number; review_cards: number });
   return { preferences: { ...projection.prior.preferences, review: { ...projection.prior.preferences.review, ...Object.fromEntries(Object.entries(settings).filter(([key]) => key !== 'review_auto_enroll')) },
-    auto_enroll: Boolean(settings.review_auto_enroll ?? projection.prior.preferences.auto_enroll) },
+    review_scope: projectedReviewScope(projection), auto_enroll: Boolean(settings.review_auto_enroll ?? projection.prior.preferences.auto_enroll) },
     retained_review_usage: retained.map((row) => ({ learning_day: row.learning_day, reviewed_at: Number(row.reviewed_at), new_cards: Number(row.new_cards), review_cards: Number(row.review_cards) })),
     deleted_grammar_operations: deletedGrammarOperations(rows, projection) };
+}
+function projectedReviewScope(projection: Projection): LearningSnapshot['preferences']['review_scope'] {
+  const scope = projection.prior.preferences.review_scope;
+  if (scope.kind !== 'vocabulary') return scope;
+  const categories = new Set(projection.ids.filter((row) => row.entity.entity_kind === 'category').map((row) => row.local_id));
+  const category_ids = scope.category_ids.filter((id) => categories.has(id));
+  return category_ids.length || scope.include_uncategorized ? { ...scope, category_ids } : { kind: 'needs_selection' };
 }
 function deletedGrammarOperations(rows: readonly WireRecord[], projection: Projection) {
   const live = new Set(rows.filter((row) => row.record_type === 'grammar').map((row) => projection.id(payload<LearningRow>(row).entity)));

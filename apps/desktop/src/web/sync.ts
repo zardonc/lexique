@@ -16,6 +16,8 @@ import { effectiveBinding, roster, acknowledge, retire, installRetirement, Repli
 import type { Reconfiguration } from './sync-membership';
 import { prepareCheckpoint } from './sync-batches';
 import { collect } from './sync-gc';
+import { providerHints } from './provider-catalog';
+import type { ProviderHint } from './provider-catalog';
 
 export class CloudSync {
   private readonly listeners = new Map<(view: SyncView) => void, (cause: unknown) => void>();
@@ -26,10 +28,13 @@ export class CloudSync {
     const saved = metadata.find((row) => row.key === 'sync_status')?.value as Partial<SyncView> | undefined;
     const conflicts = (rows.get('sync_conflicts') as { resolved_by_op: string | null }[]).filter((row) => row.resolved_by_op === null).length;
     const pending = await countRecords(context.db, 'sync_outbox');
+    const hints = await providerHints(), provider = selectedProvider(metadata, binding, hints);
     return syncViewSchema.parse({ state: binding ? 'pending_upload' : 'disconnected', cleanup_pending: false, pending,
-      conflicts, interval_minutes: 0, epoch: state.sync.epoch, replicas: metadata.find((row) => row.key === 'sync_replicas')?.value ?? [], provider: selectedProvider(metadata, binding), available_providers: ['google_drive', 'onedrive'], dataset_id: state.sync.dataset_id,
+      conflicts, interval_minutes: 0, epoch: state.sync.epoch, replicas: metadata.find((row) => row.key === 'sync_replicas')?.value ?? [], dataset_id: state.sync.dataset_id,
       replica_id: state.sync.replica_id, ...connectionFields(binding), last_sync_at: null, replica_rotated: false, client_mode: 'external',
-      default_client_available: true, datasets: [], created_folder_id: null, report: null, error: null, ...saved,
+      datasets: [], created_folder_id: null, report: null, error: null, ...saved, provider,
+      available_providers: hints.filter((row) => row.login_enabled).map((row) => row.provider),
+      default_client_available: hints.some((row) => row.provider === provider && row.login_enabled),
       ...pendingState(saved, pending), ...isolationFields(metadata, saved?.error) });
   }
   async subscribe(callback: (view: SyncView) => void, failed: (cause: unknown) => void) {
@@ -47,7 +52,9 @@ export class CloudSync {
   private async authorized(force = true) {
     const context = await this.context(), rows = await readStores(context.db, ['metadata']);
     const binding = metadata<Binding>(rows, 'sync_binding');
-    const provider = selectedProvider(rows.get('metadata') as { key: string; value: unknown }[], binding), session = await cloudSession(provider, force);
+    const hints = await providerHints(), provider = selectedProvider(rows.get('metadata') as { key: string; value: unknown }[], binding, hints);
+    if (!hints.some((row) => row.provider === provider && row.login_enabled)) throw new Error('The selected cloud provider is unavailable in this deployment.');
+    const session = await cloudSession(provider, force);
     if (binding && binding.account_sub !== session.sub) throw new ReloginRequired('Cloud account changed. This library remains bound to its original account.');
     return { context, session, binding, provider, drive: provider === 'onedrive' ? new OneDrive(context, session.sub) : new GoogleDrive(context, session.sub) };
   }
@@ -211,7 +218,7 @@ export class CloudSync {
     if (request.action === 'datasets') return { kind: 'datasets', data: await this.discover() };
     if (request.action === 'connect') return { kind: 'status', data: await this.connect(request.choice, request.folder_id) };
     if (request.action === 'create_dataset') return { kind: 'status', data: await this.connect('new_dataset', null) };
-    if (request.action === 'oauth_start') { const view = await this.status(); forgetCloudSession(); window.location.assign(`/api/auth/${view.provider}/login`); return { kind: 'accepted', data: { started: true } }; }
+    if (request.action === 'oauth_start') return this.startLogin();
     if (request.action === 'preview') return { kind: 'preview', data: await this.preview(request.folder_id) };
     if (request.action === 'provider') return this.select(request.provider);
     if (request.action === 'disconnect') return this.disconnect();
@@ -239,11 +246,18 @@ export class CloudSync {
       report: { status: remote.anomalies.length ? 'quarantined' : 'up_to_date', applied: 0, published: 0, pending: 0, conflicts: 0, detail: null } } };
   }
   close() { this.listeners.clear(); }
+  private async startLogin(): Promise<SyncResponse> {
+    const view = await this.status();
+    if (!view.default_client_available) throw new Error('The selected cloud provider is unavailable in this deployment.');
+    forgetCloudSession(); window.location.assign(`/api/auth/${view.provider}/login`);
+    return { kind: 'accepted', data: { started: true } };
+  }
   private async select(provider: CloudProvider): Promise<SyncResponse> {
     return this.lock(async () => {
       const context = await this.context(), rows = await readStores(context.db, ['metadata']);
       const binding = metadata<Binding>(rows, 'sync_binding'), draft = metadata<{ binding: Binding }>(rows, 'sync_new_dataset');
       if (binding || draft) throw new Error('Disconnect the current cloud target before switching providers. Learning and pending operations will be kept.');
+      if (!(await providerHints()).some((row) => row.provider === provider && row.login_enabled)) throw new Error('The selected cloud provider is unavailable in this deployment.');
       forgetCloudSession(); await saveMetadata(context, 'sync_provider', provider);
       await this.transition({ state: 'disconnected', datasets: [], error: null });
       return { kind: 'status', data: await this.status() };
@@ -263,8 +277,15 @@ export class CloudSync {
     });
   }
 }
-function selectedProvider(rows: readonly { key: string; value: unknown }[], binding?: Binding): CloudProvider {
-  return binding?.provider ?? (rows.find((row) => row.key === 'sync_provider')?.value === 'onedrive' ? 'onedrive' : 'google_drive');
+function selectedProvider(rows: readonly { key: string; value: unknown }[], binding: Binding | undefined, hints: readonly ProviderHint[]): CloudProvider {
+  if (binding) return binding.provider;
+  const draft = rows.find((row) => row.key === 'sync_new_dataset');
+  if (draft) return (draft.value as { binding: Binding }).binding.provider;
+  const provider = rows.find((row) => row.key === 'sync_provider')?.value === 'onedrive' ? 'onedrive' : 'google_drive';
+  const enabled = hints.filter((row) => row.login_enabled);
+  if (enabled.some((row) => row.provider === provider)) return provider;
+  const first = enabled[0] ?? hints[0];
+  return first ? first.provider : provider;
 }
 function connectionFields(binding: Binding | undefined) {
   return { folder_id: binding?.remote_root_id ?? null, folder_name: binding?.name ?? null, account_email: binding?.account_email ?? null };

@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import type { WebRuntimeAdapter } from '../src/web/runtime';
 
 test('Web can select OneDrive before binding a cloud library', async ({ page }) => {
+  await new GraphFixture().attach(page);
   await start(page);
   const selected = await runtimeCall(page, 'syncAction', { action: 'provider', provider: 'onedrive' });
   expect(selected, JSON.stringify(selected)).toMatchObject({ ok: true, result: { kind: 'status', data: { provider: 'onedrive' } } });

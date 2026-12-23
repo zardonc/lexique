@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 test('Web review subscribes to actual disconnected sync status', async ({ page }) => {
   test.setTimeout(60_000);
+  await new GoogleFixture().attach(page);
   await start(page);
   const result = await page.evaluate(async () => {
     const path = '/src/web/runtime.ts';

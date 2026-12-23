@@ -17,7 +17,7 @@ const replica = z.object({ replica_id: syncIdentity, platform: z.enum(['windows'
   first_sync_at: syncIso.nullable(), last_sync_at: syncIso.nullable(), active: z.boolean() }).strict().readonly();
 export const syncViewSchema = z.object({ state, cleanup_pending: z.boolean(), pending: count, conflicts: count, interval_minutes: interval,
   epoch: z.number().int().positive().default(1), replicas: z.array(replica).readonly().default([]),
-  provider: syncProviderSchema, available_providers: z.array(syncProviderSchema).nonempty().readonly(),
+  provider: syncProviderSchema, available_providers: z.array(syncProviderSchema).readonly(),
   dataset_id: syncIdentity, replica_id: syncIdentity, folder_id: remoteRootId.nullable(), folder_name: z.string().nullable(), account_email: z.string().nullable(),
   last_sync_at: syncIso.nullable(), replica_rotated: z.boolean(), client_mode: z.enum(['external', 'byo']),
   default_client_available: z.boolean(), datasets: z.array(dataset).readonly(),

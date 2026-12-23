@@ -42,6 +42,7 @@ test('settings navigation offers save, discard and cancel with atomic failure an
 });
 
 test('five scheduling fields commit their HLC and outbox together and failed saves retain settings input', async ({ page }) => {
+  await page.route('**/api/auth/providers', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ providers: [] }) }));
   await start(page); await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Automatically add future saved words to review', { exact: true }).click();
   await expect(page.getByLabel('Automatically add future saved words to review', { exact: true })).toBeChecked();

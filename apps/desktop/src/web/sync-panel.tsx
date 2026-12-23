@@ -13,6 +13,7 @@ import type { SyncView } from '../platform/sync';
 import { WebProviderControl } from './provider-control';
 import { ReplicaRoster } from '../replica-roster';
 import { rejoinText, requiresRejoin } from '../replica-rejoin-content';
+import { providerSyncText } from '../sync-provider-content';
 
 const labels = {
   en: { load: 'Load cloud datasets', merge: 'Merge libraries', replace: 'Use cloud library', create: 'Create new dataset', hint: 'Use the same Google project or Microsoft Application ID as your desktop app.' },
@@ -54,7 +55,7 @@ function SyncStatus({ view, locale }: { readonly view: SyncView | null | undefin
     {view?.account_email && <p>{text.email}: {view.account_email}</p>}</>;
 }
 function ConnectionControls({ sync, busy, locale }: { readonly sync: SyncController; readonly busy: boolean; readonly locale: Locale }) {
-  const text = syncMessages[locale], disabled = busy || sync.busy;
+  const text = providerSyncText(locale, sync.view?.provider), disabled = busy || sync.busy || !sync.view?.default_client_available;
   return <div className="actions"><Button disabled={disabled} onClick={() => { void sync.run({ action: 'oauth_start' }); }}>{text.connect}</Button>
     <Button disabled={disabled} onClick={() => { void sync.run({ action: 'datasets' }); }}>{labels[locale].load}</Button>
     <Button disabled={disabled || !sync.view?.folder_id || requiresRejoin(sync.view?.state)} onClick={() => { void sync.run({ action: 'manual' }); }}>{text.syncNow}</Button></div>;
@@ -68,7 +69,7 @@ function RejoinControls({ view, connection, locale }: { readonly view: SyncView;
     </div></section>;
 }
 function FirstConnection({ view, connection, busy, locale }: { readonly view: SyncView | null | undefined; readonly connection: ReturnType<typeof useConnection>; readonly busy: boolean; readonly locale: Locale }) {
-  const text = syncMessages[locale], label = labels[locale], disabled = busy || connection.busy;
+  const text = syncMessages[locale], label = labels[locale], disabled = busy || connection.busy || !view?.default_client_available;
   if (view?.folder_id && view.state !== 'needs_first_connect') return null;
   return <><label>{text.dataset}<select aria-label={text.dataset} value={connection.folder} disabled={disabled} onChange={(event) => connection.setFolder(event.target.value)}>
     <option value="">{text.chooseDataset}</option>{view?.datasets.map((row) => <option key={row.folder_id} value={row.folder_id}>{row.name}</option>)}</select></label>

@@ -1,7 +1,7 @@
 import type { RateRequest, ReviewAvailability, ReviewProgress, QueueView } from '../platform/runtime';
 import { RatingRejected, UndoRejected, rateRequestSchema } from '../platform/review-data';
 import { CardRevisionConflict, commitWrites, StalePreparation } from './database';
-import { identityFor, nowSeconds, readState, WriteGroup } from './state';
+import { identityFor, nowSeconds, readState, wireCard, WriteGroup } from './state';
 import type { Oplog, Scheduled, State, StoredCard, StoredRating, WebContext } from './state';
 import { canonicalJson } from './vocabulary';
 
@@ -56,8 +56,6 @@ function decision(context: WebContext, state: State, { card, now, timezone }: { 
     deferred: card.kind === 'listening' && !context.listening?.canQueue() });
 }
 const progress = ({ revision, card }: StoredCard): ReviewProgress => ({ revision, card });
-const wireCard = (card: ReviewProgress['card']) => ({ ...card, last_review_at: card.last_review_at === null ? null : String(card.last_review_at),
-  due_at: card.due_at === null ? null : String(card.due_at) });
 
 export async function availability(context: WebContext, id: number): Promise<ReviewAvailability> {
   const state = await readState(context.db), card = state.cards.find((row) => row.id === id);

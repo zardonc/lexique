@@ -6,6 +6,10 @@ import type { Write, StoreName } from './database';
 import { readStores } from './database';
 import type { LearningCore } from './wasm';
 
+export function wireCard(card: ReviewProgress['card']) {
+  return { ...card, last_review_at: card.last_review_at === null ? null : String(card.last_review_at), due_at: card.due_at === null ? null : String(card.due_at) };
+}
+
 export interface WebContext { readonly db: IDBDatabase; readonly core: LearningCore; readonly changed: () => void;
   readonly listening?: { readonly canQueue: () => boolean; readonly canRate: (id: number) => boolean; readonly cancel: () => void } }
 

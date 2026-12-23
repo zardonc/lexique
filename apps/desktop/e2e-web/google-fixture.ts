@@ -16,6 +16,8 @@ export class GoogleFixture {
   afterDelete?: () => Promise<void>;
   private next = 1;
   async attach(target: Page | BrowserContext) {
+    await target.route('**/api/auth/providers', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ providers: [{ provider: 'google_drive', client_id_hint: 'goog…test.com', login_enabled: true }] }) }));
     await target.route('**/api/auth/google_drive/session', (route) => route.fulfill({ status: this.tokenFailure ? 401 : 200,
       contentType: 'application/json', headers: { 'Cache-Control': 'no-store' },
       body: JSON.stringify({ provider: 'google_drive', sub: this.sub, email: 'learner@example.test' }) }));

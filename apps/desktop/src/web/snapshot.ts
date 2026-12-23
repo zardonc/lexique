@@ -3,7 +3,7 @@ import type { VocabularyRecord, SaveRequest, VocabularySort } from '../platform/
 import type { ReviewSettings, ReviewProgress } from '../platform/runtime';
 import type { ReviewScope } from '../platform/review-scope';
 import type { Identity, Oplog, StoredRating, State, WebContext, RetainedUsage, Scheduled } from './state';
-import { makeIdentity, nowSeconds, randomId, readState } from './state';
+import { makeIdentity, nowSeconds, randomId, readState, wireCard } from './state';
 import { STORES, readStores, commitWrites } from './database';
 import type { StoreName, Write } from './database';
 import { canonicalJson } from './vocabulary';
@@ -37,7 +37,6 @@ export interface LearningSnapshot {
 }
 function withoutKey(row: unknown) { return Object.fromEntries(Object.entries(row as Record<string, unknown>).filter(([key]) => key !== 'key')); }
 interface Metadata { readonly key: string; readonly value?: unknown; readonly rating?: StoredRating; readonly history?: History; readonly history_order?: number }
-const wireCard = (card: CardState) => ({ ...card, last_review_at: card.last_review_at === null ? null : String(card.last_review_at), due_at: card.due_at === null ? null : String(card.due_at) });
 function history(row: StoredRating): History[] {
   const convert = (record: Oplog, type: 'rating' | 'undo', operation: string): History => {
     const entity = record.entity as Identity['entity'], payload = (record.operation as { readonly payload: unknown }).payload;
