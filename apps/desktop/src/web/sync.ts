@@ -1,7 +1,7 @@
 import type { SyncView, SyncAction, SyncResponse, SyncPreview } from '../platform/sync';
 import { syncViewSchema, syncActionSchema, syncResponseSchema } from '../platform/sync';
 import { readState, randomId } from './state';
-import type { WebContext } from './state';
+import type { StoredRating, WebContext } from './state';
 import { readStores, commitWrites, countRecords, STORES } from './database';
 import type { Binding, Batch, HistoryRecord, OperationRecord, CloudProvider } from './sync-types';
 import { cloudSession, ReloginRequired, forgetCloudSession } from './cloud-auth';
@@ -107,19 +107,33 @@ export class CloudSync {
       await checkpoint(auth.context, auth.drive, effective); await this.confirm(); await this.finish(result, 0); return this.status();
   }
   private async create(auth: Awaited<ReturnType<CloudSync['authorized']>>) {
-    const { context, drive, session } = auth, captured = await readStores(context.db, STORES), state = await readState(context.db, captured);
+    const { context, drive, session } = auth, captured = await readStores(context.db, STORES);
     let draft = metadata<{ binding: Binding; info: Metadata }>(captured, 'sync_new_dataset');
     if (auth.binding && !draft) throw new Error('This library already has an active cloud target');
     if (!draft) { const dataset_id = randomId(); draft = { binding: { provider: auth.provider, account_sub: session.sub, account_email: session.email,
       dataset_id, remote_root_id: 'root', name: `Lexique-${dataset_id}`, epoch: 1 }, info: { protocol_version: 1, dataset_id, epoch: 1,
-      encryption: 'none', created_at: new Date().toISOString(), created_by_replica: state.sync.replica_id } }; await saveMetadata(context, 'sync_new_dataset', draft); }
+      encryption: 'none', created_at: new Date().toISOString(), created_by_replica: randomId() } }; await saveMetadata(context, 'sync_new_dataset', draft); }
     if (draft.binding.provider !== auth.provider || draft.binding.account_sub !== session.sub) throw new ReloginRequired('New dataset belongs to a different cloud account');
     if (draft.binding.remote_root_id === 'root') { const root = await drive.root(draft.binding); draft = { ...draft, binding: { ...draft.binding, remote_root_id: root } }; await saveMetadata(context, 'sync_new_dataset', draft); }
     const latestRows = await readStores(context.db, STORES), latest = await readState(context.db, latestRows), binding = draft.binding, pending = latestRows.get('sync_outbox') as OperationRecord[];
+    let sync = { ...latest.sync, dataset_id: binding.dataset_id, epoch: binding.epoch }, rewritten = pending;
+    if (latest.sync.dataset_id !== binding.dataset_id) {
+      const replica = draft.info.created_by_replica;
+      rewritten = pending.slice().sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
+        .map((op, index) => ({ ...op, protocol_version: 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica, seq: String(index + 1) }));
+      sync = { ...sync, replica_id: replica, next_seq: String(rewritten.length + 1) };
+    }
+    const operations = new Map(rewritten.map((op) => [op.op_id, op]));
+    const ratings = (latestRows.get('ratings') as readonly StoredRating[]).flatMap((row) => {
+      const rating = operations.get(row.sync_record.op_id), undo = row.undo_record && operations.get(row.undo_record.op_id);
+      return rating || undo ? [{ store: 'ratings' as const, value: { ...row,
+        ...rating && { sync_record: rating }, ...undo && { undo_record: undo } } }] : [];
+    });
     await commitWrites(context.db, latest.local.revision, [{ store: 'metadata', value: { key: 'sync_binding', value: binding } },
       { store: 'metadata', value: { key: 'sync_pending_origins', value: pendingOrigins(latestRows, pending) } },
-      { store: 'sync_state', value: { ...latest.sync, dataset_id: binding.dataset_id, epoch: binding.epoch } },
-      ...pending.map((op) => ({ store: 'sync_outbox' as const, value: { ...op, dataset_id: binding.dataset_id, epoch: binding.epoch } }))]);
+      { store: 'sync_state', value: sync },
+      ...ratings,
+      ...rewritten.map((op) => ({ store: 'sync_outbox' as const, value: op }))]);
     await drive.upload(binding, 'dataset.json', JSON.stringify(draft.info));
     const ready = metadata<Batch>(await readStores(context.db, ['metadata']), 'sync_checkpoint_batch');
     if (ready) await publishCheckpoint(context, drive, ready); else await checkpoint(context, drive, binding);
@@ -268,7 +282,7 @@ export class CloudSync {
     return this.lock(async () => {
       const context = await this.context(), state = await readState(context.db);
       await commitWrites(context.db, state.local.revision, [
-        ...['sync_binding', 'sync_new_dataset', 'sync_checkpoint_batch', 'sync_checkpoint_progress', 'sync_directory', 'sync_heads', 'sync_anomalies', 'sync_status']
+        ...['sync_binding', 'sync_new_dataset', 'sync_checkpoint_batch', 'sync_checkpoint_progress', 'sync_directory', 'sync_heads', 'sync_anomalies', 'sync_status', 'sync_reconfiguration', 'sync_membership', 'sync_acks', 'sync_replicas', 'sync_durable_checkpoint']
           .map((remove) => ({ store: 'metadata' as const, remove })),
         ...(['sync_batches', 'sync_upload_sessions', 'sync_remote_frontiers', 'sync_applied_ops'] as const).map((store) => ({ store, clear: true })),
       ]);

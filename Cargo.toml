@@ -25,3 +25,10 @@ opt-level = 1
 
 [profile.test.package.sha2]
 opt-level = 3
+
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"

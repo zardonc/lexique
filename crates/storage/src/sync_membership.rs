@@ -12,6 +12,21 @@ pub fn sync_reconfiguration(
     read(db, RECONFIGURATION)
 }
 
+pub fn clear_sync_membership_state(db: &Connection) -> Result<(), StorageError> {
+    db.execute(
+        "DELETE FROM app_metadata WHERE key IN (?1,?2,?3,?4)",
+        params![
+            RECONFIGURATION,
+            MEMBERSHIP,
+            ACKS,
+            format!("sync-known-replicas:{}", sync::sync_state(db)?.dataset_id)
+        ],
+    )?;
+    db.execute("DELETE FROM sync_verified_commits", [])?;
+    db.execute("UPDATE sync_state SET epoch=1 WHERE id=1", [])?;
+    Ok(())
+}
+
 fn read<T: serde::de::DeserializeOwned>(
     db: &Connection,
     key: &str,

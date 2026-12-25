@@ -15,6 +15,24 @@ export interface RemoteDrive {
   delete(binding: Binding, replacement: GcReplacement, path: string): Promise<void>;
 }
 
+export const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
+
+export async function readBytes(response: Response, label: string): Promise<Uint8Array> {
+  if (!response.body) throw new Error(`${label} object has no response body`);
+  const reader = response.body.getReader(), chunks: Uint8Array[] = []; let length = 0;
+  try {
+    for (;;) {
+      const part = await reader.read(); if (part.done) break;
+      length += part.value.length;
+      if (length > MAX_OBJECT_BYTES) throw new Error(`${label} object exceeds 64 MiB`);
+      chunks.push(part.value);
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  const bytes = new Uint8Array(length); let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  return bytes;
+}
+
 export function deletion(context: WebContext, { binding, replacement, path }: { readonly binding: Binding; readonly replacement: GcReplacement; readonly path: string }): ManagedDelete {
   if (replacement.dataset_id !== binding.dataset_id || replacement.epoch !== binding.epoch) throw new Error('GC proof belongs to another dataset');
   const object = context.core.call<ManagedDelete[]>(25, replacement).find((o) => o.path === path);

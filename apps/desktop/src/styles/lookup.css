@@ -12,8 +12,6 @@
 .app .speech-action button, .app .review-audio-control { min-width: 44px; min-height: 44px; padding: 8px; color: var(--lx-primary); background: transparent; border-color: transparent; border-radius: 0; box-shadow: none; }
 .app .speech-action button:hover, .app .review-audio-control:hover { color: var(--lx-text); background: transparent; }
 .speech-action { display: inline-block; vertical-align: middle; }
-.lookup-actions .speech-action { display: inline-flex; flex-direction: column; align-items: flex-start; }
-.lookup-actions .speech-action button { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
 .speech-action [role='alert'], .speech-action [role='status'] { display: block; max-width: 42ch; font-size: 12px; line-height: 1.6; }
 .lookup-aside { padding-left: 24px; border-left: var(--lx-border-width) solid var(--lx-border); font-size: 13px; }
 .recent-lookups { margin-top: 24px; padding-top: 16px; border-top: var(--lx-border-width) solid var(--lx-border); }

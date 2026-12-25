@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
 const root = new URL('../', import.meta.url);
-const wasmPath = new URL('target/wasm32-unknown-unknown/release/lexique_core.wasm', root);
+const wasmPath = new URL('target/wasm32-unknown-unknown/wasm/lexique_core.wasm', root);
 const nativePath = new URL(`target/release/examples/schedule${process.platform === 'win32' ? '.exe' : ''}`, root);
 const fixture = await readFile(new URL('crates/core/tests/fixtures/scheduling.json', root));
 const vectors = JSON.parse(fixture);

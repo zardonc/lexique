@@ -116,7 +116,12 @@ export function WebApp({ host, databaseStatus }: { readonly host: WebRuntimeAdap
     if (leave && destination) { setSettingsDirty(false); setPage(destination); }
   }
   useEffect(() => { let stop: (() => void) | undefined; void host.adapter.onReviewChanged(() => setVersion((v) => v + 1)).then((value) => { stop = value; }); return () => stop?.(); }, [host]);
-  useEffect(() => { void host.storageStatus().then(setStorage).catch((cause: unknown) => setError(String(cause))); }, [host]);
+  useEffect(() => {
+    void host.storageStatus()
+      .then((status) => (status === 'persistent' ? status : host.requestPersistence()))
+      .then(setStorage)
+      .catch((cause: unknown) => setError(String(cause)));
+  }, [host]);
   useEffect(() => { void host.pendingCount().then(setPending).catch((cause: unknown) => setError(String(cause))); }, [host, version]);
   const text = messages[locale], label = labels[locale];
   return <div className="app web-app" data-theme={theme}><ToastProvider locale={locale}>

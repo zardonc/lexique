@@ -125,6 +125,10 @@ pnpm test:speech:cache   # Windows 缓存发布 / 并发 / 重解析点；执行
 pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序九次执行测试，每次硬限 60 秒
 ```
 
+`pnpm wasm:build` 使用独立的 `wasm` Cargo profile，以体积优化、跨 crate LTO 和符号裁剪
+构建共享核心；产物位于 `target/wasm32-unknown-unknown/wasm/lexique_core.wasm`。
+Web、CI、Docker 和原生／WASM 对照检查读取同一产物，桌面原生 release 配置保持独立。
+
 私有在线端控制面支持 Workers 与 Node 24 Docker，配置和定向验证见 [BFF 说明](../apps/bff/README.md)。
 同项目 Google 双客户端、HTTPS 自部署、密钥轮换及学习备份恢复见
 [操作指南](google-web-self-deployment.md)，实际服务／平台门槛见[#287 验收记录](evidence/issue-287/README.md)。

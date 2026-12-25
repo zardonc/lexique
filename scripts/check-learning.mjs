@@ -26,7 +26,7 @@ const native=spawnSync(fileURLToPath(nativePath),[],{input:requests.map(r=>JSON.
 assert.equal(native.status,0,native.stderr);
 const nativeResults=native.stdout.trim().split(/\r?\n/).map(JSON.parse);
 assert.equal(nativeResults.length,all.length);
-const wasmBytes=await readFile(new URL('target/wasm32-unknown-unknown/release/lexique_core.wasm',root));
+const wasmBytes=await readFile(new URL('target/wasm32-unknown-unknown/wasm/lexique_core.wasm',root));
 const module=await WebAssembly.compile(wasmBytes);
 assert.deepEqual(WebAssembly.Module.imports(module),[],'The learning module must have no host imports');
 const instance=await WebAssembly.instantiate(module,{});

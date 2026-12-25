@@ -125,7 +125,10 @@ export class WebRuntimeAdapter {
     if (!navigator.storage?.persisted) return 'best-effort';
     return await navigator.storage.persisted() ? 'persistent' : 'best-effort';
   }
-  async requestPersistence() { return await navigator.storage?.persist?.() ? 'persistent' : 'best-effort'; }
+  async requestPersistence() {
+    await this.ready;
+    return await navigator.storage?.persist?.() ? 'persistent' : 'best-effort';
+  }
   async pendingCount() { return countRecords((await this.ready).db, 'sync_outbox'); }
   async pendingWork() {
     const rows = (await readStores((await this.ready).db, ['sync_outbox'])).get('sync_outbox') as readonly { op_id: string; operation: { op_type: string } }[];

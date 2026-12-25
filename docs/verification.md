@@ -1,5 +1,47 @@
 # 骨架验证记录
 
+## 同步新数据集与即时副本状态（2026-12-25）
+
+本轮在 `9abffeea` 的工作区验证。Drive v3 的 400 `Invalid Value` 响应在
+`location` 缺省或为 `null`、且 `reason` 为 `invalid` 时回退目录重扫；明确的
+`pageToken` 错误继续恢复，无关字段的 400 保持可见。
+
+Web 新建数据集在草稿中保存新副本身份，严格事务同时改写绑定、同步状态、待发操作及
+匹配操作 ID 的评分／撤销历史协议记录；已发布评分保留原记录，排程与额度不重新计算。
+操作 ID、载荷和事务组保持，协议回到 epoch 1，序号从 1 连续分配，`next_seq` 跟随
+待发数量。事务中止或评分存储 quota 失败保留原身份、历史与 outbox；安装后发布失败或
+重开重试沿用新身份。检查点历史与待发协议位置一致，新副本恢复评分／撤销与排程。
+原生 `SyncView::refresh()` 同时更新 epoch 和副本清单；断开在同一事务清除当前数据集
+已知副本、成员／确认／重配元数据与验证提交，epoch 回到 1，未绑定时 UI 副本清单为空。
+学习数据与 outbox 保留；清理中断时成员状态、验证提交、epoch 与待发操作完整回滚。
+
+Windows x64／Node 26.13.1／已安装 Edge，完整命令与日志在
+`target/remaining-sync-fixes/`：
+
+本次历史与断开修复重跑前端检查、Edge 同步、Rust 格式／编译／同步／后端及文档检查，
+日志使用 `history-` 前缀。正式 PWA、桌面布局、WASM 与排程对照保留同日先前记录；
+这些检查未在本次修复后重跑。
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 前端 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build` 通过；保留现有 chunk-size 提示 |
+| Edge 同步 | `pnpm exec playwright test --config playwright.web.config.ts google-sync.spec.ts replica-rejoin.spec.ts dataset-switch.spec.ts -g 'Drive 400 cursor recovery\|disconnecting\|retired Web replica\|dataset return\|returned operation\|new Google dataset\|failed commit freezes\|damaged committed media\|checkpoint retry publishes\|Web review subscribes\|dataset preserves pending\|returns to a dataset\|merges back\|switches from epoch two'`，31 项通过。覆盖两种网盘已发布评分的待发撤销、待发评分／撤销历史重排、评分存储中止／quota 回滚、发布失败／重开重试与新副本恢复，保留 cursor、退役、丢失本机确认及跨 epoch 合并／替换检查 |
+| 正式 PWA | `WEB_PRODUCTION=1` 下执行 `pnpm exec playwright test --config playwright.web.config.ts pwa.spec.ts -g 'production offline reopen retains the unload reminder'`，1 项通过；实际优化 WASM、Service Worker 和 IndexedDB 离线重开 |
+| 桌面布局范围 | `pnpm exec playwright test --config playwright.config.ts screen-capture.spec.ts lookup-layout.spec.ts -g 'keyboard selection submits\|neo_ink lookup views fit a 1366px' --workers=1`，2 项通过 |
+| Rust 编译与格式 | `pnpm rust:fmt`、`pnpm rust:check`、`cargo test --locked --release -p lexique-desktop --lib --no-run`、`pnpm rust:test:build` 通过；保留既有编译警告 |
+| 原生同步 | 预编译后执行 `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1`，60 项通过；包括 epoch 与 roster 即时刷新、退役断开后空清单、已知副本与验证提交清理、清理失败回滚及本机待发数据保留 |
+| 后端 | `pnpm test:rust`，481 项通过；原生同步与后端均保留 runner 的硬性 60 秒执行上限，首次编译独立进行 |
+| WASM 逐字段对照 | `pnpm learning:build`、`pnpm test:learning`，133 项通过；`pnpm test:learning:backups`，22 项通过。真实 WASM 无宿主导入，大对象临时缓冲释放及重复内存使用检查通过 |
+| 排程对照 | `pnpm scheduling:build`、`pnpm test:scheduling`，74 个固定向量与 4,096 个校准向量通过；原生／WASM 最大绝对和相对误差均为零 |
+| 文档与差异 | `pnpm test:docs`、`git diff --check` 通过；已有 `.gitignore` 改动保持，五个 OCR／查词布局文件相对 `4268f564` 的净差异为零 |
+
+独立 Cargo `wasm` profile 的产物为 2,784,184 字节、gzip 635,408 字节，较原 gzip
+1,030,794 字节缩小约 38%；仍未满足小于 350 KiB（358,400 字节）的设计目标。
+Web、CI、Docker 与对照脚本使用同一构建路径。原提交 `98c1bc06` 保留，五个无关文件
+的完整恢复补丁位于 `target/remaining-sync-fixes/unrelated-desktop.patch`。
+重复 loopback OAuth、原始 WASM opcode 与多云抽象命名仍是非阻塞的既有重构项。
+真实网盘账号、原生 GUI、Docker 镜像与托管 CI 未在本轮执行；这些记录不改变发行准入门槛。
+
 ## PR #295 成功回调迟到于退出（2026-12-22）
 
 本轮修复基于 `bee1de103abeff1f6f3e714ba70c3e0f778ee3a1`。开始登录时建立不含凭据的

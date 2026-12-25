@@ -2,7 +2,7 @@
 
 The desktop and WebAssembly hosts call `lexique-core` for original learning-day usage, review scope, pause and due eligibility, candidate order, snapshot v6 admission and construction. The same artifact includes `lexique-sync` conflict, history, scheduling-clock, deletion-barrier and verified-checkpoint decisions. SQLite reads and writes, filesystem access, network access, time and random identity generation remain host responsibilities.
 
-Build with `pnpm learning:build` and run the native and actual WebAssembly fixtures with `pnpm test:learning`. The artifact is `target/wasm32-unknown-unknown/release/lexique_core.wasm`; it has no host imports. Existing `schedule_request`, `schedule_execute` and `schedule_result` exports remain available.
+Build with `pnpm learning:build` and run the native and actual WebAssembly fixtures with `pnpm test:learning`. The artifact is `target/wasm32-unknown-unknown/wasm/lexique_core.wasm`; it has no host imports. Existing `schedule_request`, `schedule_execute` and `schedule_result` exports remain available.
 
 ## Entries and limits
 

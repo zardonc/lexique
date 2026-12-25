@@ -1,14 +1,15 @@
 import type { Page, Route, BrowserContext } from '@playwright/test';
 import type { WebRuntimeAdapter } from '../src/web/runtime';
 
-interface RemoteFile { id: string; name: string; mimeType: string; parents: string[]; bytes?: string; trashed?: boolean }
+interface RemoteFile { id: string; name: string; description?: string; mimeType: string; parents: string[]; appProperties?: Record<string, string>; bytes?: string; trashed?: boolean }
 export class GoogleFixture {
   readonly files = new Map<string, RemoteFile>();
   readonly events: RemoteFile[] = [];
   readonly published: string[] = [];
   readonly requests: { url: string; method: string; authorization: string | undefined }[] = [];
   sub = 'google-account-A'; token = 'short-lived-test-token'; tokenLifetime = 3600; tokenFailure = false; tokenRequests = 0;
-  failPath = ''; loseResponsePath = ''; invalidCursor = false; corruptPath = ''; pageSize = 2;
+  failPath = ''; loseResponsePath = ''; invalidCursor = false; invalidCursor400 = false; corruptPath = ''; pageSize = 2;
+  invalidCursorLocation: string | null | undefined = null;
   revokedPath = ''; failCheckpoint = false;
   repeatPages = false;
   revokedUploadPath = '';
@@ -63,7 +64,7 @@ export class GoogleFixture {
     if (this.loseDeleteResponsePath && path.startsWith(this.loseDeleteResponsePath)) { this.loseDeleteResponsePath = ''; await route.abort('failed'); return; }
     await route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': route.request().headers().origin ?? '*' } });
   }
-  private info(file: RemoteFile) { return { id: file.id, name: file.name, mimeType: file.mimeType, parents: file.parents, trashed: file.trashed ?? false, modifiedTime: '2026-12-20T10:00:00Z' }; }
+  private info(file: RemoteFile) { return { id: file.id, name: file.name, ...file.description !== undefined ? { description: file.description } : {}, mimeType: file.mimeType, parents: file.parents, ...file.appProperties ? { appProperties: file.appProperties } : {}, trashed: file.trashed ?? false, modifiedTime: '2026-12-20T10:00:00Z' }; }
   path(file: RemoteFile): string {
     let name = file.name, parent = this.files.get(file.parents[0]);
     while (parent && parent.parents[0] !== 'root') { name = `${parent.name}/${name}`; parent = this.files.get(parent.parents[0]); }
@@ -79,6 +80,11 @@ export class GoogleFixture {
   private async changes(route: Route, url: URL) {
     if (this.repeatPages) { await this.reply(route, { changes: [], nextPageToken: 'repeated-page' }); return; }
     if (this.invalidCursor) { this.invalidCursor = false; await this.reply(route, { error: 'expired' }, 410); return; }
+    if (this.invalidCursor400) {
+      this.invalidCursor400 = false;
+      await this.reply(route, { error: { message: 'Invalid Value', errors: [{ location: this.invalidCursorLocation, reason: 'invalid' }] } }, 400);
+      return;
+    }
     const [cursor, offset] = (url.searchParams.get('pageToken') ?? '0:0').split(':').map(Number), events = this.events.slice(cursor), page = events.slice(offset ?? 0, (offset ?? 0) + this.pageSize);
     await this.reply(route, { changes: page.map((file) => ({ fileId: file.id, removed: file.trashed ?? false, file: this.info(file) })),
       ...(offset ?? 0) + this.pageSize < events.length ? { nextPageToken: `${cursor}:${(offset ?? 0) + this.pageSize}` } : { newStartPageToken: String(this.events.length) } });
@@ -113,7 +119,7 @@ export async function syncCall(page: Page, action: 'create' | 'manual' | 'merge'
     try {
       if (action === 'create') await host.sync.connect('new_dataset', null);
       if (action === 'manual') await host.sync.manual();
-      if (action === 'merge' || action === 'replace') { const rows = await host.sync.discover(); await host.sync.connect(action === 'merge' ? 'merge' : 'replace_local', rows[0].folder_id, (await host.replacementCounts()).revision); }
+      if (action === 'merge' || action === 'replace') { const rows = await host.sync.discover(); await host.sync.connect(action === 'merge' ? 'merge' : 'replace_local', typeof args === 'string' ? args : rows[0].folder_id, (await host.replacementCounts()).revision); }
       if (action === 'resolve') await host.adapter.syncAction(args as Parameters<typeof host.adapter.syncAction>[0]);
       const view = await host.adapter.syncStatus(), snapshot = await host.exportSnapshot();
       return { ok: true, view, snapshot, response: action === 'conflicts' ? await host.adapter.syncAction({ action: 'conflicts' }) : undefined };

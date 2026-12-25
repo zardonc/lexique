@@ -19,6 +19,7 @@ pub(super) fn reset_connection(
         "DELETE FROM app_metadata WHERE key IN (?1,?2)",
         [super::ACCOUNT_EMAIL, super::DISCONNECT_PENDING],
     )?;
+    storage::clear_sync_membership_state(&tx)?;
     unbind_dataset(&tx, state)?;
     tx.commit()?;
     Ok(())

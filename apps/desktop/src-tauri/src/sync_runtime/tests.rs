@@ -64,6 +64,17 @@ fn replica_settings_view_exposes_epoch_and_anonymous_identity() {
     let db = fixture_database::open();
     let view = read_view(&db, false).unwrap();
     assert_eq!(view.epoch, 1);
+    assert!(view.replicas.is_empty());
+    assert_eq!(
+        view.replica_id,
+        storage::sync_state(&db).unwrap().replica_id
+    );
+    db.execute(
+        "UPDATE sync_state SET remote_root_id='settings-test-root' WHERE id=1",
+        [],
+    )
+    .unwrap();
+    let view = read_view(&db, false).unwrap();
     assert!(
         view.replicas
             .iter()
@@ -1962,6 +1973,143 @@ async fn retired_native_replica_reopens_isolated_and_rejoins_with_a_complete_ret
             );
         }
     }
+}
+
+#[tokio::test]
+async fn disconnected_retired_native_replica_can_connect_new_dataset() {
+    let remote = BatchRemote::default();
+    let mut a = fixture_database::open();
+    storage::create_category(&a, "shared native library").unwrap();
+    storage::synchronize(&mut a, &remote).await.unwrap();
+    let mut b = fixture_database::open();
+    bootstrap_empty_dataset(&mut b, &remote).await.unwrap();
+    let mut live = read_view(&b, false).unwrap();
+    let mut c = fixture_database::open();
+    bootstrap_empty_dataset(&mut c, &remote).await.unwrap();
+    c.execute("UPDATE sync_state SET provider='google_drive',remote_root_id='native-root',remote_root_name='Native cloud',status='synced' WHERE id=1", []).unwrap();
+    storage::synchronize(&mut c, &remote).await.unwrap();
+    let old = storage::sync_state(&c).unwrap();
+    storage::create_category(&c, "late native changes").unwrap();
+    let pending = storage::sync_outbox(&c).unwrap();
+    storage::retire_sync_replica(&mut b, &remote, &old.replica_id, true)
+        .await
+        .unwrap();
+    let fresh = read_view(&b, false).unwrap();
+    assert!(fresh.epoch > live.epoch);
+    let expected_roster = serde_json::to_value(&fresh.replicas).unwrap();
+    live.refresh(fresh);
+    assert_eq!(live.epoch, storage::sync_state(&b).unwrap().epoch);
+    assert_eq!(
+        serde_json::to_value(&live.replicas).unwrap(),
+        expected_roster
+    );
+    let (_interrupt, mut cancellation) = watch::channel(0);
+    let report = native_cycle(&mut c, &remote, true, &mut cancellation)
+        .await
+        .unwrap();
+    assert_eq!(report.status, storage::SyncStatus::ReplicaRetired);
+    assert!(storage::sync_reconfiguration(&c).unwrap().is_some());
+
+    live = read_view(&c, false).unwrap();
+    let known_key = format!("sync-known-replicas:{}", old.dataset_id);
+    let known: String = c
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key=?1",
+            [&known_key],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let verified: i64 = c
+        .query_row("SELECT count(*) FROM sync_verified_commits", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert!(verified > 0);
+    let isolated_epoch = storage::sync_state(&c).unwrap().epoch;
+    c.execute_batch("CREATE TEMP TRIGGER reject_disconnect BEFORE UPDATE OF epoch ON sync_state WHEN NEW.epoch=1 BEGIN SELECT RAISE(ABORT,'disconnect interrupted'); END;").unwrap();
+    assert!(commands::reset_connection(&mut c, SyncState::Disconnected).is_err());
+    assert_eq!(
+        c.query_row(
+            "SELECT value FROM app_metadata WHERE key=?1",
+            [&known_key],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        known
+    );
+    assert_eq!(
+        c.query_row("SELECT count(*) FROM sync_verified_commits", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        verified
+    );
+    assert_eq!(storage::sync_state(&c).unwrap().epoch, isolated_epoch);
+    assert!(storage::sync_reconfiguration(&c).unwrap().is_some());
+    assert_eq!(storage::sync_outbox(&c).unwrap(), pending);
+    c.execute_batch("DROP TRIGGER reject_disconnect;").unwrap();
+    commands::reset_connection(&mut c, SyncState::Disconnected).unwrap();
+    assert!(storage::sync_reconfiguration(&c).unwrap().is_none());
+    assert!(storage::sync_membership(&c).unwrap().is_none());
+    assert_eq!(
+        c.query_row(
+            "SELECT count(*) FROM app_metadata WHERE key='sync-replica-acks'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+    assert_eq!(read_view(&c, false).unwrap().state, SyncState::Disconnected);
+    let fresh = read_view(&c, false).unwrap();
+    assert!(
+        fresh.replicas.is_empty(),
+        "disconnected roster: {:?}",
+        serde_json::to_value(&fresh.replicas).unwrap()
+    );
+    assert_eq!(storage::sync_state(&c).unwrap().epoch, 1);
+    assert_eq!(
+        c.query_row(
+            "SELECT count(*) FROM app_metadata WHERE key=?1",
+            [format!("sync-known-replicas:{}", old.dataset_id)],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+    assert_eq!(
+        c.query_row("SELECT count(*) FROM sync_verified_commits", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    let expected_roster = serde_json::to_value(&fresh.replicas).unwrap();
+    live.refresh(fresh);
+    assert_eq!(
+        serde_json::to_value(&live.replicas).unwrap(),
+        expected_roster
+    );
+    assert_eq!(storage::sync_outbox(&c).unwrap(), pending);
+
+    let new_remote = BatchRemote::default();
+    let connected = storage::connect_sync_dataset(
+        &mut c,
+        &new_remote,
+        storage::FirstConnectChoice::NewDataset,
+        |_| Ok(()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(connected.status, storage::SyncStatus::UpToDate);
+    assert_ne!(storage::sync_state(&c).unwrap().dataset_id, old.dataset_id);
+    assert_eq!(storage::sync_dataset_summary(&c).unwrap().categories, 2);
+    let roster = storage::sync_replica_roster(&c).unwrap();
+    assert_eq!(
+        roster
+            .iter()
+            .map(|r| r.replica_id.as_str())
+            .collect::<Vec<_>>(),
+        vec![old.replica_id.as_str()]
+    );
 }
 
 #[tokio::test]

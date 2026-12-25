@@ -3,7 +3,7 @@ import { DriveError, paths } from './google-drive';
 import type { WebContext } from './state';
 import type { Binding, Directory, DriveFile } from './sync-types';
 import type { FileQuery, RemoteDrive } from './remote-drive';
-import { deletion, verifyDeletion } from './remote-drive';
+import { deletion, readBytes, verifyDeletion } from './remote-drive';
 import type { GcReplacement } from './sync-gc';
 import { uploadObject } from './onedrive-upload';
 
@@ -97,7 +97,7 @@ export class OneDrive implements RemoteDrive {
       const response = await fetch(signedLink(row['@microsoft.graph.downloadUrl']), { mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000) });
       if (!attempt && [401, 403].includes(response.status)) { await response.body?.cancel(); continue; }
       if (!response.ok) throw new DriveError(response.status, `OneDrive object read failed (${response.status})`);
-      return readBytes(response);
+      return readBytes(response, 'OneDrive');
     }
   }
   async directory(root: string, previous?: Directory): Promise<Directory> {
@@ -142,13 +142,4 @@ function validateFolder(matches: readonly DriveFile[]) {
 }
 function validateCreatedFolder(row: DriveFile, expected: { parent: string; name: string }) {
   if (row.name !== expected.name || !row.parents.includes(expected.parent) || row.mimeType !== FOLDER) throw new Error('OneDrive folder identity mismatch');
-}
-async function readBytes(response: Response) {
-  if (!response.body) throw new Error('OneDrive object has no response body');
-  const reader = response.body.getReader(), chunks: Uint8Array[] = []; let length = 0;
-  try {
-    for (;;) { const part = await reader.read(); if (part.done) break; length += part.value.length;
-      if (length > 64 * 1024 * 1024) throw new Error('OneDrive object exceeds 64 MiB'); chunks.push(part.value); }
-  } finally { await reader.cancel().catch(() => {}); }
-  const bytes = new Uint8Array(length); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; } return bytes;
 }

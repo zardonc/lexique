@@ -136,8 +136,9 @@ client，刷新页面主模块尚未加载时仍保留记录与 outbox，不将�
 在激活、页面加载及重新聚焦时查询存活页面，保留当前版本、仍打开的旧页面及待安装版本。
 旧页面未响应时暂缓回收；最后一个旧页面关闭或更新后，下次查询删除其过期静态缓存，
 保留其他用途的缓存。已保留的旧资源仍可离线读取。Workers 构建直接装配 `dist-web`，Docker
-分阶段编译锁定 Rust WASM、Web 与 BFF，最终镜像仅携带运行包和静态资源。持久性显示使用实际
-`persisted()`，申请授权单独点击；Safari 提示先添加主屏幕再登录及独立存储分区。
+分阶段编译锁定 Rust WASM、Web 与 BFF，最终镜像仅携带运行包和静态资源。启动先查询
+`persisted()`，未获持久授权时自动调用 `persist()`，并在界面显示实际持久性状态及手动申请入口；
+Safari 提示先添加主屏幕再登录及独立存储分区。
 
 Web API 依据 MDN／IndexedDB 标准，缓存与可控更新设计参考 MIT 许可的
 [GoogleChrome/workbox](https://github.com/GoogleChrome/workbox)，未引入依赖或复制实现。

@@ -141,7 +141,7 @@ flowchart LR
 
 - **目标**：在桌面端复用 Schema 25 与共享同步引擎接入 OneDrive，验证跨网盘提供商抽象完备性。
 - **交付项**：
-  1. **桌面 Microsoft Entra OAuth 2.0 公开客户端**：基于 `/common` 端点、`http://localhost:<dynamic_port>` 回环监听 + PKCE（S256），请求 `openid email profile offline_access Files.ReadWrite.AppFolder`，**不发送也不存储桌面端 `client_secret`**；令牌存入 `sync_oauth:onedrive`，自定义 UUID `Application (client) ID` 存入 `sync_client:onedrive`。
+  1. **桌面 Microsoft Entra OAuth 2.0 公开客户端**：基于 `/common` 端点、`http://localhost:<dynamic_port>` 回环监听 + PKCE（S256），请求 `Files.ReadWrite.AppFolder offline_access`（不请求 ID token 或 `User.Read`，从 `approot` `drive_id` 绑定账号，见 [架构说明](architecture.md#桌面-onedrive-同步与持久续传288289)），**不发送也不存储桌面端 `client_secret`**；令牌存入 `sync_oauth:onedrive`，自定义 UUID `Application (client) ID` 存入 `sync_client:onedrive`。
   2. **Rust `OneDriveStore` 实现 `RemoteSyncStore`**：
      - 访问 `/v1.0/me/drive/special/approot`，列举一级子目录并读取 `<subdir>/dataset.json` 完成单／多数据集发现与创建（默认目录名 `default` 或 `Lexique Sync`）；
      - $\le 4\text{ MiB}$ 对象使用带防覆盖条件头（或统一走 `createUploadSession` `item: { "@microsoft.graph.conflictBehavior": "fail" }`）的不可变上传，$> 4\text{ MiB}$ 对象调用 `createUploadSession`（`conflictBehavior=fail`）并将 `uploadUrl` 持久写入 `sync_upload_sessions`，按 **320 KiB 整数倍**分块断点续传（向预签名 `uploadUrl` 发送 `PUT` 时不附带 `Authorization` 头）；
@@ -177,7 +177,7 @@ flowchart LR
 
 #### 切片 P4-S2：双检查点保留链与跨云安全滚动 GC
 
-- **目标**：在 Google Drive 与 OneDrive 双适配器上实现可验证、幂等且抗分叉的云端历史分段与旧检查点滚动清理。
+- **目标**：在 Google Drive 与 OneDrive 双适配器上实现可验证、幂等且抗分叉的云端历史分段清理（当前实现保留其他检查点对象，仅回收上一检查点覆盖边界之前的 oplog、对应提交清单和过期 acks，见 [架构说明](architecture.md#双检查点恢复链与受控历史清理293)）。
 - **交付项**：
   1. **`RemoteSyncStore` 扩展受控删除接口**：仅允许删除本数据集相对路径下已验证受管的对象，遇 `404` 视为幂等已清理。
   2. **五重安全清理门控（严格对齐 [同步设计](sync-design.md#检查点滚动与清理)）**：

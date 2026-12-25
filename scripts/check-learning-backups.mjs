@@ -31,7 +31,7 @@ const native = spawnSync(executable, [], { input: requests.map(row => JSON.strin
 assert.equal(native.status, 0, native.stderr);
 const results = native.stdout.trim().split(/\r?\n/).map(JSON.parse);
 assert.equal(results.length, cases.length);
-const module = await WebAssembly.compile(await readFile(new URL('target/wasm32-unknown-unknown/release/lexique_core.wasm', root)));
+const module = await WebAssembly.compile(await readFile(new URL('target/wasm32-unknown-unknown/wasm/lexique_core.wasm', root)));
 assert.deepEqual(WebAssembly.Module.imports(module), []);
 const instance = await WebAssembly.instantiate(module, {});
 for (const [index, row] of cases.entries()) {

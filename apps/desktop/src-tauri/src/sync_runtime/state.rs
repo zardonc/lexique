@@ -277,6 +277,8 @@ impl SyncView {
         self.interval_minutes = fresh.interval_minutes;
         self.dataset_id = fresh.dataset_id;
         self.replica_id = fresh.replica_id;
+        self.epoch = fresh.epoch;
+        self.replicas = fresh.replicas;
         self.folder_id = fresh.folder_id;
         self.folder_name = fresh.folder_name;
         self.last_sync_at = fresh.last_sync_at;
@@ -324,7 +326,11 @@ pub(super) fn read_view(db: &Connection, rotated: bool) -> Result<SyncView, Sync
         .optional()?;
     Ok(SyncView {
         epoch: state.epoch,
-        replicas: storage::sync_replica_roster(db)?,
+        replicas: if folder_id.is_some() {
+            storage::sync_replica_roster(db)?
+        } else {
+            vec![]
+        },
         provider,
         available_providers: vec![
             lexique_sync::SyncProvider::GoogleDrive,

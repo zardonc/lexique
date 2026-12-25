@@ -93,6 +93,14 @@ test('new Google dataset publishes immutable segments before commits and reopens
   await create(page, 'école'); await page.locator('#personal-notes').fill('local learning'); await save(page);
   drive.loseResponsePath = 'oplogs/';
   const created = await syncCall(page, 'create'); expect(created.ok, JSON.stringify(created)).toBe(true); expect(created.view?.state).toBe('synced');
+  const root = [...drive.files.values()].find((row) => row.parents[0] === 'root')!;
+  expect(root.appProperties).toEqual({ lexique_role: 'dataset_root', lexique_dataset_id: created.view!.dataset_id });
+  const nested = [...drive.files.values()].filter((row) => row.id !== root.id);
+  expect(nested.length).toBeGreaterThan(0);
+  for (const row of nested) {
+    expect(row.appProperties).toEqual({ lexique_root: root.id });
+    expect(row.description).toBe(drive.path(row));
+  }
   const rows = await stored(page); expect(rows.sync_outbox).toHaveLength(0);
   expect(drive.published[0]).toBe('dataset.json'); expect(drive.published.findIndex((path) => path.startsWith('oplogs/'))).toBeLessThan(drive.published.findIndex((path) => path.startsWith('commits/')));
   await page.reload(); await openWord(page, 'école'); await expect(page.locator('#personal-notes')).toHaveValue('local learning');
@@ -170,8 +178,25 @@ test('damaged committed media preserves local edits and an invalid cursor scans 
   const damaged = await syncCall(page, 'manual'); expect(damaged.view?.state).toBe('quarantined');
   expect(damaged.snapshot!.records[0].notes).toBe('pending survives'); expect((await stored(page)).sync_outbox).toEqual(before.sync_outbox);
   drive.corruptPath = ''; drive.invalidCursor = true; const recovered = await syncCall(page, 'manual'); expect(recovered.ok, recovered.error).toBe(true);
-  expect(recovered.view?.state).toBe('synced'); expect(drive.requests.filter((row) => row.url.includes('startPageToken')).length).toBeGreaterThan(1);
+  expect(recovered.view?.state).toBe('synced'); const scansAfter410 = drive.requests.filter((row) => row.url.includes('startPageToken')).length;
+  expect(scansAfter410).toBeGreaterThan(1);
   expect(drive.requests.some((row) => row.url.includes('pageToken='))).toBe(true);
+  drive.invalidCursor400 = true; const recovered400 = await syncCall(page, 'manual'); expect(recovered400.ok, recovered400.error).toBe(true);
+  expect(recovered400.view?.state).toBe('synced');
+  expect(drive.requests.filter((row) => row.url.includes('startPageToken')).length).toBeGreaterThan(scansAfter410);
+});
+
+for (const location of [undefined, null, 'pageToken', 'q']) test(`Drive 400 cursor recovery with location ${String(location)}`, async ({ page }) => {
+  const drive = new GoogleFixture(); await drive.attach(page); await start(page);
+  expect((await syncCall(page, 'create')).ok).toBe(true);
+  expect((await syncCall(page, 'manual')).ok).toBe(true);
+  const scansBefore = drive.requests.filter((row) => row.url.includes('startPageToken')).length;
+  drive.invalidCursorLocation = location; drive.invalidCursor400 = true;
+  const result = await syncCall(page, 'manual');
+  expect(result.ok, result.error).toBe(location !== 'q');
+  const scansAfter = drive.requests.filter((row) => row.url.includes('startPageToken')).length;
+  if (location === 'q') expect(scansAfter).toBe(scansBefore); else expect(scansAfter).toBeGreaterThan(scansBefore);
+  if (location !== 'q') expect(result.view!.state).toBe('synced');
 });
 
 test('same-origin tabs observe committed status and serialize simultaneous sync', async ({ page }) => {

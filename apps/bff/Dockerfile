@@ -1,7 +1,7 @@
 FROM rust:1.99.1-bookworm AS core-build
 WORKDIR /workspace
 COPY . .
-RUN rustup target add wasm32-unknown-unknown && cargo build --locked --release -p lexique-core --target wasm32-unknown-unknown
+RUN rustup target add wasm32-unknown-unknown && cargo build --locked --profile wasm -p lexique-core --target wasm32-unknown-unknown
 
 FROM node:24-bookworm-slim AS build
 WORKDIR /workspace
@@ -11,7 +11,7 @@ COPY apps/desktop/package.json ./apps/desktop/package.json
 COPY apps/bff/package.json ./apps/bff/package.json
 RUN pnpm install --frozen-lockfile
 COPY . .
-COPY --from=core-build /workspace/target/wasm32-unknown-unknown/release/lexique_core.wasm ./target/wasm32-unknown-unknown/release/lexique_core.wasm
+COPY --from=core-build /workspace/target/wasm32-unknown-unknown/wasm/lexique_core.wasm ./target/wasm32-unknown-unknown/wasm/lexique_core.wasm
 RUN node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec vite build --config vite.web.config.ts --mode web
 RUN pnpm --filter @lexique/bff build
 

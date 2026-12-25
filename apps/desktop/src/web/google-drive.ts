@@ -4,23 +4,73 @@ import { readState } from './state';
 import type { WebContext } from './state';
 import type { Binding, Directory, DriveFile } from './sync-types';
 import type { FileQuery, RemoteDrive } from './remote-drive';
-import { deletion, verifyDeletion } from './remote-drive';
+import { deletion, readBytes, verifyDeletion } from './remote-drive';
 import type { GcReplacement } from './sync-gc';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
-const fields = 'id,name,mimeType,parents,trashed,modifiedTime';
+const fields = 'id,name,description,mimeType,parents,appProperties,trashed,modifiedTime';
+const REQUEST_TIMEOUT_MS = 15_000;
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]+$/.test(value);
-export class DriveError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+export class DriveError extends Error {
+  constructor(readonly status: number, message: string, readonly invalidCursor = false) { super(message); }
+}
+function isRecordOfStrings(value: unknown): value is Record<string, string> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((entry) => typeof entry === 'string');
+}
+function isInvalidPageTokenError(body: string): boolean {
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: unknown; errors?: readonly { location?: unknown; reason?: unknown }[] } };
+    const error = parsed.error;
+    return Array.isArray(error?.errors) &&
+      error.errors.some((detail) =>
+        detail?.location === 'pageToken' ||
+        (detail?.location == null && detail?.reason === 'invalid' && error.message === 'Invalid Value'));
+  } catch { return false; }
+}
+function validAppProperties(value: unknown): boolean {
+  return value === undefined || isRecordOfStrings(value);
+}
+function validOptionalFields(row: DriveFile): boolean {
+  return validAppProperties(row.appProperties) &&
+    (row.description === undefined || typeof row.description === 'string') &&
+    (row.trashed === undefined || typeof row.trashed === 'boolean');
+}
 function file(value: unknown): DriveFile {
   const row = value as DriveFile;
   if (!row || !validId(row.id) || typeof row.name !== 'string' ||
     typeof row.mimeType !== 'string' || !Array.isArray(row.parents) || row.parents.some((id) => !validId(id)) ||
-    row.trashed !== undefined && typeof row.trashed !== 'boolean') throw new Error('Invalid Drive file metadata');
+    !validOptionalFields(row)) throw new Error('Invalid Drive file metadata');
   return row;
+}
+function hasAppProperties(row: DriveFile, expected?: Readonly<Record<string, string>>): boolean {
+  return !expected || Object.entries(expected).every(([key, value]) => row.appProperties?.[key] === value);
+}
+function matchesMetadata(row: DriveFile, target: Pick<FolderTarget, 'appProperties' | 'description'>): boolean {
+  return hasAppProperties(row, target.appProperties) && (target.description === undefined || row.description === target.description);
+}
+interface FolderTarget {
+  readonly path: string;
+  readonly parent: string;
+  readonly description?: string;
+  readonly appProperties?: Readonly<Record<string, string>>;
+}
+function matchesFolder(row: DriveFile, target: FolderTarget, name: string): boolean {
+  return row.name === name && row.mimeType === FOLDER && (target.parent === 'root' || row.parents.includes(target.parent)) && matchesMetadata(row, target);
+}
+interface ObjectMetadata {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly parents: readonly string[];
+  readonly mimeType: string;
+  readonly appProperties: Readonly<Record<string, string>>;
 }
 export class GoogleDrive implements RemoteDrive {
   constructor(private readonly context: WebContext, readonly sub: string) {}
+  private fetch(url: string, init: RequestInit = {}): Promise<Response> {
+    return authorizedFetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }, this.sub);
+  }
   async delete(binding: Binding, replacement: GcReplacement, path: string) {
     const object = deletion(this.context, { binding, replacement, path }), files = paths(await this.scan(binding.remote_root_id), binding.remote_root_id);
     const datasetFile = files.get('dataset.json'); if (!datasetFile) throw new Error('Selected dataset metadata is missing');
@@ -29,7 +79,7 @@ export class GoogleDrive implements RemoteDrive {
     const file = files.get(path); if (!file) return;
     try { await verifyDeletion(this.context, object, await this.bytes(file.id)); }
     catch (cause) { if (cause instanceof DriveError && cause.status === 404) return; throw cause; }
-    const response = await authorizedFetch(`${API}/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' }, this.sub);
+    const response = await this.fetch(`${API}/files/${encodeURIComponent(file.id)}`, { method: 'DELETE' });
     if (!response.ok && response.status !== 404) throw new DriveError(response.status, `Managed Google deletion failed (${response.status})`);
   }
   async find({ parent, name, folders }: FileQuery) {
@@ -38,8 +88,11 @@ export class GoogleDrive implements RemoteDrive {
     return this.list(query.join(' and '));
   }
   private async json(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
-    const response = await authorizedFetch(`${API}/${path}`, init, this.sub);
-    if (!response.ok) throw new DriveError(response.status, `Google Drive request failed (${response.status})`);
+    const response = await this.fetch(`${API}/${path}`, init);
+    if (!response.ok) {
+      const invalidCursor = response.status === 400 && isInvalidPageTokenError(await response.text().catch(() => ''));
+      throw new DriveError(response.status, `Google Drive request failed (${response.status})`, invalidCursor);
+    }
     return await response.json() as Record<string, unknown>;
   }
   async list(query: string): Promise<DriveFile[]> {
@@ -59,10 +112,9 @@ export class GoogleDrive implements RemoteDrive {
     if (seen.size >= 10_000) throw new Error('Drive listing exceeds the page limit'); seen.add(token);
   }
   async bytes(id: string): Promise<Uint8Array> {
-    const response = await authorizedFetch(`${API}/files/${encodeURIComponent(id)}?alt=media`, {}, this.sub);
+    const response = await this.fetch(`${API}/files/${encodeURIComponent(id)}?alt=media`);
     if (!response.ok) throw new DriveError(response.status, `Google Drive object read failed (${response.status})`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.length > 64 * 1024 * 1024) throw new Error('Drive object exceeds 64 MiB'); return bytes;
+    return readBytes(response, 'Drive');
   }
   async startCursor(): Promise<string> {
     const value = (await this.json('changes/startPageToken?fields=startPageToken')).startPageToken;
@@ -103,7 +155,10 @@ export class GoogleDrive implements RemoteDrive {
   async directory(root: string, previous?: Directory): Promise<Directory> {
     if (!previous) return this.scan(root);
     try { return await this.changes(previous); }
-    catch (cause) { if (cause instanceof DriveError && cause.status === 410) return this.scan(root); throw cause; }
+    catch (cause) {
+      if (cause instanceof DriveError && (cause.status === 410 || cause.status === 400 && cause.invalidCursor)) return this.scan(root);
+      throw cause;
+    }
   }
   async reserve(binding: Binding, path: string): Promise<string> {
     const key = `${binding.account_sub}:${binding.dataset_id}:${binding.remote_root_id}:${path}`;
@@ -114,42 +169,58 @@ export class GoogleDrive implements RemoteDrive {
     const state = await readState(this.context.db);
     await commitWrites(this.context.db, state.local.revision, [{ store: 'sync_upload_sessions', value: { key, id: ids[0] } }]); return ids[0];
   }
-  private async folder(binding: Binding, path: string, parent: string): Promise<string> {
-    const name = path.split('/').at(-1)!, existing = await this.list(`'${parent}' in parents and name = '${name.replaceAll("'", "\\'")}' and trashed = false`);
+  private async folder(binding: Binding, target: FolderTarget): Promise<string> {
+    const name = target.path.split('/').at(-1)!, existing = await this.list(`'${target.parent}' in parents and name = '${name.replaceAll("'", "\\'")}' and trashed = false`);
     if (existing.length > 1) throw new Error('Duplicate Drive folder path');
-    if (existing.length) { if (existing[0].mimeType !== FOLDER) throw new Error('Drive folder path contains a file'); return existing[0].id; }
-    const id = await this.reserve(binding, path);
-    const response = await authorizedFetch(`${API}/files?fields=${fields}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, name, parents: [parent], mimeType: FOLDER }) }, this.sub);
+    if (existing.length) {
+      if (existing[0].mimeType !== FOLDER) throw new Error('Drive folder path contains a file');
+      if (!matchesMetadata(existing[0], target)) throw new Error('Drive folder metadata mismatch');
+      return existing[0].id;
+    }
+    const id = await this.reserve(binding, target.path);
+    const body = { id, name, parents: [target.parent], mimeType: FOLDER,
+      ...target.description !== undefined ? { description: target.description } : {},
+      ...target.appProperties ? { appProperties: target.appProperties } : {} };
+    const response = await this.fetch(`${API}/files?fields=${fields}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) });
     if (!response.ok && response.status !== 409) throw new DriveError(response.status, `Drive folder creation failed (${response.status})`);
     const row = file(await this.json(`files/${id}?fields=${fields}`));
-    if (row.name !== name || row.mimeType !== FOLDER || parent !== 'root' && !row.parents.includes(parent)) throw new Error('Drive folder identity collision'); return id;
+    if (!matchesFolder(row, target, name)) throw new Error('Drive folder identity collision');
+    return id;
   }
-  async root(binding: Binding): Promise<string> { return this.folder(binding, binding.name, 'root'); }
+  async root(binding: Binding): Promise<string> {
+    return this.folder(binding, { path: binding.name, parent: 'root', appProperties: { lexique_role: 'dataset_root', lexique_dataset_id: binding.dataset_id } });
+  }
   async upload(binding: Binding, path: string, text: string): Promise<void> {
     const parent = await this.parent(binding, path);
     const id = await this.reserve(binding, path), name = path.split('/').at(-1)!;
-    const failure = await this.postObject({ id, name, parents: [parent], mimeType: 'application/json' }, text);
-    try { await this.verifyObject({ id, parent, name }, text); }
+    const metadata: ObjectMetadata = { id, name, description: path, parents: [parent], mimeType: 'application/json',
+      appProperties: { lexique_root: binding.remote_root_id } };
+    const failure = await this.postObject(metadata, text);
+    try { await this.verifyObject({ id, parent, name, path, root: binding.remote_root_id }, text); }
     catch (cause) { if (cause instanceof DriveError && cause.status === 404 && failure) throw failure; throw cause; }
   }
   private async parent(binding: Binding, path: string) {
     let parent = binding.remote_root_id, prefix = '';
     const parts = path.split('/');
-    for (const name of parts.slice(0, -1)) { prefix += `${prefix ? '/' : ''}${name}`; parent = await this.folder(binding, prefix, parent); }
+    for (const name of parts.slice(0, -1)) {
+      prefix += `${prefix ? '/' : ''}${name}`;
+      parent = await this.folder(binding, { path: prefix, parent, description: prefix, appProperties: { lexique_root: binding.remote_root_id } });
+    }
     return parent;
   }
-  private async postObject(metadata: { id: string; name: string; parents: string[]; mimeType: string }, text: string): Promise<unknown> {
+  private async postObject(metadata: ObjectMetadata, text: string): Promise<unknown> {
     const boundary = `lexique_${crypto.randomUUID()}`;
     const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${boundary}--\r\n`;
-    try { const response = await authorizedFetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`, {
-      method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body }, this.sub);
+    try { const response = await this.fetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`, {
+      method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
       if (!response.ok && response.status !== 409) return new DriveError(response.status, `Drive upload failed (${response.status})`);
     } catch (cause) { if (cause instanceof ReloginRequired) throw cause; return cause; }
   }
-  private async verifyObject(identity: { id: string; parent: string; name: string }, text: string) {
+  private async verifyObject(identity: { id: string; parent: string; name: string; path: string; root: string }, text: string) {
     const row = file(await this.json(`files/${identity.id}?fields=${fields}`));
-    if (row.name !== identity.name || !row.parents.includes(identity.parent) || row.trashed) throw new Error('Immutable Drive object moved or changed');
+    if (row.name !== identity.name || !row.parents.includes(identity.parent) || row.trashed ||
+      row.description !== identity.path || row.appProperties?.lexique_root !== identity.root) throw new Error('Immutable Drive object moved or changed');
     const actual = await this.bytes(identity.id), expected = new TextEncoder().encode(text);
     if (actual.length !== expected.length || actual.some((value, index) => value !== expected[index])) throw new Error('Immutable Drive object contains different bytes');
   }

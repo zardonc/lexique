@@ -87,7 +87,7 @@ flowchart LR
 
 | 差异维度 | Google Drive 适配器（已上线桌面 v1，扩展至 Web） | OneDrive / Microsoft Graph 适配器（M4-S4 双端接入） |
 | --- | --- | --- |
-| **最小 OAuth 权限** | `openid email https://www.googleapis.com/auth/drive.file`（仅限本应用创建的文件）[S5] | `openid email profile offline_access Files.ReadWrite.AppFolder`（仅限应用专属目录 `/me/drive/special/approot`）[S35] |
+| **最小 OAuth 权限** | `openid email https://www.googleapis.com/auth/drive.file`（仅限本应用创建的文件）[S5] | 桌面：`Files.ReadWrite.AppFolder offline_access`（仅限 `/me/drive/special/approot`，不请求 ID token 或 `User.Read`，以 `approot` `drive_id` 绑定账号）；Web BFF：`openid email profile offline_access Files.ReadWrite.AppFolder`（用于 OIDC 身份核验）[S35] |
 | **桌面与在线端跨端共享条件** | 同一 **Google Cloud Project** 下分别创建 *Desktop app*（需 `Client ID + Secret`）与 *Web application*（需 `Client ID + Secret`）两个 Client ID [S6] | 同一 **Microsoft Entra 应用注册**（`/common` 端点支持个人与工作／学校账号）下同时登记桌面 `http://localhost` 公开流（**仅需 `Application ID`，无 `Client Secret`**）与 Web BFF 回调（需 `Client Secret`）[S36] |
 | **数据集目录发现** | 按 `appProperties(lexique_role='dataset_root')` 查询可见专用文件夹（默认 `Lexique Sync`） | OneDrive 不支持自定义 `appProperties` 过滤；约定 **`approot`（用户网盘 `/OneDrive/Apps/<应用名>/`）下的每个一级子目录**为一个候选数据集目录（如 `approot:/default/dataset.json`），通过 `approot/children` 发现 |
 | **不可变对象幂等上传** | 先调 `files.generateIds` 预生成并落盘 `file_id`，再 `multipart` 上传，遇 `409` 按 `file_id` 核对 [S8] | 无预分配 ID 接口；利用协议相对路径全局不可变的特性，$\le 4\text{ MiB}$ 使用带不覆盖条件头（如 `If-Match: "0"` / `If-None-Match`）的简单 `PUT` 或统一走 `createUploadSession`（`item: { "@microsoft.graph.conflictBehavior": "fail" }`），$> 4\text{ MiB}$ 持久化 `uploadUrl` 按 **320 KiB 整数倍**分块续传（向预签名 `uploadUrl` 发送 `PUT` 时严禁附带 `Authorization` 头）[S35] |
@@ -138,7 +138,7 @@ sequenceDiagram
   B->>IdP: 6. 校验 provider/state -> POST /token (code + verifier + client_secret)
   IdP-->>B: 7. 返回 access_token + refresh_token + id_token
   B->>B: 8. 校验 id_token 签名/声明及环境变量白名单 (Fail-Closed)<br/>未配置或未命中则销毁令牌并返回 403
-  B-->>U: 9. 清除临时 Cookie；Set-Cookie: __Host-lexique_session=AEAD(provider, sub, refresh_token, exp)<br/>302 Redirect -> /
+  B-->>U: 9. 仅写入 __Host-lexique_refresh-<session_id>=AEAD(provider, sub, refresh_token, exp)<br/>不清理登录锚点与临时 __Host-lexique_oauth（由下次登录覆盖、显式退出清理或到期失效）<br/>302 Redirect -> /
   U->>B: 10. POST /api/auth/:provider/token (Header: X-Lexique-CSRF: 1)
   B->>IdP: 11. 解封 Cookie、复核白名单 -> grant_type=refresh_token
   B-->>U: 12. JSON 返回短期 access_token (仅存 JS 闭包内存，绝不落盘)
