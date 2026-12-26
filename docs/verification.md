@@ -1,5 +1,28 @@
 # 骨架验证记录
 
+## PR #295 原生 CI 执行顺序（2026-12-25）
+
+`88a8aabcde7f6fdf1da66f89cadbb13c6655f238` 的 Windows x64 原生 CI 编译通过，
+后端集在原有 60 秒硬限退出。`review_scope_undo` 在约 28 秒启动，
+`queue_cache` 与 `vocabulary` 在约 42 秒启动；三者在截止时仍未结束。
+runner 先执行这三组、`review` 与 `replica_membership`，再执行较长同步与词典组，
+避免尾部才启动长存储测试。其余程序最多四个并发；V03 继续独占，全部 artifact 与
+doctest、60 秒硬限、失败传播及进程树终止保持。
+
+Windows x64 固定工具链，证据位于 `target/ci-295-windows-timeout/`：
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 原始调度回归 | `node --test --test-name-pattern='prioritizes long review and storage' scripts/test-rust.test.mjs`，修复前失败；实际子进程启动记录表明三组长存储测试未获得优先级 |
+| 并发回归 | `node --test --test-name-pattern='four at a time' scripts/test-rust.test.mjs`，修复前实际最多三个子进程，回归失败 |
+| runner | `node --test scripts/test-rust.test.mjs`，7 项通过，包括独占、并发、全部测试、doctest、失败传播及完整进程树超时终止 |
+| 后端预编译 | `pnpm rust:test:build` 通过，编译独立于执行预算 |
+| 后端执行 | `RUST_TEST_THREADS=1 RUST_TEST_NOCAPTURE=1 pnpm test:rust`，481 项通过，完整命令 35.34 秒；54 个预编译程序逐一核对均只执行一次，四个包的 doctest 全部完成，runner 保留 60 秒硬限 |
+
+同一 CI 提交的 macOS Intel 编译通过，后续 V03 的 size 50／repeat 2 事务为
+113.021428 ms，超过 100 ms；竞争写入为 212.281833 ms，低于 250 ms。
+该平台的计时失败原因尚未确定，预算与断言保持，后续托管 CI 继续验证。
+
 ## 多云边界与具名 WASM 入口（2026-12-25）
 
 本轮基于 `d01415620ed1e4c16fea8dfe88fef84c6e229141`。Web 与对照脚本共用冻结
