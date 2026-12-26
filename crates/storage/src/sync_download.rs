@@ -17,7 +17,14 @@ pub(crate) async fn read_manifest<R: wire::RemoteSyncStore>(
         .get(path, wire::MAX_LINE_BYTES + 1)
         .await
         .map_err(SyncError::Remote)?;
-    let manifest: wire::CommitManifest = match wire::decode_json(bytes.as_slice()) {
+    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let decoded = if value.get("checkpoint").is_some() {
+        wire::decode_current_json::<wire::MembershipTransition>(bytes.as_slice())
+            .map(|m| m.checkpoint)
+    } else {
+        wire::decode_current_json(bytes.as_slice())
+    };
+    let manifest: wire::CommitManifest = match decoded {
         Ok(manifest) => manifest,
         Err(wire::ProtocolError::Json(error)) if error.is_eof() => {
             return Ok(if verified {
@@ -30,7 +37,6 @@ pub(crate) async fn read_manifest<R: wire::RemoteSyncStore>(
     };
     if path != format!("commits/{}.json", manifest.commit_id)
         || manifest.dataset_id != metadata.dataset_id
-        || manifest.epoch != metadata.epoch
     {
         return Ok(ReadResult::Invalid(format!("Invalid remote commit {path}")));
     }

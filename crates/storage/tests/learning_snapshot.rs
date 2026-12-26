@@ -1,6 +1,66 @@
 use lexique_storage::{export_learning_snapshot, initialize};
 use rusqlite::Connection;
 
+#[test]
+fn manual_web_snapshot_keeps_nullable_dictionary_data_through_native_edit_and_export() {
+    use lexique_storage::{
+        SaveRequest, find, import_learning_snapshot, read_learning_snapshot, save,
+    };
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("../../core/tests/fixtures/learning.json")).unwrap();
+    let input = &fixtures
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fixture| fixture["name"] == "manual_vocabulary_without_invented_import_provenance")
+        .unwrap()["input"];
+    let now = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64)
+        .max(input["captured_at"].as_i64().unwrap())
+        + 60;
+    let mut connection = Connection::open_in_memory().unwrap();
+    initialize(&connection).unwrap();
+    let mut portable =
+        serde_json::to_value(export_learning_snapshot(&mut connection, now).unwrap()).unwrap();
+    for field in ["records", "identities", "sync_learning"] {
+        portable[field] = input["snapshot"][field].clone();
+    }
+    let snapshot =
+        read_learning_snapshot(serde_json::to_vec(&portable).unwrap().as_slice(), now).unwrap();
+    import_learning_snapshot(&mut connection, &snapshot, now).unwrap();
+    let record = find(&connection, "école").unwrap().unwrap();
+    assert!(record.reference.is_none());
+    assert!(record.import_source.is_none());
+    let saved = save(
+        &mut connection,
+        &SaveRequest {
+            operation: "native-manual-edit".into(),
+            headword: record.headword,
+            notes: "edited on desktop".into(),
+            example_fr: "Je vais à l’école.".into(),
+            example_zh: String::new(),
+            example_source: None,
+            example_sense: None,
+            more_examples: vec![],
+            id: Some(record.id),
+            revision: Some(record.revision),
+            category_ids: vec![],
+        },
+        None,
+    )
+    .unwrap();
+    assert_eq!(saved.outcome, "updated");
+    let exported = export_learning_snapshot(&mut connection, now).unwrap();
+    let bytes = serde_json::to_vec(&exported).unwrap();
+    let restored = read_learning_snapshot(bytes.as_slice(), now).unwrap();
+    assert!(restored.records[0].reference.is_none());
+    assert!(restored.records[0].digest.is_empty());
+    assert!(restored.records[0].import_source.is_none());
+    assert_eq!(restored.records[0].example_fr, "Je vais à l’école.");
+}
+
 fn saved_word(connection: &mut Connection, headword: &str) -> i64 {
     use lexique_storage::*;
     save(

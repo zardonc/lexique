@@ -2,9 +2,12 @@ use lexique_storage::{DigestEntry, Reference, SaveRequest, Snapshot, get, initia
 use lexique_storage::{find, list, set_sort_preference, sort_preference};
 use rusqlite::Connection;
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 #[test]
 fn external_record_without_dictionary_information_can_be_reopened() {
-    let connection = Connection::open_in_memory().unwrap();
+    let connection = fixture_database::open();
     initialize(&connection).unwrap();
     let snapshot = serde_json::json!({
         "reference": null, "digest": [],
@@ -28,7 +31,7 @@ fn external_record_without_dictionary_information_can_be_reopened() {
 
 #[test]
 fn external_examples_can_be_edited_without_selecting_a_dictionary_meaning() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     connection.execute(
         "INSERT INTO vocabulary(headword,snapshot,notes,created_at,updated_at) VALUES('mot externe',?1,'',1,1)",
@@ -118,7 +121,7 @@ fn noun_gender_survives_save_restore_and_replay_without_backfilling_older_digest
         export_learning_snapshot, import_learning_snapshot, read_learning_snapshot,
     };
     for gender in [None, Some(NounGender::Mf)] {
-        let mut connection = Connection::open_in_memory().unwrap();
+        let mut connection = fixture_database::open();
         initialize(&connection).unwrap();
         let mut snapshot = core_snapshot();
         let core = snapshot.digest[0].core.as_mut().unwrap();
@@ -135,7 +138,7 @@ fn noun_gender_survives_save_restore_and_replay_without_backfilling_older_digest
         assert_eq!(digest.get("gender").is_some(), gender.is_some());
         assert!(digest.get("cefr").is_none());
         let decoded = read_learning_snapshot(bytes.as_slice(), 1_800_000_000).unwrap();
-        let mut restored = Connection::open_in_memory().unwrap();
+        let mut restored = fixture_database::open();
         initialize(&restored).unwrap();
         import_learning_snapshot(&mut restored, &decoded, 1_800_000_000).unwrap();
         let replay = save(&mut restored, &request, None).unwrap();
@@ -153,7 +156,7 @@ fn noun_gender_survives_save_restore_and_replay_without_backfilling_older_digest
 
 #[test]
 fn core_saves_validate_frozen_identities_before_creation_and_preserve_retry_branches() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     assert!(
         save(
@@ -221,7 +224,7 @@ fn core_saves_validate_frozen_identities_before_creation_and_preserve_retry_bran
 
 #[test]
 fn vocabulary_search_finds_every_core_field_and_the_retained_source_spelling() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let record = save(
         &mut connection,
@@ -251,7 +254,7 @@ fn vocabulary_search_finds_every_core_field_and_the_retained_source_spelling() {
 
 #[test]
 fn saving_a_favorite_protects_seconds_based_audio_independently_of_millisecond_note_timestamps() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let now: i64 = connection
         .query_row("SELECT unixepoch()", [], |row| row.get(0))
@@ -280,7 +283,7 @@ fn saving_a_favorite_protects_seconds_based_audio_independently_of_millisecond_n
 
 #[test]
 fn explicit_save_creates_one_record_and_duplicate_collection_preserves_it() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let saved = save(
         &mut connection,
@@ -341,7 +344,7 @@ fn save_request_requires_all_example_fields() {
 
 #[test]
 fn new_examples_require_a_meaning_but_persisted_unlinked_examples_remain_editable() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let original = save(
         &mut connection,
@@ -386,7 +389,7 @@ fn new_examples_require_a_meaning_but_persisted_unlinked_examples_remain_editabl
 
 #[test]
 fn example_meaning_survives_upgrade_and_rejects_out_of_range() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let original = save(
         &mut connection,
@@ -430,7 +433,7 @@ fn example_meaning_survives_upgrade_and_rejects_out_of_range() {
 
 #[test]
 fn review_example_is_saved_with_revision_and_safe_retry() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let original = save(
         &mut connection,
@@ -468,7 +471,7 @@ fn review_example_is_saved_with_revision_and_safe_retry() {
 
 #[test]
 fn pre_example_save_operation_can_be_retried_after_upgrade() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let request = create("legacy-operation", "école", "note");
     let saved = save(&mut connection, &request, Some(snapshot())).unwrap();
@@ -490,7 +493,7 @@ fn pre_example_save_operation_can_be_retried_after_upgrade() {
 
 #[test]
 fn canonical_identity_is_separate_from_accent_insensitive_literal_search() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     for (index, word) in [
         "cote",
@@ -539,7 +542,7 @@ fn canonical_identity_is_separate_from_accent_insensitive_literal_search() {
 
 #[test]
 fn retry_after_lost_response_never_reapplies_over_a_later_edit() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let request = create("first-create", "école", "");
     let original = save(&mut connection, &request, Some(snapshot()))
@@ -589,7 +592,7 @@ fn retry_after_lost_response_never_reapplies_over_a_later_edit() {
 
 #[test]
 fn character_limits_count_unicode_scalars_and_reject_without_truncation() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let notes = format!("{}e\u{301}", "😀".repeat(19_998));
     let original = save(
@@ -628,7 +631,7 @@ fn character_limits_count_unicode_scalars_and_reject_without_truncation() {
 
 #[test]
 fn failed_writes_roll_back_record_and_operation_so_retry_can_succeed() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let original = save(
         &mut connection,
@@ -654,7 +657,7 @@ fn failed_writes_roll_back_record_and_operation_so_retry_can_succeed() {
 
 #[test]
 fn failed_commit_rolls_back_both_content_and_retry_identity() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let original = save(
         &mut connection,
@@ -769,7 +772,7 @@ fn concurrent_creators_share_one_record_and_stale_writer_cannot_overwrite() {
 
 #[test]
 fn sorting_is_stable_in_each_direction_and_search_keeps_the_order() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     for (index, word) in ["zèbre", "école", "avion"].iter().enumerate() {
         save(
@@ -805,7 +808,7 @@ fn sorting_is_stable_in_each_direction_and_search_keeps_the_order() {
 
 #[test]
 fn review_due_sort_prioritizes_learned_then_enrolled_then_other_records() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let mut ids = Vec::new();
     for (index, word) in ["zèbre", "école", "avion", "bateau"].iter().enumerate() {
@@ -955,7 +958,7 @@ fn review_due_sort_uses_earliest_card_and_survives_reopen_and_pause() {
 
 #[test]
 fn legacy_examples_gain_no_source_on_upgrade_and_source_is_part_of_retry_identity() {
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let mut request = create("legacy-source", "école", "keep notes");
     request.example_fr = "Legacy French".into();

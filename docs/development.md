@@ -14,6 +14,68 @@ pnpm desktop             # Tauri 原生窗口，初始化本地 SQLite
 
 浏览器预览不会模拟 SQLite 成功，也不保存学习数据。Windows 使用便携目录：数据库位于 `.exe` 同级的 `Lexique-data/data/lexique.sqlite3`，WebView 缓存与临时文件分别位于 `Lexique-data/webview/` 和 `Lexique-data/temp/`，配置、缓存和日志也统一位于 `Lexique-data/`。路径基于可执行文件，与启动工作目录无关；目录不可写则启动失败，不回退到 AppData。既有 AppData 数据不会自动迁移或删除。macOS 暂沿用系统应用数据目录 `io.github.zardonc.lexique`。
 
+## 独立 Web 学习端（#280、#281）
+
+Google 连接后自动上传采用 15 秒空闲、10 次评分及队列完成触发；启动、恢复联网与按 60 秒
+节流的回前台拉取，后台尽力上传。失败、断网或重开保留原始批次及待发操作。设置提供公共设备
+临时模式与退出清库，均复用备份／明确确认；账号不符或临时哨兵失配先隔离再开放学习。
+存储状态反映实际持久性，授权须单独点击；Safari 请先添加主屏幕再登录，并使用该应用的存储。
+
+`pnpm bff:build` 编译生产 Web/WASM 和 BFF。Workers 的自定义构建和 Docker 多阶段构建直接
+装配 `dist-web`，包括 manifest 和仅缓存静态外壳的 SW。新版本须点击更新；草稿和待发数据阻止
+刷新，其他标签不会因 worker 激活而重载。首次在线缓存成功后可断网打开并评分。
+使用 `WEB_PRODUCTION=1 WEB_BFF=1` 运行 `pwa.spec.ts` 可验证实际 Node BFF 静态外壳、离线
+重开和 SW 更新；Google/BFF 身份边界使用测试响应，真实服务／移动端／Docker 另验。
+
+```sh
+pnpm web:build           # 锁定构建共享 WASM，产物 apps/desktop/dist-web/
+pnpm web:dev             # 使用已构建 WASM，打开 /web.html
+pnpm test:web            # 真实 Chromium、IndexedDB 与 WASM 的持久化及故障检查
+```
+
+首次开发前运行 `pnpm web:build`。生产静态入口为 `dist-web/index.html`，连同 `assets/`
+及 `notices/` 部署在同一来源；服务端需以 `application/wasm` 提供 WASM。使用 HTTPS 或本机回环来源。
+独立入口复用三语、三主题笔记／分类／复习界面，支持手工生词、例句、共享分类、独立语法笔记和问答卡。
+语法标题允许重名和修改，交换身份与卡片身份保持；笔记与问答草稿分别保存。识义及语法卡实际调用
+共享 WASM FSRS，支持分类范围、暂停／恢复、每日额度与未来生词自动加卡；听力卡身份与进度保留。
+`pnpm dev` 的桌面浏览器预览仍不保存学习数据。
+
+学习数据保存在当前来源的 IndexedDB `lexique_learning_v1`（版本 1）。保存、分类与建卡仅在
+事务 `complete` 后确认，同时持久写入业务数据、同步身份及待发操作。配额不足、事务中断及
+不可写错误保留输入；跨标签页通过 BroadcastChannel 刷新并保留修订冲突检查。升级被阻塞时
+提示关闭其他标签页；收到版本变化的旧标签页关闭数据库并要求重载。界面显示浏览器实际授予的
+持久存储或 best-effort 状态；清除该来源的站点数据会清除学习库。
+
+共享 WASM 执行学习内容准入与协议 v1 操作构造，快照保持 v6；手工记录使用
+`reference: null`、`digest: []`，不虚构词典或导入来源。现有协议单行及操作构造输入上限为
+1 MiB，超限内容失败并保留草稿；记录数量不占用排程入口的 16 KiB 输入预算。
+评分与评分前状态、完整请求／结果、原始时间／时区／学习日、额度类型及 outbox 原子持久化。
+最新有效评分的一级撤销跨刷新和强制浏览器进程关闭恢复；删除、外部进度修订或冲突锁定使撤销失效。
+删除保留已消耗额度。五项全局调度偏好与字段级 HLC、`settings.set_scheduling` 在同一 strict 事务提交。
+历史与候选按有界请求传给 Rust，超额历史保持，宿主不实现另一份排程规则。
+浏览器听力默认暂缓，可在设置中启用浏览器系统法语语音并选择声音；开关与声音仅保存在本机
+IndexedDB 元数据，不写同步操作或用户暂停。规范化语言标签后匹配 `fr`／`fr-*`，优先
+`fr-FR`／`fr_FR`。无声音、权限拒绝及播放错误如实显示；声音可能由浏览器调用系统或远程服务，
+不保证断网可用。点击重播后，仅当前卡片、当前播放会话的 `onstart` 开放评分；排队不解锁，
+取消、失败、切卡及新会话清除资格。评分、撤销仍使用同一 WASM 和 strict 事务。
+设置中的备份入口完全在前端下载 LearningSnapshot v6 JSON。可导入裸 JSON v1–v6 和桌面
+Stored `.lexique-backup`；音频字节不进入浏览器，Included 引用转为缺失状态。非空库先显示
+记录及待同步操作数，提供下载备份后确认继续；直接覆盖须明确勾选，取消及事务失败保留原库和 outbox。
+恢复保留稳定记录／卡片、历史、删除屏障和水位，生成新的同步副本及序号；本机界面和浏览器声音设置保持。
+桌面备份预览的选择器也支持无 Included 音频载荷的裸 `.json`，沿用隔离暂存、回读和可恢复切换。
+设置中的 Google Drive 支持合并、下载备份后使用云库、新建数据集与手动同步。使用与桌面
+相同的 Google 项目，在同源部署 [BFF](../apps/bff/README.md) 并配置登录回调；短期 token 只留
+模块内存，学习文件由浏览器 CORS 直连 Drive。绑定账号变化、撤销及续期失败须重新登录。
+实际同步状态和四类冲突复用共享界面；坏对象保留本机内容与待发操作。冻结批次和检查点可
+跨重开重试，自动调度／PWA／账号清理在 #286，真实账号和移动互通在 #287／#294。
+桌面词典、OCR、原生权限与适配器不进入此产物。
+
+`pnpm learning:build` 后运行 `pnpm test:learning:backups`，执行真实原生／WASM 的完整结果对照。
+真实浏览器／原生交换检查需先单独预编译 release 桌面 lib 测试程序，再以
+`LEXIQUE_SNAPSHOT_NATIVE_EXECUTABLE` 指定该程序并运行 `pnpm test:web snapshot.spec.ts`。
+`WEB_PORT` 可指定本次测试独占端口（默认 1430）；Playwright 启动并关闭自己的服务。
+此原生 fixture 使用隔离临时学习目录，不代表物理桌面文件选择器或 GUI 验收。
+
 ## 仓库结构
 
 ```text
@@ -33,6 +95,7 @@ scripts/                  60 秒后端测试限制、WASM 实际执行检查
 pnpm lint
 pnpm typecheck
 pnpm build
+pnpm bff:lint && pnpm bff:typecheck && pnpm bff:build && pnpm bff:test
 pnpm test:docs           # 跟踪文档的格式与仓库链接；本机证据链接单独计数
 pnpm test:docs:validator # 隔离 Git fixture 验证文档检查的成功及失败路径
 pnpm --filter @lexique/desktop exec playwright install chromium
@@ -50,6 +113,8 @@ pnpm wasm:build
 node scripts/check-wasm.mjs
 pnpm scheduling:build     # 编译同一调度入口的原生 CLI 与 WASM，编译不计入执行预算
 pnpm test:scheduling      # 固定向量 + 4,096 个校准向量，实际执行并严格比较日期 / 阶段
+pnpm learning:build       # 单一共享学习／同步／快照 WASM 与原生 JSON CLI
+pnpm test:learning        # 独立预期夹具、逐字段原生／WASM 对照及临时缓冲释放
 pnpm desktop:build       # 默认 Cargo --locked；仅构建原生可执行文件，暂未开启安装包与签名
 pnpm desktop:portable    # Windows x64 release ZIP，免安装，解压后运行 Lexique.exe
 pnpm test:native:fixtures # Windows 原生批次目录准入；检查后不启动应用
@@ -59,6 +124,14 @@ cargo test --locked --release -p lexique-desktop --test speech_cache --lib --no-
 pnpm test:speech:cache   # Windows 缓存发布 / 并发 / 重解析点；执行硬限 60 秒
 pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序九次执行测试，每次硬限 60 秒
 ```
+
+`pnpm wasm:build` 使用独立的 `wasm` Cargo profile，以体积优化、跨 crate LTO 和符号裁剪
+构建共享核心；产物位于 `target/wasm32-unknown-unknown/wasm/lexique_core.wasm`。
+Web、CI、Docker 和原生／WASM 对照检查读取同一产物，桌面原生 release 配置保持独立。
+
+私有在线端控制面支持 Workers 与 Node 24 Docker，配置和定向验证见 [BFF 说明](../apps/bff/README.md)。
+同项目 Google 双客户端、HTTPS 自部署、密钥轮换及学习备份恢复见
+[操作指南](google-web-self-deployment.md)，实际服务／平台门槛见[#287 验收记录](evidence/issue-287/README.md)。
 
 GitHub Actions 的 `scaffold checks` 在 PR（含草稿）创建、重新打开或收到新提交时自动运行。合并或直接推送到 `main` 后，CI 检查 `main` 上的新提交。尚未开 PR 的分支可手动运行 `scaffold checks`。详见 [CI 工作流](../.github/workflows/ci.yml)。
 

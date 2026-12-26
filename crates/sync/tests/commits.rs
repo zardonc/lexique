@@ -48,6 +48,35 @@ fn checkpoint_selection_uses_epoch_then_dominance_then_largest_id() {
     assert!(select_checkpoint(&[]).unwrap().is_none());
 }
 
+#[test]
+fn a_rejoin_checkpoint_supersedes_its_parent_even_without_new_rating_operations() {
+    let parent = checkpoint('f', 2, &[(OTHER.into(), Counter(0))]);
+    let mut records = parent.records().to_vec();
+    let mut manifest = parent.manifest().clone();
+    manifest.commit_id = "a".repeat(32);
+    manifest.parent_commit_ids = vec![parent.manifest().commit_id.clone()];
+    manifest.covered_frontier = [(REPLICA.into(), Counter(0))].into();
+    let SnapshotRecord::Header(header) = &mut records[0] else {
+        panic!("header");
+    };
+    header.checkpoint_id = manifest.commit_id.clone();
+    header.covered_frontier = manifest.covered_frontier.clone();
+    let bytes = encode_jsonl(&records, ObjectRole::Snapshot).unwrap();
+    manifest.objects[0].sha256 = sha256(&bytes);
+    manifest.objects[0].bytes = bytes.len() as u32;
+    let rejoin = verify_checkpoint(&manifest, &[&bytes]).unwrap();
+    for ordered in [[&parent, &rejoin], [&rejoin, &parent]] {
+        assert_eq!(
+            select_checkpoint(&ordered)
+                .unwrap()
+                .unwrap()
+                .manifest()
+                .commit_id,
+            "a".repeat(32)
+        );
+    }
+}
+
 fn records(start: u64, end: u64, group: &str) -> Vec<OplogRecord> {
     (start..=end)
         .map(|seq| OplogRecord {

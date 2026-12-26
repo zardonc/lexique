@@ -1,6 +1,37 @@
 # 开发链路与外部资源准入清单
 
-更新：2026-11-11。依据：`Requirements-Consolidated.md` v1.0、当前仓库及用户确认。需求材料中的建议与网页示例不自动成为已确认选型；外部资料不能代替本项目运行验收。
+## Google 自部署与实际资源门槛（#287，2026-12-20）
+
+[部署恢复指南](google-web-self-deployment.md)与[逐项预期／实际矩阵](evidence/issue-287/README.md)
+已补齐。当前源码的正式 WASM/Web/BFF 构建、Node 已编译包 loopback、12 项部署包装器、
+生产 PWA 离线重开／评分续传及 Workers dry-run 通过；Google/OIDC 与 Worker 绑定仍为
+本机合成边界。Docker CLI 不可用，托管 origin／授权账号／物理移动资源未提供，本次原生
+GUI 与实际可听语音未观察，#287 继续开放。真实服务、物理桌面↔移动会合和 M6 整体准入
+不能由这些本机构建／自动化替代；完整集成与原生 SQLite exchange 另行验收。
+
+## Web 自动同步与 PWA 开发切片（#286，2026-12-20）
+
+自动调度、账号挂载前隔离、临时会话清理、可控 SW 更新及正式 Web／BFF 静态装配已接入。
+开发检查使用实际 Edge、IndexedDB、共享 WASM 和生产 SW；Google/BFF 身份响应为边界模拟，
+Node 与 Worker 包装器另用实际 loopback HTTP 验证正式静态产物和身份接口。Workers dry-run
+仅证明构建装配；Docker 执行、托管 HTTPS、真实云账号、移动 Safari 主屏幕及物理桌面互通
+继续属于 #287／#294 的独立门槛，不能由本机浏览器或编译通过替代。
+
+更新：2026-12-19。依据：`Requirements-Consolidated.md` v1.0、当前仓库及用户确认。需求材料中的建议与网页示例不自动成为已确认选型；外部资料不能代替本项目运行验收。
+
+## Web 手动同步开发切片（#285，2026-12-20）
+
+独立 Web 已接入同源 BFF 短期凭据与浏览器 CORS 直连 Google Drive、首次三种连接、
+安全备份替换、共享 WASM 冲突裁决和检查点恢复。开发验证使用模拟 Google HTTP 与实际
+IndexedDB／WASM，原生共享 importer 验证桌面格式交换；具体命令和结果见
+[验证记录](verification.md)。这不代表真实 Google 账号、物理桌面或移动设备互通通过。
+M6 的浏览器持久性／部署 origin、真实服务、移动强关恢复及 Safari／Firefox 门槛继续保留；
+自动调度／PWA／账号清理由 #286 承担，实际互通及整体准入由 #287／#294 承担。
+WASM 使用独立的体积优化 profile，原始产物 2,784,184 字节、gzip 635,408 字节；
+仍高于 358,400 字节设计目标，不改变预算或宣称正式发行就绪。
+
+Web 已统一具名 ABI 入口与提供商无关的远端对象接口；原生两种网盘共用 HTTP、错误、
+数据集类型与回环 OAuth 校验。对应开发检查见[验证记录](verification.md)。
 
 ## 已确认的边界
 
@@ -89,10 +120,10 @@ FSRS 使用固定版本默认参数，不提供优化与额外间隔随机扰动
 | 离线 TTS | 继续使用已接入的 Supertonic 3，不再测试替代模型；范围及上游证据缺口见[准入决定](evidence/issue-14/README.md) | 现有单词／变位证据保留；例句接入、正式发行许可、四架构实机、干净机器、体积和启动成本 | Windows M2 单词与 M3 变位已验收；例句按剩余 M3 范围、成品按 M5 验收 |
 | FSRS | 官方 `fsrs-rs v6.6.2` 已选为首选验证候选，BSD-3-Clause；有同一 Rust 核心的浏览器 WASM 方案 | 固定核心版本、模式、参数、时间规则与固定向量；算法升级边界；优化器依赖的实际体积 | M2 开发前完成候选验证并锁定调度规则；现有版本 ABI 不代表学习逻辑验收 |
 | Google OAuth / Drive 文件同步 | 官方桌面 OAuth + PKCE；优先验证 `drive.file` 是否足够 | 项目归属、测试 / 生产配置、Desktop 客户端、测试账户 / 文件目录、API、回调与刷新；发行品牌 / 域名 / 隐私页；对象 ID / 重试 / changes 及恢复 | M4 对应适配器接入前；不阻塞 M1–M3 |
-| OneDrive / Microsoft Graph 文件同步 | 同一 JSON / JSONL 协议，供应商适配独立 | 应用注册、账户 / 租户与实际权限、回调 / 凭据、item ID / ETag / delta、上传会话、冲突策略与恢复 | M4 第二适配器接入前；桌面镜像目录模式须另验，不能代替 API 证据 |
-| 普通翻译 / AI | 普通翻译独立适配；AI 使用用户的 OpenAI 兼容服务 | 服务条件、网络、三语方向、长度 / 配额 / 成本、错误、数据去向及凭据注入 | M4 对应适配器开发前；无需提前取得全部服务密钥 |
+| OneDrive / Microsoft Graph 文件同步 | 同一 JSON / JSONL v1 协议，采用 Entra `/common` 与最小权限 `Files.ReadWrite.AppFolder`（`/me/drive/special/approot`） | 同一 Entra `Application (client) ID` 跨桌面公开流（`http://localhost` + PKCE，无密钥）与 Web BFF 机密流共享 `approot`；一级子目录发现、4 MiB 分流 `uploadSession`（`conflictBehavior=fail`）、回读字节 SHA-256 与 `/delta` 恢复（[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)） | M4-S4（阶段 3）接入前；桌面镜像目录模式不在本规划范围 |
+| 普通翻译 / AI | 免凭据微软／Google + DeepL + 共享多 Profile `LlmProvider` 已接入桌面端 | 服务条件、网络、三语方向、长度 / 配额 / 成本、错误、数据去向及凭据注入（[#259](evidence/issue-259/README.md)、[#271](evidence/issue-271/README.md)） | 桌面端已合入 `main`；云端／AI 实网烟测与跨平台实机按各自门槛 |
 | 工具链与验证平台 | 仓库有四目标编译 CI 配置，本轮未验证远端运行 | pnpm、Rust、MSVC / Windows SDK、WebView2；macOS 构建与四架构真实运行 / 安装渠道 | M1 前先有一个可运行原生环境；M5 前完成全部目标 |
-| 发行与自部署设施 | Windows 官方 WebView2 离线依赖包；后续签名 / 公证身份、Web 域名与 BFF | 依赖版本与分发条款、最低 OS、离线安装说明、更新策略；Web HTTPS、回调与访问控制 | 对应安装器 / Web 实现前；不阻塞最早本地业务链路 |
+| 发行与自部署设施 | Windows 官方 WebView2 离线依赖包；后续签名 / 公证身份；M6 同源零数据库控制面 BFF（Cloudflare Workers Static Assets / 单容器 Docker） | 依赖版本与分发条款、最低 OS、离线安装说明、更新策略；Web 同源 HTTPS、`/api/auth/:provider/*` Fail-Closed OIDC 白名单、AEAD `__Host-` Cookie、限流与四层 CSRF（[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)） | 对应安装器 / M6 Web 实现前；不阻塞本地离线链路 |
 
 ### 词典、变位与分级数据
 
@@ -180,7 +211,7 @@ Google Drive 多设备测试通过，见[验收记录](evidence/issue-238/multid
 该测试包的多设备门槛已完成；完整音频、macOS、OneDrive、浏览器持久化、干净机器、
 生产 OAuth 和正式发行仍分别验收。
 
-应用作为学习数据入口、跨云兼容、后台批量与确认后本地恢复是本次明确要求。较早 Sheets 项目 / 删行门槛改为文件协议门槛；[格式评估](sync-format-evaluation.md)与[同步设计](sync-design.md)是候选方案，正式跟踪在 [#1](https://github.com/zardonc/lexique/issues/1)。当前浏览器仍是预览，现有 M2 实际 WASM 算法证据不能替代 IndexedDB / 浏览器同步验收。
+应用作为学习数据入口、跨云兼容、后台批量与确认后本地恢复是明确要求。桌面端 Google Drive v1（`schema 22–24`）已基于 `crates/sync` 不可变 JSON/JSONL 协议落地并合入 `main`；后续多网盘单活动目标抽象（`Schema 25` + OneDrive `Files.ReadWrite.AppFolder`）、WASM 在线学习端（IndexedDB 严格事务 + 纯 Rust WASM 合并核心 + 同源零数据库控制面 BFF）以及滚动 GC／副本退役方案已于 2026-12-19 锁定，详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[四阶段分片实施计划](multi-cloud-and-wasm-web-plan.md)。当前浏览器分支仍报告只读预览，现有 M2 实际 WASM 算法证据不能替代 IndexedDB / 浏览器同步运行验收。
 
 接入前必须冻结同步共享范围、稳定操作与同词身份、因果分支 / 撤销 / 删除、不同设备额度、未知高版本、来源认证及密钥恢复、设备成员 / epoch、快照一致 frontier 和 GC 依赖。验证本地业务与 outbox 原子提交；云端结果不明重试、缺口、外部文件修改与删除不得清空本地。清理须有相关设备持久 ack / rebase、上一检查点及增量恢复链，并区分业务历史与可丢弃传输日志。
 
@@ -206,6 +237,6 @@ FreeDict French-English 0.4.1 的官方源归档、发布 SHA-512、完整 AUTHO
 
 2026-12-01：因 Pico（含 FP32 原始输出）孤立词发音未通过，且 Mini 女声存在孤立词语调上扬、暂不与 Supertonic 3 混用，用户决定暂时不替换语音模型，仅保留本轮评估结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 
-## v0.1.0-beta.1 当前准备状态
+## 预发行准备状态（v0.1.0-beta.1 至 v0.1.0-beta.4）
 
-Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。
+Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立 `speech-assets-v1` 语音包已推进至 `v0.1.0-beta.4` 公开预发行（含 Google Drive 自定义凭据同步、近似查词与最近记录、免凭据微软／Google 翻译）；多引擎 OCR 与共享 LLM 提供商改造（PR #272、#273）、隐藏待开发侧栏入口（PR #274）与 `ocr-onnx-v1` 资源打包工作流（PR #275）已合入 `main`。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖。主题词汇、练习、OneDrive 与在线学习端尚未发布。第三方资源许可、干净机器、签名与公证门槛继续保留。早期发布基线见[发布计划](release-prep-v0.1.0-beta.1.md)，验证汇总见[验证记录](verification.md)。

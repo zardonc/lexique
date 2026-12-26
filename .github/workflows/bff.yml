@@ -1,0 +1,28 @@
+name: BFF checks
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/bff/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.dockerignore', '.github/workflows/bff.yml']
+  pull_request:
+    paths: ['apps/bff/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.dockerignore', '.github/workflows/bff.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm bff:lint && pnpm bff:typecheck && pnpm bff:build && pnpm bff:test
+      - run: pnpm --filter @lexique/bff exec wrangler deploy --dry-run --outdir dist/worker-deploy
+      - run: docker build --tag lexique-bff-ci --file apps/bff/Dockerfile .
+      - run: pnpm --filter @lexique/bff test:docker

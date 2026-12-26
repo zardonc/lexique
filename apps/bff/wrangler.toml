@@ -1,0 +1,31 @@
+name = "lexique-bff"
+main = "src/worker.ts"
+compatibility_date = "2026-12-19"
+
+[build]
+command = "pnpm --dir ../.. web:build"
+
+[assets]
+directory = "../desktop/dist-web"
+binding = "ASSETS"
+run_worker_first = true
+not_found_handling = "single-page-application"
+
+[vars]
+PUBLIC_ORIGIN = "https://lexique.example.com"
+COOKIE_SEALING_KID = "current"
+SESSION_TTL_SECONDS = "2592000"
+# Set ALLOWED_GOOGLE_SUBS or ALLOWED_GOOGLE_EMAILS using deployment secrets.
+# GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and COOKIE_SEALING_KEY are secrets.
+# OneDrive uses MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET and
+# ALLOWED_MICROSOFT_SUBS (tid:sub) or applicable ALLOWED_MICROSOFT_EMAILS bindings.
+
+[[ratelimits]]
+name = "AUTH_LIMIT"
+namespace_id = "2762841"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "TOKEN_LIMIT"
+namespace_id = "2762842"
+simple = { limit = 12, period = 60 }

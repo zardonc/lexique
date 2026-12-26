@@ -1,4 +1,5 @@
 use super::*;
+use crate::{file_database, fixture_database};
 use lexique_storage::*;
 use std::{
     path::{Path, PathBuf},
@@ -13,8 +14,7 @@ mod zip;
 
 #[test]
 fn grammar_markdown_preview_commits_and_matches_identity_after_file_and_title_rename() {
-    let mut connection = Connection::open_in_memory().unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = fixture_database::open();
     let options = NoteImportOptions {
         record_kind: crate::note_export::ExportRecordKind::Grammar,
         format: Some(NoteFormat::Markdown),
@@ -110,6 +110,7 @@ impl Fixture {
                 .as_nanos()
         ));
         std::fs::create_dir(&path).unwrap();
+        file_database::open(&path.join("lexique.sqlite3"));
         Self(path)
     }
     fn database(&self) -> PathBuf {
@@ -180,8 +181,7 @@ fn valid_saved_csv_exports_larger_than_32_mib_preview_and_reimport_exactly() {
         let path = fixture.0.join("large.csv");
         crate::note_export::write_note_csv(&expected, &path).unwrap();
         assert!(std::fs::metadata(&path).unwrap().len() > 32 * 1024 * 1024);
-        let mut destination = Connection::open(fixture.0.join("destination.sqlite3")).unwrap();
-        initialize(&destination).unwrap();
+        let mut destination = file_database::open(&fixture.0.join("destination.sqlite3"));
         let preview = match preview_file(&destination, &path, "large-reimport") {
             Ok(preview) => preview,
             Err(error) => {

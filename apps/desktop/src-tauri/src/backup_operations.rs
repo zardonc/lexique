@@ -578,7 +578,7 @@ pub fn backup_preview_start(
                 .dialog()
                 .file()
                 .set_parent(&window)
-                .add_filter("Lexique backup", &["lexique-backup"])
+                .add_filter("Lexique backup", &["lexique-backup", "json"])
                 .blocking_pick_file()
                 .ok_or("backup_cancelled")?
                 .into_path()

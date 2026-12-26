@@ -8,10 +8,14 @@ and documentation jobs remain in place.
 ## Desktop test compilation
 
 The [desktop library test command](../../package.json) compiles the release
-test binary before starting its nine timed partitions. A compilation failure
+test binary before starting its ten timed partitions. A compilation failure
 stops the command before execution. Initial compilation stays outside the
 runner's hard 60-second limit; each test partition retains that limit.
 CI keeps its explicit precompilation steps for separate build logs.
+
+Native sync tests run in their own serial partition. The general partition
+excludes `sync_runtime::`; the next partition includes all of it. Both keep the
+same hard 60-second execution limit, fixtures and assertions.
 
 ## Native crash diagnosis
 

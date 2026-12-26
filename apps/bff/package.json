@@ -1,0 +1,28 @@
+{
+  "name": "@lexique/bff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test --test-timeout=60000 test/*.test.mjs",
+    "test:docker": "node --test --test-timeout=60000 test/docker-smoke.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "build": "node build.mjs",
+    "start": "node dist/node.mjs",
+    "dev:worker": "wrangler dev",
+    "deploy:worker": "wrangler deploy"
+  },
+  "dependencies": { "oauth4webapi": "3.8.9" },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.0.0",
+    "esbuild": "0.28.2",
+    "eslint": "^9.39.0",
+    "globals": "^16.4.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.2",
+    "wrangler": "4.176.0"
+  }
+}

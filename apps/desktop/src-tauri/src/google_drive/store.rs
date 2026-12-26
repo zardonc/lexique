@@ -1,5 +1,7 @@
-use super::http;
-use super::{DriveError, OAuth};
+use super::OAuth;
+use crate::cloud_dataset::{DatasetDiscovery, DatasetRoot};
+use crate::cloud_error::CloudError;
+use crate::cloud_http as http;
 use lexique_sync::{
     Counter, MAX_CHECKPOINT_CHUNK_BYTES, PutOutcome, RemoteObject, RemotePage, RemoteSyncStore,
     sha256, validate_relative_path,
@@ -40,20 +42,6 @@ struct Files {
     incomplete_search: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub(crate) struct DatasetRoot {
-    pub folder_id: String,
-    pub name: String,
-    pub dataset_id: String,
-    pub modified_time: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum DatasetDiscovery {
-    Selected { root: DatasetRoot, created: bool },
-    Choose(Vec<DatasetRoot>),
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChangePage {
     pub objects: Vec<RemoteObject>,
@@ -88,15 +76,15 @@ impl GoogleDriveStore {
         self
     }
 
-    pub(crate) fn bind(mut self, folder_id: &str) -> Result<Self, DriveError> {
+    pub(crate) fn bind(mut self, folder_id: &str) -> Result<Self, CloudError> {
         if !valid_drive_file_id(folder_id) {
-            return Err(DriveError::InvalidInput);
+            return Err(CloudError::InvalidInput);
         }
         self.root = Some(folder_id.into());
         Ok(self)
     }
 
-    pub(crate) async fn discover_datasets(&self) -> Result<Vec<DatasetRoot>, DriveError> {
+    pub(crate) async fn discover_datasets(&self) -> Result<Vec<DatasetRoot>, CloudError> {
         let mut roots = Vec::new();
         let mut cursor = None;
         loop {
@@ -105,7 +93,7 @@ impl GoogleDriveStore {
                 let dataset_id = file
                     .app_properties
                     .get("lexique_dataset_id")
-                    .ok_or(DriveError::InvalidResponse)?;
+                    .ok_or(CloudError::InvalidResponse)?;
                 if !valid_drive_file_id(&file.id)
                     || file.mime_type != FOLDER
                     || file.trashed
@@ -113,7 +101,7 @@ impl GoogleDriveStore {
                         != Some("dataset_root")
                     || lexique_sync::validate_identity(dataset_id).is_err()
                 {
-                    return Err(DriveError::InvalidResponse);
+                    return Err(CloudError::InvalidResponse);
                 }
                 roots.push(DatasetRoot {
                     folder_id: file.id,
@@ -123,7 +111,7 @@ impl GoogleDriveStore {
                 });
             }
             if page.next_page_token == cursor && cursor.is_some() {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             cursor = page.next_page_token;
             if cursor.is_none() {
@@ -137,7 +125,7 @@ impl GoogleDriveStore {
     pub(crate) async fn discover_or_create(
         &self,
         metadata: Option<&lexique_sync::DatasetMetadata>,
-    ) -> Result<DatasetDiscovery, DriveError> {
+    ) -> Result<DatasetDiscovery, CloudError> {
         let mut roots = self.discover_datasets().await?;
         match (roots.len(), metadata) {
             (0, Some(metadata)) => Ok(DatasetDiscovery::Selected {
@@ -155,8 +143,8 @@ impl GoogleDriveStore {
     pub(crate) async fn create_dataset(
         &self,
         metadata: &lexique_sync::DatasetMetadata,
-    ) -> Result<DatasetRoot, DriveError> {
-        let bytes = lexique_sync::encode_json(metadata).map_err(|_| DriveError::InvalidInput)?;
+    ) -> Result<DatasetRoot, CloudError> {
+        let bytes = lexique_sync::encode_json(metadata).map_err(|_| CloudError::InvalidInput)?;
         let id = self.generate_id().await?;
         let file = self.create_folder(&serde_json::json!({"id": id, "name": "Lexique Sync", "mimeType": FOLDER,
             "appProperties": {"lexique_role": "dataset_root", "lexique_dataset_id": metadata.dataset_id}})).await?;
@@ -166,7 +154,7 @@ impl GoogleDriveStore {
             || file.app_properties.get("lexique_role").map(String::as_str) != Some("dataset_root")
             || file.app_properties.get("lexique_dataset_id") != Some(&metadata.dataset_id)
         {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         let bound = Self {
             oauth: self.oauth.clone(),
@@ -188,10 +176,10 @@ impl GoogleDriveStore {
         method: Method,
         suffix: &str,
         query: &[(&str, &str)],
-    ) -> Result<Response, DriveError> {
+    ) -> Result<Response, CloudError> {
         let token = self.oauth.access_token().await?;
         let mut url = reqwest::Url::parse(&format!("{}{suffix}", self.api))
-            .map_err(|_| DriveError::InvalidInput)?;
+            .map_err(|_| CloudError::InvalidInput)?;
         url.query_pairs_mut().extend_pairs(query);
         self.oauth
             .http
@@ -210,11 +198,11 @@ impl GoogleDriveStore {
         &self,
         suffix: &str,
         query: &[(&str, &str)],
-    ) -> Result<T, DriveError> {
+    ) -> Result<T, CloudError> {
         http::json(self.request(Method::GET, suffix, query).await?).await
     }
 
-    async fn files(&self, query: &str, cursor: Option<&str>) -> Result<Files, DriveError> {
+    async fn files(&self, query: &str, cursor: Option<&str>) -> Result<Files, CloudError> {
         let fields = format!("nextPageToken,incompleteSearch,files({FILE_FIELDS})");
         let mut parameters = vec![
             ("q", query),
@@ -227,12 +215,12 @@ impl GoogleDriveStore {
         }
         let page: Files = self.read_json("/files", &parameters).await?;
         if page.incomplete_search {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         Ok(page)
     }
 
-    pub(crate) async fn account_email(&self) -> Result<String, DriveError> {
+    pub(crate) async fn account_email(&self) -> Result<String, CloudError> {
         #[derive(Deserialize)]
         struct About {
             user: User,
@@ -249,12 +237,12 @@ impl GoogleDriveStore {
             || about.user.email_address.len() > 320
             || about.user.email_address.chars().any(char::is_control)
         {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         Ok(about.user.email_address)
     }
 
-    pub(crate) async fn generate_id(&self) -> Result<String, DriveError> {
+    pub(crate) async fn generate_id(&self) -> Result<String, CloudError> {
         #[derive(Deserialize)]
         struct Ids {
             ids: Vec<String>,
@@ -266,12 +254,12 @@ impl GoogleDriveStore {
             )
             .await?;
         if ids.ids.len() != 1 || !valid_drive_file_id(&ids.ids[0]) {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         Ok(ids.ids[0].clone())
     }
 
-    pub(crate) async fn changes(&self, cursor: Option<&str>) -> Result<ChangePage, DriveError> {
+    pub(crate) async fn changes(&self, cursor: Option<&str>) -> Result<ChangePage, CloudError> {
         let Some(cursor) = cursor else {
             return self.rescan().await;
         };
@@ -310,7 +298,7 @@ impl GoogleDriveStore {
                     return self.rescan().await;
                 }
             }
-            return Err(DriveError::Http(400));
+            return Err(CloudError::Http(400));
         }
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -335,21 +323,21 @@ impl GoogleDriveStore {
                 .or(page.new_start_page_token.as_ref())
                 .is_some_and(|token| token.is_empty())
         {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         let mut objects = Vec::new();
         let mut removed_ids = Vec::new();
         for change in page.changes {
             if !valid_drive_file_id(&change.file_id) {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             if change.removed {
                 removed_ids.push(change.file_id);
                 continue;
             }
-            let file = change.file.ok_or(DriveError::InvalidResponse)?;
+            let file = change.file.ok_or(CloudError::InvalidResponse)?;
             if file.id != change.file_id {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             if file.app_properties.get("lexique_root").map(String::as_str) != Some(self.root()?) {
                 removed_ids.push(file.id);
@@ -376,7 +364,7 @@ impl GoogleDriveStore {
         })
     }
 
-    pub(crate) async fn rescan(&self) -> Result<ChangePage, DriveError> {
+    pub(crate) async fn rescan(&self) -> Result<ChangePage, CloudError> {
         self.root()?;
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -388,7 +376,7 @@ impl GoogleDriveStore {
             .read_json("/changes/startPageToken", &[("fields", "startPageToken")])
             .await?;
         if start.start_page_token.is_empty() {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         let mut objects = Vec::new();
         let mut cursor = None;
@@ -396,7 +384,7 @@ impl GoogleDriveStore {
             let page = self.list("", cursor.as_deref()).await?;
             objects.extend(page.objects);
             if page.next_cursor == cursor && cursor.is_some() {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             cursor = page.next_cursor;
             if cursor.is_none() {
@@ -418,21 +406,21 @@ impl GoogleDriveStore {
         path: &str,
         bytes: &[u8],
         file_id: &str,
-    ) -> Result<PutOutcome, DriveError> {
+    ) -> Result<PutOutcome, CloudError> {
         check_path(path)?;
         self.root()?;
         if !valid_drive_file_id(file_id) {
-            return Err(DriveError::InvalidInput);
+            return Err(CloudError::InvalidInput);
         }
         if bytes.len() > MAX_CHECKPOINT_CHUNK_BYTES {
-            return Err(DriveError::LimitExceeded);
+            return Err(CloudError::LimitExceeded);
         }
         match self.metadata(file_id).await {
             Ok(file) => {
                 self.verify_file(file, path, bytes).await?;
                 return Ok(PutOutcome::AlreadyPresent);
             }
-            Err(DriveError::NotFound) => (),
+            Err(CloudError::NotFound) => (),
             Err(error) => return Err(error),
         }
         if self.existing(path, bytes).await? {
@@ -441,7 +429,7 @@ impl GoogleDriveStore {
         let parent = self.ensure_parent(path).await?;
         let metadata = self.object_metadata(file_id, path, &parent, "application/octet-stream")?;
         let mut random = [0; 16];
-        getrandom::fill(&mut random).map_err(|_| DriveError::Transport)?;
+        getrandom::fill(&mut random).map_err(|_| CloudError::Transport)?;
         let boundary = format!(
             "lexique-{}",
             random
@@ -487,10 +475,10 @@ impl GoogleDriveStore {
                         .get("retry-after")
                         .and_then(|value| value.to_str().ok())
                         .map(str::to_owned);
-                    (DriveError::Http(response.status().as_u16()), retry_after)
+                    (CloudError::Http(response.status().as_u16()), retry_after)
                 }
-                Ok(response) => return Err(DriveError::Http(response.status().as_u16())),
-                Err(error @ (DriveError::Transport | DriveError::Timeout)) => (error, None),
+                Ok(response) => return Err(CloudError::Http(response.status().as_u16())),
+                Err(error @ (CloudError::Transport | CloudError::Timeout)) => (error, None),
                 Err(error) => return Err(error),
             };
             match self.metadata(file_id).await {
@@ -498,21 +486,21 @@ impl GoogleDriveStore {
                     self.verify_file(file, path, bytes).await?;
                     return Ok(PutOutcome::AlreadyPresent);
                 }
-                Err(DriveError::NotFound) if attempt < 3 => {
+                Err(CloudError::NotFound) if attempt < 3 => {
                     tokio::time::sleep(http::backoff(attempt, retry_after.as_deref())?).await
                 }
-                Err(DriveError::NotFound) => return Err(error),
+                Err(CloudError::NotFound) => return Err(error),
                 Err(error) => return Err(error),
             }
         }
-        Err(DriveError::Transport)
+        Err(CloudError::Transport)
     }
 
-    fn root(&self) -> Result<&str, DriveError> {
-        self.root.as_deref().ok_or(DriveError::InvalidInput)
+    fn root(&self) -> Result<&str, CloudError> {
+        self.root.as_deref().ok_or(CloudError::InvalidInput)
     }
 
-    async fn existing(&self, path: &str, bytes: &[u8]) -> Result<bool, DriveError> {
+    async fn existing(&self, path: &str, bytes: &[u8]) -> Result<bool, CloudError> {
         let files = self.find_path(path).await?;
         let found = !files.is_empty();
         for file in files {
@@ -521,19 +509,19 @@ impl GoogleDriveStore {
         Ok(found)
     }
 
-    fn object_query(&self) -> Result<String, DriveError> {
+    fn object_query(&self) -> Result<String, CloudError> {
         Ok(format!(
             "trashed = false and appProperties has {{ key='lexique_root' and value='{}' }}",
             self.root()?
         ))
     }
 
-    async fn find_path(&self, path: &str) -> Result<Vec<File>, DriveError> {
+    async fn find_path(&self, path: &str) -> Result<Vec<File>, CloudError> {
         check_path(path)?;
         let query = format!(
             "{} and name='{}'",
             self.object_query()?,
-            quote(path.rsplit('/').next().ok_or(DriveError::InvalidInput)?)
+            quote(path.rsplit('/').next().ok_or(CloudError::InvalidInput)?)
         );
         let mut files = Vec::new();
         let mut cursor = None;
@@ -545,7 +533,7 @@ impl GoogleDriveStore {
                 }
             }
             if page.next_page_token == cursor && cursor.is_some() {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             cursor = page.next_page_token;
             if cursor.is_none() {
@@ -556,27 +544,47 @@ impl GoogleDriveStore {
         Ok(files)
     }
 
-    fn file_path<'a>(&self, file: &'a File) -> Result<&'a str, DriveError> {
+    fn file_path<'a>(&self, file: &'a File) -> Result<&'a str, CloudError> {
         if !valid_drive_file_id(&file.id)
             || file.trashed
             || file.app_properties.get("lexique_root").map(String::as_str) != Some(self.root()?)
         {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         let path = file
             .description
             .as_ref()
-            .ok_or(DriveError::InvalidResponse)?;
-        validate_relative_path(path).map_err(|_| DriveError::InvalidResponse)?;
+            .ok_or(CloudError::InvalidResponse)?;
+        validate_relative_path(path).map_err(|_| CloudError::InvalidResponse)?;
         if path.rsplit('/').next() != Some(file.name.as_str()) {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         Ok(path)
     }
 
-    async fn metadata(&self, id: &str) -> Result<File, DriveError> {
+    async fn prove_parent(&self, file: &File, path: &str) -> Result<(), CloudError> {
+        let mut parents = file.parents.clone();
+        let mut parent_path = path.rsplit_once('/').map(|(p, _)| p);
+        while let Some(path) = parent_path {
+            if parents.len() != 1 {
+                return Err(CloudError::Conflict);
+            }
+            let folder = self.metadata(&parents[0]).await?;
+            if folder.mime_type != FOLDER || self.file_path(&folder)? != path {
+                return Err(CloudError::Conflict);
+            }
+            parents = folder.parents;
+            parent_path = path.rsplit_once('/').map(|(p, _)| p);
+        }
+        if parents != [self.root()?.to_owned()] {
+            return Err(CloudError::Conflict);
+        }
+        Ok(())
+    }
+
+    async fn metadata(&self, id: &str) -> Result<File, CloudError> {
         if !valid_drive_file_id(id) {
-            return Err(DriveError::InvalidInput);
+            return Err(CloudError::InvalidInput);
         }
         let response = self
             .request(
@@ -586,37 +594,37 @@ impl GoogleDriveStore {
             )
             .await?;
         if response.status().as_u16() == 404 {
-            return Err(DriveError::NotFound);
+            return Err(CloudError::NotFound);
         }
         let file: File = http::json(response).await?;
         if file.id != id {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         if file.trashed {
-            return Err(DriveError::NotFound);
+            return Err(CloudError::NotFound);
         }
         Ok(file)
     }
 
-    async fn get_id(&self, id: &str, max_bytes: usize) -> Result<Vec<u8>, DriveError> {
+    async fn get_id(&self, id: &str, max_bytes: usize) -> Result<Vec<u8>, CloudError> {
         let response = self
             .request(Method::GET, &format!("/files/{id}"), &[("alt", "media")])
             .await?;
         if response.status().as_u16() == 404 {
-            return Err(DriveError::NotFound);
+            return Err(CloudError::NotFound);
         }
         if !response.status().is_success() {
-            return Err(DriveError::Http(response.status().as_u16()));
+            return Err(CloudError::Http(response.status().as_u16()));
         }
         http::bytes(response, max_bytes).await
     }
 
-    async fn verify_file(&self, file: File, path: &str, bytes: &[u8]) -> Result<(), DriveError> {
+    async fn verify_file(&self, file: File, path: &str, bytes: &[u8]) -> Result<(), CloudError> {
         if self.file_path(&file)? != path
             || file.mime_type == FOLDER
             || file_size(&file)? != bytes.len() as u64
         {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         let hash = sha256(bytes);
         if file
@@ -624,11 +632,11 @@ impl GoogleDriveStore {
             .as_ref()
             .is_some_and(|remote| remote != &hash)
         {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         let remote = self.get_id(&file.id, bytes.len()).await?;
         if remote.len() != bytes.len() || sha256(&remote) != hash {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         Ok(())
     }
@@ -639,15 +647,15 @@ impl GoogleDriveStore {
         path: &str,
         parent: &str,
         mime_type: &str,
-    ) -> Result<serde_json::Value, DriveError> {
+    ) -> Result<serde_json::Value, CloudError> {
         Ok(
-            serde_json::json!({"id": id, "name": path.rsplit('/').next().ok_or(DriveError::InvalidInput)?,
+            serde_json::json!({"id": id, "name": path.rsplit('/').next().ok_or(CloudError::InvalidInput)?,
             "description": path, "mimeType": mime_type, "parents": [parent],
             "appProperties": {"lexique_root": self.root()?}}),
         )
     }
 
-    async fn create_folder(&self, metadata: &serde_json::Value) -> Result<File, DriveError> {
+    async fn create_folder(&self, metadata: &serde_json::Value) -> Result<File, CloudError> {
         let token = self.oauth.access_token().await?;
         let response = self
             .oauth
@@ -664,13 +672,13 @@ impl GoogleDriveStore {
             .await?;
         if response.status().as_u16() == 409 {
             return self
-                .metadata(metadata["id"].as_str().ok_or(DriveError::InvalidInput)?)
+                .metadata(metadata["id"].as_str().ok_or(CloudError::InvalidInput)?)
                 .await;
         }
         http::json(response).await
     }
 
-    async fn ensure_parent(&self, path: &str) -> Result<String, DriveError> {
+    async fn ensure_parent(&self, path: &str) -> Result<String, CloudError> {
         let mut parent = self.root()?.to_owned();
         let mut folder_path = String::new();
         let components: Vec<_> = path.split('/').collect();
@@ -681,7 +689,7 @@ impl GoogleDriveStore {
             folder_path.push_str(component);
             let files = self.find_path(&folder_path).await?;
             if files.iter().any(|file| file.mime_type != FOLDER) {
-                return Err(DriveError::Conflict);
+                return Err(CloudError::Conflict);
             }
             let file = if let Some(file) = files.into_iter().next() {
                 file
@@ -690,7 +698,7 @@ impl GoogleDriveStore {
                 let metadata = self.object_metadata(&id, &folder_path, &parent, FOLDER)?;
                 let file = self.create_folder(&metadata).await?;
                 if file.id != id {
-                    return Err(DriveError::InvalidResponse);
+                    return Err(CloudError::InvalidResponse);
                 }
                 file
             };
@@ -698,7 +706,7 @@ impl GoogleDriveStore {
                 || self.file_path(&file)? != folder_path
                 || !file.parents.contains(&parent)
             {
-                return Err(DriveError::Conflict);
+                return Err(CloudError::Conflict);
             }
             parent = file.id;
         }
@@ -707,8 +715,8 @@ impl GoogleDriveStore {
 }
 
 impl RemoteSyncStore for GoogleDriveStore {
-    type Error = DriveError;
-    async fn list(&self, prefix: &str, cursor: Option<&str>) -> Result<RemotePage, DriveError> {
+    type Error = CloudError;
+    async fn list(&self, prefix: &str, cursor: Option<&str>) -> Result<RemotePage, CloudError> {
         if !prefix.is_empty() {
             check_path(prefix.trim_end_matches('/'))?;
         }
@@ -729,15 +737,15 @@ impl RemoteSyncStore for GoogleDriveStore {
             next_cursor: page.next_page_token,
         })
     }
-    async fn get(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, DriveError> {
+    async fn get(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, CloudError> {
         let mut result = None;
         for file in self.find_path(path).await? {
             if file.mime_type == FOLDER {
-                return Err(DriveError::Conflict);
+                return Err(CloudError::Conflict);
             }
             let size = file_size(&file)?;
             if size > max_bytes as u64 {
-                return Err(DriveError::LimitExceeded);
+                return Err(CloudError::LimitExceeded);
             }
             let bytes = self.get_id(&file.id, max_bytes).await?;
             if bytes.len() as u64 != size
@@ -747,16 +755,16 @@ impl RemoteSyncStore for GoogleDriveStore {
                     .is_some_and(|hash| hash != &sha256(&bytes))
                 || result.as_ref().is_some_and(|previous| previous != &bytes)
             {
-                return Err(DriveError::Conflict);
+                return Err(CloudError::Conflict);
             }
             result = Some(bytes);
         }
-        result.ok_or(DriveError::NotFound)
+        result.ok_or(CloudError::NotFound)
     }
-    async fn put_immutable(&self, path: &str, bytes: &[u8]) -> Result<PutOutcome, DriveError> {
+    async fn put_immutable(&self, path: &str, bytes: &[u8]) -> Result<PutOutcome, CloudError> {
         check_path(path)?;
         if bytes.len() > MAX_CHECKPOINT_CHUNK_BYTES {
-            return Err(DriveError::LimitExceeded);
+            return Err(CloudError::LimitExceeded);
         }
         if self.existing(path, bytes).await? {
             return Ok(PutOutcome::AlreadyPresent);
@@ -764,21 +772,62 @@ impl RemoteSyncStore for GoogleDriveStore {
         self.put_reserved(path, bytes, &self.generate_id().await?)
             .await
     }
+    fn supports_delete(&self) -> bool {
+        true
+    }
+    async fn delete(
+        &self,
+        object: &lexique_sync::ManagedDelete,
+    ) -> Result<lexique_sync::DeleteOutcome, CloudError> {
+        let metadata: lexique_sync::DatasetMetadata = lexique_sync::decode_json(
+            self.get("dataset.json", lexique_sync::MAX_LINE_BYTES + 1)
+                .await?
+                .as_slice(),
+        )
+        .map_err(|_| CloudError::Conflict)?;
+        if metadata.dataset_id != object.dataset_id() {
+            return Err(CloudError::Conflict);
+        }
+        for file in self.find_path("dataset.json").await? {
+            self.prove_parent(&file, "dataset.json").await?;
+        }
+        let files = self.find_path(object.path()).await?;
+        if files.is_empty() {
+            return Ok(lexique_sync::DeleteOutcome::AlreadyAbsent);
+        }
+        object
+            .verify(&self.get(object.path(), object.bytes()).await?)
+            .map_err(|_| CloudError::Conflict)?;
+        for file in files {
+            if file.mime_type == FOLDER {
+                return Err(CloudError::Conflict);
+            }
+            self.prove_parent(&file, object.path()).await?;
+            let response = self
+                .request(Method::DELETE, &format!("/files/{}", file.id), &[])
+                .await?;
+            match response.status().as_u16() {
+                200..=299 | 404 => {}
+                status => return Err(CloudError::Http(status)),
+            }
+        }
+        Ok(lexique_sync::DeleteOutcome::Deleted)
+    }
 }
 
-fn check_path(path: &str) -> Result<(), DriveError> {
-    validate_relative_path(path).map_err(|_| DriveError::InvalidInput)
+fn check_path(path: &str) -> Result<(), CloudError> {
+    validate_relative_path(path).map_err(|_| CloudError::InvalidInput)
 }
 
 fn quote(value: &str) -> String {
     value.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
-fn file_size(file: &File) -> Result<u64, DriveError> {
-    let text = file.size.as_ref().ok_or(DriveError::InvalidResponse)?;
-    let size: u64 = text.parse().map_err(|_| DriveError::InvalidResponse)?;
+fn file_size(file: &File) -> Result<u64, CloudError> {
+    let text = file.size.as_ref().ok_or(CloudError::InvalidResponse)?;
+    let size: u64 = text.parse().map_err(|_| CloudError::InvalidResponse)?;
     if size.to_string() != *text {
-        return Err(DriveError::InvalidResponse);
+        return Err(CloudError::InvalidResponse);
     }
     Ok(size)
 }

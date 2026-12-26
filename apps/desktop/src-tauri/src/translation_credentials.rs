@@ -42,7 +42,8 @@ mod tests {
 
     #[tokio::test]
     async fn unreadable_drive_dpapi_tokens_preserve_read_error_and_local_data() {
-        use crate::google_drive::{DriveError, OAuth, OAuthConfig};
+        use crate::cloud_error::CloudError;
+        use crate::google_drive::{OAuth, OAuthConfig};
         let root = std::env::temp_dir().join(format!("lexique-drive-dpapi-{}", std::process::id()));
         assert!(!root.exists());
         std::fs::create_dir_all(root.join("Lexique-data/db")).unwrap();
@@ -71,7 +72,7 @@ mod tests {
         let read_error = store.read("google_drive_oauth").unwrap_err();
         assert_eq!(
             oauth.access_token().await.unwrap_err(),
-            DriveError::CredentialReadFailed(read_error.into())
+            CloudError::CredentialReadFailed(read_error.into())
         );
         assert_eq!(std::fs::read(&path).unwrap(), original);
         assert_eq!(std::fs::read(&database).unwrap(), b"local-learning-fixture");

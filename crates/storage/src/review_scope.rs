@@ -1,41 +1,7 @@
-use crate::{StorageError, categories::validate_category_ids};
+use crate::StorageError;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ReviewScope {
-    All {},
-    Vocabulary {
-        category_ids: Vec<i64>,
-        include_uncategorized: bool,
-    },
-    NeedsSelection {},
-}
-
-impl Default for ReviewScope {
-    fn default() -> Self {
-        Self::All {}
-    }
-}
-
-impl ReviewScope {
-    pub fn validate(&self) -> Result<(), StorageError> {
-        if let Self::Vocabulary {
-            category_ids,
-            include_uncategorized,
-        } = self
-        {
-            validate_category_ids(category_ids)?;
-            if category_ids.is_empty() && !include_uncategorized {
-                return Err(StorageError::Invalid(
-                    "Review scope has no selected condition".into(),
-                ));
-            }
-        }
-        Ok(())
-    }
-}
+pub use lexique_core::learning::ReviewScope;
 
 pub fn review_scope(connection: &Connection) -> Result<ReviewScope, StorageError> {
     let tx = connection
@@ -54,7 +20,7 @@ pub fn review_scope(connection: &Connection) -> Result<ReviewScope, StorageError
         .map(|value| serde_json::from_str(&value))
         .transpose()?
         .unwrap_or_default();
-    scope.validate()?;
+    scope.validate().map_err(StorageError::Invalid)?;
     let saved = scope.clone();
     if let ReviewScope::Vocabulary {
         category_ids,
@@ -86,7 +52,7 @@ pub fn review_scope(connection: &Connection) -> Result<ReviewScope, StorageError
 }
 
 pub fn set_review_scope(connection: &Connection, scope: &ReviewScope) -> Result<(), StorageError> {
-    scope.validate()?;
+    scope.validate().map_err(StorageError::Invalid)?;
     let tx = rusqlite::Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
     if let ReviewScope::Vocabulary { category_ids, .. } = scope {
         for id in category_ids {

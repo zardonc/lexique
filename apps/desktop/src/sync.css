@@ -5,6 +5,16 @@
 .sync-badge { font-size: 12px; padding: 2px 6px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-pill); }
 .sync-settings { display: grid; gap: 18px; }
 .sync-settings h3 { margin: 0; }
+.sync-provider-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.sync-provider-option { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 12px 16px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-sm); background: var(--lx-surface); cursor: pointer; }
+.sync-provider-option[data-selected='true'] { border-color: var(--lx-primary); background: var(--lx-primary-container); color: var(--lx-on-primary-container); }
+.sync-provider-option[data-disabled='true'] { cursor: default; }
+.sync-provider-option:focus-within { outline: 2px solid var(--lx-primary); outline-offset: 2px; }
+.sync-provider-option span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.sync-provider-option small { display: block; color: var(--lx-muted); font-weight: 400; margin-top: 4px; }
+.sync-provider-picker > .sync-hint + .sync-hint { margin-top: 8px; }
+.sync-provider-settings { display: grid; gap: 18px; min-width: 0; }
+.settings-pane .sync-provider-settings > h4 { margin: 0; }
 .sync-card { padding: 18px 20px; border: var(--lx-border-width) solid var(--lx-border); border-radius: var(--lx-radius-md); background: var(--lx-surface); box-shadow: var(--lx-shadow); min-width: 0; }
 .sync-card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
 .sync-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }

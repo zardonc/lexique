@@ -3,7 +3,7 @@ use super::*;
 pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
     remote: &R,
 ) -> Result<Option<StagedSyncCheckpoint>, crate::SyncError<R::Error>> {
-    let metadata: wire::DatasetMetadata = wire::decode_json(
+    let mut metadata: wire::DatasetMetadata = wire::decode_json(
         remote
             .get("dataset.json", wire::MAX_LINE_BYTES + 1)
             .await
@@ -12,7 +12,15 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
     )?;
     let mut checkpoints = Vec::new();
     let discovered = crate::sync_remote::list_all(remote, "").await?;
+    let proofs = crate::sync_gc::replacements(remote, &discovered, &metadata.dataset_id).await?;
+    let transitions = crate::sync_membership::transitions(remote, &discovered).await?;
+    if let Some(member) = wire::select_membership(&metadata.dataset_id, &transitions)? {
+        metadata.epoch = member.epoch;
+    }
     for object in discovered.iter().filter(|o| o.path.starts_with("commits/")) {
+        if proofs.iter().any(|p| p.path() == object.path) {
+            continue;
+        }
         let manifest =
             match crate::sync_download::read_manifest(remote, &object.path, &metadata, false)
                 .await?
@@ -23,7 +31,8 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
                     return Err(invalid(&detail).into());
                 }
             };
-        if manifest.commit_type != wire::CommitType::Checkpoint {
+        if manifest.epoch != metadata.epoch || manifest.commit_type != wire::CommitType::Checkpoint
+        {
             continue;
         }
         let objects = match crate::sync_download::read_objects(
@@ -37,6 +46,9 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
             crate::sync_download::ReadResult::Complete(objects) => objects,
             crate::sync_download::ReadResult::Incomplete(_) => continue,
             crate::sync_download::ReadResult::Invalid(detail) => {
+                if proofs.iter().any(|p| p.latest == manifest) {
+                    continue;
+                }
                 return Err(invalid(&detail).into());
             }
         };
@@ -54,6 +66,7 @@ pub(super) async fn download_sync_checkpoint<R: wire::RemoteSyncStore>(
 pub struct PreparedSyncReplacement {
     pub checkpoint: Option<StagedSyncCheckpoint>,
     pub report: crate::SyncReport,
+    pub(crate) manifests: Vec<wire::CommitManifest>,
 }
 
 pub async fn prepare_sync_replacement<R: wire::RemoteSyncStore>(
@@ -66,6 +79,7 @@ pub async fn prepare_sync_replacement<R: wire::RemoteSyncStore>(
     crate::initialize(&cloud)?;
     Ok(PreparedSyncReplacement {
         checkpoint: None,
+        manifests: Vec::new(),
         report: crate::sync_remote::report(
             &cloud,
             crate::SyncStatus::WaitingForCompleteBatch,
@@ -96,7 +110,18 @@ pub(super) async fn prepare_replacement<R: wire::RemoteSyncStore>(
     } else {
         None
     };
-    Ok(PreparedSyncReplacement { checkpoint, report })
+    let manifests = cloud
+        .prepare("SELECT manifest_json FROM sync_verified_commits ORDER BY commit_id")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .map(|json| wire::decode_current_json(json.as_bytes()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(PreparedSyncReplacement {
+        checkpoint,
+        report,
+        manifests,
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]

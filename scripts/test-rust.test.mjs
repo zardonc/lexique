@@ -3,18 +3,31 @@ import { spawn } from 'node:child_process';
 import test from 'node:test';
 import { runRustTests } from './test-rust.mjs';
 
-test('backend execution prioritizes long review suites after exclusive V03', async () => {
+test('backend execution prioritizes long review and storage suites after exclusive V03', async () => {
   const calls = [];
-  const executables = ['first', 'second', 'third', 'preflight_24-abcd.exe', 'review_scope-abcd.exe', 'review-abcd.exe'];
+  const executables = ['first', 'second', 'third', 'preflight_24-abcd.exe', 'review_scope_undo-abcd.exe',
+    'queue_cache-abcd.exe', 'vocabulary-abcd.exe', 'review_scope-abcd.exe', 'review-abcd.exe', 'replica_membership-abcd.exe'];
   const launch = (command, args, options) => {
     calls.push(command);
     return spawn(process.execPath, ['-e', ''], options);
   };
   assert.equal(await runRustTests(executables, launch), 0);
-  assert.deepEqual(calls.slice(0, 4), ['preflight_24-abcd.exe', 'review_scope-abcd.exe', 'review-abcd.exe', 'first']);
+  assert.deepEqual(calls.slice(0, 7), ['preflight_24-abcd.exe', 'review_scope_undo-abcd.exe',
+    'queue_cache-abcd.exe', 'vocabulary-abcd.exe', 'review-abcd.exe', 'replica_membership-abcd.exe', 'review_scope-abcd.exe']);
 });
 
-test('backend execution runs V03 exclusively, each artifact once, three at a time, then doctests', async () => {
+test('backend execution starts long sync suites before shorter queued artifacts', async () => {
+  const calls = [];
+  const executables = ['first', 'second', 'sync_engine-abcd.exe', 'sync_remote-abcd.exe', 'sync_gc-abcd.exe', 'preflight_24-abcd.exe'];
+  const launch = (command, args, options) => {
+    calls.push(command);
+    return spawn(process.execPath, ['-e', ''], options);
+  };
+  assert.equal(await runRustTests(executables, launch), 0);
+  assert.deepEqual(calls.slice(0, 4), ['preflight_24-abcd.exe', 'sync_engine-abcd.exe', 'sync_remote-abcd.exe', 'sync_gc-abcd.exe']);
+});
+
+test('backend execution runs V03 exclusively, each artifact once, four at a time, then doctests', async () => {
   const events = [];
   const calls = [];
   const executables = ['first', 'preflight_24-abcd.exe', 'second', 'third', 'fourth'];
@@ -40,9 +53,9 @@ test('backend execution runs V03 exclusively, each artifact once, three at a tim
   for (const { event } of events) {
     active += event === 'start' ? 1 : -1;
     maximum = Math.max(maximum, active);
-    assert.ok(active >= 0 && active <= 3);
+    assert.ok(active >= 0 && active <= 4);
   }
-  assert.equal(maximum, 3);
+  assert.equal(maximum, 4);
   assert.deepEqual(events.slice(-2), [{ command: 'cargo', event: 'start' }, { command: 'cargo', event: 'end' }]);
   assert.deepEqual(calls.at(-1).args, [
     'test', '--locked', '-p', 'lexique-core', '-p', 'lexique-storage',
@@ -93,8 +106,8 @@ test('timeout terminates every active process tree and leaves queued work unstar
     children.push(child);
     return child;
   };
-  assert.equal(await runRustTests(['first', 'second', 'third', 'queued'], launch, 500), 1);
-  assert.deepEqual(calls, ['first', 'second', 'third']);
+  assert.equal(await runRustTests(['first', 'second', 'third', 'fourth', 'queued'], launch, 500), 1);
+  assert.deepEqual(calls, ['first', 'second', 'third', 'fourth']);
   assert.ok(children.every((child) => child.exitCode !== null || child.signalCode !== null));
 });
 

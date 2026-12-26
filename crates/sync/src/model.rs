@@ -37,12 +37,12 @@ pub struct DatasetMetadata {
 }
 
 pub(crate) fn header(version: u32, dataset: &str, epoch: u32) -> Result<(), ProtocolError> {
-    if version > 1 {
+    if version > 2 {
         return Err(ProtocolError::UnsupportedVersion(version as u64));
     }
-    if version != 1 || epoch == 0 {
+    if version == 0 || epoch == 0 {
         return Err(ProtocolError::Invalid(
-            "version and epoch must be positive v1 values".into(),
+            "version and epoch must be positive supported values".into(),
         ));
     }
     validate_identity(dataset)

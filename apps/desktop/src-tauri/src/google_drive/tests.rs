@@ -1,9 +1,31 @@
 use super::*;
+use crate::cloud_dataset::DatasetDiscovery;
+use crate::cloud_error::CloudError;
+use crate::cloud_http as http;
 use crate::translation_store::CredentialStore;
 use lexique_sync::{PutOutcome, RemoteSyncStore};
 use std::sync::{Arc, Mutex};
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
+async fn account_requests_wait_for_real_socket_acceptance_before_retrying() {
+    let service = mock_with_delays(
+        vec![(
+            200,
+            "",
+            "{\"user\":{\"emailAddress\":\"fixture@example.org\"}}".into(),
+        )],
+        std::time::Duration::from_millis(100),
+        std::time::Duration::ZERO,
+    )
+    .await;
+    assert_eq!(
+        drive(&service).account_email().await.unwrap(),
+        "fixture@example.org"
+    );
+    assert_eq!(service.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn retry_after_http_dates_are_honored() {
     let retry_at = chrono::DateTime::<chrono::Utc>::from(
         std::time::SystemTime::now() + std::time::Duration::from_secs(3),
@@ -21,7 +43,7 @@ async fn retry_after_http_dates_are_honored() {
         ),
     ])
     .await;
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert!(drive(&service).account_email().await.is_ok());
     assert!(start.elapsed() >= std::time::Duration::from_secs(2));
 }
@@ -37,11 +59,11 @@ async fn legacy_client_id_only_configuration_requires_settings_before_login_or_r
     .with_endpoints(&service.url);
     assert_eq!(
         oauth.begin().await.err(),
-        Some(DriveError::ConfigurationNeeded)
+        Some(CloudError::ConfigurationNeeded)
     );
     assert_eq!(
         oauth.access_token().await.err(),
-        Some(DriveError::ConfigurationNeeded)
+        Some(CloudError::ConfigurationNeeded)
     );
     assert!(service.requests.lock().unwrap().is_empty());
 }
@@ -65,7 +87,7 @@ async fn settings_client_secret_is_sent_on_refresh() {
     assert!(requests[0].contains("grant_type=refresh_token"));
     assert!(
         !credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("settings-secret")
@@ -83,7 +105,7 @@ async fn changing_oauth_clients_requires_reauthorization_before_google_access() 
     .with_endpoints(&service.url);
     assert_eq!(
         oauth.access_token().await.unwrap_err(),
-        DriveError::ReauthorizationNeeded
+        CloudError::ReauthorizationNeeded
     );
     assert!(service.requests.lock().unwrap().is_empty());
 }
@@ -94,16 +116,19 @@ async fn unexpected_token_scopes_never_replace_the_saved_credentials() {
     response["scope"] = serde_json::json!("openid https://www.googleapis.com/auth/drive.file");
     let service = mock(vec![(200, "", response.to_string())]).await;
     let credentials = saved_tokens(0);
-    let original = credentials.read("google_drive_oauth").unwrap();
+    let original = credentials.read("sync_oauth:google_drive").unwrap();
     assert_eq!(
         oauth(credentials.clone())
             .with_endpoints(&service.url)
             .access_token()
             .await
             .unwrap_err(),
-        DriveError::InvalidResponse
+        CloudError::InvalidResponse
     );
-    assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+    assert_eq!(
+        credentials.read("sync_oauth:google_drive").unwrap(),
+        original
+    );
 }
 
 #[tokio::test]
@@ -121,7 +146,7 @@ async fn duplicate_provider_ids_for_identical_paths_are_readable_only_when_all_b
             if second == "abc" {
                 Ok(b"abc".to_vec())
             } else {
-                Err(DriveError::Conflict)
+                Err(CloudError::Conflict)
             }
         );
     }
@@ -156,8 +181,8 @@ fn oauth(credentials: Arc<Credentials>) -> OAuth {
 }
 
 pub(crate) struct Mock {
-    url: String,
-    requests: Arc<Mutex<Vec<String>>>,
+    pub(crate) url: String,
+    pub(crate) requests: Arc<Mutex<Vec<String>>>,
     task: tokio::task::JoinHandle<()>,
 }
 impl Drop for Mock {
@@ -167,24 +192,55 @@ impl Drop for Mock {
 }
 
 pub(crate) async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
+    mock_with_read_delay(responses, std::time::Duration::ZERO).await
+}
+
+pub(crate) async fn mock_with_read_delay(
+    responses: Vec<(u16, &'static str, String)>,
+    read_delay: std::time::Duration,
+) -> Mock {
+    mock_with_delays(responses, std::time::Duration::ZERO, read_delay).await
+}
+
+async fn mock_with_delays(
+    responses: Vec<(u16, &'static str, String)>,
+    accept_delay: std::time::Duration,
+    read_delay: std::time::Duration,
+) -> Mock {
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
+    let base = url.clone();
     let requests = Arc::new(Mutex::new(Vec::new()));
     let captured = requests.clone();
     let task = tokio::spawn(async move {
         for (status, headers, body) in responses {
+            let body = body.replace("$BASE", &base);
+            if !accept_delay.is_zero() {
+                let (ready, wait) = tokio::sync::oneshot::channel();
+                std::thread::spawn(move || {
+                    std::thread::sleep(accept_delay);
+                    let _ = ready.send(());
+                });
+                wait.await.unwrap();
+            }
             let (mut socket, _) = listener.accept().await.unwrap();
+            if !read_delay.is_zero() {
+                let (ready, wait) = tokio::sync::oneshot::channel();
+                std::thread::spawn(move || {
+                    std::thread::sleep(read_delay);
+                    let _ = ready.send(());
+                });
+                wait.await.unwrap();
+            }
             let mut request = Vec::new();
             loop {
                 let mut chunk = [0; 8192];
                 let length = socket.read(&mut chunk).await.unwrap();
-                if length == 0 {
-                    break;
-                }
+                assert!(length > 0, "Incomplete Google Drive loopback request");
                 request.extend_from_slice(&chunk[..length]);
                 if let Some(end) = request.windows(4).position(|x| x == b"\r\n\r\n") {
                     let head = String::from_utf8_lossy(&request[..end]);
@@ -224,6 +280,7 @@ pub(crate) async fn mock(responses: Vec<(u16, &'static str, String)>) -> Mock {
                 "HTTP/1.1 {status} Mock\r\nContent-Type: application/json\r\n{length}Connection: close\r\n{headers}\r\n{body}"
             );
             socket.write_all(response.as_bytes()).await.unwrap();
+            crate::translation_keyless::test_http::finish_response(&mut socket).await;
         }
     });
     Mock {
@@ -241,7 +298,7 @@ fn token(access: &str, refresh: Option<&str>) -> String {
 
 fn saved_tokens(expires_at: u64) -> Arc<Credentials> {
     let credentials = Arc::new(Credentials::default());
-    credentials.write("google_drive_oauth", &serde_json::json!({
+    credentials.write("sync_oauth:google_drive", &serde_json::json!({
         "client_binding": lexique_sync::sha256(b"fixture.apps.googleusercontent.com"), "access_token": "old-access",
         "refresh_token": "fixture-refresh", "expires_at": expires_at,
     }).to_string()).unwrap();
@@ -259,6 +316,197 @@ fn file(id: &str, path: &str, size: usize) -> serde_json::Value {
     serde_json::json!({"id": id, "name": path.rsplit('/').next().unwrap(), "description": path,
         "mimeType": "application/json", "size": size.to_string(),
         "parents": ["root"], "appProperties": {"lexique_root": "root"}})
+}
+
+pub(crate) fn gc_fixture() -> lexique_sync::GcReplacement {
+    use lexique_sync as wire;
+    let mut previous: wire::CommitManifest = wire::decode_json(
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../crates/sync/tests/fixtures/commit.json"
+        ))
+        .as_slice(),
+    )
+    .unwrap();
+    previous.commit_id = "b".repeat(32);
+    previous
+        .covered_frontier
+        .insert(previous.replica_id.clone(), wire::Counter(1));
+    previous.objects[0].path = format!("snapshots/{}/part.jsonl", previous.commit_id);
+    let mut latest = previous.clone();
+    latest.commit_id = "c".repeat(32);
+    latest
+        .covered_frontier
+        .insert(latest.replica_id.clone(), wire::Counter(2));
+    latest.objects[0].path = format!("snapshots/{}/part.jsonl", latest.commit_id);
+    let mut obsolete = previous.clone();
+    obsolete.commit_id = "a".repeat(32);
+    obsolete.commit_type = wire::CommitType::OplogBatch;
+    obsolete.objects[0] = wire::ObjectDescriptor {
+        role: wire::ObjectRole::Oplog,
+        path: format!("oplogs/{}/1-1.jsonl", obsolete.replica_id),
+        sha256: wire::sha256(b"obsolete\n"),
+        bytes: 9,
+        record_count: 1,
+        start_seq: Some(wire::Counter(1)),
+        end_seq: Some(wire::Counter(1)),
+    };
+    let mut retained = obsolete.clone();
+    retained.commit_id = "d".repeat(32);
+    retained.covered_frontier = latest.covered_frontier.clone();
+    retained.objects[0].path = format!("oplogs/{}/2-2.jsonl", retained.replica_id);
+    retained.objects[0].start_seq = Some(wire::Counter(2));
+    retained.objects[0].end_seq = Some(wire::Counter(2));
+    let ack = wire::ReplicaAck {
+        protocol_version: 1,
+        dataset_id: latest.dataset_id.clone(),
+        epoch: 1,
+        replica_id: latest.replica_id.clone(),
+        ack_id: "f".repeat(32),
+        checkpoint_id: latest.commit_id.clone(),
+        covered_frontier: latest.covered_frontier.clone(),
+        platform: wire::ReplicaPlatform::Windows,
+        first_sync_at: "2026-12-20T00:00:00Z".into(),
+        last_sync_at: "2026-12-20T00:00:00Z".into(),
+    };
+    wire::GcReplacement {
+        protocol_version: 2,
+        dataset_id: latest.dataset_id.clone(),
+        epoch: 1,
+        commit_id: "e".repeat(32),
+        parent_replacement_id: None,
+        cleanup_frontier: previous.covered_frontier.clone(),
+        active_replicas: [latest.replica_id.clone()].into(),
+        latest,
+        previous,
+        retained_chain: vec![retained],
+        obsolete_commits: vec![obsolete],
+        obsolete_acks: vec![],
+        acknowledgments: vec![ack],
+    }
+}
+
+#[tokio::test]
+async fn controlled_gc_delete_checks_dataset_parent_content_and_idempotent_http_results() {
+    let proof = gc_fixture();
+    let object = proof
+        .deletions()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.path().starts_with("commits/"))
+        .unwrap();
+    let metadata = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../crates/sync/tests/fixtures/dataset.json"
+    ));
+    let content =
+        String::from_utf8(lexique_sync::encode_json(&proof.obsolete_commits[0]).unwrap()).unwrap();
+    let mut target = file("old-commit", object.path(), content.len());
+    target["parents"] = serde_json::json!(["commit-folder"]);
+    let dataset =
+        serde_json::json!({"files":[file("dataset","dataset.json",metadata.len())]}).to_string();
+    let list = serde_json::json!({"files":[target]}).to_string();
+    let mut folder = file("commit-folder", "commits", 0);
+    folder["mimeType"] = serde_json::json!("application/vnd.google-apps.folder");
+    for status in [204, 404, 403] {
+        let service = mock(vec![
+            (200, "", dataset.clone()),
+            (200, "", metadata.into()),
+            (200, "", dataset.clone()),
+            (200, "", list.clone()),
+            (200, "", list.clone()),
+            (200, "", content.clone()),
+            (200, "", folder.to_string()),
+            (status, "", String::new()),
+        ])
+        .await;
+        let result = drive(&service).bind("root").unwrap().delete(&object).await;
+        if status == 403 {
+            assert_eq!(result, Err(CloudError::Http(403)));
+        } else {
+            assert!(result.is_ok(), "{result:?}");
+        }
+        assert!(
+            service
+                .requests
+                .lock()
+                .unwrap()
+                .last()
+                .unwrap()
+                .starts_with("DELETE /drive/v3/files/old-commit")
+        );
+    }
+    for fault in ["dataset", "content", "parent"] {
+        let mut wrong = folder.clone();
+        wrong["parents"] = serde_json::json!(["another-root"]);
+        let responses = if fault == "dataset" {
+            vec![
+                (200, "", dataset.clone()),
+                (
+                    200,
+                    "",
+                    metadata.replace(&proof.dataset_id, &"9".repeat(32)),
+                ),
+            ]
+        } else {
+            vec![
+                (200, "", dataset.clone()),
+                (200, "", metadata.into()),
+                (200, "", dataset.clone()),
+                (200, "", list.clone()),
+                (200, "", list.clone()),
+                (
+                    200,
+                    "",
+                    if fault == "content" {
+                        content.replace("2026-12-01", "2026-12-02")
+                    } else {
+                        content.clone()
+                    },
+                ),
+                (200, "", wrong.to_string()),
+            ]
+        };
+        let service = mock(responses).await;
+        assert_eq!(
+            drive(&service).bind("root").unwrap().delete(&object).await,
+            Err(CloudError::Conflict),
+            "{fault}"
+        );
+        assert!(
+            service
+                .requests
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|r| !r.starts_with("DELETE ")),
+            "{fault}"
+        );
+    }
+    let service = mock(vec![
+        (200, "", dataset.clone()),
+        (200, "", metadata.into()),
+        (200, "", dataset),
+        (200, "", "{\"files\":[]}".into()),
+    ])
+    .await;
+    assert_eq!(
+        drive(&service)
+            .bind("root")
+            .unwrap()
+            .delete(&object)
+            .await
+            .unwrap(),
+        lexique_sync::DeleteOutcome::AlreadyAbsent
+    );
+    assert!(
+        service
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|r| !r.starts_with("DELETE "))
+    );
 }
 
 #[tokio::test]
@@ -390,7 +638,7 @@ async fn independent_connection_creates_a_fresh_root_despite_a_selected_existing
     ])
     .await;
     let root = crate::sync_runtime::connection_root(
-        &drive(&service),
+        &crate::sync_runtime::cloud::NativeCloud::Google(drive(&service)),
         Some("existing-root".into()),
         lexique_storage::FirstConnectChoice::NewDataset,
         None,
@@ -419,7 +667,7 @@ async fn independent_connection_reuses_the_root_just_created_by_discovery() {
     )])
     .await;
     let root = crate::sync_runtime::connection_root(
-        &drive(&service),
+        &crate::sync_runtime::cloud::NativeCloud::Google(drive(&service)),
         Some("just-created".into()),
         lexique_storage::FirstConnectChoice::NewDataset,
         Some("just-created"),
@@ -524,7 +772,7 @@ async fn conflicting_409_content_is_rejected_without_replacing_the_object() {
             .put_reserved("dataset.json", b"abc", "reserved-id")
             .await
             .unwrap_err(),
-        DriveError::Conflict
+        CloudError::Conflict
     );
     assert!(
         service
@@ -612,7 +860,7 @@ async fn chunked_downloads_stop_at_the_callers_limit_even_when_metadata_understa
             .get("dataset.json", 3)
             .await
             .unwrap_err(),
-        DriveError::LimitExceeded
+        CloudError::LimitExceeded
     );
 }
 
@@ -632,7 +880,7 @@ async fn download_hash_or_length_mismatches_are_media_errors() {
             .get("dataset.json", 3)
             .await
             .unwrap_err(),
-        DriveError::Conflict
+        CloudError::Conflict
     );
 }
 
@@ -643,11 +891,11 @@ async fn unsafe_paths_are_rejected_before_any_google_request() {
     for path in ["../dataset.json", "/dataset.json", "a\\b", "a/./b"] {
         assert_eq!(
             store.put_immutable(path, b"abc").await.unwrap_err(),
-            DriveError::InvalidInput
+            CloudError::InvalidInput
         );
         assert_eq!(
             store.get(path, 10).await.unwrap_err(),
-            DriveError::InvalidInput
+            CloudError::InvalidInput
         );
     }
     assert!(service.requests.lock().unwrap().is_empty());
@@ -657,23 +905,26 @@ async fn unsafe_paths_are_rejected_before_any_google_request() {
 async fn drive_401_requires_reauthorization_and_preserves_credentials() {
     let service = mock(vec![(401, "", "{\"error\":\"fixture-access\"}".into())]).await;
     let credentials = saved_tokens(u64::MAX);
-    let original = credentials.read("google_drive_oauth").unwrap();
+    let original = credentials.read("sync_oauth:google_drive").unwrap();
     let store = GoogleDriveStore::new(Arc::new(
         oauth(credentials.clone()).with_endpoints(&service.url),
     ))
     .with_endpoints(&service.url);
     let error = store.account_email().await.unwrap_err();
-    assert_eq!(error, DriveError::ReauthorizationNeeded);
+    assert_eq!(error, CloudError::ReauthorizationNeeded);
     assert!(!format!("{error:?}: {error}").contains("fixture-access"));
-    assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+    assert_eq!(
+        credentials.read("sync_oauth:google_drive").unwrap(),
+        original
+    );
 }
 
 #[tokio::test]
 async fn token_errors_preserve_credentials_and_distinguish_configuration_from_reauthorization() {
     for (status, code, expected) in [
-        (400, "invalid_grant", DriveError::ReauthorizationNeeded),
-        (401, "invalid_client", DriveError::ConfigurationNeeded),
-        (400, "unauthorized_client", DriveError::ConfigurationNeeded),
+        (400, "invalid_grant", CloudError::ReauthorizationNeeded),
+        (401, "invalid_client", CloudError::ConfigurationNeeded),
+        (400, "unauthorized_client", CloudError::ConfigurationNeeded),
     ] {
         let service = mock(vec![(
             status,
@@ -682,7 +933,7 @@ async fn token_errors_preserve_credentials_and_distinguish_configuration_from_re
         )])
         .await;
         let credentials = saved_tokens(0);
-        let original = credentials.read("google_drive_oauth").unwrap();
+        let original = credentials.read("sync_oauth:google_drive").unwrap();
         let error = oauth(credentials.clone())
             .with_endpoints(&service.url)
             .access_token()
@@ -690,7 +941,10 @@ async fn token_errors_preserve_credentials_and_distinguish_configuration_from_re
             .unwrap_err();
         assert_eq!(error, expected);
         assert!(!error.to_string().contains("fixture-refresh"));
-        assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+        assert_eq!(
+            credentials.read("sync_oauth:google_drive").unwrap(),
+            original
+        );
     }
 }
 
@@ -708,10 +962,15 @@ async fn disconnect_revokes_the_refresh_token_and_clears_local_tokens_even_on_re
             if status == 200 {
                 Ok(())
             } else {
-                Err(DriveError::Http(400))
+                Err(CloudError::Http(400))
             }
         );
-        assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+        assert!(
+            credentials
+                .read("sync_oauth:google_drive")
+                .unwrap()
+                .is_none()
+        );
         let request = service.requests.lock().unwrap()[0].clone();
         assert!(request.starts_with("POST /revoke"));
         assert!(request.contains("token=fixture-refresh"));
@@ -751,14 +1010,14 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
         assert_eq!(
             client.disconnect().await,
             Err(if clear_fails {
-                DriveError::DisconnectCleanup {
-                    cause: Some(Box::new(DriveError::CredentialReadFailed(
+                CloudError::DisconnectCleanup {
+                    cause: Some(Box::new(CloudError::CredentialReadFailed(
                         "DPAPI cannot decrypt".to_owned().into(),
                     ))),
                     cleanup: "credential slot cannot be cleared".to_owned().into(),
                 }
             } else {
-                DriveError::CredentialReadFailed("DPAPI cannot decrypt".to_owned().into())
+                CloudError::CredentialReadFailed("DPAPI cannot decrypt".to_owned().into())
             })
         );
         assert!(credentials.0.load(std::sync::atomic::Ordering::SeqCst));
@@ -766,9 +1025,9 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
     let malformed = Arc::new(Credentials(Mutex::new(Some("not-json".into()))));
     assert_eq!(
         oauth(malformed.clone()).disconnect().await,
-        Err(DriveError::ReauthorizationNeeded)
+        Err(CloudError::ReauthorizationNeeded)
     );
-    assert!(malformed.read("google_drive_oauth").unwrap().is_none());
+    assert!(malformed.read("sync_oauth:google_drive").unwrap().is_none());
     assert_eq!(oauth(malformed).disconnect().await, Ok(()));
 }
 
@@ -792,11 +1051,11 @@ async fn disconnect_reports_cleanup_failure_even_without_a_revocation_error() {
     )
     .unwrap();
     let error = client.disconnect().await.unwrap_err();
-    assert!(matches!(&error, DriveError::DisconnectCleanup { .. }));
+    assert!(matches!(&error, CloudError::DisconnectCleanup { .. }));
     assert_eq!(
         std::error::Error::source(&error)
             .unwrap()
-            .downcast_ref::<super::CredentialStoreError>(),
+            .downcast_ref::<crate::cloud_error::CredentialStoreError>(),
         Some(&"credential store locked".to_owned().into())
     );
     assert!(!error.to_string().contains("credential store locked"));
@@ -812,7 +1071,12 @@ async fn disconnect_uses_cached_tokens_when_the_saved_slot_becomes_invalid() {
     *credentials.0.lock().unwrap() = Some("not-json".into());
     client.disconnect().await.unwrap();
     assert!(service.requests.lock().unwrap()[0].contains("token=fixture-refresh"));
-    assert!(credentials.read("google_drive_oauth").unwrap().is_none());
+    assert!(
+        credentials
+            .read("sync_oauth:google_drive")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -828,7 +1092,7 @@ async fn packaged_default_and_byo_override_use_native_configuration_only() {
     assert!(service.requests.lock().unwrap()[0].contains("client_secret=packaged-secret"));
     assert!(
         !credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("packaged-secret")
@@ -877,7 +1141,7 @@ async fn packaged_default_and_byo_override_use_native_configuration_only() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn retry_after_is_respected_when_reading_the_account_email() {
     let service = mock(vec![
         (429, "Retry-After: 1\r\n", "{}".into()),
@@ -888,7 +1152,7 @@ async fn retry_after_is_respected_when_reading_the_account_email() {
         ),
     ])
     .await;
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert_eq!(
         drive(&service).account_email().await.unwrap(),
         "fixture@example.org"
@@ -898,7 +1162,7 @@ async fn retry_after_is_respected_when_reading_the_account_email() {
     assert!(request.contains("user%28emailAddress%29"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn server_errors_use_backoff_and_stop_after_the_retry_budget() {
     let service = mock(vec![
         (503, "", "{}".into()),
@@ -909,15 +1173,17 @@ async fn server_errors_use_backoff_and_stop_after_the_retry_budget() {
         ),
     ])
     .await;
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert!(drive(&service).account_email().await.is_ok());
     assert!(start.elapsed() >= std::time::Duration::from_millis(500));
     let service = mock(vec![(503, "", "{}".into()); 4]).await;
+    let start = tokio::time::Instant::now();
     assert_eq!(
         drive(&service).account_email().await.unwrap_err(),
-        DriveError::Http(503)
+        CloudError::Http(503)
     );
     assert_eq!(service.requests.lock().unwrap().len(), 4);
+    assert!(start.elapsed() >= std::time::Duration::from_millis(3500));
 }
 
 #[tokio::test]
@@ -1031,7 +1297,7 @@ async fn callback_state_duplicates_paths_and_denial_are_validated_before_token_e
     ] {
         let service = mock(vec![]).await;
         let credentials = saved_tokens(u64::MAX);
-        let original = credentials.read("google_drive_oauth").unwrap();
+        let original = credentials.read("sync_oauth:google_drive").unwrap();
         let oauth = oauth(credentials.clone()).with_endpoints(&service.url);
         let pending = oauth.begin().await.unwrap();
         let url = reqwest::Url::parse(pending.authorization_url()).unwrap();
@@ -1071,13 +1337,16 @@ async fn callback_state_duplicates_paths_and_denial_are_validated_before_token_e
         assert_eq!(
             error,
             if case == "denied" {
-                DriveError::AuthorizationDenied
+                CloudError::AuthorizationDenied
             } else {
-                DriveError::CallbackRejected
+                CloudError::CallbackRejected
             }
         );
         browser.await.unwrap();
-        assert_eq!(credentials.read("google_drive_oauth").unwrap(), original);
+        assert_eq!(
+            credentials.read("sync_oauth:google_drive").unwrap(),
+            original
+        );
         assert!(service.requests.lock().unwrap().is_empty());
     }
 }
@@ -1096,7 +1365,7 @@ async fn abandoned_authorization_times_out_and_releases_the_loopback_listener() 
     let address = reqwest::Url::parse(&redirect).unwrap();
     assert_eq!(
         oauth.finish(pending).await.unwrap_err(),
-        DriveError::Timeout
+        CloudError::Timeout
     );
     assert!(
         tokio::net::TcpListener::bind(("127.0.0.1", address.port().unwrap()))
@@ -1127,11 +1396,10 @@ async fn unreadable_credentials_are_unavailable_without_exposing_the_platform_er
     let error = oauth.access_token().await.unwrap_err();
     assert_eq!(
         error,
-        DriveError::CredentialReadFailed("DPAPI fixture-secret OS error".to_owned().into())
+        CloudError::CredentialReadFailed("DPAPI fixture-secret OS error".to_owned().into())
     );
     assert!(!format!("{error:?} {error}").contains("fixture-secret"));
-    if let DriveError::CredentialReadFailed(cause) = &error {
-        assert_eq!(cause.0.as_str(), "DPAPI fixture-secret OS error");
+    if let CloudError::CredentialReadFailed(cause) = &error {
         assert!(!format!("{cause:?} {cause}").contains("fixture-secret"));
     }
 }
@@ -1175,7 +1443,10 @@ async fn external_client_secrets_are_read_at_exchange_time_and_never_persisted()
         .unwrap()
         .with_endpoints(&service.url);
     assert!(oauth.access_token().await.is_ok());
-    let stored = credentials.read("google_drive_oauth").unwrap().unwrap();
+    let stored = credentials
+        .read("sync_oauth:google_drive")
+        .unwrap()
+        .unwrap();
     assert!(!stored.contains("external-secret"));
     assert!(!stored.contains("client_secret"));
     assert!(!stored.contains("fixture.apps.googleusercontent.com"));
@@ -1195,7 +1466,7 @@ fn invalid_external_configuration_returns_a_redacted_configuration_needed_error(
     ] {
         std::fs::write(&fixture.0, body).unwrap();
         let error = OAuthConfig::from_external(&fixture.0).err().unwrap();
-        assert_eq!(error, DriveError::ConfigurationNeeded);
+        assert_eq!(error, CloudError::ConfigurationNeeded);
         assert!(!format!("{error:?} {error}").contains("external-secret"));
     }
 }
@@ -1213,7 +1484,7 @@ async fn expired_authorization_refreshes_and_preserves_the_refresh_token_across_
     assert!(request.contains("refresh_token=fixture-refresh"));
     assert!(
         credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("fixture-refresh")
@@ -1263,7 +1534,7 @@ async fn loopback_authorization_exchanges_pkce_and_saves_only_native_credentials
     );
     assert!(
         credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("fixture-refresh")
@@ -1296,7 +1567,7 @@ async fn settings_configuration_requires_both_values_and_overrides_same_id_defau
     assert!(service.requests.lock().unwrap()[0].contains("client_secret=fixture-client-secret"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn refresh_rate_limits_respect_retry_after_without_losing_the_refresh_token() {
     let service = mock(vec![
         (429, "Retry-After: 1\r\n", "{}".into()),
@@ -1304,7 +1575,7 @@ async fn refresh_rate_limits_respect_retry_after_without_losing_the_refresh_toke
     ])
     .await;
     let credentials = saved_tokens(0);
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     assert_eq!(
         *oauth(credentials.clone())
             .with_endpoints(&service.url)
@@ -1316,7 +1587,7 @@ async fn refresh_rate_limits_respect_retry_after_without_losing_the_refresh_toke
     assert!(start.elapsed() >= std::time::Duration::from_secs(1));
     assert!(
         credentials
-            .read("google_drive_oauth")
+            .read("sync_oauth:google_drive")
             .unwrap()
             .unwrap()
             .contains("fixture-refresh")
@@ -1421,7 +1692,7 @@ async fn loopback_callback_response_sets_security_headers_and_rejects_non_https_
     assert!(response.contains("X-Content-Type-Options: nosniff"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
     let secret = "super-secret-oauth-client-secret";
     let refresh = "super-secret-refresh-token";
@@ -1432,14 +1703,14 @@ async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
         (
             401,
             r#"{"error":"invalid_client","error_description":"bad secret"}"#,
-            DriveError::ConfigurationNeeded,
+            CloudError::ConfigurationNeeded,
         ),
         (
             400,
             r#"{"error":"invalid_grant"}"#,
-            DriveError::ReauthorizationNeeded,
+            CloudError::ReauthorizationNeeded,
         ),
-        (500, "unexpected upstream body", DriveError::Http(500)),
+        (500, "unexpected upstream body", CloudError::Http(500)),
     ] {
         let responses = if status >= 500 {
             vec![(status, "", body.into()); 4]
@@ -1450,7 +1721,7 @@ async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
         let credentials = Arc::new(Credentials::default());
         credentials
             .write(
-                "google_drive_oauth",
+                "sync_oauth:google_drive",
                 &serde_json::json!({
                     "client_binding": lexique_sync::sha256(b"fixture.apps.googleusercontent.com"),
                     "access_token": "expired-access",
@@ -1507,7 +1778,7 @@ async fn unrelated_changes_bad_requests_do_not_rescan() {
             .unwrap()
             .changes(Some("cursor"))
             .await,
-        Err(DriveError::Http(400))
+        Err(CloudError::Http(400))
     ));
     assert_eq!(service.requests.lock().unwrap().len(), 1);
 }
@@ -1529,8 +1800,8 @@ async fn disconnect_clears_local_tokens_even_when_revoke_endpoint_is_invalid() {
 
     let credentials = saved_tokens(u64::MAX);
     let client = oauth(Arc::clone(&credentials)).with_endpoints("http://example.com");
-    assert_eq!(client.disconnect().await, Err(DriveError::InvalidInput));
-    assert_eq!(credentials.read("google_drive_oauth").unwrap(), None);
+    assert_eq!(client.disconnect().await, Err(CloudError::InvalidInput));
+    assert_eq!(credentials.read("sync_oauth:google_drive").unwrap(), None);
 
     let failing_credentials = Arc::new(FailingClear(saved_tokens(u64::MAX)));
     let failing_client = OAuth::new(
@@ -1545,9 +1816,9 @@ async fn disconnect_clears_local_tokens_even_when_revoke_endpoint_is_invalid() {
     .with_endpoints("http://example.com");
     assert!(matches!(
         failing_client.disconnect().await,
-        Err(DriveError::DisconnectCleanup {
+        Err(CloudError::DisconnectCleanup {
             cause: Some(ref cause),
             ..
-        }) if **cause == DriveError::InvalidInput
+        }) if **cause == CloudError::InvalidInput
     ));
 }

@@ -1,5 +1,747 @@
 # 骨架验证记录
 
+## PR #295 原生 CI 执行顺序（2026-12-25）
+
+`88a8aabcde7f6fdf1da66f89cadbb13c6655f238` 的 Windows x64 原生 CI 编译通过，
+后端集在原有 60 秒硬限退出。`review_scope_undo` 在约 28 秒启动，
+`queue_cache` 与 `vocabulary` 在约 42 秒启动；三者在截止时仍未结束。
+runner 先执行这三组、`review` 与 `replica_membership`，再执行较长同步与词典组，
+避免尾部才启动长存储测试。其余程序最多四个并发；V03 继续独占，全部 artifact 与
+doctest、60 秒硬限、失败传播及进程树终止保持。
+
+Windows x64 固定工具链，证据位于 `target/ci-295-windows-timeout/`：
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 原始调度回归 | `node --test --test-name-pattern='prioritizes long review and storage' scripts/test-rust.test.mjs`，修复前失败；实际子进程启动记录表明三组长存储测试未获得优先级 |
+| 并发回归 | `node --test --test-name-pattern='four at a time' scripts/test-rust.test.mjs`，修复前实际最多三个子进程，回归失败 |
+| runner | `node --test scripts/test-rust.test.mjs`，7 项通过，包括独占、并发、全部测试、doctest、失败传播及完整进程树超时终止 |
+| 后端预编译 | `pnpm rust:test:build` 通过，编译独立于执行预算 |
+| 后端执行 | `RUST_TEST_THREADS=1 RUST_TEST_NOCAPTURE=1 pnpm test:rust`，481 项通过，完整命令 35.34 秒；54 个预编译程序逐一核对均只执行一次，四个包的 doctest 全部完成，runner 保留 60 秒硬限 |
+
+同一 CI 提交的 macOS Intel 编译通过，后续 V03 的 size 50／repeat 2 事务为
+113.021428 ms，超过 100 ms；竞争写入为 212.281833 ms，低于 250 ms。
+该平台的计时失败原因尚未确定，预算与断言保持，后续托管 CI 继续验证。
+
+## 多云边界与具名 WASM 入口（2026-12-25）
+
+本轮基于 `d01415620ed1e4c16fea8dfe88fef84c6e229141`。Web 与对照脚本共用冻结
+`JsonEntry` 表，保留现有 26 个 Rust ABI 编号及缓冲区限制。提供商无关的 `RemoteStore`、
+远端文件、错误、受限字节读取与路径重建位于 `remote-store.ts`；Google 元数据与
+OneDrive folder 标识分别由适配器校验。原生共用 HTTP、错误、数据集发现类型和回环
+OAuth 校验，保留各自 redirect host、PKCE、超时、管理员授权及凭据槽。
+读取／清理凭据失败继续保留 error source，并隐藏敏感存储文本。
+
+GC 故障注入沿证明父子链选择唯一当前证明，再损坏其最新检查点，验证上一检查点与
+保留增量恢复全部评分、撤销、身份、额度及协议 frontier；墓碑按实体集合核对完整内容与数量，最终协议记录排序后逐字段比较。无关损坏仍由现有完整性门控阻断。
+
+Windows x64／Node 26.13.1／pnpm 11.25.0／Rust 1.99.1／已安装 Edge，完整日志与补丁
+保留在 `target/remaining-optimizations/`。Cargo 从 `rustup which cargo` 解析，
+原生检查使用 MSVC 开发环境与已安装 Python；编译与硬性 60 秒 Rust 测试执行分别进行。
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 前端 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、固定 Cargo 路径下的 `pnpm web:build` 通过；保留现有 chunk-size 提示 |
+| Edge | `pnpm exec playwright test --config playwright.web.config.ts google-sync.spec.ts onedrive-sync.spec.ts onedrive-transport.spec.ts onedrive-restart.spec.ts dataset-switch.spec.ts replica-rejoin.spec.ts sync-gc.spec.ts review.spec.ts snapshot.spec.ts grammar.spec.ts`，完整集 83 项通过、3 项失败、1 项跳过；`sync-gc.spec.ts google-sync.spec.ts -g 'recovers through the previous checkpoint\|checkpoint at 50 segments'` 其中 50 分段检查点隔离复跑通过；`sync-gc.spec.ts -g 'recovers through the previous checkpoint'` 的两种网盘恢复检查通过。最终共覆盖 86 项，包括实际浏览器进程退出后的上传恢复、两种网盘 GC、历史重排、跨数据集、退役与完整快照；原生互通用例需另行平台执行 |
+| 原生 | `cargo test --locked --release -p lexique-desktop --lib --no-run` 预编译通过；`node scripts/test-rust.mjs --desktop-lib <filter> --test-threads=1` 的 `google_drive::`、`onedrive::`、`sync_runtime::`、`cloud_error::`、`translation_credentials::` 分别通过 51、15、60、1、6 项，共 133 项；保留 Google 原有 1 项 ignored |
+| Rust 编译与格式 | `cargo fmt --all --check`、`cargo check --locked --workspace` 通过；保留既有警告 |
+| WASM 对照 | `pnpm test:learning`，133 项逐字段一致；`pnpm test:learning:backups`，22 项逐字段一致；无宿主导入，临时缓冲与重复内存检查通过 |
+| 文档与范围 | `pnpm test:docs`、`git diff --check` 通过；五个 OCR／查词布局文件相对 `4268f564` 的净差异为零；`.gitignore` 的 `debug.log` 已包含于基线提交 |
+
+固定工具链重建的 WASM 为 2,784,184 字节、gzip 635,408 字节，仍高于小于
+350 KiB（358,400 字节）的设计目标。独立 profile、依赖、锁文件及协议格式保持。
+本轮未运行完整 storage／core 后端集、真实网盘账号、原生 GUI 或 Docker，
+不扩大为这些通过结论，也不改变发行准入门槛。
+
+托管 CI 在基线提交上有 11 项通过，macOS Intel 原生检查的 `rustc` 因 SIGSEGV 退出；
+编译器诊断建议 `RUST_MIN_STACK=33554432`。工作流仅为 `macos-15-intel` 设置该值，
+后续推送的托管 CI 须确认此设置与本轮新差异，当前不宣称该平台检查已通过。
+
+
+
+## 同步新数据集与即时副本状态（2026-12-25）
+
+本轮在 `9abffeea` 的工作区验证。Drive v3 的 400 `Invalid Value` 响应在
+`location` 缺省或为 `null`、且 `reason` 为 `invalid` 时回退目录重扫；明确的
+`pageToken` 错误继续恢复，无关字段的 400 保持可见。
+
+Web 新建数据集在草稿中保存新副本身份，严格事务同时改写绑定、同步状态、待发操作及
+匹配操作 ID 的评分／撤销历史协议记录；已发布评分保留原记录，排程与额度不重新计算。
+操作 ID、载荷和事务组保持，协议回到 epoch 1，序号从 1 连续分配，`next_seq` 跟随
+待发数量。事务中止或评分存储 quota 失败保留原身份、历史与 outbox；安装后发布失败或
+重开重试沿用新身份。检查点历史与待发协议位置一致，新副本恢复评分／撤销与排程。
+原生 `SyncView::refresh()` 同时更新 epoch 和副本清单；断开在同一事务清除当前数据集
+已知副本、成员／确认／重配元数据与验证提交，epoch 回到 1，未绑定时 UI 副本清单为空。
+学习数据与 outbox 保留；清理中断时成员状态、验证提交、epoch 与待发操作完整回滚。
+
+Windows x64／Node 26.13.1／已安装 Edge，完整命令与日志在
+`target/remaining-sync-fixes/`：
+
+本次历史与断开修复重跑前端检查、Edge 同步、Rust 格式／编译／同步／后端及文档检查，
+日志使用 `history-` 前缀。正式 PWA、桌面布局、WASM 与排程对照保留同日先前记录；
+这些检查未在本次修复后重跑。
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 前端 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build` 通过；保留现有 chunk-size 提示 |
+| Edge 同步 | `pnpm exec playwright test --config playwright.web.config.ts google-sync.spec.ts replica-rejoin.spec.ts dataset-switch.spec.ts -g 'Drive 400 cursor recovery\|disconnecting\|retired Web replica\|dataset return\|returned operation\|new Google dataset\|failed commit freezes\|damaged committed media\|checkpoint retry publishes\|Web review subscribes\|dataset preserves pending\|returns to a dataset\|merges back\|switches from epoch two'`，31 项通过。覆盖两种网盘已发布评分的待发撤销、待发评分／撤销历史重排、评分存储中止／quota 回滚、发布失败／重开重试与新副本恢复，保留 cursor、退役、丢失本机确认及跨 epoch 合并／替换检查 |
+| 正式 PWA | `WEB_PRODUCTION=1` 下执行 `pnpm exec playwright test --config playwright.web.config.ts pwa.spec.ts -g 'production offline reopen retains the unload reminder'`，1 项通过；实际优化 WASM、Service Worker 和 IndexedDB 离线重开 |
+| 桌面布局范围 | `pnpm exec playwright test --config playwright.config.ts screen-capture.spec.ts lookup-layout.spec.ts -g 'keyboard selection submits\|neo_ink lookup views fit a 1366px' --workers=1`，2 项通过 |
+| Rust 编译与格式 | `pnpm rust:fmt`、`pnpm rust:check`、`cargo test --locked --release -p lexique-desktop --lib --no-run`、`pnpm rust:test:build` 通过；保留既有编译警告 |
+| 原生同步 | 预编译后执行 `node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1`，60 项通过；包括 epoch 与 roster 即时刷新、退役断开后空清单、已知副本与验证提交清理、清理失败回滚及本机待发数据保留 |
+| 后端 | `pnpm test:rust`，481 项通过；原生同步与后端均保留 runner 的硬性 60 秒执行上限，首次编译独立进行 |
+| WASM 逐字段对照 | `pnpm learning:build`、`pnpm test:learning`，133 项通过；`pnpm test:learning:backups`，22 项通过。真实 WASM 无宿主导入，大对象临时缓冲释放及重复内存使用检查通过 |
+| 排程对照 | `pnpm scheduling:build`、`pnpm test:scheduling`，74 个固定向量与 4,096 个校准向量通过；原生／WASM 最大绝对和相对误差均为零 |
+| 文档与差异 | `pnpm test:docs`、`git diff --check` 通过；已有 `.gitignore` 改动保持，五个 OCR／查词布局文件相对 `4268f564` 的净差异为零 |
+
+独立 Cargo `wasm` profile 的产物为 2,784,184 字节、gzip 635,408 字节，较原 gzip
+1,030,794 字节缩小约 38%；仍未满足小于 350 KiB（358,400 字节）的设计目标。
+Web、CI、Docker 与对照脚本使用同一构建路径。原提交 `98c1bc06` 保留，五个无关文件
+的完整恢复补丁位于 `target/remaining-sync-fixes/unrelated-desktop.patch`。
+多云边界、回环 OAuth 与具名 WASM 入口的验证见上方对应记录。
+真实网盘账号、原生 GUI、Docker 镜像与托管 CI 未在本轮执行；这些记录不改变发行准入门槛。
+
+## PR #295 成功回调迟到于退出（2026-12-22）
+
+本轮修复基于 `bee1de103abeff1f6f3e714ba70c3e0f778ee3a1`。开始登录时建立不含凭据的
+密封锚点，并将同一登录身份绑定到临时 OAuth Cookie。成功回调与续期只写该身份的凭据
+Cookie，不修改锚点或临时授权；退出清除锚点后，迟到成功响应不能恢复 BFF 会话。
+新登录进行中及完成后，旧回调不能覆盖其锚点、临时授权或凭据。重新授权保留一个当前
+会话，继续支持同账号回调未返回 refresh token 的既有回退。
+
+Windows x64／Node 26，完整日志位于仓库 `target/`：
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 原始复现 | 在 `apps/bff` 执行 `node --test --test-timeout=60000 --test-name-pattern='late successful.*callback cannot restore logout' test/logout-race.test.mjs`，修复前两种提供商在退出后应用迟到成功响应，session 返回 200 而非 401；修复后 session 与 token 均返回 401。`pr295-successful-callback-red.log`、`pr295-successful-callback-green.log` |
+| BFF HTTP／OIDC | `pnpm bff:test`，88 项通过；`pr295-successful-callback-bff.log`。覆盖退出后的无新登录、新登录进行中及完成后、正常重新授权、旧失败回调、迟到续期、单次 consent retry、凭据撤销、旧会话迁移及密钥轮换 |
+| Edge 新回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/auth-race.spec.ts --grep 'late successful'`，2 项通过；`pr295-successful-callback-edge-focused.log`。真实浏览器在另一标签退出后安装成功回调的 Set-Cookie，仍没有登录锚点；重载后 session 返回 401，前端 `cloudSession` 拒绝认证。使用手动重定向隔离模拟域名导航 |
+| Edge 认证与检查点回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/auth-race.spec.ts e2e-web/dataset-switch.spec.ts --grep 'previous epoch checkpoint\|callback\|refresh'`，12 项通过；`pr295-successful-callback-edge.log`。覆盖两种提供商的成功／失败迟到响应、退出、跨标签续期和旧 epoch 检查点去重，保持安装事务中止与重试检查 |
+| BFF 规范及构建 | `pnpm bff:lint`、`pnpm bff:typecheck`、`pnpm --filter @lexique/bff build` 通过；`pr295-successful-callback-lint.log`、`pr295-successful-callback-typecheck.log`、`pr295-successful-callback-bff-build.log`。Node 与 Workers 产物构建成功 |
+| 前端规范与构建 | `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pr295-successful-callback-frontend-lint.log`、`pr295-successful-callback-frontend-typecheck.log`、`pr295-successful-callback-frontend-build.log` |
+
+临时授权 Cookie 由下一次登录覆盖、显式退出清理或十分钟到期，不由成功回调清理。
+迟到响应可以留下旧身份凭据 Cookie，但没有匹配锚点不能用于 session 或 token 请求；
+下一次登录或退出清理这些 Cookie。旧凭据型锚点须重新登录，旧版应用拒绝新锚点，
+应用回滚同样须重新登录；没有服务端数据库或本机学习数据迁移。
+
+云盘与身份服务使用模拟服务，尚未执行真实 Google／Microsoft 账号、托管 HTTPS、
+移动端及原生 GUI 验收；没有新的 Rust 或原生测试结果。本轮 Edge 只验证响应安装、
+重载后的 BFF 与前端认证拒绝；完整登录界面交互尚未验收。
+
+## PR #295 检查点去重与进行中登录隔离（2026-12-22）
+
+本轮修复基于 `19d898949c264d0c1e19c19b1ffbb6df21007a37`。
+跨数据集改写前将原操作记录保存在本机元数据中，返回时核对目标日志、检查点及有效成员链
+的覆盖边界。已在目标发布且内容一致的待发操作不再重排发布，即使旧 epoch 日志不再加载；
+未发布编辑继续使用新副本身份及连续序号发布，同 ID 内容不一致仍拒绝合并并保留 outbox。
+原位置、本机确认与学习投影在同一严格事务安装，发布确认原子移除对应原位置。
+OAuth 失败响应不修改任何 Cookie，保护新登录进行中所需的临时授权及成功后的会话；
+错误状态、OIDC 拒绝与既有凭据撤销路径保持，成功登录及显式退出继续清理 Cookie。
+
+Windows x64／Node 26，完整日志位于仓库 `target/`：
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| BFF 原始复现 | 在 `apps/bff` 执行 `node --test --test-timeout=60000 --test-name-pattern='in-progress login' test/logout-race.test.mjs`，修复前两种提供商均返回 403 而非 302，修复后通过；`pr295-pending-login-red.log` |
+| 检查点原始复现 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/dataset-switch.spec.ts --grep 'previous epoch checkpoint'`，修复前两种提供商均将同一 op_id 发布两次，修复后通过；`pr295-checkpoint-red.log`、`pr295-checkpoint-green.log` |
+| BFF HTTP／OIDC | `pnpm bff:test`，79 项通过；`pr295-followup-bff.log`。两种提供商均验证旧失败响应在新登录回调前、完成后及续期成功后应用，session 和后续 token 请求仍成功 |
+| Edge 定向回归 | 在 `apps/desktop` 执行 `pnpm exec playwright test --config playwright.web.config.ts e2e-web/dataset-switch.spec.ts e2e-web/auth-race.spec.ts e2e-web/replica-membership.spec.ts`，29 项通过；`pr295-followup-edge.log`。覆盖确认丢失、切换上传失败、旧 epoch 仅检查点保留、重开保存、安装事务中止与重试；已发布操作仅出现一次，未发布编辑仍上传，原位置在确认后移除；内容冲突、正常往返、多个 epoch、成员管理与并发刷新回归通过 |
+| 前端规范与构建 | `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；`pr295-followup-lint.log`、`pr295-followup-typecheck.log`、`pr295-followup-build.log` |
+| BFF／Web 规范与构建 | `pnpm bff:lint`、`pnpm bff:typecheck`、`pnpm bff:build` 通过；`pr295-followup-bff-lint.log`、`pr295-followup-bff-typecheck.log`、`pr295-followup-bff-build.log`。Web 构建使用锁定 Rust WASM，BFF Node 与 Workers 产物均构建成功 |
+| 文档及 diff 检查 | `pnpm test:docs` 与 `git diff --check` 通过；`pr295-followup-docs.log` |
+
+原位置元数据只属于本机，不改变云端协议或快照形状，旧版应用可忽略它；回滚到旧应用
+会失去上述检查点去重保证。ReplaceLocal、重配和完整备份恢复清除原位置；备份恢复
+保留学习内容并分配新本机身份，不恢复旧待发操作的发布位置。
+
+云盘与身份服务使用模拟服务，未执行真实 Google／Microsoft 账号、托管 HTTPS、移动端、
+原生 GUI 或发行验收。此次没有 Rust 源码修改或新的原生测试结果。
+远端 CI 须与本轮提交 SHA 匹配后另行判断。
+
+## PR #295 数据集往返与刷新失败隔离（2026-12-22）
+
+本轮修复基于 `88c04cbbdc77b4081bd8fd35fc9db57af3bb5bbb`，该基线的 12 项 CI 均通过。
+Web 跨数据集连接原子分配新副本身份，并按该身份重排待发操作；从 A 合并到 B 再回 A 后，
+新操作继续发布，不复用 A 已有的副本序号。同一数据集的成员 epoch 追平保留原身份。
+token 错误响应保留真实状态和错误，不修改登录／续期 Cookie，避免旧失败删除新登录或
+并发成功续期。前端以按提供商的同源 Web Lock 串行刷新，锁覆盖响应处理，使后续标签
+使用浏览器已安装的轮换 Cookie；短期令牌及页面内去重仍仅在内存。
+
+Windows x64／Node 26 的证据保留于 `target/spec-276-resume/followup-3/`：
+
+| 检查 | 结果 |
+| --- | --- |
+| BFF HTTP／OIDC 全套 | 75 项通过，`bff-all.log`；两种提供商的迟到失败保留新登录，并发刷新失败在成功前／后抵达均不删除登录锚点，后续刷新成功；无效凭据、准入、签名和密封错误仍被拒绝 |
+| 实际 Edge 定向回归 | 23 项通过，`browser-green.log`；包含两种提供商 A → B → A 后保存／发布、待发编辑、双标签单次轮换刷新、旧失败、新登录、退出及成员 epoch 追平与去重 |
+| 复现 | `bff-red.log` 中 4 项因会话 401 失败；`browser-red.log` 中 6 项复现会话 401、并发刷新 401 及副本序号冲突 |
+| lint／typecheck、BFF lint／typecheck、桌面与 Web 构建 | 通过，对应 `lint.log`、`typecheck.log`、`bff-*.log`、`build.log`、`web-build.log`；Web 构建重编译锁定 WASM |
+| 文档及 diff 检查 | 通过，`docs.log` 与 `git diff --check` |
+
+令牌错误的 BFF 直接并发请求仍可返回 401；实际 Web 调用方以跨标签锁避免同时使用
+同一轮换令牌，错误响应不会删除另一请求已保存的有效会话。会话查询只验证密封身份与
+准入，不能替代成功令牌刷新。退出仍清除登录锚点和全部请求携带的续期 Cookie。
+
+真实 Google／Microsoft 账号、托管 HTTPS、原生 GUI、移动端、Docker／Node 24 及发布
+验收仍保持原有边界。此次没有 Rust 修改或新的原生执行结果；本轮提交须使用自身 CI。
+Standards 与 Spec 在本线程对本轮修复差异分别完成审查，未发现新增阻断问题；并非独立
+或穷尽整个大型 PR 的审查。原有 `.gitignore` 修改和历史失败证据保持。
+
+## PR #295 数据集切换与登录续期隔离（2026-12-22）
+
+基于 `e4fbca58cd09325edac77cc104c63d1eab2e5bc7` 的补充修复：Web 首次连接其他数据集时
+不再用旧 dataset 的 epoch 查找新成员链；Merge 保留本机学习与待发修改，ReplaceLocal
+使用目标检查点，原子重建同步绑定与序号。对同一数据集的跨 epoch 去重规则保持。
+BFF 续期 Cookie 按 session_id 命名，旧响应不能覆盖新登录已轮换的令牌；登录清理旧续期
+Cookie，退出清除请求携带的全部续期 Cookie。密封 AAD 绑定完整名称，解密密钥按用途复用。
+
+本轮红绿及审查证据保留于 `target/spec-276-resume/followup-2/`：
+
+| 检查 | 结果 |
+| --- | --- |
+| BFF HTTP／OIDC 全套 | 69 项通过，`renewal-overwrite-green.log`；增强的 Google／OneDrive 回归先复现下一次刷新 401，再验证新登录已续期后仍接受后续刷新；跨登录名称移植续期 Cookie 被拒绝 |
+| Edge 数据集切换及成员管理 | 13 项通过，`dataset-and-membership-green.log`；两种提供商的 epoch 2 → 其他 epoch 1 数据集合并／替换、待发学习保持、后续云端会合及原成员回归 |
+| Edge 退出／新登录 Cookie 竞态 | 4 项通过，`renewal-browser-green.log`；两种提供商退出后迟到响应保持隔离，新登录已续期后旧响应不影响后续刷新，退出清理全部会话续期 Cookie |
+| lint、typecheck、桌面／Web 构建、BFF lint/typecheck、文档及 diff | 通过，`review-2-*.log`；Web 构建重编译锁定 WASM |
+
+`dataset-switch-red.log` 保留四个成员链失败，`renewal-overwrite-red.log` 保留两种提供商
+的 401。浏览器与云盘使用真实 IndexedDB／Cookie 及合成服务，不替代真实账号、托管 HTTPS
+或原生 GUI 验收。此次未修改 Rust，原生 481／11 项结果保持原测试提交归属；未重新运行
+原生全套或清除历史 V03 失败样本。基线最新 CI 为 11 项通过、arm64 取消，后续提交须
+分别确认自身 CI；Intel 重跑通过只证明该次通过，原时延超限原因仍未确定。
+Standards 与 Spec 在本线程对本轮修复差异分别完成审查，无新增阻断发现；并非独立或
+穷尽整个大型 PR 的审查。已报告的 Google 浏览器测试 disposed-response 失败样本仍保留；
+本轮测试在停止夹具前等待路由完成，不能据此断言历史不稳定原因已确认。
+
+## PR #295 并发退出与跨 epoch 待发操作（2026-12-22）
+
+本轮修复基于 `cdb8dd078bec4b90ed2e0d398d916ba5a481e001`。BFF 登录锚点与续期 Cookie
+分离，迟到续期不能恢复退出后的登录，也不能替换后续登录。活动 SQLite／Web 副本沿成员
+转换链取得原 epoch 的覆盖边界，仅重排未覆盖操作；云端已发布但本地未确认的操作不再
+发布。SQLite 检查点对账、学习投影、历史序号与新 epoch/outbox 同事务提交，失败原子回滚。
+
+Windows x64 本轮执行证据保留于 `target/spec-276-resume/followup-2/`，提交及 tree 身份
+见该目录的 `receipt.md`。新增故障回归分别先复现并发退出、原生 `MembershipChanged`
+及 Web 已覆盖操作再次发布，再核对修复结果。
+
+| 检查 | 结果 |
+| --- | --- |
+| BFF 全套 HTTP／OIDC 测试 | 68 项通过，`bff-all.log`；包括两种提供商退出后迟到续期及随后重新登录 |
+| Edge 并发退出 | 2 项通过，`browser-auth.log`；另一标签清库退出，迟到响应不恢复登录 Cookie，重开 session 返回 401 |
+| Edge 成员／副本同步 | 7 项通过，`web-membership-green.log`；包括两次 epoch 转换、本地确认事务中止、已覆盖操作去重、评分／撤销及后续同步 |
+| 共享后端全套 | 481 项通过、0 项忽略，`native-all.log`；先 `pnpm rust:test:build`，再 `pnpm test:rust`，执行保留硬 60 秒上限 |
+| SQLite 活动副本定向回归 | 两种提供商覆盖待发修改、发布响应丢失、两次 epoch 转换、操作／事务组身份、评分／撤销历史与后续序号；安装失败保持学习、outbox 和计数器 |
+| lint、typecheck、桌面／Web 构建及 BFF lint/typecheck | 通过，`lint.log`、`typecheck.log`、`build.log`、`web-build.log`、`bff-lint.log`、`bff-typecheck.log`；Web 构建重新编译锁定 WASM |
+| Rust 格式及文档链接检查 | `pnpm rust:fmt`、`pnpm test:docs` 通过，`rust-fmt.log`、`docs.log` |
+
+后续 backend CI 在 `3baadf04` 的 Clippy 步骤发现检查点对账函数改为接收 `&Connection`
+后仍有 42 处重复借用。修复仅移除该函数内部多余的 `&`；与 CI 相同的
+`cargo clippy --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --all-targets -- -D warnings`
+及 `pnpm rust:fmt` 在本地通过，见 `backend-clippy-green.log`、`backend-rust-fmt.log`。
+预编译后的 11 项原生副本回归及文档链接检查通过，见 `native-membership-green.log`、
+`backend-docs.log`；执行仍保留硬 60 秒上限。远端检查结果仍须与后续提交匹配。
+
+Standards 与 Spec 由本线程分别审查本轮修复差异，未发现新的阻断问题；没有独立或逐行
+穷尽整个大型 PR 的审查结论。481 项为共享后端测试，不替代历史 458 项桌面原生库测试。
+基线 `cdb8dd07` 的 12 项 CI 已全部通过，后续提交须匹配其自身 CI 结果。
+
+Edge 退出测试将 HTTPS 测试域路由至本地实际 BFF 和合成 IdP，验证真实 Cookie 处理，
+不作为托管 HTTPS 或真实账号验收。历史扩展 Web 回归的 91 通过／1 跳过／2 失败、
+waiting-worker 导航超时样本及已有同步限制继续保留。真实 Google／Microsoft、原生 GUI、
+托管 HTTPS、物理移动／音频、Docker／Node 24 和正式发行仍按 #287／#294 分别验收。
+
+## PR #295 退出、缓存与活动副本追平（2026-12-21）
+
+修复源码 `c05229d8` 保留待退出 provider 标记，重开及跨标签继续隔离；服务端退出成功后才
+解除。未提交清理标记的非空库须重新确认，避免重试删除期间新增的数据。静态缓存保留当前、
+等待安装和存活页面所需版本，旧页面未响应时暂缓回收；关闭或更新后在下一次查询回收。
+有效离线 Web 副本保留原身份，将检查点之外的本机操作与 outbox 去重后以新 epoch／序号
+发布，评分和撤销保留原协议身份。
+
+Windows x64／实际 Edge、IndexedDB、Web Locks 与源码匹配 WASM 的验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| 退出、离线重开、事务中止后再次确认及跨标签过期确认 | 最终 5 项通过，`target/spec-276-resume/logout-final.log` |
+| Google／OneDrive 有效离线副本携编辑、评分和撤销追平 | 两种提供商通过，保留身份、操作 ID 及后续序号；`final-focused.log` |
+| 正式 PWA 的临时会话、离线评分恢复、旧缓存回收及真正离线退出重开 | 最终 4 项通过，`production-delivery.log`；保留旧页面离线资源及无关缓存 |
+| 扩展同步、重配、GC、快照、复习和失败回归 | 91 项通过、1 项跳过、2 项失败；`review-stable.log` |
+| 原生库十个串行分区 | 458 项通过、10 项既有忽略；`native-partitions.log`；Rust 源码未变，预编译独立，每区硬 60 秒保持 |
+| lint、typecheck、桌面／Web 构建 | 通过；`final-{lint,typecheck,desktop-build,web-build}.log` |
+
+扩展回归的失败为前台拉取节流及自动失败上传状态等待；后者在保持原超时和断言的定向
+检查中通过，超时样本仍保留。真实 waiting worker 更新用例仍有 `domcontentloaded` 超时，
+不能宣称稳定性问题已解决。Standards／Spec 在本线程对修复差异分别复核，三项新审查问题
+已处理；不声称整个大型 PR 已逐行穷尽或独立审查通过。完整差异、命令和来源保留于
+`target/spec-276-resume/followup-receipt.md`。
+
+旧提交 `fe7a809` 的 12 项 CI 已恢复通过；新提交须单独等待 CI。真实 Google／Microsoft、
+原生 GUI、托管 HTTPS、移动 Safari／PWA、物理播放与发行验收继续保持原门槛。
+
+## PR #295 修复集成验证
+
+集成源码 `6728709c` 在 Windows x64／实际 Edge 中通过 40 项受影响 Web 回归及 1 项
+账号隔离检查，覆盖临时多标签、延迟刷新、升级后跨页清库、快照恢复、排程保存及事务失败。
+lint、typecheck、桌面构建与独立 Web 构建通过。Standards 与 Spec 两个轴由父任务在本机
+分别完成源码审查，未发现新增问题。根 `.gitignore` 修改和物理 `debug.log` 保持，日志不再跟踪。
+
+生产 PWA 的临时会话及离线恢复 2 项通过，更新保护用例定向检查通过；该更新用例仍有
+间歇性 `domcontentloaded` 超时样本，不能宣称稳定性问题已解决。完整日志、源码身份及审查
+记录保留于集成工作树 `target/spec-276-resume/`。backend/native 复用已验证的 `97dc1a63`
+修复证据，保留原硬 60 秒执行上限；本轮未重跑原生全量、真实网盘、移动或发行验收。
+
+## Web 清库隔离广播与刷新交接（PR #295）
+
+Windows x64 使用实际 Edge、IndexedDB、Web Locks 与共享 WASM，升级／设备会话 15 项
+检查通过。升级阻塞保留可访问的生词与语法草稿；另一个标签页完成退出清库后，已关闭数据库
+连接的旧页面也收到隔离广播并隐藏草稿。过期清库确认保持原记录，删除阻塞仍显示关闭标签指导。
+
+临时页面刷新时延迟加载主模块，确认原页面已无共享锁后直接打开新标签；生词、outbox 与
+临时标记保持，刷新恢复后数据仍可读，所有参与页关闭再打开则清空数据。浏览器 client 身份
+保存在本机临时元数据中，由现有 service worker 交接导航身份并核对活跃页面；不依赖固定等待
+时限。快照恢复继续保留本机标记且不导出该元数据。
+
+生产 PWA 3 项通过：临时多标签／刷新与最后关闭清理、离线重开评分和重连同步、真实 waiting
+worker 的草稿与 pending 更新保护。更新检查先确认笔记读取完成、草稿已保存、outbox 为零及
+worker 已安装等待，再执行更新。`pnpm lint`、`pnpm typecheck`、`pnpm build`、独立 Web Vite
+build 与文档检查通过；WASM 沿用源码匹配的已编译产物，未重编译 Rust。
+
+精确 base／head／tree、红绿证据、执行命令和 artifact 身份保留于该修复工作树的
+`target/review-295/receipt.md`。本轮未执行 backend/native 全量、真实网盘、移动／Safari、
+物理音频、托管授权或发行验收；相应门槛保持。
+
+## Web 临时会话与编辑保护（PR #295）
+
+Windows x64 使用实际 Edge、IndexedDB 与共享 WASM，受影响 Web cohort 37 项及独立账号
+隔离／备份清库流程 1 项通过。覆盖直接打开的临时多标签共享记录／outbox、最后会话关闭后
+重新打开清理、快照恢复保留本机生命周期且不导出标记，以及生词／语法 schema 变更草稿
+可访问但写入阻断。数据库删除与账号失配仍切换保护界面，隐藏未保存输入并保留待保护数据。
+
+设置导航的保存／放弃／继续编辑、无效值、strict 事务中止及重试通过；失败保持草稿、设置
+时钟和 outbox，成功只提交实际变化。共享设置组件的桌面 browser/native-fixture 保存重开
+及失败保稿 2 项通过，相关检查不代替原生存储或 GUI 验收。`pnpm lint`、`pnpm typecheck`、`pnpm build`
+及独立 Web Vite build 通过。桌面 debug.log 取消跟踪并保持物理日志，根 .gitignore 保持。
+
+完整命令、红／绿回归、精确源码与 WASM 身份及结果保留于本次修复检出的
+`target/review-295/`。本轮未修改 Rust 或执行 backend/native cohort，原硬 60 秒限制保持。
+Google/Merge 与 foreground 节流的原缺口继续保留；实际网盘、移动／Safari/PWA、物理声音、
+托管授权、Docker／Node 24 与发行门槛不由这些定向检查证明。
+
+## 最终集成本机验证与实际验收缺口（#294）
+
+Windows x64 的串行 native/backend cohort 针对 `bdbc148ce773fdd65387c59c0d726ac6e3df39da`
+（tree `78c7384209acf8ba1cbb27502487d39c49f76fce`）执行。使用 pinned Cargo 1.99.1、
+已初始化 MSVC、uv 管理的 Python 和独立缓存；先预编译再执行，保留原硬 60 秒 runner、
+V03 工作负载／预算及每次尝试断言。完整 Rust 479 项与九组 desktop release 测试通过，
+每组实际执行前后留存路径、时间与哈希及 compiler/run logs。#293 的旧日志后曾重编译
+六个共享／storage binary；旧 101+39 项结果不作为本轮最终 artifact pass。
+
+frontend lint／typecheck／build、必需四 crate 严格 all-target Clippy、locked workspace
+编译、格式、BFF 64 项 HTTP、排程／学习／备份 conformance 和实际 WASM ABI 通过。
+额外 workspace Clippy 的既有警告失败单列。desktop 完整 E2E 为 948 通过／11 失败，
+资源准备结束后的同源码 OCR／MDX 定向 27 项通过；不将局部重跑称作完整套件通过。
+Web schema-change 定向用例在显示 Reload 警告后等待不存在的 Save 控件而失败，
+父任务已确认 version-change 进入 block 后卸载 dirty editor 的草稿保留回归。
+完整 Web 为 122 通过／2 失败／5 个 production-only 忽略；另一个 foreground 节流
+失败在恢复精确 WASM 后仍可复现。原日志／trace 保留，修复与受影响验证由父任务处理。
+
+Google／OneDrive × Merge／Replace 的新增 A/B/C 场景使用实际 IndexedDB／共享 WASM，
+验证离线修改、退役晚归隔离、完整备份、新身份当前 epoch 重配、全体活动副本 durable ack、
+清理、最新检查点损坏后 previous+retained chain 精确恢复。比较完整协议记录／frontier，
+再通过当前 native SQLite staging／recoverable switch 导出 desktop ZIP，回到 Web 完整
+比较学习与评分／撤销／额度记录。HTTP/provider 为模拟，不操作真实账号或个人云数据。
+最终精确 artifact 的 12 项组为 11 通过／1 失败：三项重配与八项既有 GC 通过，
+Google/Merge 在 `deuxième` 新建时出现空输入／禁用按钮并超时。早期四场景通过单独保留，
+未通过自动重跑或改断言掩盖最终失败；原因仍待父任务独立处理。
+
+原生程序与 Windows x64 Lite 包构建通过（188 个文件核验），未运行 GUI 验收。
+Workers dry-run 通过；Docker、Node 24、托管 HTTPS 与实际账号／移动设备观察缺失。
+原始 WASM 4,914,326 字节、默认 gzip 1,030,794 字节，350 KiB 设计目标仍未达到。
+生产 bundle 与浏览器实际 byte identity、运行边界及所有失败／忽略项见
+[#294 最终证据](evidence/issue-294/README.md)。最终 emitted production 的精确 byte identity、
+评分／撤销、OneDrive CSP、离线 PWA／SW 更新保护与受控语音共 6 项通过。
+受控 speech start/error 不证明真实声音或
+移动播放。实际网盘删除恢复、Windows GUI 会合、物理 Safari/PWA／音频和托管授权门槛
+尚未完成，#287／#294 保持 OPEN，无关闭引用或发行／全平台通过声明。
+
+操作预期、失败恢复与独立备份要求见[退役与恢复指南](cloud-retirement-and-recovery.md)、
+[Google 自部署](google-web-self-deployment.md)与[OneDrive 配置](onedrive-web-deployment.md)。
+
+## 双检查点恢复与受控滚动清理（#293）
+
+Windows x64 使用实际 SQLite、native runtime 测试程序、Edge IndexedDB 和共享 WASM。
+Google／OneDrive 数据面为 HTTP／RemoteSyncStore 故障夹具，不操作真实账号或个人数据集。
+共享规划契约验证全体活动副本持久 ack、缺口／分叉／旧基线／冲突／outbox 阻断、最老恢复
+边界、完整评分／撤销／额度记录比较及实际 v1 decoder 的 `UnsupportedVersion(2)`。
+
+两端在发布不可变 v2 替代证明前，通过已有应用路径重放上一检查点与保留链，逐项比较
+最新完整协议快照。实际 SQLite／Web 检查覆盖损坏最新、完整记录／身份／历史／额度／
+frontier 恢复、失败 DELETE、丢失响应、404、数据库进度事务中止、重开重试、缺证明／ack、
+新检查点暂停与安全重规划。SQLite 另验证只有检查点携带的重配内容无法重放时阻断 GC、
+离线活动副本仍需 ack 和并发完整检查点分叉；Web 两种提供商均验证新增未决内容分支暂停。
+提供商删除检查核对 dataset、完整内容和实际目录所有权，HTTP 失败不删除剩余工作。
+
+清理仅删除已证明被替代的 oplog、提交清单和旧 ack，每轮最多 16 项。所有检查点及完整
+学习／评分／撤销／额度历史和未发布 outbox 保留。重试计划按目标／数据集隔离，可信
+证明按数据集保存；不改写历史清单、`dataset.json`、学习 schema 或备份格式。
+浏览器恢复逐项比较完整协议记录及 frontier；本机并发修订号和设备本地评分收据名称
+不属于跨副本协议身份，原始 rating／undo op_id、结果、时间、额度与内容保持。
+
+命令、退出码、精确 SHA／tree、最终测试 executable／WASM 身份和原始证据由共享
+`issue-293.md` 记录，日志及配方保留于本票工作树 `target/issue-293`。Rust 独立预编译后
+执行，保持原硬 60 秒 runner 与 V03 工作负载／预算。完整集成套件和独立复核由父任务
+执行。已发布 v1 应用二进制、真实网盘账号、原生 GUI、macOS／移动设备、Safari 和托管
+服务未由这些检查验证，#287／#294 门槛保持独立。
+
+## 退役副本晚归与受保护重配（#292，2026-12-20）
+
+Windows x64 的定向验证使用实际 SQLite／native runtime 测试程序及实际 Chromium
+IndexedDB／共享 WASM。Google 与 OneDrive 数据面使用 HTTP／RemoteSyncStore 边界模拟。
+A／B／C 场景覆盖 C 离线修改、B 显式退役、C 零自动发布、重开隔离、完整备份、取消、
+故障后重试、Merge／ReplaceLocal 新身份与会合。存储检查保留原评分、撤销、语法身份、
+删除屏障和排程；Web 下载文件核对完整学习快照，原生运行时导出并验证真实 Stored ZIP。
+
+备份取消、检查点下载、发布和 SQLite／IndexedDB 事务失败保留旧库、身份与待发操作。
+桌面组件浏览器检查验证两项显式选择、保护未完成时禁用、备份失败及取消，IPC 为模拟。
+Rust 测试独立预编译后执行，保持原硬 60 秒 runner 和 V03 工作负载／门槛。
+
+完整命令、退出码、SHA／tree、可执行文件与 WASM 身份及原始日志见共享 `issue-292.md`，
+原始证据保留于本票工作树 `target/issue-292`。完整集成套件和独立复核由父任务执行。
+实际网盘账号、原生 GUI、macOS／移动设备、Safari、托管与部署验收仍属于 #287／#294；
+上述模拟与编译不能替代这些验收。没有启用 GC。
+
+## 持久副本确认与显式退役（#291，2026-12-20）
+
+Windows x64 的共享协议／SQLite 检查覆盖不可变 v2 升级、实际 v1 decoder 的
+`UnsupportedVersion(2)`、持久确认、幽灵浏览器副本、长期离线仍活跃、手动退役、
+上传失败、缺口及成员分叉。Google 和 OneDrive 均使用注入的远端存储故障边界。
+检查点和确认后的 SQLite 记录通过关闭／重开数据库验证；Rust 测试先独立预编译，
+定向执行复用既有硬 60 秒 runner，不修改 V03 工作负载或门槛。
+
+实际 Chromium 使用 IndexedDB 和编译的共享 WASM，通过模拟 Google／Graph 验证
+三副本确认、设置中的二次升级确认、活动副本的 epoch 2／序号重置、不可变 `dataset.json`
+及晚归编辑保留；两种提供商的成员清单上传失败均保留原 epoch、成员和学习数据。
+强制中止检查点事务时没有副本 ack。桌面设置浏览器检查验证同一个确认组件和 IPC 请求；
+这不等于实际桌面 WebView UI 验收。原生 IPC 参数和状态映射另作定向检查。
+
+命令、退出码、精确 SHA／tree、实际与模拟边界及原始证据由共享 `issue-291.md` 记录，
+本票原始日志保留在工作树 `target/issue-291`。完整集成套件与独立复核由父任务执行。
+真实网盘授权、物理 Windows／macOS／移动设备、Safari、托管服务和 Docker 验收仍按
+#287／#294 单独执行；没有启用 GC。活动旧 epoch 待发编辑须显式重配后继续发布，
+晚归重配操作由 #292 完成。
+
+## Web OneDrive 与机密 BFF（#290，2026-12-20）
+
+Windows x64／PowerShell 7／Edge，浏览器使用实际 IndexedDB、共享 WASM 和生产 Node BFF。
+Microsoft OIDC 与 Graph 是边界模拟。BFF 验证个人账号、`tid:sub` 租户隔离、动态 issuer、
+签名及签名密钥 issuer、nonce／audience、默认拒绝白名单、刷新令牌轮换、Cookie、CSRF、
+限流、退出和故障保留。专门 OneDrive 浏览器检查覆盖双副本、同卡／笔记冲突、实际原生
+Stored 备份→OneDrive→新 Web 副本→native importer、Google 显式断开后转 OneDrive 的
+双卡／语法／分类／完整历史／评分撤销与额度保持。实际 Edge 进程强关、同 profile 重开
+复用持久 uploadUrl 和 missing ranges，验证 320 KiB 对齐续传、丢失响应、416、失效会话、
+损坏回读、delta 重扫，以及断开／退出清除上传能力。生产 UI 检查验证 CSP 放行 unsigned
+上传／下载、提供商选择及脱敏 Application ID 隔离诊断；不使用第二套同步引擎。
+
+前端／Web／BFF lint、typecheck、build 与 BFF HTTP、OneDrive、Google 回归命令及原始
+结果保留于本票 `target/issue-290`，精确 SHA／tree 与最终检查结果见共享 `issue-290.md`。
+自动化通过后解除 #291 代码开发阻塞。编译后的 native learning 程序与实际 WASM 同时参与
+格式检查；完整后端／原生套件仍由父集成执行，Rust runner 的硬 60 秒上限保持不变。
+WASM gzip 仍高于 358,400 字节设计目标；既有包大小提示未降低。
+
+[OneDrive 部署指南](onedrive-web-deployment.md)依据实施时官方 Entra 文档说明同一注册的
+桌面公开流与 Web 机密流、个人／组织账号、精确回调、白名单与目录隔离诊断。
+本任务没有真实 Microsoft 账号、物理 Windows↔Web 或实网跨云验收；上述模拟不能证明
+真实授权或相同 approot 会合，保留 #294。#287 的 Google 实际验收与其他设备／托管／发行
+门槛保持独立。
+
+## Google 自部署与实际验收边界（#287，2026-12-20）
+
+[Google 自部署指南](google-web-self-deployment.md)提供同项目 Desktop/Web 客户端、实施时官方
+Testing/Production 规则、Workers/Docker 同源 HTTPS、精确回调、默认拒绝白名单、Google
+客户端密钥／Cookie 密封密钥轮换、备份恢复及 origin 迁移步骤。
+[验收矩阵](evidence/issue-287/README.md)逐项区分预期状态、实际观察和资源阻塞。
+
+在 `5527edb58638aa83d412b0203439642063beecaa` 的运行源码上，Windows x64／Edge
+159.0.4402.72 的锁定 WASM/Web/BFF 构建通过；12 项实际 loopback 部署包装器检查、
+已编译 Node 包静态资源／真实 WASM／空白名单拒绝登录烟测，以及 1 项生产 PWA 离线
+重开、持久评分／撤销资格与联网续传通过。Workers dry-run 装配 37 个资源和必需绑定。
+云盘／OIDC 为合成边界，Worker 包装器使用本机绑定；HTTP loopback 和 dry-run 不证明
+真实 HTTPS 授权、托管 Workers 或 Docker 镜像执行。
+
+实际 Google 账号与 Windows↔Web 生词／语法／分类／双卡／评分撤销／四类冲突、桌面缺音频
+准备修复、浏览器实际可听语音、物理移动强关／离线／续传及 iOS 标签页／主屏幕分区观察均
+缺少本任务可用的账号、构建或设备资源，保持 blocked，#287 开放。既有 Google 人工验收
+归属于原构建。#286 同源混合 Google 检查仍是 9 通过／1 意外导航失败，单例通过不抹除
+组合失败；完整集成套件和本次原生 SQLite exchange 由父任务验收。WASM gzip 952,942
+字节，358,400 字节目标仍未满足。其他正式发行门槛保持独立。
+
+## Web 自动同步、设备保护与生产 PWA（#286，2026-12-20）
+
+Windows x64、PowerShell 7、pnpm 11.25.0，实际 Edge／IndexedDB／共享 WASM。专门浏览器检查
+覆盖 15 秒空闲、10 次评分、队列完成、60 秒前台节流及 online 拉取、冻结批次重开续传、双标签
+单批发布、后台冲刷、原生离开提醒、账号挂载前阻断、下载备份后清库、临时会话异常重开、
+多标签阻塞清理和退出清除上传会话。生产构建的实际 SW 通过 Node BFF 同源静态服务检查离线
+强关重开、评分／撤销资格保持／在线续传，以及另一标签激活 waiting worker 后草稿保持与
+pending 更新阻断。SW CacheStorage 实际条目仅包含同源 HTML/JS/CSS/WASM/字体。
+
+BFF Node/Worker 包装器用实际 loopback HTTP 验证生产 HTML、SW、实际无宿主导入 WASM、
+no-store 的无令牌 session 身份及退出；访问／CSRF／Cookie 回归保持。浏览器云盘和身份响应
+为边界模拟；生产静态、IndexedDB、WASM 和 SW 未替换为内存实现。平台实机、真实 Google、
+托管 HTTPS、Docker 镜像执行与移动 Safari 主屏幕未由这些检查验证，#287／#294 门槛保持开放。
+全仓库／原生完整套件由集成分支统一执行；本票未修改 Rust runner 或 60 秒执行上限。
+
+## Web Google Drive 手动同步（#285，2026-12-20）
+
+Windows x64、Node 26.13.1、pnpm 11.25.0、Rust 1.99.1、MSVC，实际 Edge／IndexedDB／
+共享 WASM。HTTP 是模拟的 Google CORS／同源 BFF，学习文件不经 BFF 中转。
+三种首次连接、强账号／数据集／根绑定、提前续期与重新登录、不可变上传／响应丢失回读、
+持久冻结批次、commit 最后发布及分页／失效游标重扫均由真实 WebRuntimeAdapter 执行。
+四类冲突、评分分支与原始排程、HLC、删除额度／撤销和别名使用共享 Rust 决策；
+损坏对象、写入失败及身份变化保留本机学习与待发操作。
+
+| 检查 | 结果 |
+| --- | --- |
+| `google-sync.spec.ts` 与相邻 snapshot／speech／review／rating-failures／replays／persistence | 55 项通过、2 项跳过，包含全部 27 项 Google 检查；开发模式跳过生产语音检查及未配置的原生 SQLite exchange fixture；日志为本票工作树 `target/issue-285/browser-final.log`，完整 Web 套件仍由父任务执行 |
+| 生产静态包语音评分／刷新／撤销 | 单独通过，1 项，7.9 秒；`WEB_PRODUCTION=1 pnpm test:web speech.spec.ts --grep production` 使用已发出的 WASM 和实际 IndexedDB |
+| 2000 操作检查点 | 最终运行通过，55.8 秒；先前 240 秒超时被定位为每次编辑复制整个 outbox，改用 IndexedDB count 并跳过无订阅者的状态读取；保留原 240 秒检查上限 |
+| 50 分段检查点及重试 | 最终运行通过，37.0 秒；原始冻结字节不变，捕获后已发布的两分段继续计数，新副本恢复完整评分历史、额度与设置 |
+| 桌面 Stored 备份 → Drive → 新 Web 副本 → native shared importer | 已通过；真实原生 executable 在 60 秒限制下重新准入完整浏览器 v6，核对原始记录与评分 |
+| `cargo test --locked -p lexique-core --test json_parity --no-run` 后单独执行 | 通过；1 项聚合测试覆盖独立学习／同步夹具；执行为 `spawnSync` 硬 60 秒，预编译独立 |
+| `pnpm test:learning` | 132 项 native／实际 WASM 完整结果一致，包含 metadata、摘要、完整批次、身份及删除；无宿主导入，缓冲释放／大快照保持 |
+| `pnpm test:learning:backups` | 22 项 native／实际 WASM 完整结果一致 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build` | 通过；WASM 4,551,899 字节、gzip 952,942 字节，高于 358,400 字节设计目标；既有 chunk-size 提示保留 |
+| Rust 格式、文档及差异检查 | 通过；完整命令、退出码、源码身份与红／绿证据见共享 `issue-285.md` |
+
+category-delete／concurrent-rename 回归复现了多余的 note conflict，已按桌面删除规则修复，
+最终双向交换通过；abort、quota、unwritable 三种同步写失败均保留记录、outbox 与副本状态。
+续期网络／坏 JSON 与已存在对象上的 upload 401 均明确要求重新登录；不可当作响应丢失成功。
+Web Lock 与提交后的 BroadcastChannel 刷新实际同步订阅；浏览器声音偏好和当前播放资格保持本机。
+
+相邻快照测试中已有的原生 SQLite／recoverable-switch 夹具需要额外预编译的 Tauri lib 测试
+程序，本票不复验该项；#282 原有证据独立保留。这里的 native round trip 是共享 importer，
+不代表物理桌面 GUI、真实 Google、移动浏览器、Safari／Firefox、离线语音或发行通过。
+自动调度／PWA／账号清理是 #286，真实账号／设备与整体门槛仍在 #287／#294。
+全量后端／native 的累计 60 秒超时由父任务及独立 CI 跟进票管理，本票没有放宽 runner。
+
+## Web 学习 JSON 备份与安全恢复（#282，2026-12-20）
+
+Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1、MSVC 18.12.1。
+独立 Web 使用实际 Chromium／IndexedDB／WASM。完整 v6 下载经共享 Rust 构造，保留稳定双卡／
+语法卡、类别、水位、评分／撤销、原始排程、retained usage、历史 wire ID、别名及删除屏障；
+实际本机界面／浏览器声音偏好、账号凭据、Cookie 和 outbox 不进入学习快照。
+
+| 检查 | 结果 |
+| --- | --- |
+| `snapshot.spec.ts`，已预编译原生程序 | 10 项通过；真实下载、非空覆盖取消／备份确认、Unicode 等价词头、语法重名／分类、恢复后的编辑／评分／重放、最新撤销、补齐撤销历史时保持原评分 wire ID、本机偏好保持、删除额度／历史／屏障及损坏／未知版本／abort／quota／不可写回滚 |
+| 浏览器 JSON → 原生 → 桌面 ZIP → 浏览器 | 真实原生 preview、隔离 SQLite 导入／回读、recoverable switch／startup cleanup、导出；实际 WASM／IndexedDB 恢复后强制 Browser.crash，重开仍可查询／撤销 |
+| 原生裸 JSON 预览负例 | 1 项通过；实际 owned staging／preview 接受有效 JSON，裸 Included、损坏及未知版本保留目标库和输入文件；四个共享 crate 的 doctests 通过 |
+| `pnpm test:learning:backups` | 22 项原生／实际 WASM 完整结果一致；旧 JSON v1–v6、两个 Stored 条目名、ZIP64 尺寸、丢弃 Included 音频、压缩／重复／损坏／非对象 JSON 拒绝；无宿主导入 |
+| focused core/storage + doctests | 20 项通过；先单独 locked 预编译，原 runner 硬 60 秒执行；四个共享 crate 的 doctests 通过 |
+| `pnpm test:learning` | 124 项完整原生／WASM 对照通过，包含大快照及缓冲释放 |
+| 生产静态包 | 已发出的 WASM 实际评分、刷新和撤销通过 |
+| lint、typecheck、桌面／Web build、Rust 格式和文档链接 | 通过；Web WASM 4,345,676 字节，gzip 911,935 字节，超过 358,400 字节设计目标；既有 chunk-size 提示保留 |
+
+原生 fixture 是真实编译代码和隔离文件／SQLite 执行，不代表物理桌面 GUI／文件选择器验收。
+物理桌面、移动、Safari／Firefox、真实云账号与整体验收继续由父规格及 #287／#294 管理。
+全量集成套件由父任务串行执行。旧 reader／手工无词典记录的回退限制保持，不能删掉 v6 字段或
+虚构导入来源以绕过旧版准入；需保留当前学习库并使用兼容的升级前备份与独立数据目录。
+
+## Web 本机法语语音与听力评分门控（#283，2026-12-20）
+
+Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1，真实 Chromium／IndexedDB／WASM。
+听力默认仅在浏览器运行时暂缓；本机开关和 voice URI 不写同步 outbox，不改用户暂停、双卡身份
+或历史。声音按规范化 `fr`／`fr-*` 匹配，优先 `fr-FR`／`fr_FR`，可选择其他法语变体。
+仅当前卡片当前会话的 `onstart` 开放评分；取消、错误、切卡、新会话和声音消失清除资格。
+评分、撤销及刷新恢复继续由既有 WASM 和 strict 事务完成。
+
+| 检查 | 结果 |
+| --- | --- |
+| 本机语音浏览器回归 | 开关／声音选择／刷新、无声音和延迟出现、暂停与 outbox 保持、延迟开始、取消和旧会话／旧卡回调、权限／硬件错误、声音消失及偏好写入失败通过 |
+| 真实持久化与 WASM | 听力实际调用原有 WASM 排程并提交 IndexedDB，刷新后撤销恢复进度；15 项既有评分／失败／重放／设置／双卡身份 Web 回归通过 |
+| 生产静态包 | 2 项通过：识义与听力评分／刷新／撤销使用已发出的 WASM 和实际 IndexedDB；语音回调受控 |
+| 桌面共享队列及播放回归 | 86 项通过，使用既有 native IPC fixture；桌面播放及缺音频路径保持 |
+| 原生／WASM 对照 | 124 项完整结果一致，无宿主导入；原生 learning 示例复用 #281 相同 Rust 源码的已编译程序，本票重新构建 WASM 并执行对照 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build`、Rust 格式 | 通过；WASM 4,311,185 字节，gzip 898,243 字节，仍高于 358,400 字节设计目标；既有 chunk-size 提示保持 |
+
+语音回调受控只证明门控，不能证明声音实际输出、语音质量或断网可用。
+真实移动法语播放及浏览器新建双卡回到物理桌面的音频准备属于 #287；Google／Microsoft 真实账号、
+移动端、Safari／Firefox 与整体发布仍在父任务及 #294 验收。原生进度／音频身份、协议 v1 和快照 v6
+均未改变。日志、浏览器 artifacts 与官方接口／MIT 参考材料在本票工作树 `target/issue-283/`，
+具体源码提交和命令见共享 `issue-283.md`；完整集成套件由父任务执行。
+
+## Web 语法、评分及持久一级撤销（#281，2026-12-20）
+
+Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1，原生编译使用 MSVC。
+独立 Web 入口复用语法笔记、问答卡、复习队列与设置界面，真实调用 WASM FSRS 和共享
+额度／分类／暂停规则。IndexedDB strict 事务同时提交评分前状态、原始请求与结果、
+时间／时区／学习日、额度、进度及 outbox；最新有效评分的撤销资格跨刷新与强关恢复。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm test:web` | 32 项真实 Chromium 检查通过，生产包专用检查在开发模式跳过；包含既有 18 项 Web 回归 |
+| 真实持久化与失败路径 | 语法创建→归类→评分→刷新撤销→再评分→强制浏览器进程退出／重开保持进度、两条评分历史、撤销资格和 outbox；双标签同卡只接受一份；abort、quota、不可写保留草稿并回滚业务及 outbox |
+| 设置、删除与冲突 | 五项字段 HLC 与设置操作同事务；分类范围、自动加卡及用户暂停恢复通过；删除保留已消耗额度与历史；外部进度更新使撤销失效；冲突锁匹配当前 generation，解除锁不返还已消耗额度 |
+| 大集合请求 | 10,000 条记录、10,001 张卡和 2,000 条历史／保留额度通过有界 WASM 请求；超额后队列报告 quota，历史保持 |
+| 锁定 native learning 示例构建、`pnpm wasm:build`（由 `pnpm web:build` 执行）、`pnpm test:learning` | 124 项原生／真实 WASM 逐字段对照通过，无宿主导入；WASM 4,311,180 字节，gzip 898,385 字节，高于 358,400 字节设计目标 |
+| `pnpm rust:test:build` 后的定向硬 60 秒 runner | 69 项通过：共享 JSON 1、复习 45、范围／撤销 7、语法 16；四个共享 crates 文档测试通过，执行截止时间保持 |
+| 桌面共享界面回归 | 21 项通过（45.5 秒）：语法、分类、复习范围及分类生命周期；使用既有 native IPC fixture |
+| 生产静态包检查 | 实际 `dist-web/index.html` 两次载入已发出 WASM，评分、刷新及撤销通过，无页面错误 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build`、Rust 格式及文档链接 | 通过；构建保留既有 chunk-size 提示 |
+
+入口 13 与入口 2 的有界批次仅整合 Rust 返回的排序键、额度和窗口位置，宿主不重写
+FSRS 或队列规则。未实现的快照交换（#282）、云同步与浏览器语音（#283）继续返回真实错误；
+默认听力暂缓是局部运行时事实，不改写用户暂停、历史或卡片进度。
+日志、持久 profile 与产物位于本票工作树 `target/issue-281/`，源码提交及命令记录在共享
+`issue-281.md`。完整集成套件由父任务执行。真实提供商／账号、物理原生 GUI、移动端、
+Safari、Firefox 及旧版读者验收未执行，既有 #280 手工记录旧读者限制保持；本节不声明发行就绪。
+
+## 独立 Web 学习端与真实浏览器存储（#280，2026-12-19）
+
+Windows x64，Node 26.13.1、pnpm 11.25.0、Rust 1.99.1。独立 `dist-web/index.html`
+复用三语、三主题笔记及分类组件，真实 WASM 校验手工内容并构造协议 v1 待发操作。
+IndexedDB 的同一 strict 写事务提交业务记录、分类关系、双卡身份、outbox 和修订水位，
+只有 `oncomplete` 确认。手工记录保持 `reference: null`、`digest: []`，原生读写及
+快照 v6 准入兼容；既有识义卡排程不因补齐听力卡改变。
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm test:web` | 18 项真实 Chromium 检查通过（33.9 秒）：关闭重开、强制浏览器进程退出与持久 profile、双标签广播及修订冲突、幂等保存／双卡、分类改名及删除、到期排序、三语三主题 |
+| 存储故障与升级 | 请求成功后 abort、配额不足及不可写均保留输入，业务／身份／outbox 回滚；blocked 升级保留数据，versionchange 关闭旧连接并拒绝旧标签写入 |
+| 锁定 Rust 预编译及硬 60 秒定向 runner | 31 项原生测试和共享 crates 文档测试通过；覆盖手工快照的 SQLite 导入、编辑、导出和重读及既有生词回归 |
+| 桌面笔记／分类浏览器回归 | 26 项通过（36.6 秒）；使用既有 native IPC fixture，不代替原生 GUI 验收 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm web:build` | 通过；独立包排除桌面权限／OCR 模块，保留 UI 许可；构建保留既有 chunk-size 提示 |
+| 最终生产静态包 Chromium 检查 | `index.html` 实际载入 WASM，生词与双卡在标签页关闭重开后保持；无页面运行错误；`production-smoke.log` |
+| `pnpm learning:build`、`pnpm test:learning` | 110 项原生／真实 WASM 逐字段对照通过；WASM 4,186,604 字节，gzip 870,165 字节，高于 350 KiB 目标 |
+
+记录数不消耗排程入口 16 KiB 输入预算；超过既有 1 MiB 协议操作边界的内容失败且保留输入。
+听力能力延后仅作用于运行时，不写暂停或重置进度。日志、构建与 profile 保留于本票工作树
+`target/issue-280/`，源码提交及命令记录在共享 `issue-280.md`。
+语法／评分／撤销、交换／云同步及浏览器语音由后续票交付；完整集成套件由父任务执行。
+物理移动端、Safari、Firefox、原生 GUI 与真实提供商验收未执行，本节不声明发行就绪。
+
+## 共享学习规则与真实 WASM JSON 对照（#278，2026-12-19）
+
+Windows x64，Rust 1.99.1、pnpm 11.25.0、Node 26.13.1。
+桌面实际调用 `lexique-core::learning` 的原始学习日额度、分类范围、暂停／到期资格及排序规则，
+快照捕获和导入调用共享的 v6 构造及严格校验。FSRS 6.6.2、参数、时区及已确认评分历史保持。
+单一无宿主导入 WASM 产物同时提供排程、同步、快照和已验证检查点判定，
+入口限制及缓冲区生命周期见[共享学习 ABI](wasm-learning-abi.md)。
+
+| 检查 | 结果 |
+| --- | --- |
+| 分别预编译后，沿用硬 60 秒执行器的原生定向测试 | 234 项通过：学习／快照等 113、同步评分 12、其他同步引擎 44、同步存储 30、远端契约 35；共享 crates 文档测试通过 |
+| `pnpm learning:build`、`pnpm test:learning` | 真实 `WebAssembly.instantiate` 的 109 项完整结果与原生逐字段一致；含 34 项学习／同步独立预期、74 项排程向量及有效大快照 |
+| WASM 请求／结果边界和大对象释放 | 超限、非法 UTF-8、过期及错误指针均拒绝；100 条记录的 1,245,434 字节有效结果内容保持；四轮 8 MiB 请求和四轮大结果读取后临时容量为零，线性内存稳定为 17,039,360 字节并复用 |
+| WASM 体积 | 原始 4,186,628 字节，gzip 870,116 字节；高于小于 350 KiB（358,400 字节）的设计目标 |
+| 桌面 Rust 库编译、格式与文档链接 | 通过；桌面编译保留既有未使用代码警告 |
+| V03 相同数据库目录的基线／当前对照 | 两棵树均通过 4 项，事务和竞争写入预算及执行截止时间保持 |
+
+对照覆盖四类冲突、HLC 平局、generation 删除屏障、同词双卡独立历史、原始时区与离线超额、
+分类／暂停／排序及检查点选主。原生回归使用真实 SQLite；远端测试使用既有契约和故障注入边界。
+日志和产物位于本票工作树的 `target/issue-278/`，提交、命令、平台及结果记录在共享实施证据 `issue-278.md`。
+
+一次默认数据库目录的 V03 运行有一项超过 100 ms 事务预算（112.0859 ms）；相同目录的基线和当前
+对照均通过，原始差异原因尚未确认。较大的合并测试批次触发 60 秒截止时间，分批后的上述测试均通过。
+完整集成套件、原生 GUI、浏览器持久化／设备会合、其他平台与真实网盘账号验收由后续集成完成；
+本节不声明 WASM 体积目标或发行就绪已经达成。
+
+## 桌面 OneDrive 大对象、续传与 delta（#289，2026-12-19）
+
+Windows x64，Rust 1.99.1、pnpm 11.25.0；锁定依赖，原生库先单独预编译，
+再使用既有硬 60 秒 runner 执行定向测试。真实回环 HTTP 传输 4,194,304 与
+4,194,305 字节对象；较大对象采用 3,276,800 字节片段，上传与会话状态请求
+不携带 bearer，完成后回读实际字节，以长度与 SHA-256 判定不可变内容。
+
+原生故障检查覆盖首片后 503、取消及 SQLite／store 重开、缺失范围查询、
+中间响应丢失后的 416、404／410 与本地过期时间、无效范围、独立根目录／路径、
+分页 delta 的持久游标、文件／父文件夹改名及省略名称的删除、410 完整扫描和重新
+枚举、429／503 的 `Retry-After`、无效或中断分页及断开清理。失败保留待发学习；
+部分对象和坏字节不能发布成功提交，重开后仍拒绝覆盖坏对象。
+
+两份独立磁盘 SQLite 通过真实原生周期同步大于 4 MiB 的检查点：Google 绑定库先
+通过共享引擎发布，断开后在 OneDrive 引导中上传 81 条语法记录、分类、两次评分
+与一次撤销；中断后重开续传，第二副本导入，再返回一次撤销，完整稳定历史与
+FSRS 状态收敛。Google 绑定阶段使用共享引擎存储夹具；Google HTTP 回归另行执行。
+三语设置移除旧 4 MiB 能力错误，保留管理员授权及提供商切换流程。
+
+| 检查 | 结果 |
+| --- | --- |
+| 锁定桌面 Rust 库预编译、`cargo fmt --all --check` | 通过；保留既有 5 项 speech cache 未使用代码警告 |
+| 硬 60 秒 runner：`sync_runtime::`、`onedrive::`、`google_drive::tests::` | 55／14／48 项通过，分别 41.40／4.97／17.63 秒 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm build` | 通过；保留既有构建 chunk-size 提示 |
+| OneDrive／提供商／清理设置浏览器检查 | 17 项通过 |
+| `pnpm test:docs`、`git diff --check` | 通过 |
+
+日志位于本票工作树 `target/issue-289/`；提交、命令、通过／失败／跳过结果及
+固定官方／MIT 参考源码由共享 `issue-289.md` 实施交接记录保存。
+完整存储／集成套件由 #276 父任务串行执行。真实 Microsoft 个人、工作／学校及
+组织策略账号，物理 Windows 便携 GUI、macOS Keychain／设备、发布验收仍未执行；
+回环结果不代表 Microsoft 实网验收，实网门槛由 #294 统一收口。
+
+## 桌面 OneDrive 小对象同步（#288）
+
+Windows x64 的锁定原生预编译与现有硬 60 秒执行 runner 分开运行。回环 Graph
+覆盖 approot 一级发现、数据集创建、分页、不可变会话上传、实际字节校验、冲突、
+响应丢失、受限读取、限流、公开 PKCE 授权与续期错误。两份独立 SQLite 目录通过
+同一原生同步周期会合分类、语法笔记、评分及撤销；这不是 Microsoft 实网验收。
+
+三语设置自动化覆盖 UUID-only OneDrive 登录、错误格式阻断、管理员授权错误、
+4 MiB 能力限制和断开 Google 后的显式提供商切换。既有 Google、设置、待清理、
+替换和恢复回归继续单独核对。完整命令、源码 SHA、通过／失败／跳过和原始日志
+由 #288 的集成交接记录保存。
+
+真实 Microsoft 个人及工作／学校账号的 consent、AppFolder、冲突和双设备会合，
+物理 Windows 设置交互、macOS Keychain／设备运行及 release 验收仍未执行。
+本节记录 #288 当时的小对象边界；后续大对象续传和 delta 见上方 #289 记录。
+完整存储及集成套件由 #276 集成阶段串行执行。
+
+## Schema 25 与单活动云盘提供商（#279，2026-12-19）
+
+Windows x64，功能分支 `t3/schema25-multicloud-providers`，实现基线
+`2040e65d3310a45d63b271fe9327c47f4718fbfa`。Schema 24 的 Google 绑定、目录、游标、
+冻结批次预分配文件身份、outbox、清单缓存及待清理暂停状态迁移至 Schema 25；
+上传会话按提供商、目录及路径隔离。旧 Google 凭据首次读取迁至命名槽，写入失败保留旧槽。
+原生运行时与设置契约公开唯一当前提供商和可用提供商，连接、授权或清理暂停时拒绝切换。
+
+| 检查 | 结果 |
+| --- | --- |
+| Schema 24→25、迁移失败回滚／重试、会话隔离、恢复与冻结批次续传 | 61 项存储回归通过；含 3 项迁移、7 项恢复、16 项存储及 35 项远端同步测试，四个包的 doctest 通过 |
+| 学习快照构造／准入／导入、历史迁移和本机 AI 配置保留 | 49 项通过，分别为 6／20／9／6／8；四个包的 doctest 通过 |
+| 原生运行时、Google 适配器、Windows DPAPI 与整包恢复 | 98 项通过，分别为 43／48／6／1；原生周期实际消费升级前冻结批次，保留原提交身份 |
+| 同步设置、清理、替换、恢复、学习、严格契约与提供商 UI | 62 项 Playwright 通过；提供商选择及三语连接错误另有 4 项最终回归通过 |
+| `pnpm install --frozen-lockfile`、lint、typecheck、build、Rust 格式与预编译 | 通过；桌面构建仍有既有大 chunk 与未使用代码警告 |
+
+测试使用真实历史 SQL 构造 Schema 24、SQLite、现有凭据存储边界及 loopback／注入远端。
+预编译与执行分开，执行沿用现有硬 60 秒 runner。日志位于该工作区的 `target/issue-279/`；
+提交与命令收据位于共享实施证据中的 `issue-279.md`。
+云端协议 v1 与学习快照 v6 保持。基线旧读者的高版本检查及 Schema 24 上限已经源代码核验；
+升级库回退使用升级前备份和独立目录，保留升级后的库与学习备份。
+
+真实 Google 账号升级／撤销、旧应用二进制实际启动、Windows 原生设置页、macOS Keychain、
+移动端及发布验收尚未执行。OneDrive 适配器属于后续任务；本阶段仅公布 Google Drive 可用。
+完整集成测试由集成分支另行串行执行。
+
+## 私有在线端控制面 BFF（#284，2026-12-19）
+
+`apps/bff` 新增 Google Drive 授权／准入／续期／退出及 Workers／Node 24 Docker 共用 Fetch Handler。
+Windows x64 定向验证覆盖实际回环 OAuth／RSA OIDC 服务与 HTTP Cookie 往返：签名及声明拒绝、
+默认拒绝与已验证邮箱白名单、单次 consent 重试、刷新令牌轮换、Cookie 篡改／跨名移植、CSRF、
+限流与 sealing key 轮换；临时上游故障保留已有会话并显示真实错误。
+
+两种部署包装均通过相同 HTTP 授权流程及静态 HTML／实际 WASM 实例化；本机 Wrangler／workerd
+实际启动后通过同源静态资源、禁止缓存的 providers 与缺白名单拒绝检查。
+命令与平台证据由本任务 `target/issue-284/` 保留。Docker 镜像构建／容器执行、真实 Google 账号、
+托管 Workers 域名及移动浏览器 HTTPS Cookie 验收尚未完成；CI 已配置 Docker 构建与容器烟测。
+这些结果不替代 IndexedDB／同步数据面、原生存储或正式发行验收。
+
+## 共享纯 Rust 同步判定（2026-12-19，#277）
+
+Windows x64，桌面 SQLite 已改为在现有事务中调用 `lexique_sync::merge` 的操作、冲突、身份别名、generation 删除屏障、字段 HLC 与评分历史规则。保留所选评分分支及原 FSRS 结果，原始学习日、快照 v6 和事务发件箱语义保持；模块边界见[架构记录](architecture.md)。
+
+`pnpm rust:test:build` 单独预编译后，复用 `scripts/test-rust.mjs` 的硬 60 秒执行器完成 119 项定向回归：同步引擎 56、同步存储 16、同步恢复 7、远端契约／故障注入 33、纯核心 7；共享 crates 文档测试通过。覆盖四类冲突、同词双卡独立评分、删除／迟到操作、身份合并后的撤销及备份恢复、五项设置 HLC 平局、重复应用和业务／outbox 原子性。原始日志保留在本票工作树的 `target/issue-277/`。
+
+真实 Google 账号及桌面／浏览器设备会合未重测；远端契约测试不代表实网验收。完整后端与桌面／前端套件由规格集成验证执行。实际 WASM 调用、ABI 与跨端对照属于后续 #278，移动 Safari/PWA 与 OneDrive 继续按汇合工单分别验收，本节不扩大平台或发行就绪范围。
+
 ## 凭据清理修复再次审查（2026-12-18）
 
 Windows x64，审查基线 `0f657d8ffa7a6db0f28dac4390ac49ad1e119d1d`。规范与需求分别审查本轮凭据清理、暂停和恢复差异；保留其他 OCR 工作区改动。

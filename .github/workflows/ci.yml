@@ -75,7 +75,7 @@ jobs:
       - run: cargo clippy --locked --manifest-path tools/mdict-probe/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path tools/mdict-probe/Cargo.toml --no-run
       - run: node scripts/test-rust.mjs --mdict
-      - run: cargo build --locked --release -p lexique-core --target wasm32-unknown-unknown
+      - run: cargo build --locked --profile wasm -p lexique-core --target wasm32-unknown-unknown
       - run: node scripts/check-wasm.mjs
       - run: cargo build --locked --release -p lexique-core --example schedule
       - run: node scripts/check-scheduling.mjs
@@ -84,7 +84,7 @@ jobs:
         with:
           name: core-wasm
           path: |
-            target/wasm32-unknown-unknown/release/lexique_core.wasm
+            target/wasm32-unknown-unknown/wasm/lexique_core.wasm
             target/issue-13/conformance.json
             resources/fsrs-6.6.2/
             resources/libm-0.2.16/
@@ -130,6 +130,9 @@ jobs:
       RUST_TEST_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Set Rust compiler stack on macOS Intel
+        if: matrix.os == 'macos-15-intel'
+        run: echo "RUST_MIN_STACK=33554432" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14.10'

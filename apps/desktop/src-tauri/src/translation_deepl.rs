@@ -30,6 +30,7 @@ mod tests {
             let endpoint = format!("http://{}/translate", listener.local_addr().unwrap());
             let (observed, mut requests) = tokio::sync::mpsc::unbounded_channel();
             let (resume, responses) = std::sync::mpsc::channel();
+            let (finished, stop) = std::sync::mpsc::channel::<()>();
             // Blocking I/O keeps Tokio's paused clock from advancing automatically.
             let worker = runtime.spawn_blocking(move || {
                 let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -38,6 +39,9 @@ mod tests {
                         match listener.accept() {
                             Ok(connection) => break connection,
                             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                                if stop.try_recv().is_ok() {
+                                    return index;
+                                }
                                 if std::time::Instant::now() >= deadline {
                                     return index;
                                 }
@@ -95,6 +99,7 @@ mod tests {
                 resume.send(()).unwrap();
                 result
             });
+            let _ = finished.send(());
             let requests = runtime.block_on(worker).unwrap();
             assert_eq!(result.unwrap_err(), "network_or_timeout");
             assert_eq!(requests, expected_requests);

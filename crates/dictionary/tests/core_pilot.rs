@@ -19,7 +19,8 @@ fn hash(path: &Path) -> String {
 #[test]
 fn interactive_core_lookup_restores_the_standard_headword() {
     let path = resource();
-    let result = core::lookup(&path, "ETRE", &hash(&path)).unwrap();
+    let expected = hash(&path);
+    let result = core::lookup(&path, "ETRE", &expected).unwrap();
     assert_eq!(
         result.entries.first().map(|entry| entry.key.as_str()),
         Some("être")
@@ -29,7 +30,7 @@ fn interactive_core_lookup_restores_the_standard_headword() {
         lexique_dictionary::MatchKind::Approximate
     );
     for query in ["etre", "OK", "cote"] {
-        let result = core::lookup(&path, query, &hash(&path)).unwrap();
+        let result = core::lookup(&path, query, &expected).unwrap();
         assert_eq!(
             result.match_kind,
             lexique_dictionary::MatchKind::Approximate,
@@ -37,7 +38,7 @@ fn interactive_core_lookup_restores_the_standard_headword() {
         );
         assert!(!result.entries.is_empty(), "{query}");
         assert!(
-            core::lookup_with_options(&path, query, &hash(&path), LookupMode::ExactOnly)
+            core::lookup_with_options(&path, query, &expected, LookupMode::ExactOnly)
                 .unwrap()
                 .entries
                 .is_empty(),
@@ -46,7 +47,7 @@ fn interactive_core_lookup_restores_the_standard_headword() {
     }
     for query in ["aujourd’hui", "œil", "cœur"] {
         let result =
-            core::lookup_with_options(&path, query, &hash(&path), LookupMode::ExactOnly).unwrap();
+            core::lookup_with_options(&path, query, &expected, LookupMode::ExactOnly).unwrap();
         assert_eq!(result.match_kind, lexique_dictionary::MatchKind::Exact);
         assert!(!result.entries.is_empty());
     }
@@ -402,13 +403,14 @@ fn missing_corrupt_future_and_oversized_core_resources_have_explicit_errors() {
     }
     transaction.commit().unwrap();
     drop(connection);
+    let expected = hash(&path);
     assert_eq!(
-        core::lookup(&path, "être", &hash(&path)).unwrap_err().code,
+        core::lookup(&path, "être", &expected).unwrap_err().code,
         "limit"
     );
     for query in [String::new(), "x".repeat(513), "être\n".into()] {
         assert_eq!(
-            core::lookup(&path, &query, &hash(&path)).unwrap_err().code,
+            core::lookup(&path, &query, &expected).unwrap_err().code,
             "invalid_query"
         );
     }

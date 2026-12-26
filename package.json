@@ -4,8 +4,17 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
+    "bff:build": "pnpm web:build && pnpm --filter @lexique/bff build",
+    "bff:typecheck": "pnpm --filter @lexique/bff typecheck",
+    "bff:lint": "pnpm --filter @lexique/bff lint",
+    "bff:test": "pnpm --filter @lexique/bff test",
+    "bff:start": "pnpm --filter @lexique/bff start",
+    "bff:dev:worker": "pnpm --filter @lexique/bff dev:worker",
+    "bff:deploy:worker": "pnpm --filter @lexique/bff deploy:worker",
     "dev": "pnpm --filter @lexique/desktop dev",
     "desktop": "pnpm --filter @lexique/desktop tauri dev",
     "desktop:build": "node scripts/build-desktop.mjs",
@@ -37,7 +46,7 @@
     "test:speech:portable": "python -X utf8 -m unittest discover -s scripts -p test_speech_portable.py -v",
     "test:speech:cleanup": "python -X utf8 scripts/test_speech_cleanup.py -v",
     "test:speech:cache": "node scripts/test-rust.mjs --speech-cache",
-    "test:desktop:lib": "cargo test --locked --release -p lexique-desktop --lib --no-run && node scripts/test-rust.mjs --desktop-lib --skip backup::tests:: --skip restore_tests:: --skip recovery_tests:: --skip dictionaries::restore_domain_tests:: --test-threads=1 && node scripts/test-rust.mjs --desktop-lib dictionaries::restore_domain_tests:: --test-threads=1 && node scripts/test-rust.mjs --desktop-lib backup::tests:: --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests:: --skip restore_tests::forced_exits_ --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_at_uncommitted_database_sidecar_and_audio_boundaries_restore_b --exact --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_after_commit_and_during_cleanup_keep_a_and_gate_learning --exact --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_at_persistent_sqlite_journal_moves_and_rollback_restore_b --exact --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_during_rollback_ --test-threads=1 && node scripts/test-rust.mjs --desktop-lib recovery_tests:: --test-threads=1",
+    "test:desktop:lib": "cargo test --locked --release -p lexique-desktop --lib --no-run && node scripts/test-rust.mjs --desktop-lib --skip backup::tests:: --skip restore_tests:: --skip recovery_tests:: --skip dictionaries::restore_domain_tests:: --skip sync_runtime:: --test-threads=1 && node scripts/test-rust.mjs --desktop-lib sync_runtime:: --test-threads=1 && node scripts/test-rust.mjs --desktop-lib dictionaries::restore_domain_tests:: --test-threads=1 && node scripts/test-rust.mjs --desktop-lib backup::tests:: --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests:: --skip restore_tests::forced_exits_ --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_at_uncommitted_database_sidecar_and_audio_boundaries_restore_b --exact --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_after_commit_and_during_cleanup_keep_a_and_gate_learning --exact --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_at_persistent_sqlite_journal_moves_and_rollback_restore_b --exact --test-threads=1 && node scripts/test-rust.mjs --desktop-lib restore_tests::forced_exits_during_rollback_ --test-threads=1 && node scripts/test-rust.mjs --desktop-lib recovery_tests:: --test-threads=1",
     "test:docs": "pwsh -NoProfile -File scripts/check-docs.ps1",
     "test:docs:validator": "pwsh -NoProfile -File scripts/test-docs.ps1",
     "rust:check": "cargo check --locked --workspace",
@@ -47,8 +56,14 @@
     "test:rust:runner": "node --test scripts/test-rust.test.mjs",
     "mdict:test:build": "cargo test --locked --manifest-path tools/mdict-probe/Cargo.toml --no-run",
     "test:mdict": "node scripts/test-rust.mjs --mdict",
-    "wasm:build": "cargo build --locked --release -p lexique-core --target wasm32-unknown-unknown",
+    "wasm:build": "cargo build --locked --profile wasm -p lexique-core --target wasm32-unknown-unknown",
     "scheduling:build": "cargo build --locked --release -p lexique-core --example schedule && pnpm wasm:build",
-    "test:scheduling": "node scripts/check-scheduling.mjs"
+    "test:scheduling": "node scripts/check-scheduling.mjs",
+    "learning:build": "cargo build --locked -p lexique-core --example learning && pnpm wasm:build",
+    "test:learning": "node scripts/check-learning.mjs",
+    "test:learning:backups": "node scripts/check-learning-backups.mjs",
+    "web:build": "pnpm wasm:build && node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec vite build --config vite.web.config.ts --mode web",
+    "web:dev": "node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec vite --config vite.web.config.ts --mode web",
+    "test:web": "node scripts/prepare-web.mjs && pnpm --filter @lexique/desktop exec playwright test --config playwright.web.config.ts"
   }
 }

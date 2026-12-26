@@ -237,6 +237,7 @@ mod tests {
         for mode in ["idle", "total", "raw", "output"] {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let base = format!("http://{}/v1", listener.local_addr().unwrap());
+            let (finished, stop) = std::sync::mpsc::channel::<()>();
             let worker = std::thread::spawn(move || {
                 let (mut socket, _) = listener.accept().unwrap();
                 let mut request = [0; 4096];
@@ -251,17 +252,19 @@ mod tests {
                 } else {
                     for index in 0..10 {
                         if socket.write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\"SOURCE=fr;TARGET=en\\nHello\\n\"}}]}\n\n").is_err() { break; }
-                        std::thread::sleep(if mode == "idle" && index == 0 {
+                        let delay = if mode == "idle" && index == 0 {
                             STREAM_TIMEOUT * 2
                         } else {
                             STREAM_TIMEOUT / 2
-                        });
+                        };
+                        if stop.recv_timeout(delay).is_ok() {
+                            break;
+                        }
                     }
                 }
             });
-            let runtime = tokio::runtime::Runtime::new().unwrap();
             let mut partial = String::new();
-            let result = runtime.block_on(async {
+            let result = tauri::async_runtime::block_on(async {
                 tokio::time::timeout(
                     STREAM_TIMEOUT * 5,
                     translate(&base, "fixture", "", "Bonjour", "fr", "en", |text, _, _| {
@@ -270,6 +273,7 @@ mod tests {
                 )
                 .await
             });
+            let _ = finished.send(());
             worker.join().unwrap();
             assert_eq!(
                 result
@@ -306,17 +310,28 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let (finished, stop) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
             let (mut socket, _) = listener.accept().unwrap();
             let mut request = [0; 4096];
             socket.read(&mut request).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(250));
+            if stop
+                .recv_timeout(std::time::Duration::from_millis(250))
+                .is_ok()
+            {
+                return;
+            }
             write!(
                 socket,
                 "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
             )
             .unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(250));
+            if stop
+                .recv_timeout(std::time::Duration::from_millis(250))
+                .is_ok()
+            {
+                return;
+            }
             let _ = write!(
                 socket,
                 "data: {{\"choices\":[{{\"delta\":{{\"content\":\"Hello\"}}}}]}}\n\ndata: [DONE]\n\n"
@@ -331,8 +346,9 @@ mod tests {
             "en",
             |_, _, _| {},
         ));
-        assert_eq!(result.unwrap_err(), "network_or_timeout");
+        let _ = finished.send(());
         server.join().unwrap();
+        assert_eq!(result.unwrap_err(), "network_or_timeout");
     }
 
     #[test]
@@ -340,6 +356,7 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let (finished, stop) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
             let (mut socket, _) = listener.accept().unwrap();
             let mut request = [0; 4096];
@@ -349,13 +366,23 @@ mod tests {
                 "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
             )
             .unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(250));
+            if stop
+                .recv_timeout(std::time::Duration::from_millis(250))
+                .is_ok()
+            {
+                return;
+            }
             write!(
                 socket,
                 "data: {{\"choices\":[{{\"delta\":{{\"role\":\"assistant\"}}}}]}}\n\n"
             )
             .unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(250));
+            if stop
+                .recv_timeout(std::time::Duration::from_millis(250))
+                .is_ok()
+            {
+                return;
+            }
             let _ = write!(
                 socket,
                 "data: {{\"choices\":[{{\"delta\":{{\"content\":\"Hello\"}}}}]}}\n\ndata: [DONE]\n\n"
@@ -370,8 +397,9 @@ mod tests {
             "en",
             |_, _, _| {},
         ));
-        assert_eq!(result.unwrap_err(), "network_or_timeout");
+        let _ = finished.send(());
         server.join().unwrap();
+        assert_eq!(result.unwrap_err(), "network_or_timeout");
     }
 
     #[test]

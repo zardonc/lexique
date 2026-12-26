@@ -5,14 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use wire::{Counter, EntityKind, Operation, SnapshotRecord, Timestamp};
 
 pub(crate) fn local_card(card: &wire::CardState) -> Result<Card, StorageError> {
-    let card = Card {
-        phase: sync::convert(&card.phase)?,
-        memory: sync::convert(&card.memory)?,
-        last_review_at: card.last_review_at.map(|t| t.0),
-        due_at: card.due_at.map(|t| t.0),
-    };
-    lexique_core::scheduling::validate_card(&card).map_err(StorageError::Invalid)?;
-    Ok(card)
+    lexique_core::portable::sync_checkpoint_import::local_card(card).map_err(Into::into)
 }
 
 pub(crate) fn set_history_active(

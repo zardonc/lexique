@@ -39,7 +39,7 @@ function Examples({ record, text, runtime }: { readonly record: VocabularyRecord
   </>;
 }
 
-function Answer({ record, text, runtime }: { readonly record: VocabularyRecord; readonly text: NotebookText; readonly runtime: RuntimeAdapter }) {
+export function Answer({ record, text, runtime }: { readonly record: VocabularyRecord; readonly text: NotebookText; readonly runtime: RuntimeAdapter }) {
   return <>
     {!record.digest.length && <p>{text.interchange.missing}</p>}
     {record.digest.some((entry) => entry.core) ? record.digest.map((entry, index) => entry.core

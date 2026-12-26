@@ -3,15 +3,16 @@ use lexique_storage::*;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 const NOW: i64 = 1_794_564_000;
 const FEMALE_AUDIO: &[u8] = include_bytes!("../../../docs/evidence/issue-56/female-1.ogg");
 const PREVIOUS_AUDIO: &[u8] = include_bytes!("../../../docs/evidence/issue-56/female-2.ogg");
 const MALE_AUDIO: &[u8] = include_bytes!("../../../docs/evidence/issue-56/male-1.ogg");
 
 fn database() -> Connection {
-    let connection = Connection::open_in_memory().unwrap();
-    initialize(&connection).unwrap();
-    connection
+    fixture_database::open()
 }
 
 fn saved_word(connection: &mut Connection, operation: &str, headword: &str) -> VocabularyRecord {

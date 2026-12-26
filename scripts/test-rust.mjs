@@ -83,9 +83,11 @@ export async function runRustTests(executables, spawnProcess = spawn, timeoutMs 
     // V03 measures SQLite contention without competing test executable workloads.
     const preflight = [...executables].filter((executable) => /^preflight_24-/.test(basename(executable)));
     const queued = [...executables].filter((executable) => !preflight.includes(executable));
-    // Start the long review suites early so they cannot leave a late execution tail.
-    const isLongReview = (executable) => /^(review|review_scope)-/.test(basename(executable));
-    const queue = [...queued.filter(isLongReview), ...queued.filter((executable) => !isLongReview(executable))];
+    // Start the longest storage suites before sync to avoid a late execution tail.
+    const isLongestSuite = (executable) => /^(review|review_scope_undo|replica_membership|queue_cache|vocabulary)-/.test(basename(executable));
+    const isLongSuite = (executable) => /^(review_scope|sync_engine|sync_remote|sync_gc|speech_work|core_pilot|conjugation)-/.test(basename(executable));
+    const queue = [...queued.filter(isLongestSuite), ...queued.filter(isLongSuite),
+      ...queued.filter((executable) => !isLongestSuite(executable) && !isLongSuite(executable))];
     for (const executable of preflight) {
       if (failed) break;
       await execute(executable, []);
@@ -93,7 +95,7 @@ export async function runRustTests(executables, spawnProcess = spawn, timeoutMs 
     async function worker() {
       while (!failed && queue.length) await execute(queue.shift(), []);
     }
-    await Promise.all([worker(), worker(), worker()]);
+    await Promise.all([worker(), worker(), worker(), worker()]);
     if (!failed) await execute('cargo', ['test', '--locked', ...BACKEND_TARGETS, '--doc']);
     return failed ? 1 : 0;
   } finally {

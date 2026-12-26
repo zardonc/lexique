@@ -1,8 +1,8 @@
 # 本地持久化与跨云文件同步设计评估
 
-日期：2026-11-02。状态：跨云同步总设计基线；第一版（仅 Google Drive）已于 2026-12-01 冻结为 [Google Drive 云端同步 v1 规格](google-drive-sync-v1-spec.md)、[分片实施计划](google-drive-sync-v1-plan.md)及 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)，尚未开始代码实现。正式规格跟踪在 [#1](https://github.com/zardonc/lexique/issues/1)；阶段安排见[开发路线](roadmap.md)。本文继续遵循 [ADR 0001](adr/0001-separate-bundled-resources-from-learning-data.md)、[ADR 0004](adr/0004-one-vocabulary-record-with-reference-digest-and-notes.md)、[ADR 0005](adr/0005-independent-progress-for-vocabulary-card-types.md) 和 [ADR 0006](adr/0006-learning-days-and-absolute-review-times.md)。
+日期：2026-11-02（2026-12-19 状态更新）。状态：跨云同步总设计基线；第一版（Google Drive，`schema 22–24`）已合入 `main` 并随 `v0.1.0-beta.4` 公开预发行（见 [Google Drive 云端同步 v1 规格](google-drive-sync-v1-spec.md)、[分片实施计划](google-drive-sync-v1-plan.md)与 [ADR 0013](adr/0013-google-drive-v1-multi-device-sync.md)）；后续多网盘单活动目标抽象与 OneDrive `Files.ReadWrite.AppFolder` 适配（M4-S4）、WASM 在线学习端与同源零数据库控制面 BFF（M6）以及滚动 GC 与失效副本退役（M4-S5）已于 2026-12-19 锁定为 [ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)、[WASM 在线端架构设计](wasm-web-learning-design.md)与[多网盘同步与 WASM 在线学习端分片实施计划](multi-cloud-and-wasm-web-plan.md)。正式规格跟踪在 [#1](https://github.com/zardonc/lexique/issues/1)；阶段安排见[开发路线](roadmap.md)。本文继续遵循 [ADR 0001](adr/0001-separate-bundled-resources-from-learning-data.md)、[ADR 0004](adr/0004-one-vocabulary-record-with-reference-digest-and-notes.md)、[ADR 0005](adr/0005-independent-progress-for-vocabulary-card-types.md) 和 [ADR 0006](adr/0006-learning-days-and-absolute-review-times.md)。
 
-2026-11-08 新增[系统选词／屏幕 OCR](translation-inputs.md)、[词频颜色](word-frequency-colors.md)和[WPM](speech-preferences.md)。原图、OCR 原文及整张词频资源／派生颜色不作为学习数据自动同步；只读资源与用户内容继续分离。WPM 仍是应用偏好，其跨设备共享范围在 M4 逐项冻结；本次未确认或实现 outbox／JSONL 协议。
+2026-11-08 新增[系统选词／屏幕 OCR](translation-inputs.md)、[词频颜色](word-frequency-colors.md)和[WPM](speech-preferences.md)。原图、OCR 原文及整张词频资源／派生颜色不作为学习数据自动同步；只读资源与用户内容继续分离。桌面端 SQLite 事务发件箱与 `crates/sync` JSON／JSONL v1 协议已在 M4-S0–S3 落地，WPM 与界面／OCR／AI 偏好已确认为设备本机状态，不进入云端同步。
 
 ## 结论与要求边界
 
@@ -143,7 +143,7 @@ sync_folder/
 
 依据：[Drive 上传](https://developers.google.com/workspace/drive/api/guides/manage-uploads)、[Drive 创建文件](https://developers.google.com/workspace/drive/api/guides/create-file)、[OneDrive 上传会话](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)。服务特有条件写入是辅助防线，不能成为所有提供商都有同样原子性的假设。账号 / 目录切换必须核对 dataset；初版建议每个数据集只有一个活动目标，跨云迁移先核验完整恢复再切换，不无条件双写两个云盘。
 
-建议使用可见专用文件夹便于带走与换云；Drive `appDataFolder` 隐藏机制和 OneDrive app folder 的用户可修改性质不同，不能作为共同安全边界，见[格式评估](sync-format-evaluation.md)。预览依云服务、账户与文件类型而异，JSONL 没有通用业务查看器；即使能预览 JSON 文本也无法呈现卡片关系。应用提供按需 CSV / XLSX / PDF / Markdown 查看导出，注明生成时间，不自动回写这些文件。加密数据的明文查看导出须由用户明确发起。
+建议使用可见专用文件夹便于带走与换云；Drive `appDataFolder` 隐藏机制和 OneDrive app folder 的用户可修改性质不同，不能作为共同安全边界，见[格式评估](sync-format-evaluation.md)。2026-12-19 多网盘方案已明确（[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)）：每个同步副本同一时刻仅绑定单一活动云盘同步目标（不双写多云）；Google Drive 使用 `drive.file` 与可见专用目录，OneDrive 使用最小权限 `Files.ReadWrite.AppFolder`（访问可见的 `/OneDrive/Apps/<应用名>/` 下的子目录并统一回读实际字节校验 SHA-256）。预览依云服务、账户与文件类型而异，JSONL 没有通用业务查看器；即使能预览 JSON 文本也无法呈现卡片关系。应用提供按需 CSV / XLSX / PDF / Markdown 查看导出，注明生成时间，不自动回写这些文件。加密数据的明文查看导出须由用户明确发起。
 
 ## 使用场景与进入门槛
 

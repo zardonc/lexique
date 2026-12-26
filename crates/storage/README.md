@@ -165,7 +165,10 @@ same machine. Migration retains all learning, audio, settings and frozen batches
 Older application versions cannot open schema 24; retain a complete backup for
 rollback rather than downgrading this database in place.
 
-`sync_upload_ids` retains provider IDs before upload; `sync_cycle_history` and
+Schema 25 renames Google binding, cursor and frozen-file columns to provider-neutral
+fields, preserving all outbox rows, frozen manifests, cursors and cleanup state.
+`sync_upload_sessions(provider, root_id, path, remote_handle_json)` retains reserved
+Google IDs and future provider upload handles before upload; `sync_cycle_history` and
 `sync_media_anomalies` retain native diagnostics. Native retry timers and provider
 account email use device-only metadata, outside synchronization checkpoints.
 OAuth client configuration and tokens are never stored in these tables.
@@ -199,5 +202,22 @@ opening its SQLite write transaction so the native collector can safely open its
 own connection while maintenance and audio workers are paused. Native installation
 and folder binding, reserved IDs and diagnostic history survive the replacement
 before its next network await, retaining interruption recovery.
+
+## Durable controlled GC
+
+`collect_sync_history` reuses verified remote discovery, staged checkpoint databases
+and the existing operation application path. It verifies previous-plus-retained-chain
+recovery against the entire latest checkpoint before publishing an immutable v2
+replacement. `app_metadata` stores the pending plan, remaining paths and dataset-scoped
+trusted proof. Each call deletes at most 16 proven obsolete transport objects and
+persists each completion. Remote errors, lost responses and SQLite progress aborts
+retain retry work; already absent objects complete idempotently after reopen.
+
+Changed inventory, missing durable acknowledgments, local outbox or conflicts pause
+cleanup. A later safe plan must advance or preserve the recovery baseline and retain
+proof for all visible unfinished deletions, including objects whose commit was already
+removed. Checkpoint objects, learning/history and outbox remain retained. Corrupt latest
+recovery accepts only the previous checkpoint and chain named by the trusted proof;
+missing or forked proofs stop rather than treating removal as ordinary corruption.
 
 See [native IPC contract](../../docs/evidence/issue-236/ipc.md).

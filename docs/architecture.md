@@ -1,5 +1,335 @@
 # 架构与开发边界
 
+## 双检查点恢复链与受控历史清理（#293）
+
+`lexique-sync` 规划当前 epoch 的 GC：所有已知且未退役副本须持久确认最新检查点，
+没有缺口、检查点分叉、未决冲突、旧基线依赖或未发布 outbox。离线时长与成功下载不能
+替代 ack。清理 frontier 等于上一完整检查点的覆盖边界；最新与上一检查点、全部恢复增量
+及其清单完整保留。当前实现保留所有其他检查点对象，仅回收覆盖边界之前的 oplog、
+对应提交清单和不再需要的 ack。评分、撤销、额度、身份与用户内容不属于删除集合。
+
+SQLite 在隔离检查点库中调用既有操作应用路径；Web 调用既有 `Exchange` 应用路径。
+共享核心逐项比较恢复后的全部协议记录与最新检查点，避免仅凭相同 frontier 接受无法
+重放的重配内容。失败保留数据和计划。新副本优先使用最新完整检查点；只有可信替代
+证明明确列出的最新检查点损坏才允许上一检查点加完整保留链恢复。
+
+删除前发布并回读 `commits/<commit_id>.json` 的不可变 `protocol_version: 2` 替代证明。
+证明链保留所有父节点，缺失证明或分叉停止同步／清理；不改写 `dataset.json` 或历史清单。
+v1 decoder 先返回 `UnsupportedVersion(2)`，新 reader 在检查旧对象缺失前读取全部证明，
+仅接受证明明确替代的缺失提交。原生 SQLite／Web strict IndexedDB 保存计划、证明与剩余
+路径，每次最多删除 16 个对象，逐项持久记录结果。失败、事务中止或响应丢失保留剩余
+计划，404 是幂等成功。新检查点、缺 ack 或新冲突先暂停；随后只有新确认基线仍证明
+全部未完成路径可删除时才重规划，已删清单但尚未删对象的证明随计划保留。
+
+语法卡编辑同时发布既有语法记录更新，使时间戳可以从增量精确恢复。Web 删除语法卡
+复用原生的 `usage-<rating_op_id>` 额度身份并将保留评分标为非活动；已由删除载荷覆盖的
+评分不生成新冲突或重复额度。两端新删除墓碑的默认 context 均为 null，未决分支另存于
+既有冲突记录。
+
+Google 检查已绑定 dataset、完整记录／字节与实际父目录链；OneDrive 检查已绑定 dataset、
+受管相对路径、根目录及完整内容。提供商只能接收共享核心从有效证明生成的删除路径，
+不接受任意文件 ID。现有账号绑定、单同步引擎、晚归隔离与完整备份边界保持。
+实际平台与服务验收范围见[验证记录](verification.md)。
+
+## 退役副本晚归与受保护重配（#292）
+
+发现更高有效云端 epoch 且原副本已退役或不在活动集合时，SQLite／IndexedDB 持久保存
+需重配标记。自动及手动同步在读取该标记后停止发布；重开仍保留原身份、学习库、评分／
+撤销历史与 outbox。设置显示云端 epoch、绑定数据集、本机计数和未发数。
+
+两端复用首次连接预览与 Merge／ReplaceLocal 两项显式选择。桌面提供现有完整备份入口，
+允许用户明确确认继续，并在实际重配中额外保留 `pre-sync-*.lexique-backup`；Web 使用完整
+JSON 下载及保存确认或显式勾选。取消关闭对话框，不改变学习库。
+
+重配先隔离下载最新有效检查点和增量。Merge 在临时库／内存中保留本机数据并对账，
+ReplaceLocal 从云端完整状态重建；两项都分配新 replica_id，从独立序号 1 开始。
+原 epoch 的 outbox 不以旧身份重放。新检查点携带既有评分、撤销、卡片、语法身份及删除
+屏障，先发布并回读验证，再原子安装并移除隔离标记。备份、下载、发布或安装失败时原库
+与待发操作仍可重开并重试。原评分不会重新计算排程。
+
+共享检查点选主先比较 epoch 和覆盖边界；覆盖父检查点的直接后继优先于父节点，
+并发最大边界仍按 ID 确定选择。零序号与缺省零覆盖等价，允许重配检查点在无新评分时
+携带迟到状态。Web 对 Rust f32 记忆参数和模型参数按同一精度比较历史，保留原历史值。
+长期离线但仍活动的 SQLite／Web 副本保留原身份并正常追平。两端沿有效成员链找到本机
+原 epoch 的覆盖边界，将边界之后的本机操作与 outbox 按 op_id 去重；已发布且被检查点
+覆盖、但本机尚未确认的操作不再发布。未覆盖操作保留载荷、事务组和身份，改用新 epoch
+从序号 1 发布。检查点、学习投影与新 outbox 在同一 SQLite／strict IndexedDB 事务中
+安装，重置冻结批次、旧 frontier、应用标记及上传句柄；事务中止保留原库与待发修改。
+评分／撤销保留已有协议记录，只调整待发历史的副本／序号元数据，不重新计算排程。
+缺口或不完整检查点保留原库与待发修改。
+
+Web 显式断开后连接其他数据集时，原 dataset_id／epoch 仅属于旧同步状态，不用于新数据集
+成员链校验。首次 Merge 保留本机学习及待发修改，ReplaceLocal 使用新云端完整状态；
+两者原子安装新绑定、epoch、序号与投影，清除旧批次／frontier／应用标记，再发布新检查点。
+跨数据集连接分配新 replica_id，并以同一新身份重排待发操作；切回曾使用的数据集也不复用
+该数据集已经发布的副本序号。操作 ID、载荷和事务组保持，学习数据与同步状态同事务安装。
+返回数据集时，目标已发布的同 ID 操作须在协议版本、数据集、epoch、副本及序号之外完整一致；
+一致操作沿用目标原记录，不再重排发布，其本机确认与学习投影在同一严格事务完成。
+尚未发布的操作继续重排，内容不一致仍报告身份冲突并保留原库与 outbox。
+跨数据集改写待发位置前，将原操作记录保存在本机 `sync_pending_origins` 元数据中。
+返回时同时核对目标日志与选定检查点的覆盖边界；较早 epoch 的位置沿已校验成员链查找
+原覆盖边界，避免将仅保留在检查点中的已发布操作再次发布。原记录用于核对完整业务内容，
+不以改写后的位置判断确认。原位置、学习投影与新 outbox 同事务安装，重开保留；发布确认
+原子移除对应原位置，ReplaceLocal、重配与完整快照恢复清除原位置。
+该元数据不进入云端协议或备份快照，旧版读取器忽略它；回滚到旧应用会失去检查点去重保证。
+完整备份恢复分配新本机身份，保留学习内容，不恢复旧待发操作的发布位置。
+同一数据集跨 epoch 仍沿原成员链过滤已覆盖操作。
+
+## 持久副本确认与显式退役（#291）
+
+`lexique-sync` 定义匿名平台标签、不可变 `ReplicaAck`、`MembershipTransition` 和成员链选取。
+`acks/<replica_id>/<checkpoint_id>-<ack_id>.json` 携带 dataset、epoch、检查点覆盖边界及首次／最近
+确认 UTC，不接收主机名或本机路径。SQLite 在持久应用检查点后确认；Web 只有严格 IndexedDB
+事务完成后才上传 ack。设置中的副本清单复用同一个三语组件，长期离线不会自动退役。
+
+手动退役须先选择副本，再明确确认旧版 v1 客户端需要升级。同步引擎先追平全部可见提交、
+上传待发操作，且没有未决冲突、缺口或成员分叉，随后写入新检查点对象，最后发布
+`commits/<commit_id>.json` 的不可变 v2 成员转换。转换顶层包含 `protocol_version: 2`、
+`previous_epoch`、`parent_transition_id`、旧覆盖边界、活跃／退役身份集合及新 epoch 的
+`checkpoint` 清单。`dataset.json` 和历史对象保留；新检查点保留学习身份、评分、撤销和
+额度历史，新 epoch 的操作覆盖边界为空，活动副本从序号 1 继续。
+
+同一成员父节点出现两个转换时没有自动胜者，整个成员链停止发布；缺失父节点同样停止。
+成功上传、回读校验和本机安装后才显示退役完成。失败保留已有成员和本机学习；已退役身份
+拒绝任何自动或手动上传，保留晚归编辑供 #292 重配。活动 SQLite／Web 副本的旧 epoch
+待发编辑按上述规则追平并重新分配序号。
+
+保留的 `decode_json`／`decode_jsonl` 是实际 v1 reader 边界；新 reader 显式调用
+`decode_current_json`／`decode_current_jsonl`。v1 reader 在解析清单字段前返回
+`UnsupportedVersion(2)`，映射为 `upgrade_required` 三语升级提示，不进入 `quarantined`。
+协议实现参考 MIT 许可的 [Automerge Repo](https://github.com/automerge/automerge-repo)，
+事务确认边界遵循 [IndexedDB 标准](https://www.w3.org/TR/IndexedDB/)，没有复制代码或新增依赖。
+
+## Web 自动同步、账号隔离与 PWA（#286）
+
+`AutomaticSync` 订阅已提交的 outbox 变化，15 秒空闲、10 次待发评分或实际队列完成触发上传。
+冷启动、online 和按 60 秒节流的回前台触发拉取；运行中的 online 合并为随后一次拉取。
+切后台尽力上传，pending 非零触发浏览器离开提醒。失败保留原始冻结批次，15 秒后或恢复联网重试；
+不把关闭回调或 Background Sync 当作保存保证。评分先确认 strict 事务，队列完成检查不改变评分结果。
+保存返回前更新离开提醒的本机 pending 状态，网络上传继续异步执行；无内容变化的拉取保留
+生词及语法修订，避免让已打开的草稿产生无意义保存冲突。
+上传复用 `GoogleSync` 的冻结／发布和同源 Web Lock；业务写入仍与 outbox 原子提交。
+
+`WebRuntimeAdapter` 在挂载学习界面前读取元数据绑定，通过无令牌、no-store 的 BFF session GET
+核对 provider/sub。确认账号不符或会话失效时阻断普通读写与同步并广播隔离状态；离线或服务暂不可用
+保留已绑定本机学习，联网后重试核对。保护界面只读计数，明确下载时才调用共享 WASM 导出快照。
+换号、退出及启用公共设备临时模式共用 `OverwriteFlow` 的备份／确认和修订核对；删库同时清除
+冻结批次、outbox 与持久上传句柄。退出前在 localStorage 保存仅含 provider 的待退出标记，
+重开及其他标签保持隔离并阻止认证；未提交清理标记的非空库须重新确认，重试先完成本机清理，再请求服务端退出，只有成功才
+移除标记。退出清除模块 token，服务端退出失败显示独立重试入口。
+清库确认以 strict 事务核对修订并写入清理标记，后续业务写入拒绝该标记；重开继续隔离清理。
+
+临时模式在同一个 strict 元数据事务中保存生命周期标记，快照恢复保留该本机元数据且不将其导出。
+同源 Web Lock 串行化启动与清理；每个活跃学习连接持有对应标记的共享锁，直接打开的新标签页
+加入现有会话，不清空记录或 outbox。最后一个会话关闭后，下一次启动先隔离删库再开放学习；
+同标签刷新核对匹配的 `sessionStorage` 标记；本机临时元数据保存参与页面的浏览器 client 身份，
+现有 service worker 在导航时交接原 client 与 resulting client。启动除共享锁外还核对活跃
+client，刷新页面主模块尚未加载时仍保留记录与 outbox，不将加载空档视为最后会话关闭。
+`deleteDatabase.onblocked` 立即阻断新标签
+读取并提示关闭其他标签。旧连接收到 versionchange 后关闭并阻断读写／同步，已挂载的生词和
+语法草稿仍可访问；账号隔离与显式清库则切换保护界面，隐藏草稿。显式清库在修订核对与清理
+标记事务成功后、删库前广播隔离，已因升级关闭连接的页面也切换保护界面。清理不依赖 unload 异步删除。
+
+正式 Vite 构建发出 manifest、图标和精确静态缓存清单的 `sw.js`，只缓存同源 HTML/JS/CSS/WASM/
+字体，认证、令牌和网盘文件不进入缓存。新 worker 保持 waiting，更新按钮须用户点击且没有草稿或
+待发操作；其他标签收到 controllerchange 时保留草稿。HTML 标记自身静态缓存版本，worker
+在激活、页面加载及重新聚焦时查询存活页面，保留当前版本、仍打开的旧页面及待安装版本。
+旧页面未响应时暂缓回收；最后一个旧页面关闭或更新后，下次查询删除其过期静态缓存，
+保留其他用途的缓存。已保留的旧资源仍可离线读取。Workers 构建直接装配 `dist-web`，Docker
+分阶段编译锁定 Rust WASM、Web 与 BFF，最终镜像仅携带运行包和静态资源。启动先查询
+`persisted()`，未获持久授权时自动调用 `persist()`，并在界面显示实际持久性状态及手动申请入口；
+Safari 提示先添加主屏幕再登录及独立存储分区。
+
+Web API 依据 MDN／IndexedDB 标准，缓存与可控更新设计参考 MIT 许可的
+[GoogleChrome/workbox](https://github.com/GoogleChrome/workbox)，未引入依赖或复制实现。
+实测范围及平台门槛见[验证记录](verification.md)。
+
+## 共享学习规则与 WASM JSON 核心
+
+`scripts/wasm-json.mjs` 的冻结 `JsonEntry` 表统一命名现有 26 个 JSON ABI 入口，
+对应声明保留字面量类型。Web 与原生／WASM 对照脚本共用该表；Rust dispatch、入口编号、
+缓冲区限制与协议格式保持一致。
+
+`lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
+
+## 独立 WebRuntimeAdapter 与 IndexedDB（#280、#281）
+
+`apps/desktop/src/web/` 使用真实 `WebRuntimeAdapter`、浏览器 IndexedDB 和无宿主导入的
+共享 WASM，复用已有 JSON ABI bridge、笔记／分类组件和三语三主题样式。独立 Vite 入口
+构建至 `dist-web/index.html`；构建边界拒绝包含 Tauri、OCR 或 native 模块的 chunk。
+桌面浏览器预览及 SQLite 运行时保持各自入口，未实现的 Web 能力显式失败。
+
+IndexedDB `lexique_learning_v1` 版本 1 建立 18 个设计存储，词头唯一索引使用 NFC 身份。
+读取事实、校验内容及 WASM 入口 12 的协议操作准备均在写事务外完成；事务内读取并核对
+全局修订后同步排入业务、成员关系、身份、outbox、序号及水位写入。采用 strict durability，
+只有 `oncomplete` 确认成功；请求成功后发生 abort 仍报告失败。过期准备重新读取事实并
+保留记录级冲突判定。保存操作编号绑定原始输入，重放不重复写；双卡建卡保留已有卡片与排程。
+
+BroadcastChannel 只广播已提交变化；另一标签页重载列表，脏编辑器保留输入并在保存时核对
+修订。`blocked` 提示关闭旧标签页；`versionchange` 关闭旧连接，后续保存失败并要求重载。
+浏览器持久化授权、配额及不可写错误直接呈现；听力延后不写入暂停状态。
+合法手工记录的空摘要／nullable reference 在前端、共享 portable 及原生读写路径一致接受，
+有词典引用时继续严格验证摘要与例句 sense。协议 v1、快照 v6 及既有 1 MiB 操作边界保持。
+
+存储接口依据 [IndexedDB 标准](https://w3c.github.io/IndexedDB/)；事务完成、自动关闭及升级设计
+参考 ISC 许可的 [jakearchibald/idb](https://github.com/jakearchibald/idb)。未复制项目代码或引入依赖。
+命令见[开发说明](development.md#独立-web-学习端280281)，实测范围见[验证记录](verification.md)。
+
+语法记录与生词共享记录水位，但标题不是身份；`metadata[grammar-exchange:<id>]` 保存稳定交换身份，
+问答内容与笔记独立保存，卡片身份保存在 `cards` 与 `sync_identities`。识义／语法评分调用 WASM
+入口 1；额度历史分批调用入口 2，入口 13 输出资格、候选排序键与有界窗口，宿主只整合返回事实。
+评分事务再次读取卡片修订，竞争标签只接受一份；拒绝返回 `RatingRejected(conflict)` 并通知队列刷新。
+
+`ratings` 持久保存原始请求、评分前状态、完整结果、学习日、额度、有效标记、单调评分顺序及
+对应 outbox 操作。最新评分撤销检查当前进度修订与冲突锁，恢复 before-state 并持久写入
+`card.undo`；刷新不丢撤销资格，失效请求不覆盖更新后的进度。删除语法卡将评分保留至
+`metadata[history:<operation>]`，额度迁入 `retained_usage`，保留协议 wire usage 与删除墓碑，
+同时记录已删除保存操作。后续快照／同步宿主须维持原始有效历史和 retained usage 的归属。
+
+五项全局调度设置逐字段调用共享 Rust HLC，`sync_settings_clock`、偏好值及
+`settings.set_scheduling` 原子提交。用户暂停是持久业务操作；默认听力延后和本次跳过只作为
+队列请求事实，不写暂停状态。
+
+Web 备份（#282）在同一 IndexedDB 读取事务中捕获全部学习存储，再调用共享 WASM 入口 8
+构造完整 v6。入口 14 严格读取旧 JSON 或桌面 Stored ZIP（包括 ZIP64 条目尺寸），接受
+`snapshot.json`／`learning-snapshot.json`，丢弃音频字节并归一化 Included 引用；不引入解压依赖。
+备份不包含凭据、账号绑定、outbox 或实际本机界面／浏览器声音偏好；默认桌面元数据由 Rust 补齐。
+导入沿用同一共享校验器，保留原始数值领域时间和字符串 wire 时间、历史 operation ID、类别与稳定身份。
+恢复在 strict 写事务中核对预览时的全局修订，再替换业务与同步存储，生成新 dataset／replica、序号 1，
+清空 outbox／远端状态；事务失败保留原库。保留本机 `interface`／`browser_speech`，成功后取消旧播放会话。
+`OverwriteFlow` 接受计数与带修订的替换操作，可供后续换号或退役重配复用；下载后须用户确认已保存，
+无完成备份路径的直接覆盖须勾选。桌面裸 JSON 通过已有 owned staging、import/readback 和恢复 journal 切换。
+
+`BrowserSpeech`（#283）持有浏览器系统语音列表、当前卡片与当前 utterance 会话；
+`metadata[browser_speech]` 只保存本机开关和 voice URI，不产生同步 outbox。
+规范化 BCP-47 标签后匹配 `fr`／`fr-*` 并优先 `fr-FR`／`fr_FR`，监听 `voiceschanged`
+更新可用性。默认或无声音时，在 WASM 队列事实中暂缓听力；用户暂停仍由持久业务状态决定。
+共享队列通过可选听力渲染入口调用 Web 播放器，桌面仍使用原有选定音频和缺音频修复路径。
+Web 不创建音频版本，不更改双卡身份或进度。仅当前会话的 `onstart` 置为已开始，
+新会话、取消、错误、切卡与声音消失清除资格；失效会话回调不能恢复资格。
+WebRuntimeAdapter 评分准入再次检查本机播放资格，再调用原有 WASM 排程和 strict 写事务。
+系统语音来源、缺少法语声音、`not-allowed` 及其他实际播放错误在界面可见。
+语音事件依据 [Web Speech API 标准](https://webaudio.github.io/web-speech-api/#speechsynthesis)，
+事件和生命周期设计参考 MIT 许可的 [VueUse useSpeechSynthesis](https://github.com/vueuse/vueuse/tree/main/packages/core/useSpeechSynthesis)，未引入依赖或复制实现。
+
+## Web Google Drive 手动同步（#285）
+
+`GoogleSync` 通过同源 BFF 获取短期 token；token 和续期 promise 只在模块内存中，提前
+60 秒续期，手动操作重新核对账号 `sub`。数据文件以 CORS 直接访问 Drive，省略 Cookie，
+使用 no-store 和拒绝重定向；续期失败、撤销或账号变化要求重新登录，旧库绑定保持。
+活动目标同时绑定 provider、account_sub、dataset_id、remote_root_id 和 epoch。
+
+Web 的 `remote-store.ts` 定义提供商无关的 `RemoteStore`、`RemoteStoreError`、受限字节
+读取和目录路径重建。共享引擎只接收 `RemoteFile` 的身份、名称、父目录与可选修改时间；
+Google 的 MIME／appProperties／description 校验和 OneDrive 的 folder／file 元数据
+留在各自适配器中。OneDrive 不使用 Google 的文件夹 MIME 类型。
+
+Drive 适配器分页发现数据集和 changes，游标 410 重新扫描；扫描前取得 cursor，再补齐
+扫描期间变化。重复 page token、文件身份不匹配和目录循环显式失败。generateIds 结果先
+写 IndexedDB，重试使用同一 ID；不可变对象与文件名／父目录回读核对，随后核对实际字节。
+共享 WASM 入口 15／16 再验证 metadata、manifest、对象摘要、序号和完整事务组。
+损坏的已提交对象隔离并报告，本机内容及待发操作保留；鉴权失败和不兼容协议阻断同步。
+
+首次连接支持合并、备份后使用云库、新建。云端替换沿用 `OverwriteFlow` 的下载／明确确认
+和修订核对；损坏或不完整云库不能覆盖本机。共享 Rust 决定内容、分类重命名、同词身份
+和卡片进度四类冲突、评分分支选择、HLC 与删除屏障。宿主投影完整历史与 retained usage，
+保持原始评分请求和排程；仅宿主的 `projected_revision` 使最新评分在无进度变化的同步后
+仍可撤销，不进入协议或快照。浏览器声音偏好和当前播放资格保持本机边界。
+
+业务写入与 outbox 仍共用 strict 事务。同步冻结原始批次，先上传并验证分段，最后发布
+commit，再原子确认本机 outbox；进程重开和响应丢失继续同一不可变对象，异内容不覆盖。
+2000 操作或 50 分段触发一致捕获的检查点，先发布全部已纳入的本机操作，再发布检查点。
+冻结检查点保留捕获的进度，重试确认不能丢掉之后已发布的分段计数。
+Web Lock 串行化同源同步；BroadcastChannel 只在事务完成后刷新学习与实际同步状态订阅。
+新副本从共享校验与选主后的检查点、完整批次恢复。
+
+接口与已维护参考沿用 [Web 设计来源](wasm-web-learning-design.md#6-一手来源)及
+[BFF 部署](../apps/bff/README.md)。自动调度／PWA／账号清理属于 #286，真实 Google、
+移动端及物理桌面互通由 #287／#294 验收；本票模拟 HTTP 不扩大为这些通过结论。
+
+## 桌面 OneDrive 同步与持久续传（#288、#289）
+
+桌面同步使用 `sync_runtime/cloud.rs` 的提供商枚举，把 Google Drive 和 OneDrive
+连接到同一首次连接、备份后替换、批次发布、冲突裁决和工作线程。OneDrive 位于
+`onedrive/`，复用既有受限 HTTP、PKCE 和原生凭据边界，不新增依赖。客户端配置
+仅接受 UUID Application ID，保存在 `sync_client:onedrive`；令牌单独保存在
+`sync_oauth:onedrive`。Google 的命名空间及旧槽迁移保持独立。
+
+`cloud_http.rs`、`cloud_error.rs` 与 `cloud_dataset.rs` 承载两种网盘共用的受限 HTTP、
+错误上下文和数据集发现类型。`oauth_loopback.rs` 共用浏览器启动、回环请求读取、Host／
+state／重复参数校验与授权码提取；Google 的 `127.0.0.1` 和 OneDrive 的 `localhost`
+分别从实际 redirect URI 校验，提供商保留超时、PKCE、授权端点、管理员授权与凭据逻辑。
+凭据存储错误仍隐藏敏感文本，并通过 error source 保留清理或读取失败上下文。
+
+Entra `/common` 的公开授权码流请求 `Files.ReadWrite.AppFolder` 和
+`offline_access`，使用动态 `http://localhost:<port>/oauth/callback` 与 S256 PKCE。
+桌面不请求身份令牌或额外的 User.Read 权限；从 approot 的 drive identity
+绑定账号，避免依赖可修改的邮箱。断开清除本机 OneDrive 令牌及当前绑定，保留学习
+数据和事务 outbox；Microsoft 服务端的应用授权由账号管理界面管理。
+
+approot 的一级子目录通过受限、已校验的 `dataset.json` 发现数据集。对象目录
+递归分页列举，授权分页 URL 限于同一 Graph 来源。上传统一创建 JSON
+`@microsoft.graph.conflictBehavior: fail` 会话；不超过 4 MiB（含边界）整对象提交，
+更大对象顺序提交 3,276,800 字节片段，除末片外按 320 KiB 对齐。
+预签名上传及下载请求不携带 bearer；409/412、响应丢失和成功响应均回读实际字节，
+由 SHA-256 和长度确认不可变对象相等。已有异内容及缺失对象沿用原生异常隔离。
+会话 URL、有效期、缺失范围及预期长度／摘要按 Schema 25 的提供商、根目录与路径
+持久保存；重开先查询缺失范围，过期或 404／410 后重新创建。预签名 URL 不进入日志
+及学习快照，断开清除会话和游标，保留学习数据及 outbox。限流及服务故障沿用
+`Retry-After` 重试；未完成或错误对象不能发布提交。
+
+原生目录缓存按对象 ID 与父 ID 重建路径，完整消费 delta 分页后才在同一 SQLite
+事务保存清单及游标；名称变化与缺少名称的删除记录均按 ID 应用。410 先完整扫描，
+再重新枚举 delta 建立新游标；中途失败保留上次完整清单、游标和 outbox。
+
+接口依据 [Graph AppFolder](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder)、
+[上传会话](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0)、
+[delta](https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0)
+与 [Entra 授权码流](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)；
+实现参考 MIT 的 [oxalica/onedrive-api 固定源码](https://github.com/oxalica/onedrive-api/blob/531423a909bc09589d9743448452cfafb23d730a/src/onedrive.rs)。
+本地回环验证及实网／平台门槛见 [验证记录](verification.md)。
+
+## 单活动云盘目标与 Schema 25（#279）
+
+SQLite 在原迁移事务中升级至 Schema 25，Google 目录、游标及冻结批次文件身份原位改名为
+`remote_root_id`、`remote_root_name`、`remote_cursor`、`remote_file_id` 与 `commit_remote_file_id`。
+`provider` 回填 `google_drive`；旧预分配上传身份迁入
+`sync_upload_sessions(provider, root_id, path, remote_handle_json)`，目录清单缓存改用提供商命名空间。
+学习数据、outbox、冻结批次、远端 frontier 和待清理标记保持。检查点替换继续保留本机提供商、目录与上传会话。
+
+系统凭据使用 `sync_client:<provider>` 与 `sync_oauth:<provider>`。Google 新槽未命中时先读取旧槽，
+将敏感缓冲置于 `Zeroizing` 中，写入新槽成功后才清除旧槽；失败保留可重试的凭据。
+断开同时清理旧、新 Google 令牌，防止旧槽恢复授权。清理暂停在整包恢复后仍保留原提供商。
+
+原生／React 契约显式携带 `provider`、`available_providers` 与提供商选择动作；已连接、授权进行中
+或清理未完成时拒绝切换，设置以三语显示错误。本阶段仅公布 Google Drive 可用，OneDrive 由后续任务接入。
+云端协议 v1 与学习快照 v6 不变；旧版应用按高版本保护拒绝打开 Schema 25，
+回退使用升级前备份及独立数据目录，保留新库及其学习备份。验证范围见 [验证记录](verification.md)。
+
+## 在线端控制面 BFF（#284）
+
+`apps/bff` 以同一 Fetch Handler 承载 Google Drive 机密客户端授权、PKCE／OIDC 校验、默认拒绝的
+账号白名单、HKDF／AES-GCM 密封会话及 CSRF；Workers Static Assets 与 Node 24 Docker 只装配静态
+目录和限流边界。`PUBLIC_ORIGIN` 为唯一公开回调／Origin 来源。长期令牌仅进入 HttpOnly 密封 Cookie，
+短期令牌只通过禁止缓存的 token JSON 返回；无服务端会话数据库，也不代理同步文件。
+开始登录时生成独立 `session_id`，写入 `kind: login` 的密封 `__Host-lexique_session` 锚点，
+并在临时 OAuth Cookie 中绑定同一身份。锚点不含续期凭据；成功回调与续期只写该身份的
+`__Host-lexique_refresh-<session_id>`，不写入或清理锚点及临时授权 Cookie。会话必须同时
+持有有效锚点和匹配身份／provider 的凭据。重新授权保留一个当前已登录身份及其凭据，
+新身份有凭据后优先使用它；缺少新凭据时仍允许原会话及缺 refresh token 的同账号授权。
+Cookie 名称继续绑定密封 AAD。开始登录清理无关续期 Cookie，退出清除请求携带的全部
+续期 Cookie、锚点及 OAuth Cookie；迟到成功回调或续期不能重建已清除的锚点，也不能
+覆盖新登录的凭据或临时授权。临时授权由下一次登录覆盖、显式退出清理或自然到期。
+旧凭据型锚点或已使用旧共用续期 Cookie 轮换的会话须重新登录；旧版应用拒绝新锚点，
+回滚应用后须重新登录，本机学习不变。密封密钥轮换保留旧锚点的解密
+密钥直到原会话到期；续期不会重写锚点，提前移除旧密钥会要求重新登录，学习库保持。
+失败响应不修改任何 Cookie，保留真实错误、OIDC 拒绝与凭据撤销，避免迟到失败清除后续
+登录的临时授权、登录锚点或续期 Cookie；新登录进行中及完成后均保持该边界。
+Web 通过同源、按提供商的 Web Lock 串行执行 token 请求，锁覆盖响应处理；后续标签使用
+浏览器已安装的轮换 Cookie 请求。短期令牌与页面内去重仍只留在内存，不增加服务端状态。
+配置、Cookie 轮换与 API 契约见 [BFF 自部署说明](../apps/bff/README.md)。独立 HTML／WASM 夹具用于
+控制面验证，正式在线学习端与真实账号／移动端验收由后续装配任务交付。
+
 ## 多引擎 OCR 流水线与共享 LLM 提供商（#261–#271）
 
 桌面 `apps/desktop/src-tauri/src/ocr/` 与 `apps/desktop/src-tauri/src/llm/` 建立统一
@@ -161,7 +491,7 @@ schema 21 在独立的 `grammar_exchange_identities` 表中保存语法记录与
 
 2026-11-08：语音路径继续使用现有 Supertonic 3 CPU 主管，停止替代 TTS 模型测试，见 [ADR 0009](adr/0009-continue-with-supertonic-3.md)。沿用女声／男声、正常合成及音频版本／保护关系；共用播放偏好已接入 80–240 WPM，旧 normal／slow 读取为 180／100。新增系统选词、屏幕 OCR 与词频资源的接入边界见下文；正式许可与其他平台门槛见[准入清单](development-readiness.md)。
 
-2026-11-19 UTC，当前共享 schema 为 19。`QueueCache` 从短读快照批量读取 progress／设置／额度／位置，随后按持久修订日志只加载普通进度、音频及位置变更涉及的行；初次读取、上下文／集合改变及超过 1,024 条保留日志时重建元数据。必要日切／位置变更进入短立即事务，修订在该事务内取得，提交后更新缓存，避免自身位置写回造成下一次重建。SQLite `data_version` 变化触发有限重读，持续竞争返回真实错误；持久队列修订与连接的 `data_version` 分工明确。
+当前共享 schema 为 25（`QueueCache` 自 2026-11-19 schema 19 引入并延续至今；多网盘提供商字段已由 Schema 25 迁移接入，见 [ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)）。`QueueCache` 从短读快照批量读取 progress／设置／额度／位置，随后按持久修订日志只加载普通进度、音频及位置变更涉及的行；初次读取、上下文／集合改变及超过 1,024 条保留日志时重建元数据。必要日切／位置变更进入短立即事务，修订在该事务内取得，提交后更新缓存，避免自身位置写回造成下一次重建。SQLite `data_version` 变化触发有限重读，持续竞争返回真实错误；持久队列修订与连接的 `data_version` 分工明确。
 
 桌面 `WindowValidator` 持有一个元数据缓存、两个固定文件校验 worker、最多八个在途 probe；从前 50 个候选中返回最多四张可展示卡，压缩字节缓存／响应上限 32 MiB，等待起点 75 ms。文件 worker 不持数据库连接；等待后重新计算已提交资格及选定版本，不再追加 probe 批次。IPC cursor 携带上次修订及最多四张卡的指纹，响应分别返回变更项、移除 ID、顺序和总准入摘要；未改变的条目与字节省略，修订缺口明确返回全窗口。前端保留当前 presentation，并可在评分成功后先提升已加载下一卡，再补窗口。窗口外 readiness 仍仅代表候选。Windows x64 本期实现、性能及生命周期证据见[实施记录](evidence/issue-24/continuation-2026-11-04.md)与[验收清单](evidence/issue-24/acceptance-matrix-2026-11-05.md)。
 
@@ -217,7 +547,7 @@ M1 请求由 Rust 严格反序列化，前端请求 / 响应由 Zod 校验。标
 
 ## 新增需求的接入边界
 
-共用 WPM、词频、系统选词与屏幕 OCR 在 schema 17 中接入 Windows x64；schema 19 增加语法笔记与共享分类，当前 schema 21 要求应用支持外部笔记及语法交换身份。其他平台执行按[新增交付计划](lookup-notes-speech-plan.md)另验。
+共用 WPM、词频、系统选词与屏幕 OCR 在 schema 17 中接入 Windows x64；schema 19 增加语法笔记与共享分类，schema 20–21 接入外部笔记与语法交换身份，schema 22–24 接入云端同步与本机同步诊断。其他平台执行按[新增交付计划](lookup-notes-speech-plan.md)另验。
 
 ### 生词笔记内容交换（#183）
 
@@ -291,11 +621,9 @@ D3 复用完整变位反查及当前目标词典查询。普通／代词式匹�
 | 同步 | 业务写入事务内 outbox；独立协调逻辑注入网络 / 存储 | 身份、连续 frontier、因果冲突 / 删除、来源认证、检查点与可验证 GC |
 | Web 复习 / BFF | 第二阶段新增应用，复用已验证核心 | WASM 真正调度、认证、限流和 CSRF |
 
-暂不创建空 BFF 或假接口。当前没有 HTTP 服务，无需为了骨架引入账户、端点或密钥。未来新增端点必须同时带输入 schema、鉴权、限流与适用的 CSRF 防护。外部词典 HTML 不可直接渲染或获得原生权限。
+桌面同步已通过 `crates/storage`（schema 22–25）与 `crates/sync` 落地：在同一次 SQLite 立即事务中保存稳定操作、replica / seq 与 durable outbox，收到的远端操作与去重回执也原子应用且不再次发出；同步协调器通过平台边界处理 JSONL 封存、最后发布 JSON 清单、批量重试和冲突，不把云 API、路径或令牌放进纯调度核心，SQLite 文件 / WAL 不直接交给云盘客户端热复制。
 
-2026-11-02 同步规划：桌面继续使用 `crates/storage` 的真实业务事务，在同一次提交中保存稳定操作、replica / seq 与 durable outbox；收到的操作与去重回执也原子应用且不再次发出。同步协调器通过已有平台边界处理 JSONL 封存、最后发布 JSON 清单、批量重试和冲突，不把云 API、路径或令牌放进纯调度核心。SQLite 文件 / WAL 不直接交给云盘客户端热复制；快照来自一致视图。此处描述待接入边界，不表示已经增加迁移、crate 或网络权限。
-
-M6 推荐 IndexedDB 宿主将业务、outbox、序号及回执在同一事务中持久提交，完成后才确认；实际 WASM 只计算固定输入，不代替存储。多标签页通过事务分配身份及检查修订，网络任务限频并可恢复。服务特有的对象 ID / ETag / delta 位于 Drive / OneDrive 适配器，不能假定跨服务全局锁。检查点、成员 / epoch、GC、密钥与恢复准入详见[同步设计](sync-design.md)；当前 `RuntimeAdapter` 浏览器路径仍报告预览，尚无上述存储或同步实现。
+2026-12-19 确认的下一阶段多网盘与 M6 在线端架构边界（尚未合入运行时代码，详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[分片实施计划](multi-cloud-and-wasm-web-plan.md)）：先将冲突检测、HLC 设置合并与额度计算从 `crates/storage` 下沉至纯 Rust 模块编译进 `wasm32-unknown-unknown`，并通过桌面 Schema 25 解耦单活动云盘同步目标（为 OneDrive `Files.ReadWrite.AppFolder` 双端适配消除 Google 专属列）；在线端由 IndexedDB 单 `readwrite` 事务（`durability: "strict"`、`transaction.oncomplete` 确认）配合 `navigator.locks` 与 `BroadcastChannel` 承载本地持久化，控制面采用单套标准 Web Fetch / Web Crypto 零数据库无状态 BFF（`/api/auth/:provider/*`，Fail-Closed OIDC 白名单 + AEAD `__Host-` Cookie + 限流与四层 CSRF 防护，兼容 Cloudflare Workers Static Assets 与单容器 Docker），数据面由浏览器持内存短期 `access_token` 经 CORS 直连 Google Drive / OneDrive API。当前 `RuntimeAdapter` 浏览器路径仍为只读预览，待按上述四阶段切片实施。
 
 #48 的逐表达发音在每个独立显示表达上复用 `SpeechButton` 与 `RuntimeAdapter.previewSpeech`，完整文字送入既有 `speech_preview`；主语、代词和每份拼写／性数备选不拆分、不截断或合并为斜杠文本。沿用 NFC 后最多 200 个 Unicode 字符、无控制字符的原生语音输入校验，已保存声线、共用 WPM 播放、CPU 主管、内存音频副本、错误与临时版本保留。同表播放器共享当前取消回调，选择另一表达停止上项并忽略其迟到响应；选择另一词元会重新挂载表内播放器。重新查询或离开页面释放本页音频并通过请求编号忽略迟到响应，已提交的共享合成任务继续按现有生命周期完成和清理。查表不主动生成整表，也不保存笔记、建卡、更换词汇选定音频或改变学习进度；机器语音与 Supertonic 3 标识可见，模型通知随语音资源保留。没有新增 IPC、schema、资源格式或依赖，实际 Windows 合成／播放及保留证据见 [#48 证据](evidence/issue-48/README.md)，当前播放规则见 [#56](evidence/issue-56/README.md)。
 
@@ -333,7 +661,7 @@ Google Drive 断开先提交 `app_metadata['sync-disconnect-pending']`，再执�
 
 便携目录复制后，原生启动分配新 replica；主界面通过已有通知区域自动提示，每个新 replica 在本次运行中提示一次。删除冲突仅允许确认已删除分支，编辑分支保持可比较，合并与例句追加入口关闭；裁决失败显示原始错误，分支变化才显示重载提示。
 
-`sync_engine/conflict.rs` 拥有冲突检测、删除屏障及裁决，`sync_engine.rs` 保留数据集绑定、操作应用、身份别名与基线。检查点和学习备份复用稳定身份别名及 tombstone 读取；存储与原生连接共用数据集元数据读取。原始评分额度保存在同步历史中，本地 `review_ratings` 的额度投影由检查点和增量应用共用，`Quota::None` 对应既有 `review` 值。原生断开连接在本地凭据清理成功后，以一个事务清理账号、目录绑定、Drive 缓存和待清理标记，保留学习数据与 outbox；工作线程的周期结果持久化及不可用回复由独立方法处理。
+`crates/sync/src/merge.rs` 及其 `apply`、`history` 子模块拥有纯内存操作判定、四类冲突检测／裁决、身份别名、generation 删除屏障、字段 HLC 与已保存评分历史投影，不依赖 SQLite、Tauri、文件系统或网盘传输。桌面 `sync_engine/merge.rs` 与 `sync_apply/input.rs` 在现有 SQLite 事务内加载身份、候选操作、祖先与检查点基线，再由 `sync_engine/conflict.rs`、`sync_engine.rs` 和 `sync_apply.rs` 落盘核心返回的结果；评分裁决沿所选分支激活已有历史，不重新执行 FSRS。检查点和学习备份复用稳定身份别名及 tombstone 读取；存储与原生连接共用数据集元数据读取。原始评分额度保存在同步历史中，本地 `review_ratings` 的额度投影由检查点和增量应用共用，`Quota::None` 对应既有 `review` 值。原生断开连接在本地凭据清理成功后，以一个事务清理账号、目录绑定、Drive 缓存和待清理标记，保留学习数据与 outbox；工作线程的周期结果持久化及不可用回复由独立方法处理。
 
 语音偏好通过受限 `speech_preferences` 命令读取／保存，沿用 `app_metadata` 中单条 JSON；偏好本身不提高 schema 版本。Rust 与前端 Zod 限制声线 `female`／`male` 和整数 `wpm`（80–240、步长 20）。旧 `siwis`／`tom` 保留兼容；旧 `normal`／`slow` 分别读取为 180／100，读取不改写记录，成功保存才写新格式。未知字段、非法响应和损坏配置保持错误；只有配置不存在时使用女声／180 默认值。失败写入保留待保存选择和旧持久设置。
 

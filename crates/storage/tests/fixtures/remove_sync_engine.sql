@@ -1,4 +1,10 @@
-DROP TABLE sync_upload_ids;
+DROP TABLE sync_upload_sessions;
+ALTER TABLE sync_state DROP COLUMN provider;
+ALTER TABLE sync_state RENAME COLUMN remote_root_id TO drive_folder_id;
+ALTER TABLE sync_state RENAME COLUMN remote_root_name TO drive_folder_name;
+ALTER TABLE sync_state RENAME COLUMN remote_cursor TO drive_changes_page_token;
+ALTER TABLE sync_batches RENAME COLUMN remote_file_id TO drive_file_id;
+ALTER TABLE sync_batches RENAME COLUMN commit_remote_file_id TO commit_drive_file_id;
 DROP TABLE sync_cycle_history;
 DROP TABLE sync_media_anomalies;
 ALTER TABLE sync_state DROP COLUMN installation_id;

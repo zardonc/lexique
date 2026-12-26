@@ -406,7 +406,7 @@ pub fn verify_checkpoint(
     let mut records = Vec::new();
     for (object, bytes) in manifest.objects.iter().zip(objects) {
         verify_object(object, bytes)?;
-        records.extend(decode_jsonl::<SnapshotRecord>(
+        records.extend(crate::decode_current_jsonl::<SnapshotRecord>(
             *bytes,
             ObjectRole::Snapshot,
         )?);
@@ -460,7 +460,7 @@ pub fn frontier_dominates(left: &Frontier, right: &Frontier) -> bool {
             .any(|(replica, sequence)| *sequence > right.get(replica).copied().unwrap_or_default())
 }
 
-/// Choose among maximal frontiers before breaking concurrent ties by largest ID.
+/// Choose maximal frontiers and descendant checkpoints before breaking concurrent ties by largest ID.
 pub fn select_checkpoint<'a>(
     candidates: &[&'a VerifiedCheckpoint],
 ) -> Result<Option<&'a VerifiedCheckpoint>, ProtocolError> {
@@ -498,6 +498,24 @@ pub fn select_checkpoint<'a>(
                         &other.manifest.covered_frontier,
                         &checkpoint.manifest.covered_frontier,
                     )
+                    || other.manifest.epoch == epoch
+                        && checkpoint
+                            .manifest
+                            .covered_frontier
+                            .iter()
+                            .all(|(replica, sequence)| {
+                                other
+                                    .manifest
+                                    .covered_frontier
+                                    .get(replica)
+                                    .copied()
+                                    .unwrap_or_default()
+                                    >= *sequence
+                            })
+                        && other
+                            .manifest
+                            .parent_commit_ids
+                            .contains(&checkpoint.manifest.commit_id)
             })
         })
         .max_by_key(|checkpoint| &checkpoint.manifest.commit_id))
@@ -574,7 +592,7 @@ pub fn verify_oplog_batch(
     let mut groups = BTreeSet::new();
     for (object, bytes) in manifest.objects.iter().zip(objects) {
         verify_object(object, bytes)?;
-        let segment: Vec<OplogRecord> = decode_jsonl(*bytes, ObjectRole::Oplog)?;
+        let segment: Vec<OplogRecord> = crate::decode_current_jsonl(*bytes, ObjectRole::Oplog)?;
         if segment.first().map(|record| record.seq) != object.start_seq
             || segment.last().map(|record| record.seq) != object.end_seq
         {

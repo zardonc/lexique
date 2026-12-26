@@ -19,7 +19,7 @@ export const grammarCardRequestSchema = z.object({ operation, id, revision: id, 
 const grammarSaveResultSchema = z.object({ outcome: z.enum(['created', 'updated', 'replayed', 'conflict']), record: grammarRecordSchema }).strict().readonly();
 const categorySchema = z.object({ id, name: storedName }).strict().readonly();
 const categoryListSchema = z.array(categorySchema).readonly().refine((values) => new Set(values.map((value) => value.id)).size === values.length, 'Duplicate category identity');
-const bulkRequestSchema = z.object({ record_kind: z.enum(['vocabulary', 'grammar']), ids: z.array(id).max(10_000).readonly()
+export const bulkRequestSchema = z.object({ record_kind: z.enum(['vocabulary', 'grammar']), ids: z.array(id).max(10_000).readonly()
   .refine((ids) => new Set(ids).size === ids.length), category_id: id, action: z.enum(['add', 'remove']) }).strict().readonly();
 const bulkResultSchema = z.object({ id, status: z.enum(['saved', 'failed']), error: z.string().min(1).nullable() }).strict().readonly()
   .refine((value) => (value.status === 'saved') === (value.error === null));

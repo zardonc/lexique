@@ -1,0 +1,71 @@
+import type { WebRuntimeAdapter } from './runtime';
+const isolated = new Set(['replica_retired', 'membership_changed']);
+
+/** Local transactions are durable before any of these network triggers run. */
+export class AutomaticSync {
+  private timer: number | undefined;
+  private stop: (() => void) | undefined;
+  private running = false;
+  private stopped = false;
+  private signature = '';
+  private foregroundAt = Date.now();
+  private pending = 0;
+  private pullRequested = false;
+  constructor(private readonly host: WebRuntimeAdapter) {}
+  async start() {
+    window.addEventListener('online', this.online);
+    window.addEventListener('beforeunload', this.leave);
+    document.addEventListener('visibilitychange', this.visibility);
+    this.running = true;
+    await this.changed();
+    this.stop = await this.host.sync.subscribe(() => { void this.changed(); }, () => { void this.changed(); });
+    this.running = false;
+    await this.run('pull');
+  }
+  private async changed() {
+    try {
+      const state = await this.host.pendingWork(); this.pending = state.pending;
+      if (this.stopped || this.running || state.signature === this.signature) return;
+      this.signature = state.signature; window.clearTimeout(this.timer);
+      if (!state.pending) return;
+      if (state.ratings >= 10) { void this.run('upload'); return; }
+      this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
+    } catch { /* The runtime and sync subscriptions report storage/account failures. */ }
+  }
+  completed() { void this.run('upload'); }
+  committed() { return this.changed(); }
+  private async run(mode: 'pull' | 'upload') {
+    if (this.stopped || !navigator.onLine) return;
+    if (this.running) { if (mode === 'pull') this.pullRequested = true; return; }
+    this.running = true; window.clearTimeout(this.timer);
+    try {
+      await this.host.checkAccount();
+      const view = await this.host.sync.refresh();
+      if (!view.folder_id || isolated.has(view.state)) return;
+      if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
+    } catch { /* Sync retains frozen batches and exposes its failure status. */ }
+    finally { this.running = false; await this.next(); }
+  }
+  private async next() {
+    if (this.stopped) return;
+    if (this.pullRequested) { this.pullRequested = false; await this.run('pull'); } else await this.retryPending();
+  }
+  private async retryPending() {
+    try { const state = await this.host.pendingWork(); this.pending = state.pending; this.signature = state.signature;
+      const view = await this.host.sync.status(); if (isolated.has(view.state)) return;
+      if (state.pending) this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
+    } catch { /* Account/storage failures are shown by the runtime. */ }
+  }
+  private online = () => { this.foregroundAt = Date.now(); void this.run('pull'); };
+  private visibility = () => {
+    if (document.visibilityState === 'hidden') { void this.run('upload'); return; }
+    if (Date.now() - this.foregroundAt < 60_000) return;
+    this.foregroundAt = Date.now(); void this.run('pull');
+  };
+  private leave = (event: BeforeUnloadEvent) => { if (this.pending) { event.preventDefault(); event.returnValue = ''; } };
+  close() {
+    this.stopped = true; window.clearTimeout(this.timer); this.stop?.();
+    window.removeEventListener('online', this.online); window.removeEventListener('beforeunload', this.leave);
+    document.removeEventListener('visibilitychange', this.visibility);
+  }
+}
