@@ -205,7 +205,7 @@ pub(crate) enum SyncResponse {
         started: bool,
     },
     Status(SyncView),
-    Datasets(Vec<crate::google_drive::DatasetRoot>),
+    Datasets(Vec<crate::cloud_dataset::DatasetRoot>),
     History(Vec<CycleHistory>),
     Conflicts(Vec<wire::SnapshotConflict>),
     CardHistory(Vec<wire::SnapshotRecord>),

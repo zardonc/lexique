@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import { commitWrites, readStores, STORES } from './database';
 import type { Write } from './database';
 import { readState, randomId } from './state';
@@ -6,11 +7,11 @@ import { metadata, frontier, saveMetadata } from './sync-batches';
 import type { Binding, Manifest, MembershipTransition, ReplicaAck, WireRecord } from './sync-types';
 import { jsonl, sha256 } from './sync-types';
 import type { Remote } from './sync-remote';
-import type { RemoteDrive } from './remote-drive';
+import type { RemoteStore } from './remote-store';
 import type { SyncView } from '../platform/sync';
 import { exportSnapshot } from './snapshot';
 import { wireSnapshot } from './sync-snapshot';
-import { paths } from './google-drive';
+import { paths } from './remote-store';
 
 export class ReplicaRetired extends Error {}
 export class MembershipChanged extends Error {}
@@ -46,9 +47,9 @@ function validateEpochChange(state: State, captured: Awaited<ReturnType<typeof r
   if (beyond) throw new MembershipChanged('Membership changed beyond the available checkpoint. Local learning and edits were retained.');
 }
 export function roster(context: WebContext, remote: Remote): SyncView['replicas'] {
-  return context.core.call(20, { known: remote.known_replicas ?? [...remote.commits, ...remote.checkpoints].map((row) => row.manifest.replica_id), acks: remote.acks ?? [], membership: remote.membership ?? null });
+  return context.core.call(JsonEntry.replicaRoster, { known: remote.known_replicas ?? [...remote.commits, ...remote.checkpoints].map((row) => row.manifest.replica_id), acks: remote.acks ?? [], membership: remote.membership ?? null });
 }
-export async function acknowledge(context: WebContext, drive: RemoteDrive, binding: Binding) {
+export async function acknowledge(context: WebContext, drive: RemoteStore, binding: Binding) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured);
   const member = metadata<MembershipTransition>(captured, 'sync_membership'), checkpoint = metadata<Manifest>(captured, 'sync_durable_checkpoint');
   if (member?.retired_replicas.includes(state.sync.replica_id)) throw new ReplicaRetired('This replica was retired. Pending learning was retained.');
@@ -57,11 +58,11 @@ export async function acknowledge(context: WebContext, drive: RemoteDrive, bindi
   const first = acks.filter((a) => a.replica_id === state.sync.replica_id).map((a) => a.first_sync_at).sort()[0] ?? now;
   const ack: ReplicaAck = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: state.sync.replica_id,
     checkpoint_id: checkpoint.commit_id, ack_id: randomId(), covered_frontier: checkpoint.covered_frontier, platform: 'web', first_sync_at: first, last_sync_at: now };
-  context.core.bytes(19, new TextEncoder().encode(JSON.stringify(ack)));
+  context.core.bytes(JsonEntry.replicaAcknowledgment, new TextEncoder().encode(JSON.stringify(ack)));
   await drive.upload(binding, `acks/${ack.replica_id}/${ack.checkpoint_id}-${ack.ack_id}.json`, JSON.stringify(ack));
   const updated = [...acks, ack];
   await saveMetadata(context, 'sync_acks', updated);
-  await saveMetadata(context, 'sync_replicas', context.core.call(20, { known: [state.sync.replica_id, ...(metadata<SyncView['replicas']>(captured, 'sync_replicas') ?? []).map((r) => r.replica_id)], acks: updated, membership: member ?? null }));
+  await saveMetadata(context, 'sync_replicas', context.core.call(JsonEntry.replicaRoster, { known: [state.sync.replica_id, ...(metadata<SyncView['replicas']>(captured, 'sync_replicas') ?? []).map((r) => r.replica_id)], acks: updated, membership: member ?? null }));
 }
 function durablyCovered(captured: Awaited<ReturnType<typeof readStores>>, checkpoint: Manifest, binding: Binding) {
   return checkpoint.epoch === binding.epoch && !(captured.get('sync_conflicts') as { resolved_by_op: string | null }[]).some((c) => c.resolved_by_op === null) &&
@@ -69,7 +70,7 @@ function durablyCovered(captured: Awaited<ReturnType<typeof readStores>>, checkp
 }
 
 interface Retirement { readonly binding: Binding; readonly remote: Remote; readonly replica: string; readonly confirmed: boolean }
-export async function retire(context: WebContext, drive: RemoteDrive, input: Retirement) {
+export async function retire(context: WebContext, drive: RemoteStore, input: Retirement) {
   const { binding, remote } = input;
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured);
   const members = roster(context, remote); validateRetirement(state.sync.replica_id, captured, { ...input, members });
@@ -99,11 +100,11 @@ async function prepareTransition(context: WebContext, { binding, remote, replica
   const checkpoint: Manifest = { protocol_version: 2, dataset_id: binding.dataset_id, epoch, commit_id: id, commit_type: 'checkpoint', replica_id: state.sync.replica_id,
     created_at: info.created_at, parent_commit_ids: [], covered_frontier: {}, objects: [{ role: 'snapshot', path, sha256: await sha256(bytes), bytes: bytes.length,
       record_count: text.trimEnd().split('\n').length, start_seq: null, end_seq: null }], superseded_by: null };
-  context.core.call(9, { manifest: checkpoint, objects: [text] });
+  context.core.call(JsonEntry.verifyCheckpoint, { manifest: checkpoint, objects: [text] });
   const member: MembershipTransition = { protocol_version: 2, dataset_id: binding.dataset_id, epoch, commit_id: id, previous_epoch: binding.epoch,
     parent_transition_id: remote.membership?.commit_id ?? null, previous_frontier: frontier(captured), active_replicas: members.filter((r) => r.active && r.replica_id !== replica).map((r) => r.replica_id).sort(),
     retired_replicas: [...new Set([...(remote.membership?.retired_replicas ?? []), replica])].sort(), checkpoint };
-  context.core.bytes(17, new TextEncoder().encode(JSON.stringify(member)));
+  context.core.bytes(JsonEntry.membershipTransition, new TextEncoder().encode(JSON.stringify(member)));
   return { member, text, path };
 }
 

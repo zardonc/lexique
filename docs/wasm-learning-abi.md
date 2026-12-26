@@ -8,6 +8,10 @@ Build with `pnpm learning:build` and run the native and actual WebAssembly fixtu
 
 `lexique_core::json::execute_json(entry, bytes)` is the native counterpart of the WASM ABI. Every result is UTF-8 JSON containing either `{"Ok": value}` or `{"Err": "message"}`. Invalid UTF-8, malformed input, unknown entries, invalid domain values and exceeded limits return real errors.
 
+Browser hosts and the native/WASM parity scripts use the frozen `JsonEntry` table in
+`scripts/wasm-json.mjs`, with readonly literal declarations in `wasm-json.d.mts`.
+Its named entries retain the numeric values below and the existing Rust dispatch.
+
 | Entry | Input | Input limit | Output limit |
 | --- | --- | --- | --- |
 | 1 | Existing `ScheduleRequest` | 16 KiB | 64 KiB |

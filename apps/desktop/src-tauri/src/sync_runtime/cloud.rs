@@ -1,6 +1,8 @@
 use super::drive::{DurableDrive, DurableError, retain_anomaly};
 use crate::{
-    google_drive::{DatasetDiscovery, DatasetRoot, DriveError, GoogleDriveStore, OAuth},
+    cloud_dataset::{DatasetDiscovery, DatasetRoot},
+    cloud_error::CloudError,
+    google_drive::{GoogleDriveStore, OAuth},
     onedrive,
 };
 use lexique_sync::{self as wire, RemoteSyncStore};
@@ -11,7 +13,7 @@ pub(crate) enum NativeOAuth {
     OneDrive(Arc<onedrive::OAuth>),
 }
 impl NativeOAuth {
-    pub(super) async fn authorize(&self) -> Result<(), DriveError> {
+    pub(super) async fn authorize(&self) -> Result<(), CloudError> {
         match self {
             Self::Google(oauth) => {
                 let pending = oauth.begin().await?;
@@ -25,7 +27,7 @@ impl NativeOAuth {
             }
         }
     }
-    pub(super) async fn disconnect(&self) -> Result<(), DriveError> {
+    pub(super) async fn disconnect(&self) -> Result<(), CloudError> {
         match self {
             Self::Google(oauth) => oauth.disconnect().await,
             Self::OneDrive(oauth) => oauth.disconnect().await,
@@ -45,13 +47,13 @@ pub(crate) enum NativeCloud {
     OneDrive(onedrive::OneDriveStore),
 }
 impl NativeCloud {
-    pub(crate) fn bind(self, folder: &str) -> Result<Self, DriveError> {
+    pub(crate) fn bind(self, folder: &str) -> Result<Self, CloudError> {
         match self {
             Self::Google(store) => store.bind(folder).map(Self::Google),
             Self::OneDrive(store) => store.bind(folder).map(Self::OneDrive),
         }
     }
-    pub(crate) async fn discover_datasets(&self) -> Result<Vec<DatasetRoot>, DriveError> {
+    pub(crate) async fn discover_datasets(&self) -> Result<Vec<DatasetRoot>, CloudError> {
         match self {
             Self::Google(store) => store.discover_datasets().await,
             Self::OneDrive(store) => store.discover_datasets().await,
@@ -60,7 +62,7 @@ impl NativeCloud {
     pub(super) async fn discover_or_create(
         &self,
         metadata: Option<&wire::DatasetMetadata>,
-    ) -> Result<DatasetDiscovery, DriveError> {
+    ) -> Result<DatasetDiscovery, CloudError> {
         match self {
             Self::Google(store) => store.discover_or_create(metadata).await,
             Self::OneDrive(store) => store.discover_or_create(metadata).await,
@@ -69,13 +71,13 @@ impl NativeCloud {
     pub(crate) async fn create_dataset(
         &self,
         metadata: &wire::DatasetMetadata,
-    ) -> Result<DatasetRoot, DriveError> {
+    ) -> Result<DatasetRoot, CloudError> {
         match self {
             Self::Google(store) => store.create_dataset(metadata).await,
             Self::OneDrive(store) => store.create_dataset(metadata).await,
         }
     }
-    pub(super) async fn account_email(&self) -> Result<String, DriveError> {
+    pub(super) async fn account_email(&self) -> Result<String, CloudError> {
         match self {
             Self::Google(store) => store.account_email().await,
             Self::OneDrive(store) => store.account_email().await,
@@ -97,7 +99,7 @@ impl NativeCloud {
     }
 }
 impl RemoteSyncStore for NativeCloud {
-    type Error = DriveError;
+    type Error = CloudError;
     async fn list(
         &self,
         prefix: &str,
@@ -146,9 +148,9 @@ pub(super) enum DurableCloud {
     },
 }
 impl DurableCloud {
-    fn retain<T>(&self, path: &str, result: Result<T, DriveError>) -> Result<T, DurableError> {
+    fn retain<T>(&self, path: &str, result: Result<T, CloudError>) -> Result<T, DurableError> {
         if let Self::OneDrive { database, .. } = self
-            && let Err(error @ (DriveError::Conflict | DriveError::NotFound)) = &result
+            && let Err(error @ (CloudError::Conflict | CloudError::NotFound)) = &result
         {
             retain_anomaly(
                 database,

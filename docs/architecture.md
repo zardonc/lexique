@@ -146,6 +146,10 @@ Web API 依据 MDN／IndexedDB 标准，缓存与可控更新设计参考 MIT �
 
 ## 共享学习规则与 WASM JSON 核心
 
+`scripts/wasm-json.mjs` 的冻结 `JsonEntry` 表统一命名现有 26 个 JSON ABI 入口，
+对应声明保留字面量类型。Web 与原生／WASM 对照脚本共用该表；Rust dispatch、入口编号、
+缓冲区限制与协议格式保持一致。
+
 `lexique-core::learning` 统一处理原始学习日的有效评分／保留额度、分类范围、暂停／到期资格与候选排序；桌面 SQLite 适配层读取事实并执行返回的决策。`lexique-core::portable` 持有完整学习快照 DTO、严格校验及构造规则，桌面捕获与导入实际调用同一实现。核心依赖 `lexique-sync`，单一 WASM 产物包含同步合并、确认历史及已验证检查点选主；无宿主导入，时间与随机身份由宿主注入。分级 JSON 入口及临时缓冲区释放见 [共享学习 ABI](wasm-learning-abi.md)。
 
 ## 独立 WebRuntimeAdapter 与 IndexedDB（#280、#281）
@@ -215,6 +219,11 @@ WebRuntimeAdapter 评分准入再次检查本机播放资格，再调用原有 W
 使用 no-store 和拒绝重定向；续期失败、撤销或账号变化要求重新登录，旧库绑定保持。
 活动目标同时绑定 provider、account_sub、dataset_id、remote_root_id 和 epoch。
 
+Web 的 `remote-store.ts` 定义提供商无关的 `RemoteStore`、`RemoteStoreError`、受限字节
+读取和目录路径重建。共享引擎只接收 `RemoteFile` 的身份、名称、父目录与可选修改时间；
+Google 的 MIME／appProperties／description 校验和 OneDrive 的 folder／file 元数据
+留在各自适配器中。OneDrive 不使用 Google 的文件夹 MIME 类型。
+
 Drive 适配器分页发现数据集和 changes，游标 410 重新扫描；扫描前取得 cursor，再补齐
 扫描期间变化。重复 page token、文件身份不匹配和目录循环显式失败。generateIds 结果先
 写 IndexedDB，重试使用同一 ID；不可变对象与文件名／父目录回读核对，随后核对实际字节。
@@ -245,6 +254,12 @@ Web Lock 串行化同源同步；BroadcastChannel 只在事务完成后刷新学
 `onedrive/`，复用既有受限 HTTP、PKCE 和原生凭据边界，不新增依赖。客户端配置
 仅接受 UUID Application ID，保存在 `sync_client:onedrive`；令牌单独保存在
 `sync_oauth:onedrive`。Google 的命名空间及旧槽迁移保持独立。
+
+`cloud_http.rs`、`cloud_error.rs` 与 `cloud_dataset.rs` 承载两种网盘共用的受限 HTTP、
+错误上下文和数据集发现类型。`oauth_loopback.rs` 共用浏览器启动、回环请求读取、Host／
+state／重复参数校验与授权码提取；Google 的 `127.0.0.1` 和 OneDrive 的 `localhost`
+分别从实际 redirect URI 校验，提供商保留超时、PKCE、授权端点、管理员授权与凭据逻辑。
+凭据存储错误仍隐藏敏感文本，并通过 error source 保留清理或读取失败上下文。
 
 Entra `/common` 的公开授权码流请求 `Files.ReadWrite.AppFolder` 和
 `offline_access`，使用动态 `http://localhost:<port>/oauth/callback` 与 S256 PKCE。

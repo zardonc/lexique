@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import type { SyncView, SyncAction, SyncResponse, SyncPreview } from '../platform/sync';
 import { syncViewSchema, syncActionSchema, syncResponseSchema } from '../platform/sync';
 import { readState, randomId } from './state';
@@ -95,7 +96,7 @@ export class CloudSync {
       const found = (await datasets(auth.context, auth.drive)).find((row) => row.folder_id === folder);
       if (!found) throw new Error('Selected dataset is no longer available. Check the same Application ID on desktop and Web for OneDrive, or the same Google project.');
       const metaFile = (await auth.drive.find({ parent: folder, name: 'dataset.json' }))[0];
-      const info = auth.context.core.bytes<Metadata>(15, await auth.drive.bytes(metaFile.id));
+      const info = auth.context.core.bytes<Metadata>(JsonEntry.datasetMetadata, await auth.drive.bytes(metaFile.id));
       const binding: Binding = { provider: auth.provider, account_sub: auth.session.sub, account_email: auth.session.email,
         dataset_id: info.dataset_id, remote_root_id: folder, name: found.name, epoch: info.epoch };
       if (auth.binding && !bindingMatches(auth.binding, binding)) throw new Error('This library already has an active cloud target');
@@ -252,7 +253,7 @@ export class CloudSync {
     const context = await this.context(), state = await readState(context.db), local = { vocabulary: state.records.length, grammar: state.grammar.length, categories: state.categories.length, recent_update: null };
     if (!folder) return { local, local_empty: !local.vocabulary && !local.grammar, remote: null };
     const auth = await this.authorized(), found = (await datasets(context, auth.drive)).find((row) => row.folder_id === folder); if (!found) throw new Error('Selected dataset is missing');
-    const file = (await auth.drive.find({ parent: folder, name: 'dataset.json' }))[0], info = context.core.bytes<Metadata>(15, await auth.drive.bytes(file.id));
+    const file = (await auth.drive.find({ parent: folder, name: 'dataset.json' }))[0], info = context.core.bytes<Metadata>(JsonEntry.datasetMetadata, await auth.drive.bytes(file.id));
     const binding: Binding = { provider: auth.provider, account_sub: auth.session.sub, account_email: auth.session.email, dataset_id: info.dataset_id, remote_root_id: folder, name: found.name, epoch: info.epoch };
     const remote = await readRemote(context, auth.drive, { binding }), checkpoint = selectCheckpoint(context, remote), rows = checkpoint?.rows ?? [];
     return { local, local_empty: !local.vocabulary && !local.grammar, remote: { summary: { vocabulary: rows.filter((row) => row.record_type === 'vocabulary').length,

@@ -5,7 +5,7 @@ use super::{
     publish,
     state::{SyncFailure, SyncState},
 };
-use crate::google_drive::DriveError;
+use crate::cloud_error::CloudError;
 use lexique_storage as storage;
 use std::sync::atomic::AtomicBool;
 use tauri::Manager;
@@ -40,9 +40,9 @@ pub(super) fn unbind_dataset(
 
 pub(super) fn reset_connection_after_disconnect(
     db: &mut rusqlite::Connection,
-    result: &Result<(), DriveError>,
+    result: &Result<(), CloudError>,
 ) -> Result<(), SyncFailure> {
-    if let Err(error @ DriveError::DisconnectCleanup { .. }) = result {
+    if let Err(error @ CloudError::DisconnectCleanup { .. }) = result {
         return Err(error.clone().into());
     }
     reset_connection(db, SyncState::Disconnected)

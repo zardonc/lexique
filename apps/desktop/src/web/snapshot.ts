@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import type { GrammarRecord, GrammarSaveRequest, GrammarCardRequest, LearningCategory } from '../platform/notes';
 import type { VocabularyRecord, SaveRequest, VocabularySort } from '../platform/vocabulary';
 import type { ReviewSettings, ReviewProgress } from '../platform/runtime';
@@ -54,7 +55,7 @@ export async function exportSnapshot(context: WebContext, captured?: ReadonlyMap
   const histories = new Map([...metadata].sort((a, b) => (a.history_order ?? 0) - (b.history_order ?? 0)).flatMap((row) => row.history ? [[row.history.record.payload.op_id, row.history] as const] : []));
   for (const row of all) for (const item of history(row)) histories.set(item.record.payload.op_id, item);
   const preference = (key: string, fallback: string) => metadata.find((row) => row.key === key)?.value ?? fallback;
-  return context.core.call(8, { captured_at: nowSeconds(), snapshot: { ...metadata.find((row) => row.key === 'snapshot_extras')?.value as object,
+  return context.core.call(JsonEntry.buildSnapshot, { captured_at: nowSeconds(), snapshot: { ...metadata.find((row) => row.key === 'snapshot_extras')?.value as object,
     snapshot_version: 6, records: state.records,
     grammar_records: state.grammar, categories: state.categories, cards: state.cards.map(({ id, vocabulary_id, kind }) => ({ id, vocabulary_id, kind })),
     progress: state.cards.map(({ id, revision, card }) => ({ card_id: id, revision, card })),
@@ -79,7 +80,7 @@ export async function exportSnapshot(context: WebContext, captured?: ReadonlyMap
 }
 export function readSnapshot(context: WebContext, bytes: Uint8Array): LearningSnapshot {
   const input = new Uint8Array(bytes.length + 8); new DataView(input.buffer).setBigInt64(0, BigInt(nowSeconds()), true); input.set(bytes, 8);
-  return context.core.bytes(14, input);
+  return context.core.bytes(JsonEntry.readBackup, input);
 }
 function legacyHistory(state: State, rating: Rating, { identity, original }: { readonly identity: Identity; readonly original?: Oplog }): StoredRating {
   const op = original ?? { op_id: randomId(), seq: '0', replica_id: state.sync.replica_id, entity: identity.entity,
@@ -181,7 +182,7 @@ export async function restoreSnapshot(context: WebContext, snapshot: LearningSna
 export async function installSyncedSnapshot(context: WebContext, snapshot: LearningSnapshot, options: {
   readonly revision: number; readonly sync: State['sync']; readonly extra: readonly Write[]; readonly replace?: boolean;
 }): Promise<void> {
-  const admitted = context.core.call<LearningSnapshot>(8, { captured_at: nowSeconds(), snapshot }), state = await readState(context.db);
+  const admitted = context.core.call<LearningSnapshot>(JsonEntry.buildSnapshot, { captured_at: nowSeconds(), snapshot }), state = await readState(context.db);
   const stores = ['vocabulary', 'grammar', 'categories', 'memberships', 'cards', 'ratings', 'retained_usage', 'sync_identities', 'sync_tombstones', 'sync_conflicts', 'sync_settings_clock'] as const;
   const writes: Write[] = stores.map((store) => ({ store, clear: true })), old = (await readStores(context.db, ['metadata'])).get('metadata') as readonly Metadata[];
   const prefixes = ['save:', 'grammar-save:', 'grammar-exchange:', 'deleted-grammar:', 'history:', 'sync-history:', 'alias:', 'sync-usage:', 'pause:'];

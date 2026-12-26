@@ -1,5 +1,7 @@
 use super::OAuth;
-use crate::google_drive::{DatasetDiscovery, DatasetRoot, DriveError, http};
+use crate::cloud_dataset::{DatasetDiscovery, DatasetRoot};
+use crate::cloud_error::CloudError;
+use crate::cloud_http as http;
 use lexique_sync::{self as wire, RemoteSyncStore};
 use reqwest::{Method, Response, Url};
 use serde::{Deserialize, Serialize};
@@ -80,12 +82,12 @@ struct Progress {
 }
 
 impl Upload {
-    fn expired(&self) -> Result<bool, DriveError> {
+    fn expired(&self) -> Result<bool, CloudError> {
         self.expires
             .as_deref()
             .map(|value| {
                 let date = chrono::DateTime::parse_from_rfc3339(value)
-                    .map_err(|_| DriveError::InvalidResponse)?;
+                    .map_err(|_| CloudError::InvalidResponse)?;
                 Ok(date.timestamp()
                     <= chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
                         .timestamp())
@@ -93,7 +95,7 @@ impl Upload {
             .transpose()
             .map(|value| value.unwrap_or(false))
     }
-    fn update(&mut self, progress: Progress) -> Result<(), DriveError> {
+    fn update(&mut self, progress: Progress) -> Result<(), CloudError> {
         self.ranges = progress.next_expected_ranges;
         if let Some(expires) = progress.expiration_date_time {
             self.expires = Some(expires);
@@ -102,30 +104,30 @@ impl Upload {
         self.expired()?;
         Ok(())
     }
-    fn fragment(&self) -> Result<(usize, usize), DriveError> {
+    fn fragment(&self) -> Result<(usize, usize), CloudError> {
         let mut ranges = Vec::new();
         for range in &self.ranges {
-            let (start, end) = range.split_once('-').ok_or(DriveError::InvalidResponse)?;
+            let (start, end) = range.split_once('-').ok_or(CloudError::InvalidResponse)?;
             let start = start
                 .parse::<usize>()
-                .map_err(|_| DriveError::InvalidResponse)?;
+                .map_err(|_| CloudError::InvalidResponse)?;
             let end = if end.is_empty() {
                 self.size
             } else {
                 end.parse::<usize>()
                     .ok()
                     .and_then(|n| n.checked_add(1))
-                    .ok_or(DriveError::InvalidResponse)?
+                    .ok_or(CloudError::InvalidResponse)?
             };
             if start >= end || end > self.size {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             ranges.push((start, end));
         }
         let (start, limit) = ranges
             .into_iter()
             .min()
-            .ok_or(DriveError::InvalidResponse)?;
+            .ok_or(CloudError::InvalidResponse)?;
         let end = if self.size <= SMALL_OBJECT_LIMIT {
             limit
         } else {
@@ -134,7 +136,7 @@ impl Upload {
         if self.size > SMALL_OBJECT_LIMIT
             && (start % 327_680 != 0 || (end < self.size && (end - start) % 327_680 != 0))
         {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         Ok((start, end))
     }
@@ -159,25 +161,25 @@ impl OneDriveStore {
         self.api = format!("{base}/v1.0");
         self
     }
-    pub(crate) fn bind(mut self, folder: &str) -> Result<Self, DriveError> {
+    pub(crate) fn bind(mut self, folder: &str) -> Result<Self, CloudError> {
         if !valid_id(folder) {
-            return Err(DriveError::InvalidInput);
+            return Err(CloudError::InvalidInput);
         }
         self.root = Some(folder.into());
         Ok(self)
     }
-    fn endpoint(&self, path: &str) -> Result<Url, DriveError> {
-        Url::parse(&format!("{}/{path}", self.api)).map_err(|_| DriveError::InvalidInput)
+    fn endpoint(&self, path: &str) -> Result<Url, CloudError> {
+        Url::parse(&format!("{}/{path}", self.api)).map_err(|_| CloudError::InvalidInput)
     }
-    fn item_path(&self, path: &str) -> Result<String, DriveError> {
-        wire::validate_relative_path(path).map_err(|_| DriveError::InvalidInput)?;
-        let root = self.root.as_ref().ok_or(DriveError::InvalidInput)?;
-        let mut url = Url::parse("https://path.invalid").map_err(|_| DriveError::InvalidInput)?;
+    fn item_path(&self, path: &str) -> Result<String, CloudError> {
+        wire::validate_relative_path(path).map_err(|_| CloudError::InvalidInput)?;
+        let root = self.root.as_ref().ok_or(CloudError::InvalidInput)?;
+        let mut url = Url::parse("https://path.invalid").map_err(|_| CloudError::InvalidInput)?;
         let parts: Vec<_> = path.split('/').collect();
         {
             let mut segments = url
                 .path_segments_mut()
-                .map_err(|_| DriveError::InvalidInput)?;
+                .map_err(|_| CloudError::InvalidInput)?;
             segments.extend(["me", "drive", "items", &format!("{root}:")]);
             for (i, part) in parts.iter().enumerate() {
                 if i + 1 == parts.len() {
@@ -194,7 +196,7 @@ impl OneDriveStore {
         method: Method,
         url: Url,
         body: Option<serde_json::Value>,
-    ) -> Result<Response, DriveError> {
+    ) -> Result<Response, CloudError> {
         let token = self.oauth.access_token().await?;
         let mut request = self
             .oauth
@@ -207,22 +209,22 @@ impl OneDriveStore {
         }
         self.oauth.http.send(request, true).await
     }
-    async fn item(&self, path: &str) -> Result<Item, DriveError> {
+    async fn item(&self, path: &str) -> Result<Item, CloudError> {
         let mut url = self.endpoint(path)?;
         url.query_pairs_mut().append_pair("$select", ITEM_FIELDS);
         let response = self.request(Method::GET, url, None).await?;
         if response.status().as_u16() == 404 {
-            return Err(DriveError::NotFound);
+            return Err(CloudError::NotFound);
         }
         let item: Item = http::json(response).await?;
         if !valid_id(&item.id) || item.name.is_empty() {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         Ok(item)
     }
-    async fn children(&self, id: &str) -> Result<Vec<Item>, DriveError> {
+    async fn children(&self, id: &str) -> Result<Vec<Item>, CloudError> {
         if !valid_id(id) {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         let mut first = self.endpoint(&format!("me/drive/items/{id}/children"))?;
         first.query_pairs_mut().append_pair("$select", ITEM_FIELDS);
@@ -231,22 +233,22 @@ impl OneDriveStore {
         let mut items = Vec::new();
         while let Some(url) = next {
             if !seen.insert(url.to_string()) {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             let page: Page = http::json(self.request(Method::GET, url, None).await?).await?;
             for item in page.value {
                 if !valid_id(&item.id) || item.name.is_empty() {
-                    return Err(DriveError::InvalidResponse);
+                    return Err(CloudError::InvalidResponse);
                 }
                 items.push(item);
             }
             next = page
                 .next
                 .map(|url| {
-                    let url = Url::parse(&url).map_err(|_| DriveError::InvalidResponse)?;
+                    let url = Url::parse(&url).map_err(|_| CloudError::InvalidResponse)?;
                     let base = self.endpoint("me/drive/")?;
                     if url.origin() != base.origin() || !url.path().starts_with(base.path()) {
-                        return Err(DriveError::InvalidResponse);
+                        return Err(CloudError::InvalidResponse);
                     }
                     Ok(url)
                 })
@@ -254,20 +256,20 @@ impl OneDriveStore {
         }
         Ok(items)
     }
-    fn graph_url(&self, raw: &str) -> Result<Url, DriveError> {
-        let url = Url::parse(raw).map_err(|_| DriveError::InvalidResponse)?;
+    fn graph_url(&self, raw: &str) -> Result<Url, CloudError> {
+        let url = Url::parse(raw).map_err(|_| CloudError::InvalidResponse)?;
         let base = self.endpoint("me/drive/")?;
         if url.origin() != base.origin()
             || !url.path().starts_with(base.path())
             || !url.username().is_empty()
             || url.password().is_some()
         {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         Ok(url)
     }
-    pub(crate) async fn delta(&self, cursor: Option<&str>) -> Result<DeltaPage, DriveError> {
-        let root = self.root.as_deref().ok_or(DriveError::InvalidInput)?;
+    pub(crate) async fn delta(&self, cursor: Option<&str>) -> Result<DeltaPage, CloudError> {
+        let root = self.root.as_deref().ok_or(CloudError::InvalidInput)?;
         let url = match cursor {
             Some(cursor) => self.graph_url(cursor)?,
             None => {
@@ -281,7 +283,7 @@ impl OneDriveStore {
         };
         let page: Page = http::json(self.request(Method::GET, url, None).await?).await?;
         if page.next.is_some() == page.token.is_some() {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         for link in [&page.next, &page.token].into_iter().flatten() {
             self.graph_url(link)?;
@@ -289,7 +291,7 @@ impl OneDriveStore {
         let mut entries = Vec::new();
         for item in page.value {
             if !valid_id(&item.id) {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             if item.id == root {
                 continue;
@@ -298,12 +300,12 @@ impl OneDriveStore {
             let parent = item.parent_reference.and_then(|parent| parent.id);
             if !deleted {
                 wire::validate_relative_path(&item.name)
-                    .map_err(|_| DriveError::InvalidResponse)?;
+                    .map_err(|_| CloudError::InvalidResponse)?;
                 if item.name.contains('/')
                     || parent.as_deref().is_none_or(|id| !valid_id(id))
                     || item.folder.is_none() == item.file.is_none()
                 {
-                    return Err(DriveError::InvalidResponse);
+                    return Err(CloudError::InvalidResponse);
                 }
             }
             entries.push(DeltaEntry {
@@ -322,20 +324,20 @@ impl OneDriveStore {
             token: page.token,
         })
     }
-    pub(crate) async fn scan_entries(&self) -> Result<BTreeMap<String, DeltaEntry>, DriveError> {
-        let root = self.root.clone().ok_or(DriveError::InvalidInput)?;
+    pub(crate) async fn scan_entries(&self) -> Result<BTreeMap<String, DeltaEntry>, CloudError> {
+        let root = self.root.clone().ok_or(CloudError::InvalidInput)?;
         let mut pending = vec![root];
         let mut visited = BTreeSet::new();
         let mut entries = BTreeMap::new();
         while let Some(parent) = pending.pop() {
             if !visited.insert(parent.clone()) {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             for item in self.children(&parent).await? {
                 wire::validate_relative_path(&item.name)
-                    .map_err(|_| DriveError::InvalidResponse)?;
+                    .map_err(|_| CloudError::InvalidResponse)?;
                 if item.name.contains('/') {
-                    return Err(DriveError::InvalidResponse);
+                    return Err(CloudError::InvalidResponse);
                 }
                 if item.folder.is_some() {
                     pending.push(item.id.clone());
@@ -359,8 +361,8 @@ impl OneDriveStore {
     pub(crate) fn inventory_objects(
         &self,
         entries: &BTreeMap<String, DeltaEntry>,
-    ) -> Result<Vec<wire::RemoteObject>, DriveError> {
-        let root = self.root.as_deref().ok_or(DriveError::InvalidInput)?;
+    ) -> Result<Vec<wire::RemoteObject>, CloudError> {
+        let root = self.root.as_deref().ok_or(CloudError::InvalidInput)?;
         let mut objects = Vec::new();
         for entry in entries.values().filter(|entry| entry.file) {
             let mut names = vec![entry.name.as_str()];
@@ -368,13 +370,13 @@ impl OneDriveStore {
             let mut seen = BTreeSet::from([entry.id.as_str()]);
             while let Some(id) = parent.filter(|id| *id != root) {
                 if !seen.insert(id) {
-                    return Err(DriveError::InvalidResponse);
+                    return Err(CloudError::InvalidResponse);
                 }
                 let Some(folder) = entries.get(id) else {
                     break;
                 };
                 if !folder.folder {
-                    return Err(DriveError::InvalidResponse);
+                    return Err(CloudError::InvalidResponse);
                 }
                 names.push(folder.name.as_str());
                 parent = folder.parent.as_deref();
@@ -384,7 +386,7 @@ impl OneDriveStore {
             }
             names.reverse();
             let path = names.join("/");
-            wire::validate_relative_path(&path).map_err(|_| DriveError::InvalidResponse)?;
+            wire::validate_relative_path(&path).map_err(|_| CloudError::InvalidResponse)?;
             objects.push(wire::RemoteObject {
                 path,
                 object_id: entry.id.clone(),
@@ -394,20 +396,20 @@ impl OneDriveStore {
         objects.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(objects)
     }
-    pub(crate) async fn account_email(&self) -> Result<String, DriveError> {
+    pub(crate) async fn account_email(&self) -> Result<String, CloudError> {
         let root = self.item("me/drive/special/approot").await?;
         let id = root
             .parent_reference
             .and_then(|p| p.drive_id)
             .filter(|id| valid_id(id))
-            .ok_or(DriveError::InvalidResponse)?;
+            .ok_or(CloudError::InvalidResponse)?;
         // The app-folder drive identity binds accounts without requesting User.Read.
         Ok(format!("OneDrive · {id}"))
     }
-    pub(crate) async fn discover_datasets(&self) -> Result<Vec<DatasetRoot>, DriveError> {
+    pub(crate) async fn discover_datasets(&self) -> Result<Vec<DatasetRoot>, CloudError> {
         let app = self.item("me/drive/special/approot").await?;
         if app.folder.is_none() {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         let mut roots = Vec::new();
         for folder in self.children(&app.id).await? {
@@ -421,7 +423,7 @@ impl OneDriveStore {
             };
             let bytes = match remote.get("dataset.json", wire::MAX_LINE_BYTES + 1).await {
                 Ok(bytes) => bytes,
-                Err(DriveError::NotFound) => continue,
+                Err(CloudError::NotFound) => continue,
                 Err(error) => return Err(error),
             };
             let metadata: wire::DatasetMetadata = match wire::decode_json(bytes.as_slice()) {
@@ -441,7 +443,7 @@ impl OneDriveStore {
     pub(crate) async fn discover_or_create(
         &self,
         metadata: Option<&wire::DatasetMetadata>,
-    ) -> Result<DatasetDiscovery, DriveError> {
+    ) -> Result<DatasetDiscovery, CloudError> {
         let mut roots = self.discover_datasets().await?;
         match (roots.len(), metadata) {
             (0, Some(metadata)) => Ok(DatasetDiscovery::Selected {
@@ -455,7 +457,7 @@ impl OneDriveStore {
             _ => Ok(DatasetDiscovery::Choose(roots)),
         }
     }
-    async fn folder(&self, parent: &str, name: &str) -> Result<Item, DriveError> {
+    async fn folder(&self, parent: &str, name: &str) -> Result<Item, CloudError> {
         let response = self.request(Method::POST, self.endpoint(&format!("me/drive/items/{parent}/children"))?,
             Some(serde_json::json!({"name": name, "folder": {}, "@microsoft.graph.conflictBehavior": "fail"}))).await?;
         let folder: Item = if matches!(response.status().as_u16(), 409 | 412) {
@@ -469,18 +471,18 @@ impl OneDriveStore {
             http::json(response).await?
         };
         if !valid_id(&folder.id) || folder.name != name || folder.folder.is_none() {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         Ok(folder)
     }
     pub(crate) async fn create_dataset(
         &self,
         metadata: &wire::DatasetMetadata,
-    ) -> Result<DatasetRoot, DriveError> {
-        let bytes = wire::encode_json(metadata).map_err(|_| DriveError::InvalidInput)?;
+    ) -> Result<DatasetRoot, CloudError> {
+        let bytes = wire::encode_json(metadata).map_err(|_| CloudError::InvalidInput)?;
         let app = self.item("me/drive/special/approot").await?;
         if app.folder.is_none() {
-            return Err(DriveError::InvalidResponse);
+            return Err(CloudError::InvalidResponse);
         }
         let name = format!("Lexique-{}", metadata.dataset_id);
         let folder = self.folder(&app.id, &name).await?;
@@ -497,8 +499,8 @@ impl OneDriveStore {
             modified_time: folder.last_modified_date_time,
         })
     }
-    async fn ensure_parents(&self, path: &str) -> Result<(), DriveError> {
-        let mut parent = self.root.clone().ok_or(DriveError::InvalidInput)?;
+    async fn ensure_parents(&self, path: &str) -> Result<(), CloudError> {
+        let mut parent = self.root.clone().ok_or(CloudError::InvalidInput)?;
         let parts: Vec<_> = path.split('/').collect();
         for name in &parts[..parts.len() - 1] {
             parent = self.folder(&parent, name).await?.id;
@@ -509,21 +511,21 @@ impl OneDriveStore {
         &self,
         path: &str,
         bytes: &[u8],
-    ) -> Result<Option<wire::PutOutcome>, DriveError> {
+    ) -> Result<Option<wire::PutOutcome>, CloudError> {
         match self.get(path, bytes.len()).await {
             Ok(actual)
                 if actual.len() == bytes.len() && wire::sha256(&actual) == wire::sha256(bytes) =>
             {
                 Ok(Some(wire::PutOutcome::AlreadyPresent))
             }
-            Ok(_) => Err(DriveError::Conflict),
-            Err(DriveError::LimitExceeded) => Err(DriveError::Conflict),
-            Err(DriveError::NotFound) => Ok(None),
+            Ok(_) => Err(CloudError::Conflict),
+            Err(CloudError::LimitExceeded) => Err(CloudError::Conflict),
+            Err(CloudError::NotFound) => Ok(None),
             Err(error) => Err(error),
         }
     }
 
-    pub(crate) async fn put_resumable<E: From<DriveError>>(
+    pub(crate) async fn put_resumable<E: From<CloudError>>(
         &self,
         path: &str,
         bytes: &[u8],
@@ -531,7 +533,7 @@ impl OneDriveStore {
         mut persist: impl FnMut(Option<&Upload>) -> Result<(), E>,
     ) -> Result<wire::PutOutcome, E> {
         if bytes.is_empty() {
-            return Err(DriveError::InvalidInput.into());
+            return Err(CloudError::InvalidInput.into());
         }
         let target = self.item_path(path)?;
         let hash = wire::sha256(bytes);
@@ -539,7 +541,7 @@ impl OneDriveStore {
             .as_ref()
             .is_some_and(|upload| upload.size != bytes.len() || upload.sha256 != hash)
         {
-            return Err(DriveError::Conflict.into());
+            return Err(CloudError::Conflict.into());
         }
         if let Some(outcome) = self.existing(path, bytes).await? {
             persist(None)?;
@@ -561,16 +563,16 @@ impl OneDriveStore {
             }
             if saved.is_none() {
                 if creations >= 2 {
-                    return Err(DriveError::InvalidResponse.into());
+                    return Err(CloudError::InvalidResponse.into());
                 }
                 creations += 1;
                 let response = self.request(Method::POST, self.endpoint(&format!("{target}/createUploadSession"))?,
-                    Some(serde_json::json!({"item": {"@microsoft.graph.conflictBehavior": "fail", "name": path.rsplit('/').next().ok_or(DriveError::InvalidInput)?}}))).await?;
+                    Some(serde_json::json!({"item": {"@microsoft.graph.conflictBehavior": "fail", "name": path.rsplit('/').next().ok_or(CloudError::InvalidInput)?}}))).await?;
                 if matches!(response.status().as_u16(), 409 | 412) {
                     let outcome = self
                         .existing(path, bytes)
                         .await?
-                        .ok_or(DriveError::Conflict)?;
+                        .ok_or(CloudError::Conflict)?;
                     persist(None)?;
                     return Ok(outcome);
                 }
@@ -584,7 +586,7 @@ impl OneDriveStore {
                 saved = Some(upload);
                 query_status = false;
             }
-            let upload = saved.as_mut().ok_or(DriveError::InvalidResponse)?;
+            let upload = saved.as_mut().ok_or(CloudError::InvalidResponse)?;
             if upload.expired()? {
                 continue;
             }
@@ -629,12 +631,12 @@ impl OneDriveStore {
                 .map(|response| response.status().as_u16())
                 .ok();
             if status.is_some_and(|status| status == 429 || status >= 500) {
-                return Err(DriveError::Http(status.ok_or(DriveError::InvalidResponse)?).into());
+                return Err(CloudError::Http(status.ok_or(CloudError::InvalidResponse)?).into());
             }
             if status == Some(202) {
                 upload.update(http::json(result.map_err(E::from)?).await?)?;
                 if upload.fragment()?.0 <= start {
-                    return Err(DriveError::InvalidResponse.into());
+                    return Err(CloudError::InvalidResponse.into());
                 }
                 persist(Some(upload))?;
                 query_status = false;
@@ -658,17 +660,17 @@ impl OneDriveStore {
                     Ok(response) if response.status().as_u16() == 416 => {
                         uncertain += 1;
                         if uncertain > 3 {
-                            return Err(DriveError::InvalidResponse.into());
+                            return Err(CloudError::InvalidResponse.into());
                         }
                         query_status = true;
                     }
                     Ok(response) if matches!(response.status().as_u16(), 409 | 412) => {
-                        return Err(DriveError::Conflict.into());
+                        return Err(CloudError::Conflict.into());
                     }
                     Ok(response) if response.status().is_success() => {
-                        return Err(DriveError::InvalidResponse.into());
+                        return Err(CloudError::InvalidResponse.into());
                     }
-                    Ok(response) => return Err(DriveError::Http(response.status().as_u16()).into()),
+                    Ok(response) => return Err(CloudError::Http(response.status().as_u16()).into()),
                     Err(error) => return Err(error.into()),
                 },
             }
@@ -677,28 +679,28 @@ impl OneDriveStore {
 }
 
 impl RemoteSyncStore for OneDriveStore {
-    type Error = DriveError;
+    type Error = CloudError;
     async fn list(
         &self,
         prefix: &str,
         cursor: Option<&str>,
-    ) -> Result<wire::RemotePage, DriveError> {
+    ) -> Result<wire::RemotePage, CloudError> {
         if cursor.is_some() {
-            return Err(DriveError::InvalidInput);
+            return Err(CloudError::InvalidInput);
         }
         let mut pending = vec![(
-            self.root.clone().ok_or(DriveError::InvalidInput)?,
+            self.root.clone().ok_or(CloudError::InvalidInput)?,
             String::new(),
         )];
         let mut visited = BTreeSet::new();
         let mut objects = Vec::new();
         while let Some((id, parent)) = pending.pop() {
             if !visited.insert(id.clone()) {
-                return Err(DriveError::InvalidResponse);
+                return Err(CloudError::InvalidResponse);
             }
             for item in self.children(&id).await? {
                 let path = format!("{parent}{}", item.name);
-                wire::validate_relative_path(&path).map_err(|_| DriveError::InvalidResponse)?;
+                wire::validate_relative_path(&path).map_err(|_| CloudError::InvalidResponse)?;
                 if item.folder.is_some() {
                     pending.push((item.id, format!("{path}/")));
                 } else if item.file.is_some() && path.starts_with(prefix) {
@@ -716,19 +718,19 @@ impl RemoteSyncStore for OneDriveStore {
             next_cursor: None,
         })
     }
-    async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, DriveError> {
+    async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, CloudError> {
         let item = self.item(&self.item_path(path)?).await?;
         if item.file.is_none() {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         if item.size > max as u64 {
-            return Err(DriveError::LimitExceeded);
+            return Err(CloudError::LimitExceeded);
         }
         let url = signed_url(
             item.download_url
                 .as_deref()
                 .map(String::as_str)
-                .ok_or(DriveError::InvalidResponse)?,
+                .ok_or(CloudError::InvalidResponse)?,
         )?;
         // upload/download URLs are preauthenticated and never receive a bearer token.
         let response = self
@@ -738,7 +740,7 @@ impl RemoteSyncStore for OneDriveStore {
             .await?;
         let bytes = http::bytes(response_ok(response)?, max).await?;
         if bytes.len() as u64 != item.size {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         Ok(bytes)
     }
@@ -746,7 +748,7 @@ impl RemoteSyncStore for OneDriveStore {
         &self,
         path: &str,
         bytes: &[u8],
-    ) -> Result<wire::PutOutcome, DriveError> {
+    ) -> Result<wire::PutOutcome, CloudError> {
         self.put_resumable(path, bytes, None, |_| Ok(())).await
     }
     fn supports_delete(&self) -> bool {
@@ -755,27 +757,27 @@ impl RemoteSyncStore for OneDriveStore {
     async fn delete(
         &self,
         object: &wire::ManagedDelete,
-    ) -> Result<wire::DeleteOutcome, DriveError> {
+    ) -> Result<wire::DeleteOutcome, CloudError> {
         let metadata: wire::DatasetMetadata = wire::decode_json(
             self.get("dataset.json", wire::MAX_LINE_BYTES + 1)
                 .await?
                 .as_slice(),
         )
-        .map_err(|_| DriveError::Conflict)?;
+        .map_err(|_| CloudError::Conflict)?;
         if metadata.dataset_id != object.dataset_id() {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         let item = match self.item(&self.item_path(object.path())?).await {
             Ok(item) => item,
-            Err(DriveError::NotFound) => return Ok(wire::DeleteOutcome::AlreadyAbsent),
+            Err(CloudError::NotFound) => return Ok(wire::DeleteOutcome::AlreadyAbsent),
             Err(error) => return Err(error),
         };
         if item.file.is_none() {
-            return Err(DriveError::Conflict);
+            return Err(CloudError::Conflict);
         }
         object
             .verify(&self.get(object.path(), object.bytes()).await?)
-            .map_err(|_| DriveError::Conflict)?;
+            .map_err(|_| CloudError::Conflict)?;
         let response = self
             .request(
                 Method::DELETE,
@@ -786,7 +788,7 @@ impl RemoteSyncStore for OneDriveStore {
         match response.status().as_u16() {
             200..=299 => Ok(wire::DeleteOutcome::Deleted),
             404 => Ok(wire::DeleteOutcome::AlreadyAbsent),
-            status => Err(DriveError::Http(status)),
+            status => Err(CloudError::Http(status)),
         }
     }
 }
@@ -798,10 +800,10 @@ fn valid_id(id: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_!.".contains(&b))
 }
-fn signed_url(raw: &str) -> Result<Url, DriveError> {
-    let url = Url::parse(raw).map_err(|_| DriveError::InvalidResponse)?;
+fn signed_url(raw: &str) -> Result<Url, CloudError> {
+    let url = Url::parse(raw).map_err(|_| CloudError::InvalidResponse)?;
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(DriveError::InvalidResponse);
+        return Err(CloudError::InvalidResponse);
     }
     if url.scheme() == "https" {
         return Ok(url);
@@ -810,12 +812,12 @@ fn signed_url(raw: &str) -> Result<Url, DriveError> {
     if url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost")) {
         return Ok(url);
     }
-    Err(DriveError::InvalidResponse)
+    Err(CloudError::InvalidResponse)
 }
-fn response_ok(response: Response) -> Result<Response, DriveError> {
+fn response_ok(response: Response) -> Result<Response, CloudError> {
     match response.status().as_u16() {
         200..=299 => Ok(response),
-        404 => Err(DriveError::NotFound),
-        status => Err(DriveError::Http(status)),
+        404 => Err(CloudError::NotFound),
+        status => Err(CloudError::Http(status)),
     }
 }

@@ -26,8 +26,13 @@ for (const provider of ['google_drive', 'onedrive'] as const) test(`actual ${pro
   const collected = await gcCall(page, 'collect'); expect(collected.ok, collected.error).toBe(true);
   expect(collected.report!.deleted).toBeGreaterThan(0);
   expect((await syncCall(page, 'snapshot')).snapshot!.records).toEqual(before.records);
-  const proof = files().map((f) => { try { return JSON.parse(f.text) as { cleanup_frontier?: unknown; latest?: { objects: { path: string }[] } }; } catch { return null; } }).find((m) => m?.cleanup_frontier)!;
-  drive.corruptPath = proof.latest!.objects[0].path;
+  const proofs = files().flatMap((f) => {
+    try { const proof = JSON.parse(f.text) as GcModule.GcReplacement; return proof.protocol_version === 2 && proof.cleanup_frontier ? [proof] : []; }
+    catch { return []; }
+  });
+  const current = proofs.filter((proof) => !proofs.some((child) => child.parent_replacement_id === proof.commit_id));
+  expect(current).toHaveLength(1);
+  drive.corruptPath = current[0].latest.objects[0].path;
   const newcomerContext = await browser.newContext(); await drive.attach(newcomerContext);
   try {
     const newcomer = await newcomerContext.newPage(); await start(newcomer); await runtimeCall(newcomer, 'syncAction', { action: 'provider', provider });
@@ -37,7 +42,8 @@ for (const provider of ['google_drive', 'onedrive'] as const) test(`actual ${pro
     expect(recovered.snapshot!.sync_learning!.history.map((h) => h.record)).toEqual(before.sync_learning!.history.map((h) => h.record));
     expect(recovered.snapshot!.sync_learning!.conflicts).toEqual(before.sync_learning!.conflicts);
     expect(recovered.snapshot!.sync_learning!.aliases).toEqual(before.sync_learning!.aliases);
-    expect(recovered.snapshot!.sync_learning!.tombstones).toEqual(before.sync_learning!.tombstones);
+    expect(recovered.snapshot!.sync_learning!.tombstones).toHaveLength(before.sync_learning!.tombstones.length);
+    expect(recovered.snapshot!.sync_learning!.tombstones).toEqual(expect.arrayContaining(before.sync_learning!.tombstones));
     expect(recovered.snapshot!.sync_learning!.retained_usage).toEqual(before.sync_learning!.retained_usage);
     expect(recovered.snapshot!.cards).toEqual(before.cards);
     // Local concurrency revisions and receipt names are device-specific. The complete

@@ -1,11 +1,12 @@
+import { JsonEntry } from './wasm';
 import { readState, randomId } from './state';
 import type { WebContext } from './state';
 import type { Binding, Manifest, ReplicaAck, Directory } from './sync-types';
-import type { RemoteDrive } from './remote-drive';
+import type { RemoteStore } from './remote-store';
 import { readStores, STORES, commitWrites } from './database';
 import { metadata, frontier, saveMetadata } from './sync-batches';
 import { readRemote, bindingMatches } from './sync-remote';
-import { paths } from './google-drive';
+import { paths } from './remote-store';
 import { canonicalJson } from './vocabulary';
 import { replayCheckpoint } from './sync-pull';
 
@@ -19,7 +20,7 @@ export interface ManagedDelete { readonly dataset_id: string; readonly path: str
 export interface GcPlan { readonly binding: Binding; readonly replacement: GcReplacement; readonly inventory: Directory; readonly remaining: readonly string[]; readonly needs_replan?: boolean }
 export interface GcReport { readonly deleted: number; readonly remaining: number; readonly paused: string | null }
 function planKey(binding: Binding) { return `sync_gc_plan:${JSON.stringify([binding.provider, binding.account_sub, binding.remote_root_id, binding.dataset_id])}`; }
-export async function collect(context: WebContext, drive: RemoteDrive, binding: Binding): Promise<GcReport> {
+export async function collect(context: WebContext, drive: RemoteStore, binding: Binding): Promise<GcReport> {
   const prior = metadata<GcPlan>(await readStores(context.db, ['metadata']), planKey(binding));
   let plan = prior ?? await prepare(context, drive, binding);
   if (!plan) return empty();
@@ -32,15 +33,15 @@ export async function collect(context: WebContext, drive: RemoteDrive, binding: 
   if (!await publishProof(context, drive, plan)) return paused(plan, 'Retained checkpoint is incomplete or damaged; cleanup paused');
   return deleteBatch(context, drive, plan);
 }
-async function prepare(context: WebContext, drive: RemoteDrive, binding: Binding): Promise<GcPlan | undefined> {
+async function prepare(context: WebContext, drive: RemoteStore, binding: Binding): Promise<GcPlan | undefined> {
     const remote = await readRemote(context, drive, { binding }), captured = await readStores(context.db, STORES), state = await readState(context.db, captured);
     if (remote.anomalies.length || !await safeLocal(context, binding)) return undefined;
-    const replacement = context.core.call<GcReplacement | null>(23, { request: { dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: randomId(),
+    const replacement = context.core.call<GcReplacement | null>(JsonEntry.planGc, { request: { dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: randomId(),
       parent_replacement_id: remote.replacement?.commit_id ?? null, manifests: planningManifests(remote, binding), acks: remote.acks ?? [],
       membership: remote.membership ?? null, known_replicas: [state.sync.replica_id, ...remote.known_replicas ?? []], frontier: frontier(captured), conflicts: false, pending_outbox: false },
       candidates: remote.checkpoints.map(({ manifest, objects }) => ({ manifest, objects })) });
     if (!replacement) return undefined;
-    const deletions = context.core.call<ManagedDelete[]>(25, replacement);
+    const deletions = context.core.call<ManagedDelete[]>(JsonEntry.managedDeletions, replacement);
     const plan = { binding, replacement, inventory: remote.directory, remaining: deletions.map((o) => o.path) };
     return plan;
 }
@@ -52,15 +53,15 @@ function planningManifests(remote: Awaited<ReturnType<typeof readRemote>>, bindi
   }
   return manifests;
 }
-async function replan(context: WebContext, drive: RemoteDrive, plan: GcPlan) {
+async function replan(context: WebContext, drive: RemoteStore, plan: GcPlan) {
   if (await safeInventory(context, drive, plan)) return { ...plan, needs_replan: false };
   const next = await prepare(context, drive, plan.binding); if (!next) return undefined;
-  const files = paths(next.inventory, plan.binding.remote_root_id), previous = context.core.call<ManagedDelete[]>(25, plan.replacement), deletions = context.core.call<ManagedDelete[]>(25, next.replacement);
+  const files = paths(next.inventory, plan.binding.remote_root_id), previous = context.core.call<ManagedDelete[]>(JsonEntry.managedDeletions, plan.replacement), deletions = context.core.call<ManagedDelete[]>(JsonEntry.managedDeletions, next.replacement);
   if (Object.entries(plan.replacement.cleanup_frontier).some(([r, s]) => BigInt(next.replacement.cleanup_frontier[r] ?? '0') < BigInt(s)) ||
     plan.remaining.some((path) => files.has(path) && !deletions.some((d) => d.path === path && previous.some((p) => canonicalJson(p) === canonicalJson(d))))) return undefined;
   return next;
 }
-async function publishProof(context: WebContext, drive: RemoteDrive, plan: GcPlan) {
+async function publishProof(context: WebContext, drive: RemoteStore, plan: GcPlan) {
   const binding = plan.binding, before = paths(await drive.directory(binding.remote_root_id), binding.remote_root_id);
   const required = metadata<string>(await readStores(context.db, ['metadata']), `sync_gc_proof:${binding.dataset_id}`);
   if (required && !before.has(`commits/${required}.json`)) throw new Error('Trusted GC replacement was removed. Retry plan retained.');
@@ -69,7 +70,7 @@ async function publishProof(context: WebContext, drive: RemoteDrive, plan: GcPla
   const proofPath = `commits/${plan.replacement.commit_id}.json`, proofText = JSON.stringify(plan.replacement);
   await drive.upload(binding, proofPath, proofText);
   const directory = await drive.directory(binding.remote_root_id), proofFile = paths(directory, binding.remote_root_id).get(proofPath);
-  if (!proofFile || canonicalJson(context.core.bytes<GcReplacement>(21, await drive.bytes(proofFile.id))) !== canonicalJson(plan.replacement)) throw new Error('GC replacement publication was not verified. Retry plan retained.');
+  if (!proofFile || canonicalJson(context.core.bytes<GcReplacement>(JsonEntry.gcReplacement, await drive.bytes(proofFile.id))) !== canonicalJson(plan.replacement)) throw new Error('GC replacement publication was not verified. Retry plan retained.');
   await saveMetadata(context, `sync_gc_proof:${binding.dataset_id}`, plan.replacement.commit_id);
   const visible = await readRemote(context, drive, { binding });
   return [plan.replacement.latest, plan.replacement.previous].every((m) => visible.checkpoints.some((c) => canonicalJson(c.manifest) === canonicalJson(m)));
@@ -78,9 +79,9 @@ function recoverable(context: WebContext, remote: Awaited<ReturnType<typeof read
   const latest = remote.checkpoints.find((c) => canonicalJson(c.manifest) === canonicalJson(replacement.latest)), previous = remote.checkpoints.find((c) => canonicalJson(c.manifest) === canonicalJson(replacement.previous));
   if (!latest || !previous || remote.anomalies.length) return false;
   const replay = replayCheckpoint(context, { ...remote, commits: remote.commits.filter((c) => replacement.retained_chain.some((m) => canonicalJson(m) === canonicalJson(c.manifest))) }, { previous, latest: replacement.latest });
-  return !replay.waiting && context.core.call<boolean>(26, { replacement, latest: { manifest: latest.manifest, objects: latest.objects }, records: replay.records, frontier: replay.covered });
+  return !replay.waiting && context.core.call<boolean>(JsonEntry.verifyGcReplay, { replacement, latest: { manifest: latest.manifest, objects: latest.objects }, records: replay.records, frontier: replay.covered });
 }
-async function deleteBatch(context: WebContext, drive: RemoteDrive, initial: GcPlan): Promise<GcReport> {
+async function deleteBatch(context: WebContext, drive: RemoteStore, initial: GcPlan): Promise<GcReport> {
   let plan = initial;
   let deleted = 0;
   for (const path of plan.remaining.slice(0, 16)) {
@@ -104,22 +105,22 @@ async function safeLocal(context: WebContext, binding: Binding) {
     !(captured.get('sync_conflicts') as { resolved_by_op: string | null }[]).some((c) => c.resolved_by_op === null);
 }
 function sameInventory(context: WebContext, plan: GcPlan, directory: Directory) {
-  const removable = new Set(context.core.call<ManagedDelete[]>(25, plan.replacement).map((o) => o.path));
+  const removable = new Set(context.core.call<ManagedDelete[]>(JsonEntry.managedDeletions, plan.replacement).map((o) => o.path));
   const stable = (input: Directory) => [...paths(input, plan.binding.remote_root_id)].filter(([path]) => path !== `commits/${plan.replacement.commit_id}.json` && !removable.has(path) && !path.startsWith('acks/'))
     .map(([path, file]) => [path, file.id, file.parents]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   return canonicalJson(stable(plan.inventory)) === canonicalJson(stable(directory));
 }
-async function safeInventory(context: WebContext, drive: RemoteDrive, plan: GcPlan) {
+async function safeInventory(context: WebContext, drive: RemoteStore, plan: GcPlan) {
   const directory = await drive.directory(plan.binding.remote_root_id);
   if (!sameInventory(context, plan, directory)) return false;
   const files = paths(directory, plan.binding.remote_root_id), obsolete = new Set(plan.replacement.obsolete_acks.map(ackPath));
   for (const expected of plan.replacement.acknowledgments) {
     const file = files.get(ackPath(expected)); if (!file) return false;
-    if (canonicalJson(context.core.bytes<ReplicaAck>(19, await drive.bytes(file.id))) !== canonicalJson(expected)) return false;
+    if (canonicalJson(context.core.bytes<ReplicaAck>(JsonEntry.replicaAcknowledgment, await drive.bytes(file.id))) !== canonicalJson(expected)) return false;
   }
   for (const [path, file] of files) {
     if (!isAcknowledgment(path) || obsolete.has(path)) continue;
-    const ack = context.core.bytes<ReplicaAck>(19, await drive.bytes(file.id));
+    const ack = context.core.bytes<ReplicaAck>(JsonEntry.replicaAcknowledgment, await drive.bytes(file.id));
     if (ackPath(ack) !== path || !currentAcknowledgment(plan.replacement, ack)) return false;
   }
   return true;

@@ -1,10 +1,11 @@
+import { JsonEntry } from './wasm';
 import { commitWrites, readStores, STORES } from './database';
 import type { StoreName, Write } from './database';
 import { nowSeconds, randomId, readState } from './state';
 import type { State, WebContext } from './state';
 import type { Batch, Binding, Descriptor, Manifest, OperationRecord, WireRecord } from './sync-types';
 import { jsonl, sha256 } from './sync-types';
-import type { RemoteDrive } from './remote-drive';
+import type { RemoteStore } from './remote-store';
 import { bindingMatches } from './sync-remote';
 import { exportSnapshot } from './snapshot';
 import type { LearningSnapshot } from './snapshot';
@@ -56,11 +57,11 @@ export async function freeze(context: WebContext, binding: Binding, captured?: C
   const manifest: Manifest = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: commit,
     commit_type: 'oplog_batch', replica_id: state.sync.replica_id, created_at: new Date().toISOString(), parent_commit_ids: metadata<string[]>(rows, 'sync_heads') ?? [],
     covered_frontier: { ...frontier(rows), [state.sync.replica_id]: operations.at(-1)!.seq }, objects: descriptors, superseded_by: null };
-  context.core.call(16, { manifest, objects: objects.map((row) => row.text), base: frontier(rows) });
+  context.core.call(JsonEntry.verifyBatch, { manifest, objects: objects.map((row) => row.text), base: frontier(rows) });
   const batch: Batch = { key: commit, binding, manifest, objects, op_ids: operations.map((op) => op.op_id) };
   await commitWrites(context.db, state.local.revision, [{ store: 'sync_batches', value: batch }]); return batch;
 }
-export async function publish(context: WebContext, drive: RemoteDrive, batch: Batch) {
+export async function publish(context: WebContext, drive: RemoteStore, batch: Batch) {
   for (const object of batch.objects) await drive.upload(batch.binding, object.path, object.text);
   await drive.upload(batch.binding, `commits/${batch.manifest.commit_id}.json`, JSON.stringify(batch.manifest));
   const rows = await readStores(context.db, STORES), state = await readState(context.db, rows), current = metadata<Binding>(rows, 'sync_binding');
@@ -70,14 +71,14 @@ export async function publish(context: WebContext, drive: RemoteDrive, batch: Ba
   const writes: Write[] = batch.op_ids.map((remove) => ({ store: 'sync_outbox', remove }));
   const confirmed = new Set(batch.op_ids), remaining = (rows.get('sync_outbox') as OperationRecord[]).filter((op) => !confirmed.has(op.op_id));
   writes.push({ store: 'metadata', value: { key: 'sync_pending_origins', value: pendingOrigins(rows, remaining) } });
-  for (const object of batch.objects) for (const op of context.core.bytes<OperationRecord[]>(5, new TextEncoder().encode(object.text))) writes.push({ store: 'sync_applied_ops', value: { key: op.op_id, record: op } });
+  for (const object of batch.objects) for (const op of context.core.bytes<OperationRecord[]>(JsonEntry.oplogSegment, new TextEncoder().encode(object.text))) writes.push({ store: 'sync_applied_ops', value: { key: op.op_id, record: op } });
   const progress = metadata<{ operations: number; segments: number }>(rows, 'sync_checkpoint_progress') ?? { operations: 0, segments: 0 };
   writes.push({ store: 'sync_batches', remove: batch.key }, { store: 'sync_remote_frontiers', value: { key: 'frontier', frontier: covered } },
     { store: 'metadata', value: { key: 'sync_heads', value: [batch.manifest.commit_id] } },
     { store: 'metadata', value: { key: 'sync_checkpoint_progress', value: { operations: progress.operations + batch.op_ids.length, segments: progress.segments + batch.objects.length } } });
   await commitWrites(context.db, state.local.revision, writes); context.changed();
 }
-export async function checkpoint(context: WebContext, drive: RemoteDrive, binding: Binding) {
+export async function checkpoint(context: WebContext, drive: RemoteStore, binding: Binding) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), snapshot = await exportSnapshot(context, captured);
   await publishCaptured(context, drive, { binding, captured });
   const covered = frontier(captured); covered[state.sync.replica_id] = String(BigInt(state.sync.next_seq) - 1n);
@@ -96,10 +97,10 @@ export async function prepareCheckpoint(context: WebContext, { snapshot, state, 
   const manifest: Manifest = { protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, commit_id: id, commit_type: 'checkpoint', replica_id: state.sync.replica_id,
     created_at: new Date(nowSeconds() * 1000).toISOString(), parent_commit_ids: heads,
     covered_frontier: covered, objects: [descriptor], superseded_by: null };
-  context.core.call(9, { manifest, objects: [text] });
+  context.core.call(JsonEntry.verifyCheckpoint, { manifest, objects: [text] });
   return { key: id, binding, manifest, objects: [{ path, text }], op_ids: [] };
 }
-async function publishCaptured(context: WebContext, drive: RemoteDrive, { binding, captured }: { binding: Binding; captured: Capture }) {
+async function publishCaptured(context: WebContext, drive: RemoteStore, { binding, captured }: { binding: Binding; captured: Capture }) {
   const original = captured.get('sync_outbox') as OperationRecord[], included = new Set(original.map((row) => row.op_id));
   for (;;) {
     const latest = await readStores(context.db, STORES), pending = (latest.get('sync_outbox') as OperationRecord[]).filter((row) => included.has(row.op_id));
@@ -110,7 +111,7 @@ async function publishCaptured(context: WebContext, drive: RemoteDrive, { bindin
   }
 }
 function metadataHeads(rows: Capture) { return metadata<string[]>(rows, 'sync_heads') ?? []; }
-export async function publishCheckpoint(context: WebContext, drive: RemoteDrive, batch: Batch) {
+export async function publishCheckpoint(context: WebContext, drive: RemoteStore, batch: Batch) {
   if (batch.manifest.commit_type !== 'checkpoint') throw new Error('Expected a frozen checkpoint');
   for (const object of batch.objects) await drive.upload(batch.binding, object.path, object.text);
   await drive.upload(batch.binding, `commits/${batch.manifest.commit_id}.json`, JSON.stringify(batch.manifest));

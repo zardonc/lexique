@@ -3,7 +3,7 @@ use super::{
     drive::DurableError,
 };
 use crate::{
-    google_drive::DriveError,
+    cloud_error::CloudError,
     onedrive::{DeltaEntry, OneDriveStore},
 };
 use lexique_sync as wire;
@@ -50,10 +50,10 @@ pub(super) async fn list(
     let mut reseed_ids = BTreeSet::new();
     let token = loop {
         if !seen.insert(cursor.clone()) {
-            return Err(DriveError::InvalidResponse.into());
+            return Err(CloudError::InvalidResponse.into());
         }
         let page = match store.delta(cursor.as_deref()).await {
-            Err(DriveError::Http(410)) if !rescanned => {
+            Err(CloudError::Http(410)) if !rescanned => {
                 entries = store.scan_entries().await?;
                 cursor = None;
                 seen.clear();

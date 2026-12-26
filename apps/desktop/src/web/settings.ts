@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import type { ReviewSettings } from '../platform/runtime';
 import { reviewSettingsSchema } from '../platform/review-data';
 import { reviewScopeSchema } from '../platform/review-scope';
@@ -12,7 +13,7 @@ function scheduling(context: WebContext, state: State, values: Readonly<Partial<
     const prior = key === 'review_auto_enroll' ? state.autoEnroll : state.settings[key as keyof ReviewSettings];
     if (prior === value) continue;
     const saved = state.clocks.find((clock) => clock.key === key);
-    const clock = { ...context.core.call<{ readonly hlc_ms: string; readonly hlc_counter: string }>(13,
+    const clock = { ...context.core.call<{ readonly hlc_ms: string; readonly hlc_counter: string }>(JsonEntry.learningHost,
       { mode: 'clock', ms: Number(saved?.hlc_ms ?? 0), counter: Number(saved?.hlc_counter ?? 0), now: Date.now() }), replica_id: state.sync.replica_id };
     group.writes.push({ store: 'sync_settings_clock', value: { key, ...clock } });
     group.appendGlobal({ op_type: 'settings.set_scheduling', payload: { setting: { key, value }, clock } });

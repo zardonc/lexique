@@ -6,9 +6,7 @@ use super::{
     state::{append_error, persisted_failure_state, retain_sync_error},
     worker::native_cycle,
 };
-use crate::{
-    google_drive::DriveError, sync_schedule::Schedule, translation_store::CredentialStore,
-};
+use crate::{cloud_error::CloudError, sync_schedule::Schedule, translation_store::CredentialStore};
 use lexique_sync as wire;
 
 use crate::{file_database, fixture_database};
@@ -856,11 +854,11 @@ async fn onedrive_reopens_durable_upload_and_queries_missing_ranges_before_resum
 
 #[test]
 fn fallback_cleanup_failure_redacts_store_details() {
-    let cause = SyncFailure::from(DriveError::ConfigurationNeeded);
+    let cause = SyncFailure::from(CloudError::ConfigurationNeeded);
     let error = cause.credential_cleanup_failed("private-credential-detail".into());
     assert_eq!(error.state, cause.state);
     assert!(error.message.contains(&cause.message));
-    assert!(error.message.contains("clear Google credentials"));
+    assert!(error.message.contains("clear cloud credentials"));
     assert!(!error.to_string().contains("private-credential-detail"));
     assert!(!format!("{error:?}").contains("private-credential-detail"));
 }
@@ -1074,7 +1072,7 @@ async fn disconnect_cleanup_failure_preserves_the_saved_binding() {
         reset
             .unwrap_err()
             .message
-            .contains("could not clear Google credentials")
+            .contains("could not clear cloud credentials")
     );
     credentials.locked.store(false, Ordering::Release);
     let result = oauth.disconnect().await;
@@ -1091,7 +1089,7 @@ async fn disconnect_cleanup_failure_preserves_the_saved_binding() {
 
 #[test]
 fn disconnect_resets_the_binding_after_local_cleanup_even_if_revocation_fails() {
-    for result in [Ok(()), Err(DriveError::Http(400))] {
+    for result in [Ok(()), Err(CloudError::Http(400))] {
         let mut db = fixture_database::open();
         connection::set_metadata(&db, DISCONNECT_PENDING, "true").unwrap();
         db.execute(
@@ -1132,7 +1130,7 @@ fn reauthorization_resumes_matching_binding_and_detaches_on_account_switch() {
     )
     .unwrap();
     db.execute("UPDATE sync_state SET remote_root_id='existing',remote_root_name='Existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
-    let root = crate::google_drive::DatasetRoot {
+    let root = crate::cloud_dataset::DatasetRoot {
         folder_id: "existing".into(),
         name: "Existing".into(),
         dataset_id: storage::sync_state(&db).unwrap().dataset_id,
@@ -1165,7 +1163,7 @@ fn reauthorization_detaches_missing_or_changed_datasets_without_touching_outbox(
         .unwrap();
         connection::retain_authorized_account(&mut db, "first@example.test").unwrap();
         let datasets = if changed {
-            vec![crate::google_drive::DatasetRoot {
+            vec![crate::cloud_dataset::DatasetRoot {
                 folder_id: "existing".into(),
                 name: "Changed".into(),
                 dataset_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
@@ -1193,9 +1191,9 @@ fn cancelled_reauthorization_keeps_reconnect_required_and_outbox() {
     db.execute("UPDATE sync_state SET remote_root_id='existing',status='reauthorization_needed' WHERE id=1", []).unwrap();
     for error in [
         SyncFailure::cancelled(),
-        DriveError::AuthorizationDenied.into(),
-        DriveError::Transport.into(),
-        DriveError::ConfigurationNeeded.into(),
+        CloudError::AuthorizationDenied.into(),
+        CloudError::Transport.into(),
+        CloudError::ConfigurationNeeded.into(),
     ] {
         assert_eq!(
             persisted_failure_state(&db, &error).unwrap(),
@@ -1218,7 +1216,7 @@ fn missing_binding_never_autoconnects_a_newly_created_dataset() {
         [],
     )
     .unwrap();
-    let root = crate::google_drive::DatasetRoot {
+    let root = crate::cloud_dataset::DatasetRoot {
         folder_id: "new-folder".into(),
         name: "New".into(),
         dataset_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
@@ -1328,23 +1326,23 @@ fn status_contract_serializes_existing_values_and_classifies_typed_errors() {
         SyncState::Unavailable
     );
     let failure = SyncFailure::from(super::drive::DurableError::Retention {
-        cause: DriveError::Conflict,
+        cause: CloudError::Conflict,
         detail: "fixture write failed".into(),
     });
     assert_eq!(failure.state, SyncState::Quarantined);
     assert!(failure.message.contains("fixture write failed"));
     for (error, expected) in [
-        (DriveError::Transport, SyncState::Offline),
-        (DriveError::Http(503), SyncState::Offline),
+        (CloudError::Transport, SyncState::Offline),
+        (CloudError::Http(503), SyncState::Offline),
         (
-            DriveError::ReauthorizationNeeded,
+            CloudError::ReauthorizationNeeded,
             SyncState::ReauthorizationNeeded,
         ),
         (
-            DriveError::ConfigurationNeeded,
+            CloudError::ConfigurationNeeded,
             SyncState::ConfigurationNeeded,
         ),
-        (DriveError::Conflict, SyncState::Quarantined),
+        (CloudError::Conflict, SyncState::Quarantined),
     ] {
         let failure = SyncFailure::from(storage::SyncError::Remote(error.clone()));
         assert_eq!(failure.state, expected);
@@ -1545,7 +1543,7 @@ fn unrecognized_storage_errors_preserve_persisted_quarantine() {
     db.execute("UPDATE sync_state SET status='synced' WHERE id=1", [])
         .unwrap();
     assert_eq!(
-        persisted_failure_state(&db, &DriveError::Transport.into()).unwrap(),
+        persisted_failure_state(&db, &CloudError::Transport.into()).unwrap(),
         SyncState::Offline
     );
 }
@@ -1730,15 +1728,15 @@ fn ipc_validates_all_payload_boundaries_and_provider_status_is_durable() {
         Some("provider@example.test")
     );
     assert_eq!(
-        SyncFailure::from(DriveError::ReauthorizationNeeded).state,
+        SyncFailure::from(CloudError::ReauthorizationNeeded).state,
         SyncState::ReauthorizationNeeded
     );
     assert_eq!(
-        SyncFailure::from(DriveError::ConfigurationNeeded).state,
+        SyncFailure::from(CloudError::ConfigurationNeeded).state,
         SyncState::ConfigurationNeeded
     );
     assert_eq!(
-        SyncFailure::from(DriveError::Conflict).state,
+        SyncFailure::from(CloudError::Conflict).state,
         SyncState::Quarantined
     );
 }
@@ -2284,11 +2282,11 @@ async fn failed_first_merge_preserves_connect_controls_after_restart() {
         Err(storage::SyncError::Remote(_))
     ));
     assert_eq!(
-        persisted_failure_state(&local, &DriveError::Transport.into()).unwrap(),
+        persisted_failure_state(&local, &CloudError::Transport.into()).unwrap(),
         SyncState::NeedsFirstConnect
     );
     assert_eq!(
-        persisted_failure_state(&local, &DriveError::ReauthorizationNeeded.into()).unwrap(),
+        persisted_failure_state(&local, &CloudError::ReauthorizationNeeded.into()).unwrap(),
         SyncState::ReauthorizationNeeded
     );
     assert_eq!(
@@ -2625,11 +2623,11 @@ fn local_sqlite_sync_failure_is_unavailable_and_preserves_context() {
 #[test]
 fn persisted_failure_read_errors_preserve_the_original_failure() {
     let db = Connection::open_in_memory().unwrap();
-    let error = SyncFailure::from(DriveError::Transport);
+    let error = SyncFailure::from(CloudError::Transport);
     let result = persisted_failure_state(&db, &error).unwrap_err();
     assert_eq!(result.state, SyncState::Unavailable);
     assert!(result.to_string().contains("sync_state"));
-    assert!(result.to_string().contains("Google transport failed"));
+    assert!(result.to_string().contains(&error.message));
 }
 
 #[tokio::test]

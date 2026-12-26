@@ -4,33 +4,33 @@ use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
 use zeroize::Zeroizing;
 
-use super::DriveError;
+use crate::cloud_error::CloudError;
 
 pub(crate) struct Http {
     pub client: Client,
 }
 
 impl Http {
-    pub fn new() -> Result<Self, DriveError> {
+    pub fn new() -> Result<Self, CloudError> {
         Ok(Self {
             client: Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(Duration::from_secs(30))
                 .build()
-                .map_err(|_| DriveError::Transport)?,
+                .map_err(|_| CloudError::Transport)?,
         })
     }
 
-    pub async fn send(&self, request: RequestBuilder, retry: bool) -> Result<Response, DriveError> {
-        let request = request.build().map_err(|_| DriveError::InvalidInput)?;
+    pub async fn send(&self, request: RequestBuilder, retry: bool) -> Result<Response, CloudError> {
+        let request = request.build().map_err(|_| CloudError::InvalidInput)?;
         for attempt in 0..4 {
             // Real socket readiness must precede paused-clock timeout advancement in tests.
             #[cfg(test)]
             let clock = crate::translation_keyless::test_http::hold_clock_for_io();
             let result = self
                 .client
-                .execute(request.try_clone().ok_or(DriveError::InvalidInput)?)
+                .execute(request.try_clone().ok_or(CloudError::InvalidInput)?)
                 .await;
             #[cfg(test)]
             let result = result.map(|mut response| {
@@ -42,7 +42,7 @@ impl Http {
                     if response.status() == StatusCode::UNAUTHORIZED
                         && request.headers().get("authorization").is_some()
                     {
-                        return Err(DriveError::ReauthorizationNeeded);
+                        return Err(CloudError::ReauthorizationNeeded);
                     }
                     if retry
                         && attempt < 3
@@ -69,20 +69,20 @@ impl Http {
                 }
                 Err(error) => {
                     return Err(if error.is_timeout() {
-                        DriveError::Timeout
+                        CloudError::Timeout
                     } else {
-                        DriveError::Transport
+                        CloudError::Transport
                     });
                 }
             }
         }
-        Err(DriveError::Transport)
+        Err(CloudError::Transport)
     }
 }
 
-pub(super) fn backoff(attempt: u32, retry_after: Option<&str>) -> Result<Duration, DriveError> {
+pub(super) fn backoff(attempt: u32, retry_after: Option<&str>) -> Result<Duration, CloudError> {
     let mut random = [0; 4];
-    getrandom::fill(&mut random).map_err(|_| DriveError::Transport)?;
+    getrandom::fill(&mut random).map_err(|_| CloudError::Transport)?;
     let base = 500 * (1_u64 << attempt);
     let jitter = u32::from_le_bytes(random) as u64 % (base + 1);
     let delay = Duration::from_millis(base + jitter);
@@ -107,7 +107,7 @@ pub(super) fn backoff(attempt: u32, retry_after: Option<&str>) -> Result<Duratio
     Ok(delay.max(minimum))
 }
 
-pub(crate) async fn bytes(response: Response, max: usize) -> Result<Vec<u8>, DriveError> {
+pub(crate) async fn bytes(response: Response, max: usize) -> Result<Vec<u8>, CloudError> {
     secret_bytes(response, max)
         .await
         .map(|mut bytes| std::mem::take(&mut *bytes))
@@ -116,29 +116,29 @@ pub(crate) async fn bytes(response: Response, max: usize) -> Result<Vec<u8>, Dri
 pub(crate) async fn secret_bytes(
     mut response: Response,
     max: usize,
-) -> Result<Zeroizing<Vec<u8>>, DriveError> {
+) -> Result<Zeroizing<Vec<u8>>, CloudError> {
     if response
         .content_length()
         .is_some_and(|size| size > max as u64)
     {
-        return Err(DriveError::LimitExceeded);
+        return Err(CloudError::LimitExceeded);
     }
     let mut result = Zeroizing::new(Vec::new());
-    while let Some(chunk) = response.chunk().await.map_err(|_| DriveError::Transport)? {
+    while let Some(chunk) = response.chunk().await.map_err(|_| CloudError::Transport)? {
         if chunk.len() > max.saturating_sub(result.len()) {
-            return Err(DriveError::LimitExceeded);
+            return Err(CloudError::LimitExceeded);
         }
         result.extend_from_slice(&chunk);
     }
     Ok(result)
 }
 
-pub(crate) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, DriveError> {
+pub(crate) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, CloudError> {
     if !response.status().is_success() {
-        return Err(DriveError::Http(response.status().as_u16()));
+        return Err(CloudError::Http(response.status().as_u16()));
     }
     serde_json::from_slice(&secret_bytes(response, 1024 * 1024).await?)
-        .map_err(|_| DriveError::InvalidResponse)
+        .map_err(|_| CloudError::InvalidResponse)
 }
 
 struct SecretBody(Zeroizing<String>);

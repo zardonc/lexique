@@ -1,4 +1,5 @@
-import { invokeJson } from '../../../../scripts/wasm-json.mjs';
+import { invokeJson, JsonEntry } from '../../../../scripts/wasm-json.mjs';
+export { JsonEntry };
 
 export class LearningCore {
   private constructor(private readonly instance: WebAssembly.Instance) {}
@@ -9,14 +10,14 @@ export class LearningCore {
     if (WebAssembly.Module.imports(module).length) throw new Error('Learning core must have no host imports');
     return new LearningCore(await WebAssembly.instantiate(module, {}));
   }
-  call<T>(entry: number, input: unknown): T {
+  call<T>(entry: JsonEntry, input: unknown): T {
     return this.bytes(entry, new TextEncoder().encode(JSON.stringify(input)));
   }
-  bytes<T>(entry: number, input: Uint8Array): T {
+  bytes<T>(entry: JsonEntry, input: Uint8Array): T {
     let output: unknown;
     try { output = invokeJson(this.instance, entry, input); }
     catch (cause) {
-      if (entry === 12 && cause instanceof Error && cause.message === 'Input exceeds entry byte limit') throw new Error('This note is too large to synchronize. Reduce its text or examples.');
+      if (entry === JsonEntry.buildOperation && cause instanceof Error && cause.message === 'Input exceeds entry byte limit') throw new Error('This note is too large to synchronize. Reduce its text or examples.');
       throw new Error(`Learning core entry ${entry} failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
     }
     const result = output as { readonly Ok?: T; readonly Err?: string };

@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import type { RateRequest, ReviewAvailability, ReviewProgress, QueueView } from '../platform/runtime';
 import { RatingRejected, UndoRejected, rateRequestSchema } from '../platform/review-data';
 import { CardRevisionConflict, commitWrites, StalePreparation } from './database';
@@ -27,15 +28,15 @@ function batches<T>(rows: readonly T[], base: unknown): T[][] {
 }
 
 export function usage(context: WebContext, state: State, { now, timezone }: { readonly now: number; readonly timezone: string }) {
-  const day = context.core.call<Day>(13, { mode: 'context', now, timezone });
+  const day = context.core.call<Day>(JsonEntry.learningHost, { mode: 'context', now, timezone });
   const base = { day: day.learning_day, now, settings: state.settings };
-  let total = context.core.call<Usage>(2, { ...base, usage: [], ratings: [] });
+  let total = context.core.call<Usage>(JsonEntry.learningUsage, { ...base, usage: [], ratings: [] });
   const aggregate = () => ({ learning_day: day.learning_day, reviewed_at: now, new_cards: total.new_cards, review_cards: total.review_cards });
   const ratings = state.ratings.map((row) => ({ learning_day: row.learning_day, reviewed_at: row.request.now,
     quota: row.quota, before_state: row.before_state, timezone: row.request.timezone, active: row.active, undone: row.undone }));
-  for (const rows of batches(ratings, base)) total = context.core.call<Usage>(2, { ...base, usage: [aggregate()], ratings: rows });
+  for (const rows of batches(ratings, base)) total = context.core.call<Usage>(JsonEntry.learningUsage, { ...base, usage: [aggregate()], ratings: rows });
   const retained = state.retained.map(({ learning_day, reviewed_at, new_cards, review_cards }) => ({ learning_day, reviewed_at, new_cards, review_cards }));
-  for (const rows of batches(retained, base)) total = context.core.call<Usage>(2, { ...base, usage: [aggregate(), ...rows], ratings: [] });
+  for (const rows of batches(retained, base)) total = context.core.call<Usage>(JsonEntry.learningUsage, { ...base, usage: [aggregate(), ...rows], ratings: [] });
   return { ...day, ...total };
 }
 
@@ -51,7 +52,7 @@ function latestTime(state: State): number | null {
 }
 function decision(context: WebContext, state: State, { card, now, timezone }: { readonly card: StoredCard; readonly now: number; readonly timezone: string }): Decision {
   const limits = usage(context, state, { now, timezone });
-  return context.core.call(13, { mode: 'eligibility', candidate: candidate(state, card), scope: state.scope,
+  return context.core.call(JsonEntry.learningHost, { mode: 'eligibility', candidate: candidate(state, card), scope: state.scope,
     now, timezone, latest: latestTime(state), settings: state.settings, used_new: limits.new_cards, used_review: limits.review_cards,
     deferred: card.kind === 'listening' && !context.listening?.canQueue() });
 }
@@ -80,7 +81,7 @@ function prepareRating(context: WebContext, state: State, request: RateRequest &
   const eligible = decision(context, state, { card, now: request.now, timezone: request.timezone });
   if (eligible.reason) throw new RatingRejected(eligible.reason === 'sync_conflict' ? 'conflict' : eligible.reason as RatingRejected['code'], 'This card is unavailable for rating');
   if (card.kind === 'listening' && !context.listening?.canRate(card.id)) throw new RatingRejected('deferred', 'Play this listening card before rating');
-  const result = context.core.call<Scheduled>(1, { card: card.card, rating: request.rating, now: request.now,
+  const result = context.core.call<Scheduled>(JsonEntry.schedule, { card: card.card, rating: request.rating, now: request.now,
     timezone: request.timezone, latest_review_at: latestTime(state), retention_percent: state.settings.retention_percent });
   const group = new WriteGroup(state, context.core), identity = identityFor(state, 'card', card.id);
   group.append(identity, { op_type: 'card.rate', payload: { rating: request.rating, reviewed_at: String(request.now), timezone: request.timezone,
@@ -152,7 +153,7 @@ function queueFacts(context: WebContext, state: State, { now, timezone, skipped 
   const base = { mode: 'candidates', now, timezone, scope: state.scope, latest: latestTime(state) };
   const ranked: Ranked[] = [];
   for (const rows of batches(state.cards.map((card) => candidate(state, card)), base)) {
-    ranked.push(...context.core.call<Ranked[]>(13, { ...base, candidates: rows,
+    ranked.push(...context.core.call<Ranked[]>(JsonEntry.learningHost, { ...base, candidates: rows,
       deferred_ids: rows.filter((card) => (card.kind === 'listening' && !context.listening?.canQueue()) || skipped.includes(card.id)).map((card) => card.id) }));
   }
   const groups = [0, 1, 2, 3].map((group) => ranked.filter((row) => row.rank?.group === group)
@@ -181,7 +182,7 @@ function queueWindow(state: State, groups: readonly Ranked[][], selected: Window
 export async function queue(context: WebContext, skipped: readonly number[] = []): Promise<QueueView> {
   const state = await readState(context.db), now = nowSeconds(), timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const limits = usage(context, state, { now, timezone }), { groups, blocked } = queueFacts(context, state, { now, timezone, skipped });
-  const selected = context.core.call<WindowPlan>(13, { mode: 'window', counts: groups.map((group) => group.length), settings: state.settings,
+  const selected = context.core.call<WindowPlan>(JsonEntry.learningHost, { mode: 'window', counts: groups.map((group) => group.length), settings: state.settings,
     used_new: limits.new_cards, used_review: limits.review_cards, offset: 0, limit: 4, now, timezone, scope: state.scope, blocked: [...blocked.values()] });
   const window = queueWindow(state, groups, selected);
   if (!window.length && blocked.has('sync_conflict')) throw new RatingRejected('conflict', 'Resolve the card’s sync conflict before continuing review');

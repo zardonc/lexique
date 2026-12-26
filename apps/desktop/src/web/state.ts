@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import type { VocabularyRecord, SaveRequest, SaveResult } from '../platform/vocabulary';
 import type { GrammarRecord, GrammarSaveRequest, GrammarCardRequest, GrammarSaveResult, LearningCategory } from '../platform/notes';
 import type { RateRequest, ReviewSettings, ReviewCard, ReviewProgress } from '../platform/runtime';
@@ -101,13 +102,13 @@ export class WriteGroup {
   private readonly updated = new Map<string, Identity>();
   constructor(private readonly state: State, private readonly core: LearningCore) { this.seq = BigInt(state.sync.next_seq); }
   appendGlobal(operation: Operation): Oplog {
-    const record = this.core.call<Oplog>(12, { host: { now: nowSeconds(), id: randomId() }, ...this.state.sync,
+    const record = this.core.call<Oplog>(JsonEntry.buildOperation, { host: { now: nowSeconds(), id: randomId() }, ...this.state.sync,
       key: undefined, next_seq: undefined, seq: String(this.seq++), tx_group_id: this.group, entity: null, operation });
     this.writes.push({ store: 'sync_outbox', value: record }); return record;
   }
   append(identity: Identity, operation: Operation): Identity {
     identity = this.updated.get(identity.key) ?? identity;
-    const record = this.core.call<Oplog>(12, { host: { now: nowSeconds(), id: randomId() }, ...this.state.sync,
+    const record = this.core.call<Oplog>(JsonEntry.buildOperation, { host: { now: nowSeconds(), id: randomId() }, ...this.state.sync,
       key: undefined, next_seq: undefined, seq: String(this.seq++), tx_group_id: this.group, entity: identity.entity, operation });
     const updated = { ...identity, entity: { ...identity.entity, parent_op_id: record.op_id } };
     this.updated.set(identity.key, updated);
@@ -125,7 +126,7 @@ export function admit(core: LearningCore, facts: { readonly records: readonly Vo
   readonly cards?: readonly StoredCard[]; readonly identities: readonly Identity[]; readonly grammar?: readonly GrammarRecord[];
   readonly grammarExchanges?: readonly { readonly record_id: number; readonly exchange_id: string }[] }) {
   const cards = facts.cards ?? [];
-  return core.call(8, { captured_at: nowSeconds(), snapshot: {
+  return core.call(JsonEntry.buildSnapshot, { captured_at: nowSeconds(), snapshot: {
     snapshot_version: 6, records: facts.records, categories: facts.categories, save_operations: [],
     cards: cards.map(({ id, kind, vocabulary_id }) => ({ id, kind, vocabulary_id })),
     progress: cards.map(({ id, revision, card }) => ({ card_id: id, revision, card })), ratings: [],

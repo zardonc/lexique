@@ -130,6 +130,9 @@ jobs:
       RUST_TEST_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Set Rust compiler stack on macOS Intel
+        if: matrix.os == 'macos-15-intel'
+        run: echo "RUST_MIN_STACK=33554432" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14.10'

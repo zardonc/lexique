@@ -1,6 +1,7 @@
-import { paths, DriveError } from './google-drive';
+import { JsonEntry } from './wasm';
+import { paths, RemoteStoreError } from './remote-store';
 import { ReloginRequired } from './cloud-auth';
-import type { RemoteDrive } from './remote-drive';
+import type { RemoteStore } from './remote-store';
 import type { WebContext } from './state';
 import type { Binding, Directory, Manifest, OperationRecord, WireRecord, MembershipTransition, ReplicaAck } from './sync-types';
 import { sha256 } from './sync-types';
@@ -20,33 +21,33 @@ const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).de
 export function bindingMatches(a: Binding, b: Binding) {
   return a.provider === b.provider && a.account_sub === b.account_sub && a.dataset_id === b.dataset_id && a.remote_root_id === b.remote_root_id && a.epoch === b.epoch;
 }
-export async function datasets(context: WebContext, drive: RemoteDrive): Promise<SyncView['datasets']> {
+export async function datasets(context: WebContext, drive: RemoteStore): Promise<SyncView['datasets']> {
   const files = await drive.find({ name: 'dataset.json' }), found: SyncView['datasets'][number][] = [];
   for (const file of files) {
     if (file.parents.length !== 1) continue;
-    const metadata = context.core.bytes<Metadata>(15, await drive.bytes(file.id));
+    const metadata = context.core.bytes<Metadata>(JsonEntry.datasetMetadata, await drive.bytes(file.id));
     const folder = (await drive.find({ folders: true })).find((row) => row.id === file.parents[0]);
     if (!folder) throw new Error('Dataset root folder is missing');
-    found.push({ folder_id: folder.id, name: folder.name, dataset_id: metadata.dataset_id, modified_time: file.modifiedTime ?? null });
+    found.push({ folder_id: folder.id, name: folder.name, dataset_id: metadata.dataset_id, modified_time: file.modifiedAt ?? null });
   }
   return found;
 }
-export async function readRemote(context: WebContext, drive: RemoteDrive, input: { readonly binding: Binding; readonly previous?: Directory }): Promise<Remote> {
+export async function readRemote(context: WebContext, drive: RemoteStore, input: { readonly binding: Binding; readonly previous?: Directory }): Promise<Remote> {
   const { binding } = input, directory = await drive.directory(binding.remote_root_id, input.previous), files = paths(directory, binding.remote_root_id);
   const metadataFile = files.get('dataset.json'); if (!metadataFile) throw new Error('Remote dataset metadata is missing');
-  const metadata = context.core.bytes<Metadata>(15, await drive.bytes(metadataFile.id));
+  const metadata = context.core.bytes<Metadata>(JsonEntry.datasetMetadata, await drive.bytes(metadataFile.id));
   if (metadata.dataset_id !== binding.dataset_id || metadata.epoch !== 1) throw new Error('Remote dataset identity changed. Reconnect this library.');
   const headers = await readHeaders(context, drive, { files, binding });
   const { replacement, captured } = await trustedReplacements(context, { binding, headers });
-  const membership = context.core.call<MembershipTransition | null>(18, { dataset_id: binding.dataset_id, transitions: headers.transitions });
+  const membership = context.core.call<MembershipTransition | null>(JsonEntry.selectMembership, { dataset_id: binding.dataset_id, transitions: headers.transitions });
   const epoch = membership?.epoch ?? binding.epoch;
   const bodies = await readBodies(context, drive, { files, manifests: headers.manifests.filter(({ manifest }) => !headers.replacements.some((p) => p.obsolete_commits.some((m) => canonicalJson(m) === canonicalJson(manifest)))), epoch, replacement });
-  if (replacement?.epoch === epoch) context.core.call(24, { replacement, manifests: [...bodies.checkpoints, ...bodies.commits].map((r) => r.manifest), checkpoints: bodies.checkpoints.map((r) => r.manifest.commit_id) });
+  if (replacement?.epoch === epoch) context.core.call(JsonEntry.verifyGcRecovery, { replacement, manifests: [...bodies.checkpoints, ...bodies.commits].map((r) => r.manifest), checkpoints: bodies.checkpoints.map((r) => r.manifest.commit_id) });
   const acks = await readAcks(context, drive, { files, binding }), known_replicas = knownReplicas({ captured, headers, binding, epoch, acks, replacement });
   return { directory, ...bodies, anomalies: [...headers.anomalies, ...bodies.anomalies], membership, transitions: headers.transitions, acks, replacements: headers.replacements, replacement, known_replicas };
 }
 async function trustedReplacements(context: WebContext, { binding, headers }: { binding: Binding; headers: Awaited<ReturnType<typeof readHeaders>> }) {
-  const replacement = context.core.call<GcReplacement | null>(22, { dataset_id: binding.dataset_id, replacements: headers.replacements });
+  const replacement = context.core.call<GcReplacement | null>(JsonEntry.selectReplacement, { dataset_id: binding.dataset_id, replacements: headers.replacements });
   const captured = await readStores(context.db, ['metadata']), required = storedMetadata<string>(captured, `sync_gc_proof:${binding.dataset_id}`);
   if (required && !headers.replacements.some((p) => p.commit_id === required)) throw new Error('Trusted GC replacement was removed. Local learning and retry plan were retained.');
   return { replacement, captured };
@@ -57,11 +58,11 @@ function knownReplicas({ captured, headers, binding, epoch, acks, replacement }:
   return [...new Set([...(known?.dataset_id === binding.dataset_id ? known.replicas : []), ...headers.manifests.filter((r) => r.manifest.epoch === epoch).map((r) => r.manifest.replica_id),
     ...acks.filter((a) => a.epoch === epoch).map((a) => a.replica_id), ...replacement?.active_replicas ?? []])].sort();
 }
-async function readAcks(context: WebContext, drive: RemoteDrive, { files, binding }: { files: ReturnType<typeof paths>; binding: Binding }) {
+async function readAcks(context: WebContext, drive: RemoteStore, { files, binding }: { files: ReturnType<typeof paths>; binding: Binding }) {
   const acks: ReplicaAck[] = [];
   for (const [path, file] of files) {
     if (path.startsWith('acks/') && path.endsWith('.json')) {
-      const ack = context.core.bytes<ReplicaAck>(19, await drive.bytes(file.id));
+      const ack = context.core.bytes<ReplicaAck>(JsonEntry.replicaAcknowledgment, await drive.bytes(file.id));
       if (ack.dataset_id !== binding.dataset_id || path !== `acks/${ack.replica_id}/${ack.checkpoint_id}-${ack.ack_id}.json`) throw new Error('Replica acknowledgment identity mismatch');
       acks.push(ack);
     }
@@ -69,7 +70,7 @@ async function readAcks(context: WebContext, drive: RemoteDrive, { files, bindin
   return acks;
 }
 interface ManifestFile { readonly path: string; readonly id: string; readonly manifest: Manifest }
-async function readHeaders(context: WebContext, drive: RemoteDrive, { files, binding }: { files: ReturnType<typeof paths>; binding: Binding }) {
+async function readHeaders(context: WebContext, drive: RemoteStore, { files, binding }: { files: ReturnType<typeof paths>; binding: Binding }) {
   const transitions: MembershipTransition[] = [], replacements: GcReplacement[] = [], manifests: ManifestFile[] = [], anomalies: Remote['anomalies'][number][] = [];
   for (const [path, file] of files) {
     if (!path.startsWith('commits/') || !path.endsWith('.json')) continue;
@@ -93,19 +94,19 @@ function validatedHeader(context: WebContext, bytes: Uint8Array, { binding, path
 }
 function decodeManifest(context: WebContext, bytes: Uint8Array) {
   const value = JSON.parse(text(bytes)) as { checkpoint?: unknown; cleanup_frontier?: unknown };
-  if (value.cleanup_frontier) return { replacement: context.core.bytes<GcReplacement>(21, bytes) };
-  const transition = value.checkpoint ? context.core.bytes<MembershipTransition>(17, bytes) : undefined;
-  return { transition, manifest: transition?.checkpoint ?? context.core.bytes<Manifest>(4, bytes), replacement: undefined };
+  if (value.cleanup_frontier) return { replacement: context.core.bytes<GcReplacement>(JsonEntry.gcReplacement, bytes) };
+  const transition = value.checkpoint ? context.core.bytes<MembershipTransition>(JsonEntry.membershipTransition, bytes) : undefined;
+  return { transition, manifest: transition?.checkpoint ?? context.core.bytes<Manifest>(JsonEntry.commitManifest, bytes), replacement: undefined };
 }
-async function readBodies(context: WebContext, drive: RemoteDrive, { files, manifests, epoch, replacement }: { files: ReturnType<typeof paths>; manifests: readonly ManifestFile[]; epoch: number; replacement?: GcReplacement | null }) {
+async function readBodies(context: WebContext, drive: RemoteStore, { files, manifests, epoch, replacement }: { files: ReturnType<typeof paths>; manifests: readonly ManifestFile[]; epoch: number; replacement?: GcReplacement | null }) {
   const checkpoints: Remote['checkpoints'][number][] = [], commits: RemoteCommit[] = [], anomalies: Remote['anomalies'][number][] = [];
   for (const { path, id, manifest } of manifests) {
     if (manifest.epoch < epoch) continue;
     if (manifest.epoch !== epoch) throw new Error('Membership transition is missing');
     try {
       const objects = await objectsFor(drive, { manifest, files });
-      if (manifest.commit_type === 'checkpoint') checkpoints.push({ manifest, objects, rows: context.core.call(9, { manifest, objects }) });
-      else commits.push({ manifest, objects, records: context.core.call(16, { manifest, objects, base: batchBase(manifest) }) });
+      if (manifest.commit_type === 'checkpoint') checkpoints.push({ manifest, objects, rows: context.core.call(JsonEntry.verifyCheckpoint, { manifest, objects }) });
+      else commits.push({ manifest, objects, records: context.core.call(JsonEntry.verifyBatch, { manifest, objects, base: batchBase(manifest) }) });
     } catch (cause) {
       if (fatalMediaError(cause)) throw cause;
       if (replacement && canonicalJson(replacement.latest) === canonicalJson(manifest)) continue;
@@ -115,13 +116,13 @@ async function readBodies(context: WebContext, drive: RemoteDrive, { files, mani
   return { checkpoints, commits, anomalies };
 }
 function fatalMediaError(cause: unknown) {
-  return cause instanceof ReloginRequired || cause instanceof DriveError && cause.status !== 404 || /Unsupported.*version|Unsupported.*encryption/.test(String(cause));
+  return cause instanceof ReloginRequired || cause instanceof RemoteStoreError && cause.status !== 404 || /Unsupported.*version|Unsupported.*encryption/.test(String(cause));
 }
 function batchBase(manifest: Manifest) {
   const start = manifest.objects[0]?.start_seq; if (!start) throw new Error('Oplog manifest has no sequence start');
   return { ...manifest.covered_frontier, [manifest.replica_id]: String(BigInt(start) - 1n) };
 }
-async function objectsFor(drive: RemoteDrive, input: { readonly manifest: Manifest; readonly files: ReturnType<typeof paths> }): Promise<string[]> {
+async function objectsFor(drive: RemoteStore, input: { readonly manifest: Manifest; readonly files: ReturnType<typeof paths> }): Promise<string[]> {
   const objects: string[] = [];
   for (const descriptor of input.manifest.objects) {
     const file = input.files.get(descriptor.path); if (!file) throw new Error(`Missing committed object: ${descriptor.path}`);
@@ -133,6 +134,6 @@ async function objectsFor(drive: RemoteDrive, input: { readonly manifest: Manife
 }
 export function selectCheckpoint(context: WebContext, remote: Remote) {
   if (!remote.checkpoints.length) return undefined;
-  const id = context.core.call<string | null>(10, { candidates: remote.checkpoints.map(({ manifest, objects }) => ({ manifest, objects })) });
+  const id = context.core.call<string | null>(JsonEntry.selectCheckpoint, { candidates: remote.checkpoints.map(({ manifest, objects }) => ({ manifest, objects })) });
   return remote.checkpoints.find((row) => row.manifest.commit_id === id);
 }

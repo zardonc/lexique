@@ -6,7 +6,7 @@ import { sha256 } from './sync-types';
 import type { Binding } from './sync-types';
 import { signedLink, itemId } from './onedrive';
 import type { OneDrive } from './onedrive';
-import { DriveError } from './google-drive';
+import { RemoteStoreError } from './remote-store';
 
 const ALIGNMENT = 327_680, SMALL = 4 * 1024 * 1024, CHUNK = 10 * ALIGNMENT;
 interface Upload {
@@ -27,7 +27,7 @@ async function save(attempt: Attempt, value?: Upload) {
 async function verify(attempt: Attempt): Promise<boolean> {
   const { drive, parent, name } = attempt.target;
   const matches = await drive.find({ parent, name }); if (!matches.length) return false;
-  if (matches.length !== 1 || matches[0].mimeType === 'application/vnd.google-apps.folder') throw new Error('Immutable OneDrive object path collision');
+  if (matches.length !== 1 || matches[0].folder) throw new Error('Immutable OneDrive object path collision');
   const actual = await drive.bytes(matches[0].id);
   if (actual.length !== attempt.expected.length || await sha256(actual) !== attempt.digest) throw new Error('Immutable OneDrive object contains different bytes');
   await save(attempt); return true;
@@ -60,7 +60,7 @@ async function create(attempt: Attempt): Promise<Upload> {
   requireAuthorization(attempt);
   const response = await attempt.target.drive.request(endpoint(attempt.target), { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'fail', name: attempt.target.name } }) });
-  if (!response.ok) throw new DriveError(response.status, `OneDrive upload session creation failed (${response.status})`);
+  if (!response.ok) throw new RemoteStoreError(response.status, `OneDrive upload session creation failed (${response.status})`);
   const value = await response.json();
   const upload = progress({ ...value, nextExpectedRanges: value.nextExpectedRanges ?? ['0-'] }, { key: attempt.key,
     uploadUrl: signedLink(value.uploadUrl), expirationDateTime: '', nextExpectedRanges: [], size: attempt.expected.length, sha256: attempt.digest });
@@ -72,7 +72,7 @@ async function recover(attempt: Attempt, saved: Upload): Promise<Upload | undefi
   if (Date.parse(saved.expirationDateTime) <= Date.now()) { await save(attempt); return undefined; }
   const response = await transfer(attempt, saved);
   if ([404, 410].includes(response.status)) { await save(attempt); return undefined; }
-  if (!response.ok) throw new DriveError(response.status, `OneDrive upload status failed (${response.status})`);
+  if (!response.ok) throw new RemoteStoreError(response.status, `OneDrive upload status failed (${response.status})`);
   const updated = progress(await response.json(), saved); await save(attempt, updated); return updated;
 }
 async function send(attempt: Attempt, upload: Upload): Promise<Upload | undefined> {
@@ -84,7 +84,7 @@ async function send(attempt: Attempt, upload: Upload): Promise<Upload | undefine
   }
   if (response.status === 416) return await recover(attempt, upload) ?? await create(attempt);
   if ([404, 410].includes(response.status)) { await save(attempt); return create(attempt); }
-  if (response.status !== 202) throw new DriveError(response.status, `OneDrive upload failed (${response.status}); progress was retained.`);
+  if (response.status !== 202) throw new RemoteStoreError(response.status, `OneDrive upload failed (${response.status}); progress was retained.`);
   const updated = progress(await response.json(), upload); await save(attempt, updated); return updated;
 }
 export async function uploadObject(target: Target, expected: Uint8Array) {

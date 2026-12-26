@@ -3,14 +3,14 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { invokeJson } from './wasm-json.mjs';
+import { invokeJson, JsonEntry } from './wasm-json.mjs';
 
 const root=new URL('../',import.meta.url);
 const fixtures=JSON.parse(await readFile(new URL('crates/core/tests/fixtures/learning.json',root),'utf8'));
 fixtures.push(...JSON.parse(await readFile(new URL('crates/core/tests/fixtures/learning-host.json',root),'utf8')));
 fixtures.push(...JSON.parse(await readFile(new URL('crates/core/tests/fixtures/web-sync.json',root),'utf8')));
 const scheduling=JSON.parse(await readFile(new URL('crates/core/tests/fixtures/scheduling.json',root),'utf8'));
-const all=[...fixtures,...scheduling.map(f=>({name:f.name,entry:1,input:f.request,scheduling:f.expected,error:f.error}))];
+const all=[...fixtures,...scheduling.map(f=>({name:f.name,entry:JsonEntry.schedule,input:f.request,scheduling:f.expected,error:f.error}))];
 const largeSnapshot=structuredClone(fixtures.find(f=>f.name==='snapshot_v6_web_completion').input);
 for(let index=1;index<=100;index++) {
   largeSnapshot.snapshot.records.push({id:index,headword:`mot${index}`,reference:null,digest:[],import_source:{format:'csv',filename:'words.csv'},
@@ -19,7 +19,7 @@ for(let index=1;index<=100;index++) {
   largeSnapshot.snapshot.sync_learning.identities.push({local_id:index,entity:{entity_kind:'vocabulary',sync_id:index.toString(16).padStart(32,'0'),generation:'1',parent_op_id:null}});
 }
 largeSnapshot.snapshot.identities.records=100;
-all.push({name:'large_snapshot_preserves_learning_content',entry:8,input:largeSnapshot,expected:{'/Ok/records/99/id':100,'/Ok/records/99/notes':'a'.repeat(12000),'/Ok/identities/records':100}});
+all.push({name:'large_snapshot_preserves_learning_content',entry:JsonEntry.buildSnapshot,input:largeSnapshot,expected:{'/Ok/records/99/id':100,'/Ok/records/99/notes':'a'.repeat(12000),'/Ok/identities/records':100}});
 const requests=all.map(f=>({entry:f.entry,input:typeof f.input==='string'?f.input:JSON.stringify(f.input)}));
 const nativePath=new URL(`target/debug/examples/learning${process.platform==='win32'?'.exe':''}`,root);
 const native=spawnSync(fileURLToPath(nativePath),[],{input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n',encoding:'utf8',timeout:60000,maxBuffer:128*1024*1024});
@@ -56,7 +56,7 @@ const valid=api.abi_request(1,2)>>>0;api.abi_execute(1,valid+1,2);assert.match(r
 const large=' '.repeat(8*1024*1024)+'{}';
 const memory=[];
 for(let iteration=0;iteration<4;iteration++) {
-  const result=invokeJson(instance,7,large);
+  const result=invokeJson(instance,JsonEntry.importSnapshot,large);
   assert.match(result.Err,/captured_at/);
   assert.equal(api.abi_buffer_bytes(),0);
   memory.push(api.memory.buffer.byteLength);
@@ -65,7 +65,7 @@ assert.equal(memory[3],memory[1],'Freed large allocations must be reused without
 const largeOutputMemory=[];
 let largeOutputBytes=0;
 for(let iteration=0;iteration<4;iteration++) {
-  const result=invokeJson(instance,8,JSON.stringify(largeSnapshot));
+  const result=invokeJson(instance,JsonEntry.buildSnapshot,JSON.stringify(largeSnapshot));
   assert.equal(result.Ok.records.length,100);
   assert.equal(result.Ok.records[99].notes,'a'.repeat(12000));
   largeOutputBytes=Buffer.byteLength(JSON.stringify(result));

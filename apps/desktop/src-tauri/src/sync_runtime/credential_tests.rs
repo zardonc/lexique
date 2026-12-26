@@ -168,7 +168,7 @@ fn saved_client_clears_stale_authorization_feedback_and_discovery() {
     view.error = Some("Previous configuration failure".into());
     view.account_email = Some("previous@example.test".into());
     view.created_folder_id = Some("previous-folder".into());
-    view.datasets.push(crate::google_drive::DatasetRoot {
+    view.datasets.push(crate::cloud_dataset::DatasetRoot {
         folder_id: "previous-folder".into(),
         name: "Previous dataset".into(),
         dataset_id: "previous-dataset".into(),

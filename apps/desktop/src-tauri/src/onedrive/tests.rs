@@ -1,5 +1,5 @@
 use super::{OAuth, OneDriveStore};
-use crate::{google_drive::DriveError, translation_store::CredentialStore};
+use crate::{cloud_error::CloudError, translation_store::CredentialStore};
 use lexique_sync::{PutOutcome, RemoteSyncStore};
 use std::{
     collections::BTreeMap,
@@ -400,7 +400,7 @@ async fn controlled_gc_delete_preserves_failed_work_and_retries_lost_response_an
             .unwrap();
         assert_eq!(
             remote.delete(&object).await,
-            Err(DriveError::Conflict),
+            Err(CloudError::Conflict),
             "{fault}"
         );
         assert!(fixture.faults.lock().unwrap().deleted.is_empty());
@@ -412,7 +412,7 @@ async fn controlled_gc_delete_preserves_failed_work_and_retries_lost_response_an
         .unwrap();
     remote.put_immutable(object.path(), &content).await.unwrap();
     fixture.faults.lock().unwrap().delete_status = Some(403);
-    assert_eq!(remote.delete(&object).await, Err(DriveError::Http(403)));
+    assert_eq!(remote.delete(&object).await, Err(CloudError::Http(403)));
     assert_eq!(
         remote.get(object.path(), content.len()).await.unwrap(),
         content
@@ -606,7 +606,7 @@ async fn localhost_authorization_exchanges_pkce_and_rejects_wrong_state() {
             assert!(!requests[0].contains("client_secret"));
             assert!(credentials.read("sync_oauth:onedrive").unwrap().is_some());
         } else {
-            assert_eq!(result.err(), Some(DriveError::CallbackRejected));
+            assert_eq!(result.err(), Some(CloudError::CallbackRejected));
             assert!(credentials.read("sync_oauth:onedrive").unwrap().is_none());
         }
     }
@@ -621,7 +621,7 @@ async fn exact_four_mib_and_larger_objects_upload_and_read_actual_bytes() {
         assert_eq!(graph.remote().get(path, size).await.unwrap(), bytes);
         assert!(matches!(
             graph.remote().put_immutable(path, &vec![b'b'; size]).await,
-            Err(DriveError::Conflict)
+            Err(CloudError::Conflict)
         ));
     }
     let faults = graph.faults.lock().unwrap();
@@ -659,7 +659,7 @@ async fn expired_session_is_recreated_and_malformed_ranges_stop_uploading() {
         remote(&service)
             .put_immutable("large.json", bytes.as_bytes())
             .await,
-        Err(DriveError::InvalidResponse)
+        Err(CloudError::InvalidResponse)
     );
     let requests = service.requests.lock().unwrap();
     assert_eq!(requests.len(), 4);
@@ -713,7 +713,7 @@ async fn immutable_upload_uses_fail_session_and_verifies_actual_bytes_without_be
 async fn conflicting_session_rereads_equal_bytes_but_quarantines_different_bytes() {
     for (actual, expected) in [
         ("abc", Ok(PutOutcome::AlreadyPresent)),
-        ("abd", Err(DriveError::Conflict)),
+        ("abd", Err(CloudError::Conflict)),
     ] {
         let service = crate::google_drive::tests::mock(vec![
             (404, "", "{}".into()),
@@ -773,7 +773,7 @@ async fn successful_upload_response_cannot_hide_wrong_remote_bytes() {
             .put_immutable("dataset.json", b"abc")
             .await
             .err(),
-        Some(DriveError::Conflict)
+        Some(CloudError::Conflict)
     );
 }
 
@@ -791,7 +791,7 @@ async fn existing_equal_objects_are_idempotent_and_reads_stop_at_the_byte_limit(
     let service = crate::google_drive::tests::mock(vec![(200, "", file(3))]).await;
     assert_eq!(
         remote(&service).get("dataset.json", 2).await.err(),
-        Some(DriveError::LimitExceeded)
+        Some(CloudError::LimitExceeded)
     );
     let service = crate::google_drive::tests::mock(vec![
         (200, "", file(2)),
@@ -804,7 +804,7 @@ async fn existing_equal_objects_are_idempotent_and_reads_stop_at_the_byte_limit(
     .await;
     assert_eq!(
         remote(&service).get("dataset.json", 2).await.err(),
-        Some(DriveError::LimitExceeded)
+        Some(CloudError::LimitExceeded)
     );
 }
 
@@ -835,7 +835,7 @@ async fn directory_discovery_checks_one_level_descriptors_and_follows_only_graph
     .await;
     assert_eq!(
         remote(&service).list("", None).await.err(),
-        Some(DriveError::InvalidResponse)
+        Some(CloudError::InvalidResponse)
     );
 }
 
@@ -857,7 +857,7 @@ async fn throttling_is_retried_and_unauthorized_tokens_require_signing_in() {
     let service = crate::google_drive::tests::mock(vec![(401, "", "{}".into())]).await;
     assert_eq!(
         remote(&service).list("", None).await.err(),
-        Some(DriveError::ReauthorizationNeeded)
+        Some(CloudError::ReauthorizationNeeded)
     );
 }
 
@@ -924,15 +924,15 @@ async fn organization_consent_and_revoked_refresh_failures_are_actionable() {
     for (body, expected) in [
         (
             r#"{"error":"invalid_grant","error_codes":[65001]}"#,
-            DriveError::AdministratorConsentRequired,
+            CloudError::AdministratorConsentRequired,
         ),
         (
             r#"{"error":"invalid_grant","error_codes":[700082]}"#,
-            DriveError::ReauthorizationNeeded,
+            CloudError::ReauthorizationNeeded,
         ),
         (
             r#"{"error":"invalid_client","error_codes":[7000218]}"#,
-            DriveError::ConfigurationNeeded,
+            CloudError::ConfigurationNeeded,
         ),
     ] {
         let credentials = authorized();

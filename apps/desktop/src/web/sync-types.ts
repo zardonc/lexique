@@ -26,9 +26,8 @@ export interface MembershipTransition { readonly protocol_version: 2; readonly d
 export interface Batch { readonly key: string; readonly binding: Binding; readonly manifest: Manifest;
   readonly objects: readonly { readonly path: string; readonly text: string }[]; readonly op_ids: readonly string[];
   readonly checkpoint_progress?: { readonly operations: number; readonly segments: number } }
-export interface DriveFile { readonly id: string; readonly name: string; readonly description?: string; readonly mimeType: string; readonly parents: readonly string[];
-  readonly appProperties?: Readonly<Record<string, string>>; readonly trashed?: boolean; readonly modifiedTime?: string }
-export interface Directory { readonly files: readonly DriveFile[]; readonly cursor: string }
+export interface RemoteFile { readonly id: string; readonly name: string; readonly parents: readonly string[]; readonly modifiedAt?: string }
+export interface Directory { readonly files: readonly RemoteFile[]; readonly cursor: string }
 export const jsonl = (rows: readonly unknown[]) => rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
 export async function sha256(bytes: Uint8Array) {
   const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));

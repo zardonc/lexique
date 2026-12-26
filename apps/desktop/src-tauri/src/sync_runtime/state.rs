@@ -1,5 +1,6 @@
 use super::drive::DurableError;
-use crate::google_drive::{DatasetRoot, DriveError};
+use crate::cloud_dataset::DatasetRoot;
+use crate::cloud_error::CloudError;
 use lexique_storage as storage;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -79,7 +80,7 @@ impl SyncFailure {
         }
     }
     pub(super) fn credential_cleanup_failed(&self, cleanup: String) -> Self {
-        let cleanup = DriveError::DisconnectCleanup {
+        let cleanup = CloudError::DisconnectCleanup {
             cause: None,
             cleanup: cleanup.into(),
         };
@@ -131,14 +132,14 @@ impl From<storage::StorageError> for SyncFailure {
         Self::unavailable(error.to_string())
     }
 }
-impl From<DriveError> for SyncFailure {
-    fn from(error: DriveError) -> Self {
+impl From<CloudError> for SyncFailure {
+    fn from(error: CloudError) -> Self {
         let state = match &error {
-            DriveError::ConfigurationNeeded => SyncState::ConfigurationNeeded,
-            DriveError::ReauthorizationNeeded => SyncState::ReauthorizationNeeded,
-            DriveError::Conflict | DriveError::NotFound => SyncState::Quarantined,
-            DriveError::Timeout | DriveError::Transport | DriveError::Http(_) => SyncState::Offline,
-            DriveError::DisconnectCleanup { cause, .. } => {
+            CloudError::ConfigurationNeeded => SyncState::ConfigurationNeeded,
+            CloudError::ReauthorizationNeeded => SyncState::ReauthorizationNeeded,
+            CloudError::Conflict | CloudError::NotFound => SyncState::Quarantined,
+            CloudError::Timeout | CloudError::Transport | CloudError::Http(_) => SyncState::Offline,
+            CloudError::DisconnectCleanup { cause, .. } => {
                 cause.as_deref().map_or(SyncState::Unavailable, |cause| {
                     Self::from(cause.clone()).state
                 })

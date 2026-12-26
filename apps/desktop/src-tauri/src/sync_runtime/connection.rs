@@ -6,7 +6,8 @@ use super::{
     state::{SyncFailure, SyncState, SyncView, read_view, retain_sync_error, status_name},
 };
 use crate::{
-    google_drive::{DatasetDiscovery, DatasetRoot, OAuth, OAuthConfig},
+    cloud_dataset::{DatasetDiscovery, DatasetRoot},
+    google_drive::{OAuth, OAuthConfig},
     maintenance::MaintenanceCoordinator,
     translation_store::CredentialStore,
     vocabulary::DatabasePath,
@@ -143,7 +144,7 @@ impl Backend {
                 wire::SyncProvider::OneDrive => {
                     let id = super::credentials::read_onedrive_client(self.credentials.as_ref())?
                         .ok_or_else(|| {
-                        SyncFailure::from(crate::google_drive::DriveError::ConfigurationNeeded)
+                        SyncFailure::from(crate::cloud_error::CloudError::ConfigurationNeeded)
                     })?;
                     NativeOAuth::OneDrive(Arc::new(crate::onedrive::OAuth::new(
                         id,

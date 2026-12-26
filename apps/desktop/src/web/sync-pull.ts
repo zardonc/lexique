@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import { readStores, STORES, StalePreparation } from './database';
 import type { Write } from './database';
 import { readState, randomId } from './state';
@@ -42,7 +43,7 @@ async function prepare(context: WebContext, remote: Remote, options: ApplyOption
   extra.push(...pendingWrites(options, pending, { changed: epochChanged, captured }));
   extra.push(...membershipWrites({ remote, checkpoint, incoming, covered }));
   if (options.rejoin) {
-    context.core.call(8, { captured_at: Math.floor(Date.now() / 1000), snapshot });
+    context.core.call(JsonEntry.buildSnapshot, { captured_at: Math.floor(Date.now() / 1000), snapshot });
     const manifest = await options.beforeInstall!({ snapshot, state: { ...state, sync }, covered, heads: remoteHeads({ captured, remote, incoming, covered, epochChanged }) });
     extra.unshift(...(['sync_outbox', 'sync_batches', 'sync_upload_sessions'] as const).map((store) => ({ store, clear: true })));
     extra.push({ store: 'sync_applied_ops', clear: true }, { store: 'metadata', remove: 'sync_reconfiguration' }, { store: 'metadata', value: { key: 'sync_status', value: { state: 'synced', error: null } } },
@@ -270,7 +271,7 @@ export async function resolveConflict(context: WebContext, binding: Binding, inp
   if (!conflict) throw new Error('Conflict is missing or changed');
   const c = payload<Conflict>(conflict), branch = [c.branch_a, c.branch_b].find((row) => row.op_ids[0] === input.selected_op_id);
   if (input.selected_op_id && !branch) throw new Error('Selected branch is outside this conflict');
-  const op = context.core.call<OperationRecord>(12, { host: { now: Math.floor(Date.now() / 1000), id: randomId() }, dataset_id: binding.dataset_id, epoch: binding.epoch,
+  const op = context.core.call<OperationRecord>(JsonEntry.buildOperation, { host: { now: Math.floor(Date.now() / 1000), id: randomId() }, dataset_id: binding.dataset_id, epoch: binding.epoch,
     replica_id: state.sync.replica_id, seq: state.sync.next_seq, tx_group_id: randomId(), entity: c.entity,
     operation: { op_type: 'conflict.resolve', payload: { conflict_id: c.conflict_id, branch_a_op_ids: c.branch_a.op_ids, branch_b_op_ids: c.branch_b.op_ids,
       result: branch?.value ?? input.result, ...input.selected_op_id && c.conflict_kind === 'card_progress' ? { selected_branch: input.selected_op_id } : {} } } });

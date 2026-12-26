@@ -1,5 +1,41 @@
 # 骨架验证记录
 
+## 多云边界与具名 WASM 入口（2026-12-25）
+
+本轮基于 `d01415620ed1e4c16fea8dfe88fef84c6e229141`。Web 与对照脚本共用冻结
+`JsonEntry` 表，保留现有 26 个 Rust ABI 编号及缓冲区限制。提供商无关的 `RemoteStore`、
+远端文件、错误、受限字节读取与路径重建位于 `remote-store.ts`；Google 元数据与
+OneDrive folder 标识分别由适配器校验。原生共用 HTTP、错误、数据集发现类型和回环
+OAuth 校验，保留各自 redirect host、PKCE、超时、管理员授权及凭据槽。
+读取／清理凭据失败继续保留 error source，并隐藏敏感存储文本。
+
+GC 故障注入沿证明父子链选择唯一当前证明，再损坏其最新检查点，验证上一检查点与
+保留增量恢复全部评分、撤销、身份、额度及协议 frontier；墓碑按实体集合核对完整内容与数量，最终协议记录排序后逐字段比较。无关损坏仍由现有完整性门控阻断。
+
+Windows x64／Node 26.13.1／pnpm 11.25.0／Rust 1.99.1／已安装 Edge，完整日志与补丁
+保留在 `target/remaining-optimizations/`。Cargo 从 `rustup which cargo` 解析，
+原生检查使用 MSVC 开发环境与已安装 Python；编译与硬性 60 秒 Rust 测试执行分别进行。
+
+| 检查 | 命令与结果 |
+| --- | --- |
+| 前端 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、固定 Cargo 路径下的 `pnpm web:build` 通过；保留现有 chunk-size 提示 |
+| Edge | `pnpm exec playwright test --config playwright.web.config.ts google-sync.spec.ts onedrive-sync.spec.ts onedrive-transport.spec.ts onedrive-restart.spec.ts dataset-switch.spec.ts replica-rejoin.spec.ts sync-gc.spec.ts review.spec.ts snapshot.spec.ts grammar.spec.ts`，完整集 83 项通过、3 项失败、1 项跳过；`sync-gc.spec.ts google-sync.spec.ts -g 'recovers through the previous checkpoint\|checkpoint at 50 segments'` 其中 50 分段检查点隔离复跑通过；`sync-gc.spec.ts -g 'recovers through the previous checkpoint'` 的两种网盘恢复检查通过。最终共覆盖 86 项，包括实际浏览器进程退出后的上传恢复、两种网盘 GC、历史重排、跨数据集、退役与完整快照；原生互通用例需另行平台执行 |
+| 原生 | `cargo test --locked --release -p lexique-desktop --lib --no-run` 预编译通过；`node scripts/test-rust.mjs --desktop-lib <filter> --test-threads=1` 的 `google_drive::`、`onedrive::`、`sync_runtime::`、`cloud_error::`、`translation_credentials::` 分别通过 51、15、60、1、6 项，共 133 项；保留 Google 原有 1 项 ignored |
+| Rust 编译与格式 | `cargo fmt --all --check`、`cargo check --locked --workspace` 通过；保留既有警告 |
+| WASM 对照 | `pnpm test:learning`，133 项逐字段一致；`pnpm test:learning:backups`，22 项逐字段一致；无宿主导入，临时缓冲与重复内存检查通过 |
+| 文档与范围 | `pnpm test:docs`、`git diff --check` 通过；五个 OCR／查词布局文件相对 `4268f564` 的净差异为零；`.gitignore` 的 `debug.log` 已包含于基线提交 |
+
+固定工具链重建的 WASM 为 2,784,184 字节、gzip 635,408 字节，仍高于小于
+350 KiB（358,400 字节）的设计目标。独立 profile、依赖、锁文件及协议格式保持。
+本轮未运行完整 storage／core 后端集、真实网盘账号、原生 GUI 或 Docker，
+不扩大为这些通过结论，也不改变发行准入门槛。
+
+托管 CI 在基线提交上有 11 项通过，macOS Intel 原生检查的 `rustc` 因 SIGSEGV 退出；
+编译器诊断建议 `RUST_MIN_STACK=33554432`。工作流仅为 `macos-15-intel` 设置该值，
+后续推送的托管 CI 须确认此设置与本轮新差异，当前不宣称该平台检查已通过。
+
+
+
 ## 同步新数据集与即时副本状态（2026-12-25）
 
 本轮在 `9abffeea` 的工作区验证。Drive v3 的 400 `Invalid Value` 响应在
@@ -39,7 +75,7 @@ Windows x64／Node 26.13.1／已安装 Edge，完整命令与日志在
 1,030,794 字节缩小约 38%；仍未满足小于 350 KiB（358,400 字节）的设计目标。
 Web、CI、Docker 与对照脚本使用同一构建路径。原提交 `98c1bc06` 保留，五个无关文件
 的完整恢复补丁位于 `target/remaining-sync-fixes/unrelated-desktop.patch`。
-重复 loopback OAuth、原始 WASM opcode 与多云抽象命名仍是非阻塞的既有重构项。
+多云边界、回环 OAuth 与具名 WASM 入口的验证见上方对应记录。
 真实网盘账号、原生 GUI、Docker 镜像与托管 CI 未在本轮执行；这些记录不改变发行准入门槛。
 
 ## PR #295 成功回调迟到于退出（2026-12-22）

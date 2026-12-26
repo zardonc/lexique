@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { invokeJson } from './wasm-json.mjs';
+import { invokeJson, JsonEntry } from './wasm-json.mjs';
 
 const root = new URL('../', import.meta.url), fixtures = new URL('crates/core/tests/fixtures/', root);
 const empty = JSON.parse(await readFile(new URL('empty-learning-v6.json', fixtures), 'utf8'));
@@ -25,7 +25,7 @@ for (const offset of [14, 30, central + 10, central + 8, central + 42]) {
   const bytes = Buffer.from(valid); bytes[offset] ^= 1; cases.push({ name: `corrupt-zip-${offset}`, bytes, error: true });
 }
 cases.push({ name: 'truncated-zip', bytes: valid.subarray(0, -1), error: true });
-const requests = cases.map(row => ({ entry: 14, input: [...header, ...row.bytes] }));
+const requests = cases.map(row => ({ entry: JsonEntry.readBackup, input: [...header, ...row.bytes] }));
 const executable = fileURLToPath(new URL(`target/debug/examples/learning${process.platform === 'win32' ? '.exe' : ''}`, root));
 const native = spawnSync(executable, [], { input: requests.map(row => JSON.stringify(row)).join('\n') + '\n', encoding: 'utf8', timeout: 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true });
 assert.equal(native.status, 0, native.stderr);
@@ -35,7 +35,7 @@ const module = await WebAssembly.compile(await readFile(new URL('target/wasm32-u
 assert.deepEqual(WebAssembly.Module.imports(module), []);
 const instance = await WebAssembly.instantiate(module, {});
 for (const [index, row] of cases.entries()) {
-  const result = invokeJson(instance, 14, Uint8Array.from(requests[index].input));
+  const result = invokeJson(instance, JsonEntry.readBackup, Uint8Array.from(requests[index].input));
   assert.deepEqual(result, results[index], row.name);
   if (row.error) assert.ok(result.Err, row.name);
   else {

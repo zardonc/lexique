@@ -1,14 +1,14 @@
+import { JsonEntry } from './wasm';
 import { authorizedFetch, authorizationGeneration, ReloginRequired } from './cloud-auth';
-import { DriveError, paths } from './google-drive';
 import type { WebContext } from './state';
-import type { Binding, Directory, DriveFile } from './sync-types';
-import type { FileQuery, RemoteDrive } from './remote-drive';
-import { deletion, readBytes, verifyDeletion } from './remote-drive';
+import type { Binding, Directory, RemoteFile } from './sync-types';
+import type { FileQuery, RemoteStore } from './remote-store';
+import { deletion, paths, readBytes, RemoteStoreError, verifyDeletion } from './remote-store';
 import type { GcReplacement } from './sync-gc';
 import { uploadObject } from './onedrive-upload';
 
 export const GRAPH = 'https://graph.microsoft.com/v1.0/';
-const FOLDER = 'application/vnd.google-apps.folder';
+interface OneDriveFile extends RemoteFile { readonly folder: boolean }
 const fields = 'id,name,folder,file,parentReference,lastModifiedDateTime,@microsoft.graph.downloadUrl';
 export function itemId(value: unknown): string {
   if (typeof value !== 'string' || !/^[a-z\d!_-]+$/iu.test(value)) throw new Error('Invalid OneDrive item identity');
@@ -26,30 +26,30 @@ export function signedLink(value: unknown): string {
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw new Error('Invalid OneDrive transfer URL');
   return url.href;
 }
-function file(value: Record<string, unknown>): DriveFile {
+function file(value: Record<string, unknown>): OneDriveFile {
   const parent = value.parentReference as { id?: unknown } | undefined;
   if (typeof value.name !== 'string' || !value.name || (!value.folder && !value.file) || !parent) throw new Error('Invalid OneDrive file metadata');
-  return { id: itemId(value.id), name: value.name, parents: [itemId(parent.id)], mimeType: value.folder ? FOLDER : 'application/json',
-    modifiedTime: typeof value.lastModifiedDateTime === 'string' ? value.lastModifiedDateTime : undefined };
+  return { id: itemId(value.id), name: value.name, parents: [itemId(parent.id)], folder: !!value.folder,
+    modifiedAt: typeof value.lastModifiedDateTime === 'string' ? value.lastModifiedDateTime : undefined };
 }
 function retryDelay(response: Response, attempt: number) {
   const value = response.headers.get('retry-after'), numeric = Number(value);
   const delay = value ? Number.isFinite(numeric) ? numeric * 1000 : Date.parse(value) - Date.now() : 250 * (attempt + 1);
   return Math.min(60_000, Math.max(0, Number.isFinite(delay) ? delay : 250));
 }
-export class OneDrive implements RemoteDrive {
+export class OneDrive implements RemoteStore {
   private readonly generation = authorizationGeneration();
   constructor(private readonly context: WebContext, readonly sub: string) {}
   async delete(binding: Binding, replacement: GcReplacement, path: string) {
     const object = deletion(this.context, { binding, replacement, path });
-    if (!(await this.children(await this.appRoot())).some((r) => r.id === binding.remote_root_id && r.mimeType === FOLDER)) throw new Error('Selected dataset is outside the OneDrive application folder');
+    if (!(await this.children(await this.appRoot())).some((r) => r.id === binding.remote_root_id && r.folder)) throw new Error('Selected dataset is outside the OneDrive application folder');
     const files = paths(await this.directory(binding.remote_root_id), binding.remote_root_id), datasetFile = files.get('dataset.json');
-    if (!datasetFile || this.context.core.bytes<{ dataset_id: string }>(15, await this.bytes(datasetFile.id)).dataset_id !== object.dataset_id) throw new Error('Managed deletion belongs to another dataset');
+    if (!datasetFile || this.context.core.bytes<{ dataset_id: string }>(JsonEntry.datasetMetadata, await this.bytes(datasetFile.id)).dataset_id !== object.dataset_id) throw new Error('Managed deletion belongs to another dataset');
     const file = files.get(path); if (!file) return;
     try { await verifyDeletion(this.context, object, await this.bytes(file.id)); }
-    catch (cause) { if (cause instanceof DriveError && cause.status === 404) return; throw cause; }
+    catch (cause) { if (cause instanceof RemoteStoreError && cause.status === 404) return; throw cause; }
     const response = await this.request(`me/drive/items/${encodeURIComponent(itemId(file.id))}`, { method: 'DELETE' });
-    if (!response.ok && response.status !== 404) throw new DriveError(response.status, `Managed OneDrive deletion failed (${response.status})`);
+    if (!response.ok && response.status !== 404) throw new RemoteStoreError(response.status, `Managed OneDrive deletion failed (${response.status})`);
   }
   async request(path: string, init: RequestInit = {}): Promise<Response> {
     if (this.generation !== authorizationGeneration()) throw new ReloginRequired('OneDrive authorization was cleared.');
@@ -62,7 +62,7 @@ export class OneDrive implements RemoteDrive {
   }
   async json(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
     const response = await this.request(path, init);
-    if (!response.ok) throw new DriveError(response.status, `OneDrive request failed (${response.status})`);
+    if (!response.ok) throw new RemoteStoreError(response.status, `OneDrive request failed (${response.status})`);
     const value: unknown = await response.json();
     if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Invalid Graph response');
     return value as Record<string, unknown>;
@@ -71,9 +71,9 @@ export class OneDrive implements RemoteDrive {
     const row = await this.json(`me/drive/special/approot?$select=${fields}`);
     if (!row.folder) throw new Error('OneDrive application root is not a folder'); return itemId(row.id);
   }
-  private async children(parent: string): Promise<DriveFile[]> {
+  private async children(parent: string): Promise<OneDriveFile[]> {
     let path = `me/drive/items/${encodeURIComponent(itemId(parent))}/children?$select=${fields}`;
-    const found: DriveFile[] = [], seen = new Set<string>();
+    const found: OneDriveFile[] = [], seen = new Set<string>();
     while (path) {
       if (seen.has(path) || seen.size >= 10_000) throw new Error('Repeated or excessive Graph listing pages'); seen.add(path);
       const page = await this.json(path);
@@ -83,11 +83,11 @@ export class OneDrive implements RemoteDrive {
     }
     return found;
   }
-  async find(query: FileQuery): Promise<DriveFile[]> {
-    if (query.parent) return (await this.children(query.parent)).filter((row) => (!query.name || row.name === query.name) && (!query.folders || row.mimeType === FOLDER));
-    const roots = (await this.children(await this.appRoot())).filter((row) => row.mimeType === FOLDER);
+  async find(query: FileQuery): Promise<OneDriveFile[]> {
+    if (query.parent) return (await this.children(query.parent)).filter((row) => (!query.name || row.name === query.name) && (!query.folders || row.folder));
+    const roots = (await this.children(await this.appRoot())).filter((row) => row.folder);
     if (query.folders) return roots;
-    const files: DriveFile[] = []; for (const root of roots) files.push(...await this.children(root.id));
+    const files: OneDriveFile[] = []; for (const root of roots) files.push(...await this.children(root.id));
     return files.filter((row) => !query.name || row.name === query.name);
   }
   async bytes(id: string): Promise<Uint8Array> {
@@ -96,13 +96,13 @@ export class OneDrive implements RemoteDrive {
       if (row.id !== id) throw new Error('OneDrive download identity mismatch');
       const response = await fetch(signedLink(row['@microsoft.graph.downloadUrl']), { mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000) });
       if (!attempt && [401, 403].includes(response.status)) { await response.body?.cancel(); continue; }
-      if (!response.ok) throw new DriveError(response.status, `OneDrive object read failed (${response.status})`);
+      if (!response.ok) throw new RemoteStoreError(response.status, `OneDrive object read failed (${response.status})`);
       return readBytes(response, 'OneDrive');
     }
   }
   async directory(root: string, previous?: Directory): Promise<Directory> {
     try { return await this.delta(root, previous); }
-    catch (cause) { if (cause instanceof DriveError && cause.status === 410) return this.delta(root); throw cause; }
+    catch (cause) { if (cause instanceof RemoteStoreError && cause.status === 410) return this.delta(root); throw cause; }
   }
   private async delta(root: string, previous?: Directory): Promise<Directory> {
     const files = new Map(previous?.files.map((row) => [row.id, row])), seen = new Set<string>();
@@ -121,8 +121,8 @@ export class OneDrive implements RemoteDrive {
     if (matches[0]) return matches[0].id;
     const response = await this.request(`me/drive/items/${encodeURIComponent(itemId(parent))}/children`, { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }) });
-    if ([409, 412].includes(response.status)) { const found = await this.find({ parent, name }); if (found.length === 1 && found[0].mimeType === FOLDER) return found[0].id; }
-    if (!response.ok) throw new DriveError(response.status, `OneDrive folder creation failed (${response.status})`);
+    if ([409, 412].includes(response.status)) { const found = await this.find({ parent, name }); if (found.length === 1 && found[0].folder) return found[0].id; }
+    if (!response.ok) throw new RemoteStoreError(response.status, `OneDrive folder creation failed (${response.status})`);
     const row = file(await response.json()); validateCreatedFolder(row, { parent, name }); return row.id;
   }
   async root(binding: Binding) { return this.folder(await this.appRoot(), binding.name); }
@@ -134,12 +134,12 @@ export class OneDrive implements RemoteDrive {
     await uploadObject({ context: this.context, drive: this, binding, parent, name: parts.at(-1)!, path, generation: this.generation }, new TextEncoder().encode(text));
   }
 }
-function updateFiles(files: Map<string, DriveFile>, values: readonly Record<string, unknown>[], root: string) {
+function updateFiles(files: Map<string, RemoteFile>, values: readonly Record<string, unknown>[], root: string) {
   for (const value of values) { const id = itemId(value?.id); if (id === root) continue; if (value.deleted) files.delete(id); else files.set(id, file(value)); }
 }
-function validateFolder(matches: readonly DriveFile[]) {
-  if (matches.length > 1 || matches[0] && matches[0].mimeType !== FOLDER) throw new Error('OneDrive folder path collision');
+function validateFolder(matches: readonly OneDriveFile[]) {
+  if (matches.length > 1 || matches[0] && !matches[0].folder) throw new Error('OneDrive folder path collision');
 }
-function validateCreatedFolder(row: DriveFile, expected: { parent: string; name: string }) {
-  if (row.name !== expected.name || !row.parents.includes(expected.parent) || row.mimeType !== FOLDER) throw new Error('OneDrive folder identity mismatch');
+function validateCreatedFolder(row: OneDriveFile, expected: { parent: string; name: string }) {
+  if (row.name !== expected.name || !row.parents.includes(expected.parent) || !row.folder) throw new Error('OneDrive folder identity mismatch');
 }

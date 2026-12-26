@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import type { LearningCore } from './wasm';
 import type { Conflict, Entity, OperationRecord, WireRecord, HistoryRecord } from './sync-types';
 import { entityOf, entityKey, payload, localCard } from './sync-snapshot';
@@ -69,15 +70,15 @@ export class Exchange {
   }
   private detect(op: OperationRecord) {
     const row = this.find(op.entity!), local = row ? entityOf(row) : undefined;
-    return this.core.call<Decision>(6, { action: 'conflict', context: this.context(), incoming: op, local: local ?? null,
+    return this.core.call<Decision>(JsonEntry.syncDecision, { action: 'conflict', context: this.context(), incoming: op, local: local ?? null,
       candidates: [...this.operations.values()].filter((candidate) => candidate.entity && candidate.entity.entity_kind === op.entity!.entity_kind && this.canonical(candidate.entity) === op.entity!.sync_id) });
   }
   private deleted(op: OperationRecord): boolean {
     const entity = op.entity!, tombstone = this.rows.filter((row) => row.record_type === 'sync_tombstone').map((row) => payload<Entity & { deleted_by_op: string }>(row))
       .find((row) => row.entity_kind === entity.entity_kind && this.canonical(row) === entity.sync_id);
-    if (!this.core.call<boolean>(6, { action: 'delete', generation: entity.generation, deleted_generation: tombstone?.generation ?? null })) return false;
+    if (!this.core.call<boolean>(JsonEntry.syncDecision, { action: 'delete', generation: entity.generation, deleted_generation: tombstone?.generation ?? null })) return false;
     if (['vocab.upsert', 'grammar.upsert', 'grammar.upsert_card', 'card.rate', 'card.undo'].includes(op.operation.op_type)) {
-      this.conflict(this.core.call<Conflict | null>(6, { action: 'deleted_conflict', context: this.context(), incoming: op, deletion: tombstone!.deleted_by_op }));
+      this.conflict(this.core.call<Conflict | null>(JsonEntry.syncDecision, { action: 'deleted_conflict', context: this.context(), incoming: op, deletion: tombstone!.deleted_by_op }));
       if (['card.rate', 'card.undo'].includes(op.operation.op_type)) this.history(op, false);
       if (op.operation.op_type === 'card.rate') this.retainRating(op);
       if (op.operation.op_type === 'card.undo') this.removeUsage(String(op.operation.payload.rating_op_id));
@@ -87,7 +88,7 @@ export class Exchange {
   private settings(op: OperationRecord) {
     const incoming = op.operation.payload as { setting: { key: string; value: unknown }; clock: unknown };
     const current = this.rows.find((row) => row.record_type === 'settings' && payload<typeof incoming>(row).setting.key === incoming.setting.key);
-    const wins = !current || this.core.call<{ incoming_wins: boolean }>(6, { action: 'clock', incoming: incoming.clock,
+    const wins = !current || this.core.call<{ incoming_wins: boolean }>(JsonEntry.syncDecision, { action: 'clock', incoming: incoming.clock,
       current: payload<typeof incoming>(current).clock, now: Date.now() }).incoming_wins;
     if (wins) { if (current) this.rows.splice(this.rows.indexOf(current), 1); this.rows.push({ record_type: 'settings', payload: incoming }); }
   }
@@ -115,7 +116,7 @@ export class Exchange {
   }
   private write(op: OperationRecord) {
     if (op.operation.op_type.endsWith('.delete')) { this.remove(op); return; }
-    const plan = this.core.call<{ DeletedCard?: { operation: string; at: number } }>(6, { action: 'plan', incoming: op, facts: this.facts(op) });
+    const plan = this.core.call<{ DeletedCard?: { operation: string; at: number } }>(JsonEntry.syncDecision, { action: 'plan', incoming: op, facts: this.facts(op) });
     if (plan.DeletedCard) { this.tombstone({ ...op, op_id: plan.DeletedCard.operation, operation: { ...op.operation, payload: { deleted_at: String(plan.DeletedCard.at) } } }, op.entity!); return; }
     const type = op.operation.op_type;
     if (['vocab.upsert', 'grammar.upsert', 'category.create', 'category.rename'].includes(type)) this.content(op);
@@ -129,9 +130,9 @@ export class Exchange {
   private content(op: OperationRecord) {
     const same = this.same(op), e = op.entity!;
     if (same && entityOf(same)!.sync_id !== e.sync_id) {
-      const existing = entityOf(same)!, merged = this.core.call<{ canonical: string; aliases: string[] }>(6, { action: 'identity', existing, incoming: e });
+      const existing = entityOf(same)!, merged = this.core.call<{ canonical: string; aliases: string[] }>(JsonEntry.syncDecision, { action: 'identity', existing, incoming: e });
       if (e.entity_kind === 'vocabulary' && canonicalJson(payload<LearningRow>(same).content) !== canonicalJson(op.operation.payload)) {
-        this.conflict(this.core.call(6, { action: 'headword_conflict', existing, canonical: merged.canonical, current: payload<LearningRow>(same).content, incoming: op }));
+        this.conflict(this.core.call(JsonEntry.syncDecision, { action: 'headword_conflict', existing, canonical: merged.canonical, current: payload<LearningRow>(same).content, incoming: op }));
       }
       this.aliases(e.entity_kind, merged, e.generation); return;
     }
@@ -164,7 +165,7 @@ export class Exchange {
   }
   private ensure(op: OperationRecord) {
     const same = this.same(op);
-    if (same) { const merged = this.core.call<{ canonical: string; aliases: string[] }>(6, { action: 'identity', existing: entityOf(same), incoming: op.entity }); this.aliases('card', merged, op.entity!.generation); return; }
+    if (same) { const merged = this.core.call<{ canonical: string; aliases: string[] }>(JsonEntry.syncDecision, { action: 'identity', existing: entityOf(same), incoming: op.entity }); this.aliases('card', merged, op.entity!.generation); return; }
     const p = op.operation.payload;
     this.rows.push({ record_type: 'card', payload: { entity: { ...op.entity!, parent_op_id: op.op_id }, record: { ...p, record_sync_id: this.canonical({ entity_kind: p.record_kind as Entity['entity_kind'], sync_id: String(p.record_sync_id) }) },
       question: null, answer: null, paused: false, progress: { phase: 'new', memory: null, last_review_at: null, due_at: null } } });
@@ -190,8 +191,8 @@ export class Exchange {
   }
   private remove(op: OperationRecord) {
     const e = op.entity!, row = this.find(e);
-    this.core.call(6, { action: 'plan', incoming: op, facts: this.facts(op) });
-    if (e.entity_kind !== 'category') this.conflict(this.core.call(6, { action: 'deletion_conflict', context: this.context(), incoming: op, local: row ? entityOf(row) : null }));
+    this.core.call(JsonEntry.syncDecision, { action: 'plan', incoming: op, facts: this.facts(op) });
+    if (e.entity_kind !== 'category') this.conflict(this.core.call(JsonEntry.syncDecision, { action: 'deletion_conflict', context: this.context(), incoming: op, local: row ? entityOf(row) : null }));
     const cards = this.rows.filter((row) => row.record_type === 'card' && payload<WireCard>(row).record.record_kind === e.entity_kind && payload<WireCard>(row).record.record_sync_id === e.sync_id);
     this.rows = this.rows.filter((item) => item !== row && !cards.includes(item) && !this.deletedMembership(item, e));
     for (const usage of op.operation.payload.retained_review_usage as Record<string, unknown>[] ?? []) this.storeUsage(usage);
@@ -206,13 +207,13 @@ export class Exchange {
       const op: OperationRecord = { ...deletion, op_id: r.op_id, replica_id: r.replica_id, seq: r.seq, entity: { ...card, parent_op_id: r.parent_op_id },
         operation: { op_type: 'card.rate', payload: r.rating } };
       const retained = deletion.operation.payload.retained_review_usage as { source_op_id: string }[] ?? [];
-      if (!retained.some((usage) => usage.source_op_id === r.op_id)) this.conflict(this.core.call(6, { action: 'deleted_conflict', context: this.context(), incoming: op, deletion: deletion.op_id }));
+      if (!retained.some((usage) => usage.source_op_id === r.op_id)) this.conflict(this.core.call(JsonEntry.syncDecision, { action: 'deleted_conflict', context: this.context(), incoming: op, deletion: deletion.op_id }));
       this.retainRating(op); this.rows[this.rows.indexOf(row)] = { ...row, payload: { ...r, active: false } };
     }
   }
   private retainRating(op: OperationRecord) {
     const rating = op.operation.payload as Extract<HistoryRecord, { record_type: 'rating' }>['payload']['rating'];
-    const usage = this.core.call<{ new_cards: number; review_cards: number }>(2, { day: rating.learning_day, now: Number(rating.reviewed_at),
+    const usage = this.core.call<{ new_cards: number; review_cards: number }>(JsonEntry.learningUsage, { day: rating.learning_day, now: Number(rating.reviewed_at),
       settings: { retention_percent: 80, new_limit: 20, review_limit: 200, new_cards_ignore_review_limit: false }, usage: [], ratings: [{
         learning_day: rating.learning_day, reviewed_at: Number(rating.reviewed_at), timezone: rating.timezone, quota: rating.quota,
         before_state: localCard(rating.before_state), active: true, undone: false }] });
@@ -235,7 +236,7 @@ export class Exchange {
   private resolve(op: OperationRecord) {
     const conflict = this.rows.find((row) => row.record_type === 'conflict' && payload<Conflict>(row).conflict_id === op.operation.payload.conflict_id);
     if (!conflict) throw new Error('Conflict is missing or has changed');
-    const result = this.core.call<{ decision: { Apply?: OperationRecord['operation']; CardProgress?: { state: unknown; branch: unknown }; Deleted?: string }; active_history: string[] }>(6,
+    const result = this.core.call<{ decision: { Apply?: OperationRecord['operation']; CardProgress?: { state: unknown; branch: unknown }; Deleted?: string }; active_history: string[] }>(JsonEntry.syncDecision,
       { action: 'resolve', context: this.context(), incoming: op, conflict: conflict.payload, deleted: !this.find(op.entity!) });
     if (result.decision.Apply) this.write({ ...op, operation: result.decision.Apply });
     if (result.decision.CardProgress) { const row = this.find(op.entity!)!; this.rows[this.rows.indexOf(row)] = { ...row, payload: { ...row.payload as object, progress: result.decision.CardProgress.state, entity: { ...op.entity!, parent_op_id: op.op_id } } };

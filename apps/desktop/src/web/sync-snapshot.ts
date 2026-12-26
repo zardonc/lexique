@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import type { LearningSnapshot } from './snapshot';
 import type { Identity, State } from './state';
 import type { LearningCore } from './wasm';
@@ -131,7 +132,7 @@ function historySnapshot(rows: readonly WireRecord[], projection: Projection, co
   const previous = projection.prior.sync_learning?.history ?? [], names = new Map(previous.map((row) => [row.record.payload.op_id, row.local_operation]));
   const operation = (id: string) => names.get(id) ?? id;
   const history = records.map((row) => ({ local_operation: operation(row.payload.op_id), record: row }));
-  const projected = core.call<{ ratings: { rating: Extract<HistoryRecord, { record_type: 'rating' }>['payload']; undo_operation: string | null }[] }>(6, { action: 'history', records });
+  const projected = core.call<{ ratings: { rating: Extract<HistoryRecord, { record_type: 'rating' }>['payload']; undo_operation: string | null }[] }>(JsonEntry.syncDecision, { action: 'history', records });
   const ratings = projected.ratings.flatMap(({ rating, undo_operation }, index) => ratingSnapshot({ rating, undo_operation, index }, { projection, operation }))
     .sort((a, b) => a.sequence - b.sequence).map((row, index) => ({ ...row, sequence: index + 1 }));
   return { history, ratings };

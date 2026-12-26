@@ -1,4 +1,7 @@
 use super::*;
+use crate::cloud_dataset::DatasetDiscovery;
+use crate::cloud_error::CloudError;
+use crate::cloud_http as http;
 use crate::translation_store::CredentialStore;
 use lexique_sync::{PutOutcome, RemoteSyncStore};
 use std::sync::{Arc, Mutex};
@@ -56,11 +59,11 @@ async fn legacy_client_id_only_configuration_requires_settings_before_login_or_r
     .with_endpoints(&service.url);
     assert_eq!(
         oauth.begin().await.err(),
-        Some(DriveError::ConfigurationNeeded)
+        Some(CloudError::ConfigurationNeeded)
     );
     assert_eq!(
         oauth.access_token().await.err(),
-        Some(DriveError::ConfigurationNeeded)
+        Some(CloudError::ConfigurationNeeded)
     );
     assert!(service.requests.lock().unwrap().is_empty());
 }
@@ -102,7 +105,7 @@ async fn changing_oauth_clients_requires_reauthorization_before_google_access() 
     .with_endpoints(&service.url);
     assert_eq!(
         oauth.access_token().await.unwrap_err(),
-        DriveError::ReauthorizationNeeded
+        CloudError::ReauthorizationNeeded
     );
     assert!(service.requests.lock().unwrap().is_empty());
 }
@@ -120,7 +123,7 @@ async fn unexpected_token_scopes_never_replace_the_saved_credentials() {
             .access_token()
             .await
             .unwrap_err(),
-        DriveError::InvalidResponse
+        CloudError::InvalidResponse
     );
     assert_eq!(
         credentials.read("sync_oauth:google_drive").unwrap(),
@@ -143,7 +146,7 @@ async fn duplicate_provider_ids_for_identical_paths_are_readable_only_when_all_b
             if second == "abc" {
                 Ok(b"abc".to_vec())
             } else {
-                Err(DriveError::Conflict)
+                Err(CloudError::Conflict)
             }
         );
     }
@@ -419,7 +422,7 @@ async fn controlled_gc_delete_checks_dataset_parent_content_and_idempotent_http_
         .await;
         let result = drive(&service).bind("root").unwrap().delete(&object).await;
         if status == 403 {
-            assert_eq!(result, Err(DriveError::Http(403)));
+            assert_eq!(result, Err(CloudError::Http(403)));
         } else {
             assert!(result.is_ok(), "{result:?}");
         }
@@ -467,7 +470,7 @@ async fn controlled_gc_delete_checks_dataset_parent_content_and_idempotent_http_
         let service = mock(responses).await;
         assert_eq!(
             drive(&service).bind("root").unwrap().delete(&object).await,
-            Err(DriveError::Conflict),
+            Err(CloudError::Conflict),
             "{fault}"
         );
         assert!(
@@ -769,7 +772,7 @@ async fn conflicting_409_content_is_rejected_without_replacing_the_object() {
             .put_reserved("dataset.json", b"abc", "reserved-id")
             .await
             .unwrap_err(),
-        DriveError::Conflict
+        CloudError::Conflict
     );
     assert!(
         service
@@ -857,7 +860,7 @@ async fn chunked_downloads_stop_at_the_callers_limit_even_when_metadata_understa
             .get("dataset.json", 3)
             .await
             .unwrap_err(),
-        DriveError::LimitExceeded
+        CloudError::LimitExceeded
     );
 }
 
@@ -877,7 +880,7 @@ async fn download_hash_or_length_mismatches_are_media_errors() {
             .get("dataset.json", 3)
             .await
             .unwrap_err(),
-        DriveError::Conflict
+        CloudError::Conflict
     );
 }
 
@@ -888,11 +891,11 @@ async fn unsafe_paths_are_rejected_before_any_google_request() {
     for path in ["../dataset.json", "/dataset.json", "a\\b", "a/./b"] {
         assert_eq!(
             store.put_immutable(path, b"abc").await.unwrap_err(),
-            DriveError::InvalidInput
+            CloudError::InvalidInput
         );
         assert_eq!(
             store.get(path, 10).await.unwrap_err(),
-            DriveError::InvalidInput
+            CloudError::InvalidInput
         );
     }
     assert!(service.requests.lock().unwrap().is_empty());
@@ -908,7 +911,7 @@ async fn drive_401_requires_reauthorization_and_preserves_credentials() {
     ))
     .with_endpoints(&service.url);
     let error = store.account_email().await.unwrap_err();
-    assert_eq!(error, DriveError::ReauthorizationNeeded);
+    assert_eq!(error, CloudError::ReauthorizationNeeded);
     assert!(!format!("{error:?}: {error}").contains("fixture-access"));
     assert_eq!(
         credentials.read("sync_oauth:google_drive").unwrap(),
@@ -919,9 +922,9 @@ async fn drive_401_requires_reauthorization_and_preserves_credentials() {
 #[tokio::test]
 async fn token_errors_preserve_credentials_and_distinguish_configuration_from_reauthorization() {
     for (status, code, expected) in [
-        (400, "invalid_grant", DriveError::ReauthorizationNeeded),
-        (401, "invalid_client", DriveError::ConfigurationNeeded),
-        (400, "unauthorized_client", DriveError::ConfigurationNeeded),
+        (400, "invalid_grant", CloudError::ReauthorizationNeeded),
+        (401, "invalid_client", CloudError::ConfigurationNeeded),
+        (400, "unauthorized_client", CloudError::ConfigurationNeeded),
     ] {
         let service = mock(vec![(
             status,
@@ -959,7 +962,7 @@ async fn disconnect_revokes_the_refresh_token_and_clears_local_tokens_even_on_re
             if status == 200 {
                 Ok(())
             } else {
-                Err(DriveError::Http(400))
+                Err(CloudError::Http(400))
             }
         );
         assert!(
@@ -1007,14 +1010,14 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
         assert_eq!(
             client.disconnect().await,
             Err(if clear_fails {
-                DriveError::DisconnectCleanup {
-                    cause: Some(Box::new(DriveError::CredentialReadFailed(
+                CloudError::DisconnectCleanup {
+                    cause: Some(Box::new(CloudError::CredentialReadFailed(
                         "DPAPI cannot decrypt".to_owned().into(),
                     ))),
                     cleanup: "credential slot cannot be cleared".to_owned().into(),
                 }
             } else {
-                DriveError::CredentialReadFailed("DPAPI cannot decrypt".to_owned().into())
+                CloudError::CredentialReadFailed("DPAPI cannot decrypt".to_owned().into())
             })
         );
         assert!(credentials.0.load(std::sync::atomic::Ordering::SeqCst));
@@ -1022,7 +1025,7 @@ async fn disconnect_reports_unreadable_or_invalid_credentials_after_clearing_loc
     let malformed = Arc::new(Credentials(Mutex::new(Some("not-json".into()))));
     assert_eq!(
         oauth(malformed.clone()).disconnect().await,
-        Err(DriveError::ReauthorizationNeeded)
+        Err(CloudError::ReauthorizationNeeded)
     );
     assert!(malformed.read("sync_oauth:google_drive").unwrap().is_none());
     assert_eq!(oauth(malformed).disconnect().await, Ok(()));
@@ -1048,11 +1051,11 @@ async fn disconnect_reports_cleanup_failure_even_without_a_revocation_error() {
     )
     .unwrap();
     let error = client.disconnect().await.unwrap_err();
-    assert!(matches!(&error, DriveError::DisconnectCleanup { .. }));
+    assert!(matches!(&error, CloudError::DisconnectCleanup { .. }));
     assert_eq!(
         std::error::Error::source(&error)
             .unwrap()
-            .downcast_ref::<super::CredentialStoreError>(),
+            .downcast_ref::<crate::cloud_error::CredentialStoreError>(),
         Some(&"credential store locked".to_owned().into())
     );
     assert!(!error.to_string().contains("credential store locked"));
@@ -1177,7 +1180,7 @@ async fn server_errors_use_backoff_and_stop_after_the_retry_budget() {
     let start = tokio::time::Instant::now();
     assert_eq!(
         drive(&service).account_email().await.unwrap_err(),
-        DriveError::Http(503)
+        CloudError::Http(503)
     );
     assert_eq!(service.requests.lock().unwrap().len(), 4);
     assert!(start.elapsed() >= std::time::Duration::from_millis(3500));
@@ -1334,9 +1337,9 @@ async fn callback_state_duplicates_paths_and_denial_are_validated_before_token_e
         assert_eq!(
             error,
             if case == "denied" {
-                DriveError::AuthorizationDenied
+                CloudError::AuthorizationDenied
             } else {
-                DriveError::CallbackRejected
+                CloudError::CallbackRejected
             }
         );
         browser.await.unwrap();
@@ -1362,7 +1365,7 @@ async fn abandoned_authorization_times_out_and_releases_the_loopback_listener() 
     let address = reqwest::Url::parse(&redirect).unwrap();
     assert_eq!(
         oauth.finish(pending).await.unwrap_err(),
-        DriveError::Timeout
+        CloudError::Timeout
     );
     assert!(
         tokio::net::TcpListener::bind(("127.0.0.1", address.port().unwrap()))
@@ -1393,11 +1396,10 @@ async fn unreadable_credentials_are_unavailable_without_exposing_the_platform_er
     let error = oauth.access_token().await.unwrap_err();
     assert_eq!(
         error,
-        DriveError::CredentialReadFailed("DPAPI fixture-secret OS error".to_owned().into())
+        CloudError::CredentialReadFailed("DPAPI fixture-secret OS error".to_owned().into())
     );
     assert!(!format!("{error:?} {error}").contains("fixture-secret"));
-    if let DriveError::CredentialReadFailed(cause) = &error {
-        assert_eq!(cause.0.as_str(), "DPAPI fixture-secret OS error");
+    if let CloudError::CredentialReadFailed(cause) = &error {
         assert!(!format!("{cause:?} {cause}").contains("fixture-secret"));
     }
 }
@@ -1464,7 +1466,7 @@ fn invalid_external_configuration_returns_a_redacted_configuration_needed_error(
     ] {
         std::fs::write(&fixture.0, body).unwrap();
         let error = OAuthConfig::from_external(&fixture.0).err().unwrap();
-        assert_eq!(error, DriveError::ConfigurationNeeded);
+        assert_eq!(error, CloudError::ConfigurationNeeded);
         assert!(!format!("{error:?} {error}").contains("external-secret"));
     }
 }
@@ -1701,14 +1703,14 @@ async fn failed_token_exchange_redacts_secrets_codes_and_tokens() {
         (
             401,
             r#"{"error":"invalid_client","error_description":"bad secret"}"#,
-            DriveError::ConfigurationNeeded,
+            CloudError::ConfigurationNeeded,
         ),
         (
             400,
             r#"{"error":"invalid_grant"}"#,
-            DriveError::ReauthorizationNeeded,
+            CloudError::ReauthorizationNeeded,
         ),
-        (500, "unexpected upstream body", DriveError::Http(500)),
+        (500, "unexpected upstream body", CloudError::Http(500)),
     ] {
         let responses = if status >= 500 {
             vec![(status, "", body.into()); 4]
@@ -1776,7 +1778,7 @@ async fn unrelated_changes_bad_requests_do_not_rescan() {
             .unwrap()
             .changes(Some("cursor"))
             .await,
-        Err(DriveError::Http(400))
+        Err(CloudError::Http(400))
     ));
     assert_eq!(service.requests.lock().unwrap().len(), 1);
 }
@@ -1798,7 +1800,7 @@ async fn disconnect_clears_local_tokens_even_when_revoke_endpoint_is_invalid() {
 
     let credentials = saved_tokens(u64::MAX);
     let client = oauth(Arc::clone(&credentials)).with_endpoints("http://example.com");
-    assert_eq!(client.disconnect().await, Err(DriveError::InvalidInput));
+    assert_eq!(client.disconnect().await, Err(CloudError::InvalidInput));
     assert_eq!(credentials.read("sync_oauth:google_drive").unwrap(), None);
 
     let failing_credentials = Arc::new(FailingClear(saved_tokens(u64::MAX)));
@@ -1814,9 +1816,9 @@ async fn disconnect_clears_local_tokens_even_when_revoke_endpoint_is_invalid() {
     .with_endpoints("http://example.com");
     assert!(matches!(
         failing_client.disconnect().await,
-        Err(DriveError::DisconnectCleanup {
+        Err(CloudError::DisconnectCleanup {
             cause: Some(ref cause),
             ..
-        }) if **cause == DriveError::InvalidInput
+        }) if **cause == CloudError::InvalidInput
     ));
 }

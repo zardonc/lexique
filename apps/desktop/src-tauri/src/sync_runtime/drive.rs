@@ -1,5 +1,6 @@
 use super::connection::{open_database, set_metadata};
-use crate::google_drive::{DriveError, GoogleDriveStore};
+use crate::cloud_error::CloudError;
+use crate::google_drive::GoogleDriveStore;
 use lexique_storage as storage;
 use lexique_sync as wire;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
@@ -142,7 +143,7 @@ impl wire::RemoteSyncStore for DurableDrive {
     }
     async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
         let result = self.store.get(path, max).await;
-        if matches!(result, Err(DriveError::Conflict | DriveError::NotFound)) {
+        if matches!(result, Err(CloudError::Conflict | CloudError::NotFound)) {
             retain_anomaly(
                 &self.database,
                 path,
@@ -194,14 +195,14 @@ impl wire::RemoteSyncStore for DurableDrive {
             id
         };
         let result = self.store.put_reserved(path, bytes, &id).await;
-        if matches!(result, Err(DriveError::Conflict)) {
+        if matches!(result, Err(CloudError::Conflict)) {
             retain_anomaly(
                 &self.database,
                 path,
                 "Google Drive immutable object differs",
             )
             .map_err(|detail| DurableError::Retention {
-                cause: DriveError::Conflict,
+                cause: CloudError::Conflict,
                 detail,
             })?;
         }
@@ -211,12 +212,12 @@ impl wire::RemoteSyncStore for DurableDrive {
 
 #[derive(Debug)]
 pub(super) enum DurableError {
-    Drive(DriveError),
+    Drive(CloudError),
     Storage(String),
-    Retention { cause: DriveError, detail: String },
+    Retention { cause: CloudError, detail: String },
 }
-impl From<DriveError> for DurableError {
-    fn from(e: DriveError) -> Self {
+impl From<CloudError> for DurableError {
+    fn from(e: CloudError) -> Self {
         Self::Drive(e)
     }
 }

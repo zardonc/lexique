@@ -30,6 +30,9 @@ M6 的浏览器持久性／部署 origin、真实服务、移动强关恢复及 
 WASM 使用独立的体积优化 profile，原始产物 2,784,184 字节、gzip 635,408 字节；
 仍高于 358,400 字节设计目标，不改变预算或宣称正式发行就绪。
 
+Web 已统一具名 ABI 入口与提供商无关的远端对象接口；原生两种网盘共用 HTTP、错误、
+数据集类型与回环 OAuth 校验。对应开发检查见[验证记录](verification.md)。
+
 ## 已确认的边界
 
 2026-12-02，UI Batch 1–4 接入已核验的 shadcn/ui MIT 源码与 Radix Tabs／Dialog／Slider 原语，

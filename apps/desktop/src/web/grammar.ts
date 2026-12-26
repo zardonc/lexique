@@ -1,3 +1,4 @@
+import { JsonEntry } from './wasm';
 import { grammarRecordSchema, grammarSaveRequestSchema, grammarCardRequestSchema } from '../platform/notes';
 import type { GrammarRecord, GrammarSaveRequest, GrammarCardRequest, GrammarSaveResult } from '../platform/notes';
 import type { VocabularySort } from '../platform/vocabulary';
@@ -99,7 +100,7 @@ function prepareDeletion(context: WebContext, state: State, id: number) {
   const cards = state.cards.filter((row) => row.vocabulary_id === id), ids = new Set(cards.map((card) => card.id));
   const operations = state.grammarSaves.filter((row) => row.result.record.id === id).map((row) => row.request.operation);
   const retained = state.ratings.filter((row) => ids.has(row.request.card_id) && row.active && !row.undone).map((row) => {
-    const counts = context.core.call<{ readonly new_cards: number; readonly review_cards: number }>(2, { day: row.learning_day,
+    const counts = context.core.call<{ readonly new_cards: number; readonly review_cards: number }>(JsonEntry.learningUsage, { day: row.learning_day,
       now: row.request.now, settings: state.settings, usage: [], ratings: [{ learning_day: row.learning_day, reviewed_at: row.request.now,
         quota: row.quota, before_state: row.before_state, timezone: row.request.timezone, active: true, undone: false }] });
     const wire = { usage_id: `usage-${row.sync_record.op_id}`, learning_day: row.learning_day, reviewed_at: String(row.request.now),
