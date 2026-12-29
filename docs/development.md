@@ -6,6 +6,13 @@ Build and test Lexique from source. For the product overview, see [README](../RE
 
 安装 Node.js 22.12+、pnpm 11.25.0、Python 3.12+（仅标准库，用于内置资源转换）与 Rust。原生开发还需要 [Tauri 平台依赖](https://v2.tauri.app/start/prerequisites/)：Windows 的 MSVC C++ Build Tools / Windows SDK / WebView2，macOS 的 Xcode command line tools。Rust 工具链文件会安装所需组件和 WASM 目标。
 
+Rust/Cargo 固定为 `1.101.0`，包含 rustfmt、Clippy 与 `wasm32-unknown-unknown`；
+本机、CI、发行和 Docker 构建保持同一版本。工作区最低版本仍为 `1.99`，测试、
+WASM 与桌面 release profile 保持；实测比较、平台边界及回退见
+[工具链验证](evidence/issue-297/README.md)。Windows 原生编译先初始化 MSVC，
+再将 `rustup which cargo` 所在目录放在 PATH 首位，避免本机 Cargo wrapper 或 stable
+别名覆盖仓库 pin。
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev                 # 浏览器开发预览
