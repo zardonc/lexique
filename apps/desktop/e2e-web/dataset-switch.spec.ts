@@ -188,3 +188,29 @@ for (const provider of ['google_drive', 'onedrive'] as const) {
     });
   }
 }
+
+test('a failed dataset creation cannot redirect manual sync after merging another library', async ({ page, browser }) => {
+  const cloud = new GoogleFixture();
+  const owner = await browser.newPage();
+  try {
+    for (const peer of [owner, page]) {
+      await cloud.attach(peer);
+      await start(peer);
+      await runtimeCall(peer, 'syncAction', { action: 'provider', provider: 'google_drive' });
+    }
+    await create(owner, 'original'); await save(owner);
+    expect((await syncCall(owner, 'create')).ok).toBe(true);
+    const blocked = '**/www.googleapis.com/**';
+    await page.route(blocked, (route) => route.abort());
+    expect((await syncCall(page, 'create')).ok).toBe(false);
+    await page.unroute(blocked);
+    const merged = await syncCall(page, 'merge');
+    expect(merged.ok, merged.error).toBe(true);
+    await create(page, 'edited'); await save(page);
+    const synced = await syncCall(page, 'manual');
+    expect(synced.ok, synced.error).toBe(true);
+    expect(synced.view!.folder_id).toBe(merged.view!.folder_id);
+    const result = await syncCall(owner, 'manual');
+    expect(result.snapshot!.records.map((row) => row.headword)).toContain('edited');
+  } finally { await owner.close(); }
+});

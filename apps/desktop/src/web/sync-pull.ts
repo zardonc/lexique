@@ -59,9 +59,11 @@ function validateComplete(options: ApplyOptions, waiting: boolean, epochChanged:
   if ((options.first === 'replace_local' || options.rejoin || epochChanged) && waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
 }
 function pendingWrites(options: ApplyOptions, pending: OperationRecord[], { changed, captured }: { changed: boolean; captured: Awaited<ReturnType<typeof readStores>> }): Write[] {
+  const writes: Write[] = [];
+  if (options.first) writes.push({ store: 'metadata', remove: 'sync_new_dataset' });
   const origins: Write = { store: 'metadata', value: { key: 'sync_pending_origins', value: pendingOrigins(captured, options.rejoin || options.first === 'replace_local' ? [] : pending) } };
-  if (options.rejoin || options.first === 'replace_local') return [origins];
-  const writes: Write[] = [origins, ...pending.map((value): Write => ({ store: 'sync_outbox', value }))];
+  if (options.rejoin || options.first === 'replace_local') return [...writes, origins];
+  writes.push(origins, ...pending.map((value): Write => ({ store: 'sync_outbox', value })));
   if (changed) return [{ store: 'sync_outbox', clear: true }, ...writes];
   return options.first === 'merge' ? writes : [];
 }
@@ -74,7 +76,11 @@ function pendingOperations(captured: Awaited<ReturnType<typeof readStores>>, { s
   const applied = sameDataset ? (captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record)
     .filter((op) => op.replica_id === state.sync.replica_id && beyond(op)) : [];
   const unpublished = sameDataset ? outbox.filter(beyond) : unpublishedOperations(outbox, { remote, binding, checkpoint, origins: pendingOrigins(captured, outbox) });
-  return [...new Map([...applied, ...unpublished].map((op) => [op.op_id, op])).values()]
+  const records = new Map([...applied, ...unpublished].map((op) => [op.op_id, op]));
+  return resequenceOperations([...records.values()], binding, replica);
+}
+export function resequenceOperations(records: readonly OperationRecord[], binding: Binding, replica: string): OperationRecord[] {
+  return records.slice()
     .sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
     .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica, seq: String(index + 1) }));
 }

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { GoogleFixture, syncCall } from './google-fixture';
-import { start, create, save, runtimeCall, grammar } from './helpers';
+import { start, create, save, runtimeCall, grammar, stored } from './helpers';
+import type { AutomaticSync as SyncScheduler } from '../src/web/automatic-sync';
 import type { WebRuntimeAdapter } from '../src/web/runtime';
 
 test('connected library uploads after fifteen idle seconds and retains local saves until then', async ({ page }) => {
@@ -58,10 +59,19 @@ test('completing the actual review queue flushes before the idle threshold', asy
 
 test('foreground pulls are throttled for sixty seconds and online recovery pulls immediately', async ({ page }) => {
   const cloud = new GoogleFixture(); await cloud.attach(page); await start(page);
-  await create(page, 'bonjour'); await save(page); expect((await syncCall(page, 'create')).ok).toBe(true);
-  await page.reload(); await expect(page.getByTestId('web-pending')).toContainText(': 0'); await page.waitForTimeout(250);
+  await create(page, 'bonjour'); await save(page);
+  const connected = await syncCall(page, 'create');
+  expect(connected.ok).toBe(true);
+  await page.reload(); await expect(page.getByTestId('web-pending')).toContainText(': 0');
+  await expect.poll(async () => {
+    const rows = (await stored(page)).metadata as { key: string; value: { last_sync_at?: string } }[];
+    return rows.find((row) => row.key === 'sync_status')?.value.last_sync_at;
+  }).not.toBe(connected.view!.last_sync_at);
   await page.clock.install(); const before = cloud.requests.filter((row) => row.url.includes('/changes?')).length;
-  const foreground = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const foreground = () => page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await foreground(); await page.waitForTimeout(150); expect(cloud.requests.filter((row) => row.url.includes('/changes?'))).toHaveLength(before);
   await page.clock.fastForward(60_000); await foreground();
   await expect.poll(() => cloud.requests.filter((row) => row.url.includes('/changes?')).length).toBeGreaterThan(before);
@@ -138,3 +148,41 @@ test('an unchanged pull preserves the grammar revision accepted by a pending loc
   expect((await runtimeCall(page, 'saveGrammar', { id: record.id, title: record.title, body: 'local grammar survives unchanged pull',
     revision: record.revision, category_ids: record.category_ids, operation: 'grammar-noop-edit' })).result).toMatchObject({ outcome: 'updated' });
 });
+
+for (const trigger of ['tenth rating', 'queue completion', 'failed tenth rating'] as const) {
+  test(`${trigger} during a pull schedules one immediate upload`, async ({ page }) => {
+    await page.goto('/web.html');
+    await page.clock.install();
+    const uploads = await page.evaluate(async (trigger) => {
+      const path = '/src/web/automatic-sync.ts';
+      const { AutomaticSync } = await import(path) as { AutomaticSync: typeof SyncScheduler };
+      let ratings = 0, sent = 0;
+      const host = {
+        pendingWork: async () => ({ pending: ratings, signature: String(ratings), ratings }),
+        checkAccount: async () => {},
+        sync: {
+          subscribe: async () => () => {},
+          refresh: async () => {
+            await sync.committed();
+            return { folder_id: 'connected', pending: ratings };
+          },
+          status: async () => ({ state: 'synced' }),
+          manual: async () => {
+            ratings = trigger === 'queue completion' ? 1 : 10;
+            await sync.committed();
+            if (trigger === 'queue completion') sync.completed();
+          },
+          upload: async () => {
+            sent += ratings;
+            if (trigger === 'failed tenth rating' && sent === 10) throw new Error('offline');
+            ratings = 0;
+          },
+        },
+      };
+      const sync = new AutomaticSync(host as unknown as WebRuntimeAdapter);
+      try { await sync.start(); return sent; }
+      finally { sync.close(); }
+    }, trigger);
+    expect(uploads).toBe(trigger === 'queue completion' ? 1 : 10);
+  });
+}

@@ -11,6 +11,7 @@ export class AutomaticSync {
   private foregroundAt = Date.now();
   private pending = 0;
   private pullRequested = false;
+  private uploadRequested = false;
   constructor(private readonly host: WebRuntimeAdapter) {}
   async start() {
     window.addEventListener('online', this.online);
@@ -25,7 +26,14 @@ export class AutomaticSync {
   private async changed() {
     try {
       const state = await this.host.pendingWork(); this.pending = state.pending;
-      if (this.stopped || this.running || state.signature === this.signature) return;
+      if (this.stopped || state.signature === this.signature) return;
+      if (this.running) {
+        if (state.ratings >= 10) {
+          this.signature = state.signature;
+          this.uploadRequested = true;
+        }
+        return;
+      }
       this.signature = state.signature; window.clearTimeout(this.timer);
       if (!state.pending) return;
       if (state.ratings >= 10) { void this.run('upload'); return; }
@@ -36,7 +44,11 @@ export class AutomaticSync {
   committed() { return this.changed(); }
   private async run(mode: 'pull' | 'upload') {
     if (this.stopped || !navigator.onLine) return;
-    if (this.running) { if (mode === 'pull') this.pullRequested = true; return; }
+    if (this.running) {
+      if (mode === 'pull') this.pullRequested = true;
+      else this.uploadRequested = true;
+      return;
+    }
     this.running = true; window.clearTimeout(this.timer);
     try {
       await this.host.checkAccount();
@@ -48,7 +60,12 @@ export class AutomaticSync {
   }
   private async next() {
     if (this.stopped) return;
-    if (this.pullRequested) { this.pullRequested = false; await this.run('pull'); } else await this.retryPending();
+    if (this.pullRequested) { this.pullRequested = false; await this.run('pull'); }
+    else if (this.uploadRequested) {
+      this.uploadRequested = false;
+      await this.run('upload');
+    }
+    else await this.retryPending();
   }
   private async retryPending() {
     try { const state = await this.host.pendingWork(); this.pending = state.pending; this.signature = state.signature;
@@ -58,7 +75,10 @@ export class AutomaticSync {
   }
   private online = () => { this.foregroundAt = Date.now(); void this.run('pull'); };
   private visibility = () => {
-    if (document.visibilityState === 'hidden') { void this.run('upload'); return; }
+    if (document.visibilityState === 'hidden') {
+      if (this.pending) void this.run('upload');
+      return;
+    }
     if (Date.now() - this.foregroundAt < 60_000) return;
     this.foregroundAt = Date.now(); void this.run('pull');
   };
