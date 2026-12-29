@@ -18,6 +18,7 @@ class MacPackageTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix='lexique-macos-')
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+        shutil.copyfile(Path(__file__).resolve().parent.parent / 'rust-toolchain.toml', self.root / 'rust-toolchain.toml')
         self.enterContext(patch.dict(os.environ))
         os.environ.pop('CARGO_TARGET_DIR', None)
         os.environ.pop('CARGO_BUILD_TARGET', None)

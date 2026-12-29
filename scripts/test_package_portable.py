@@ -22,6 +22,7 @@ class CargoOutputTests(unittest.TestCase):
         self.directory = Path(self.temporary.name)
         self.root = self.directory / 'project'
         self.root.mkdir()
+        shutil.copyfile(Path(__file__).resolve().parent.parent / 'rust-toolchain.toml', self.root / 'rust-toolchain.toml')
         self.enterContext(patch.dict(os.environ, {'CARGO_HOME': str(self.directory / 'home')}))
         os.environ.pop('CARGO_BUILD_TARGET', None)
         os.environ.pop('CARGO_TARGET_DIR', None)
@@ -53,6 +54,13 @@ class CargoOutputTests(unittest.TestCase):
             layout = resolve_output(self.root, 'aarch64-apple-darwin', 'release')
             self.assertEqual(Path(layout['directory']), self.root / 'target/aarch64-apple-darwin/release')
 
+    def test_ancestor_cargo_home_does_not_duplicate_single_target_array(self):
+        home = self.directory / '.cargo'
+        self.config(home, '["x86_64-pc-windows-msvc"]')
+        with patch.dict(os.environ, {'CARGO_HOME': str(home)}):
+            layout = resolve_output(self.root, None, 'release')
+        self.assertEqual(Path(layout['directory']), self.root / 'target/x86_64-pc-windows-msvc/release')
+
 
 class PortableTests(unittest.TestCase):
     def test_release_variant_requires_matching_resources(self):
@@ -65,6 +73,7 @@ class PortableTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+        shutil.copyfile(Path(__file__).resolve().parent.parent / 'rust-toolchain.toml', self.root / 'rust-toolchain.toml')
         self.enterContext(patch.dict(os.environ))
         os.environ.pop('CARGO_TARGET_DIR', None)
         os.environ.pop('CARGO_BUILD_TARGET', None)

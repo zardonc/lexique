@@ -9,8 +9,10 @@ import tomllib
 
 
 def configured_target(root: Path):
-    home = Path(os.environ.get('CARGO_HOME') or Path.home() / '.cargo')
-    directories = [home, *(parent / '.cargo' for parent in reversed([root, *root.parents]))]
+    home = Path(os.environ.get('CARGO_HOME') or Path.home() / '.cargo').resolve()
+    directories = [parent / '.cargo' for parent in reversed([root, *root.parents])]
+    if home not in directories:
+        directories.insert(0, home)
     target = None
     for directory in directories:
         config = directory / 'config'

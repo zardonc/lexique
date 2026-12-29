@@ -15,6 +15,7 @@ function fixture(run) {
   delete process.env.CARGO_BUILD_TARGET;
   try {
     mkdirSync(join(directory, 'scripts'));
+    copyFileSync(join(root, 'rust-toolchain.toml'), join(directory, 'rust-toolchain.toml'));
     writeFileSync(join(directory, 'Cargo.toml'), '[package]\nname="desktop-build-fixture"\nversion="0.1.0"\nedition="2021"\n');
     mkdirSync(join(directory, 'src'));
     writeFileSync(join(directory, 'src/main.rs'), 'fn main() {}');
