@@ -4,6 +4,10 @@ Build and test Lexique from source. For the product overview, see [README](../RE
 
 ## 公共 Cargo 中间缓存（#300）
 
+后续开发采用 [#301 第一阶段交付基线](evidence/issue-301/README.md)。
+2026-12-29 已按明确清单清理公共区旧 Cargo 中间目录；原 `lexique\target`、
+资源、历史包和证据保留。后续清理仍须逐项确认归属和使用状态，不能整根删除公共缓存。
+
 固定工具链为 Rust/Cargo 1.101.0。仓库 `.cargo/config.toml` 设置
 `build.build-dir = "../cargo-build-cache/{workspace-path-hash}"`；Cargo 从 checkout 根目录
 解析相对路径，以工作区 manifest 路径的 hash 分配独立子目录。
