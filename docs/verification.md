@@ -1,5 +1,32 @@
 # 骨架验证记录
 
+## Rust 1.101.0 与公共最终目录（2026-12-29）
+
+仓库固定工具链与 BFF Docker 编译镜像均为 Rust 1.101.0。Windows x64 已实际使用
+Cargo/rustc 1.101.0 构建；后续默认 Cargo 最终目录为
+`C:\Users\inthe\IdeaProjects\cargo-build-cache\targets\lexique`，中间目录继续使用公共根下
+工作区 hash。Docker 最终目录默认为 `/cargo-build-cache/targets/lexique-bff`。
+原有 `lexique\target` 保留原位，未搬移或清理；所记录的 45,043 个文件均仍存在，
+旧 Cargo WASM 与旧 Windows Release 程序逐字节不变，旧 Web 准备 WASM 已留存副本。
+学习数据及其他项目设置未修改。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| 默认目录、覆盖与回退 | Cargo metadata 与桌面产物解析器均指向公共最终目录；环境、显式目录及只读取 metadata 的旧布局回退通过，见 `metadata.json`、`layout.json` |
+| Rust 格式、编译与测试 | `cargo fmt --all --check` 通过；先 `pnpm rust:test:build`，再 `pnpm test:rust`；481 项、54 个独立测试程序及四组 doctest 通过，执行硬限仍为 60 秒，见 `rust-receipt.json`、`rust-summary.json` |
+| 前端与 Windows Release | lint、typecheck 通过；`pnpm desktop:build --no-bundle --target x86_64-pc-windows-msvc --profile release` 通过，程序实际位于公共最终目录，见 `frontend-receipt.json`、`desktop-receipt.json` |
+| WASM、Web 与 BFF | `pnpm bff:build`、排程／学习构建、ABI 及排程／学习／备份一致性通过；新 WASM 为 2,781,459 字节，Cargo、准备文件与 Web 发出文件逐字节相同，Node/Worker bundle 存在，见 `wasm-receipt.json`、`artifacts.json` |
+| 公共缓存与清理隔离 | 1.101.0 主探针及 1.99.1 工具链 miss 对照通过，默认报告位于公共最终目录的 `cache-probes/run-cr9a5d_w/`；匹配依赖复用、六类 miss、不同包名同名程序暖构建及并行通过，相同包身份样本仍误复用，`shared_mode=limited`，隔离回退与临时 A 清理／B 保留通过 |
+| 打包与原生运行 | Lite 包 60,476,489 字节、188 个文件校验通过，包中程序与公共 Release 程序一致；隔离 SQLite 离线启动、三份词典九次查询、变位 IPC 与重启通过，自有 host／worker／helper 均为零，见 `package.json`、`native-smoke.log`、`native-destination.txt` |
+| 工具回归与保留 | `pnpm test:tooling` 为 101 项通过、1 项因缺少已验证语音包／Opus 输入跳过；语音打包回归使用 Cargo metadata 与显式 Windows x64 目标验证资源失败保留交付；旧目录与产物保留检查通过，见 `tooling-summary.json`、`speech-regression.log`、`preservation-after.json` |
+
+本节执行报告位于
+`C:\Users\inthe\IdeaProjects\cargo-build-cache\evidence\rust-1.101.0-public-target`，
+原生夹具也位于公共缓存区。执行使用原提交 `2225ebf5` 加本次实现内容，业务 Rust／前端
+源码未改；构建、产物路径与打包结果均基于新配置验证。
+本机没有 Docker，官方镜像标签已核对，容器构建未执行；托管 CI、macOS 实机／DMG、
+完整语音发行输入和真实云账户未验证。完整 PWA 更新用例未重跑，原有失败记录保留。
+
 ## 公共构建目录与隔离回退（#300，2026-12-29）
 
 Windows x64 使用固定 Rust/Cargo 1.99.1，MSVC 环境已初始化。公共根为

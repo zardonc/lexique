@@ -4,12 +4,14 @@ Build and test Lexique from source. For the product overview, see [README](../RE
 
 ## 公共 Cargo 中间缓存（#300）
 
-固定工具链为 Rust/Cargo 1.99.1。仓库 `.cargo/config.toml` 设置
+固定工具链为 Rust/Cargo 1.101.0。仓库 `.cargo/config.toml` 设置
 `build.build-dir = "../cargo-build-cache/{workspace-path-hash}"`；Cargo 从 checkout 根目录
 解析相对路径，以工作区 manifest 路径的 hash 分配独立子目录。
-本机公共中间根目录为 `C:\Users\inthe\IdeaProjects\cargo-build-cache`，最终产物仍在
-`C:\Users\inthe\IdeaProjects\lexique\target`。已有 target 中的资源、发行包、证据与
-WASM 保留原位；启用配置会首次编译新的中间产物，不搬运旧目录。
+本机公共根目录为 `C:\Users\inthe\IdeaProjects\cargo-build-cache`。
+`build.target-dir = "../cargo-build-cache/targets/lexique"` 将后续最终产物写入公共根下的
+`targets\lexique`；中间缓存继续按工作区 hash 隔离。已有
+`C:\Users\inthe\IdeaProjects\lexique\target` 中的资源、发行包、证据与 WASM 保留原位，
+不搬运旧目录。资源准备目录与 Cargo 最终产物目录各自独立，桌面构建从已有资源目录读取。
 
 中间目录按命令行 `--config build.build-dir=...`、`CARGO_BUILD_BUILD_DIR`、当前仓库
 配置、祖先目录配置、Cargo home 配置的优先级选择。最终目录独立按 `--target-dir`、
@@ -17,16 +19,17 @@ WASM 保留原位；启用配置会首次编译新的中间产物，不搬运旧
 可用 `cargo metadata --no-deps --format-version 1` 查看 `build_directory` 和
 `target_directory`。其他位置的 checkout 可用 `CARGO_BUILD_BUILD_DIR` 指向上述公共根下
 该工作区独有的绝对路径，
-无需修改其他项目或全局 Cargo 配置。
+无需修改其他项目或全局 Cargo 配置。同一项目的多个 checkout 并行构建时，应分别设置
+`CARGO_TARGET_DIR` 为公共根下各自独有的最终目录。
 
 探针在同一中间目录观察到条件匹配的公共依赖复用，以及版本、features、profile、目标、
-工具链和 rustflags 改变后的 miss；源位置也可能影响指纹。但 Cargo 1.99.1 的不同工作区
-同名程序会在后续暖构建中误读另一工作区内容，相同包身份也存在误复用。
+工具链和 rustflags 改变后的 miss；源位置也可能影响指纹。Cargo 1.99.1 的不同包名同名程序
+在后续暖构建中误读另一工作区内容；1.101.0 的该样本通过，但相同包身份样本仍存在误复用。
 因此直接共享模式未满足产物隔离要求，默认使用工作区隔离回退。这只集中管理中间目录，
 不代表当前配置实现跨项目依赖复用；不应把 `CARGO_BUILD_BUILD_DIR` 指向公共根来绕过隔离。
 
-回退到原布局可在当前进程设置 `CARGO_BUILD_BUILD_DIR` 为仓库 `target` 的绝对路径；
-删除该环境变量即恢复配置。中间产物和最终产物保持可重新构建，回退无需删除公共缓存或
+回退到原布局可在当前进程将 `CARGO_BUILD_BUILD_DIR` 和 `CARGO_TARGET_DIR` 均设为仓库
+`target` 的绝对路径；删除这两个环境变量即恢复配置。中间产物和最终产物保持可重新构建，回退无需删除公共缓存或
 现有 target。公共配置生效时不要运行 `cargo clean`：它会清理当前中间目录，可能影响
 共享者。单项目清理必须先确认最终目录和中间目录均为该项目独有；本票只在现有
 target 之外的新建临时工作区执行清理隔离测试，不清理 Lexique 当前 target 或公共缓存根。
@@ -34,10 +37,11 @@ target 之外的新建临时工作区执行清理隔离测试，不清理 Lexiqu
 在初始化 MSVC 并确认 pinned Cargo 后运行 `pnpm test:build:cache`，或运行：
 
 ```powershell
-python -B -X utf8 scripts/check-cargo-cache.py --output-dir target/cache-probes --alternate-toolchain 1.101.0
+python -B -X utf8 scripts/check-cargo-cache.py --alternate-toolchain 1.99.1
 ```
 
-探针在有效中间目录下创建本次运行专用的冷缓存子目录，在证据目录建立临时小工作区，
+探针默认将证据写入 Cargo 最终目录下的 `cache-probes`，可用 `--output-dir` 覆盖。
+它在有效中间目录下创建本次运行专用的冷缓存子目录，在证据目录建立临时小工作区，
 记录 Cargo JSON 中的依赖 `fresh`、同名程序的实际输出与并行等待，比较依赖版本、
 features、profile、WASM target、rustflags 和可选已安装工具链导致的 miss。
 另记录同名程序暖构建／相同包身份的限制，并实际验证各自独立中间目录的冷／暖构建。
@@ -177,7 +181,9 @@ pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序九次执行�
 ```
 
 `pnpm wasm:build` 使用独立的 `wasm` Cargo profile，以体积优化、跨 crate LTO 和符号裁剪
-构建共享核心；默认产物位于 `target/wasm32-unknown-unknown/wasm/lexique_core.wasm`。
+构建共享核心；默认产物位于 Cargo 最终目录下的
+`wasm32-unknown-unknown/wasm/lexique_core.wasm`，当前默认最终目录为
+`../cargo-build-cache/targets/lexique`。
 Web 装配、ABI 和原生／WASM 对照检查通过 Cargo metadata 解析最终产物目录，
 支持 `CARGO_TARGET_DIR` 和 Cargo `build.target-dir`，始终使用专用 WASM target／profile。
 原生对照程序按实际目标架构读取 `release/examples/schedule` 和 `debug/examples/learning`。
@@ -185,8 +191,9 @@ Web 装配、ABI 和原生／WASM 对照检查通过 Cargo metadata 解析最终
 
 设置外置目录后，继续使用 `pnpm bff:build`、`pnpm scheduling:build`、
 `pnpm learning:build` 及对应检查命令。Web／BFF 输出仍为 `apps/desktop/dist-web/`
-和 `apps/bff/dist/`，资源、发行物及验收证据保留原目录。Docker 编译阶段支持
-`--build-arg CARGO_TARGET_DIR=/cargo-final/lexique-bff`，将解析到的 WASM 交接给
+和 `apps/bff/dist/`，资源、发行物及验收证据保留原目录。Docker 编译阶段使用
+`rust:1.101.0-bookworm`，默认最终目录为 `/cargo-build-cache/targets/lexique-bff`，支持
+`--build-arg CARGO_TARGET_DIR=/cargo-final/lexique-bff` 覆盖，将解析到的 WASM 交接给
 Node 装配阶段；`node scripts/prepare-web.mjs --wasm <文件>` 可直接消费此交接文件，
 装配阶段无需 Cargo 或 Python。普通 Web 准备和对照检查需要 Cargo 与 Python 3.11+。
 

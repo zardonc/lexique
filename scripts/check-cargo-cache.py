@@ -147,7 +147,7 @@ def cleanup_preservation(cargo, output, probe_cache, environment):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output-dir', type=Path, default=ROOT / 'target/cache-probes')
+    parser.add_argument('--output-dir', type=Path, help='Evidence directory; defaults to Cargo target_directory/cache-probes')
     parser.add_argument('--alternate-toolchain', help='Installed stable toolchain for the miss comparison')
     args = parser.parse_args()
     environment = os.environ.copy()
@@ -157,6 +157,7 @@ def main():
     cache = Path(metadata['build_directory']).resolve()
     if cache == Path(metadata['target_directory']).resolve() or cache.is_relative_to(ROOT):
         raise AssertionError('Enable a project-external build.build-dir before running the cache probe')
+    args.output_dir = args.output_dir or Path(metadata['target_directory']) / 'cache-probes'
     args.output_dir.mkdir(parents=True, exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix='run-', dir=args.output_dir.resolve()))
     probe_cache = cache / 'probes' / output.name

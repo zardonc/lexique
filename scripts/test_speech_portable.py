@@ -8,6 +8,8 @@ import tempfile
 import unittest
 import zipfile
 
+from cargo_output import cargo_output
+
 
 class SpeechPortableTest(unittest.TestCase):
     def test_incomplete_inputs_and_unsupported_architecture_preserve_delivery(self):
@@ -33,7 +35,8 @@ class SpeechPortableTest(unittest.TestCase):
 
     def test_invalid_resources_preserve_existing_delivery(self):
         root = Path(__file__).resolve().parent.parent
-        if not (root / "target/release/lexique-desktop.exe").is_file():
+        target = "x86_64-pc-windows-msvc"
+        if not (cargo_output(root, target, "release") / "lexique-desktop.exe").is_file():
             self.skipTest("A compiled Windows x64 release is required for the resource preflight")
         with tempfile.TemporaryDirectory(prefix="lexique-invalid-package-") as temporary:
             directory = Path(temporary)
@@ -44,7 +47,7 @@ class SpeechPortableTest(unittest.TestCase):
             delivery.write_bytes(b"existing delivery")
             result = subprocess.run([
                 sys.executable, "-X", "utf8", str(root / "scripts/package_portable.py"),
-                "--output-dir", temporary, "--speech-bundle", str(bundle),
+                "--target", target, "--output-dir", temporary, "--speech-bundle", str(bundle),
                 "--speech-encoder", str(directory / "encoder.dll"),
                 "--speech-sources", str(directory),
             ], cwd=root, capture_output=True, text=True, timeout=30)
@@ -63,6 +66,7 @@ class SpeechPortableTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="lexique-speech-package-") as temporary:
             result = subprocess.run([
                 sys.executable, "-X", "utf8", str(root / "scripts/package_portable.py"),
+                "--target", "x86_64-pc-windows-msvc",
                 "--output-dir", temporary, "--speech-bundle", bundle,
                 "--speech-encoder", encoder, "--speech-sources", sources,
             ], cwd=root, capture_output=True, text=True, timeout=300)

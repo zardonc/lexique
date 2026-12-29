@@ -1,6 +1,6 @@
-FROM rust:1.99.1-bookworm AS core-build
+FROM rust:1.101.0-bookworm AS core-build
 WORKDIR /workspace
-ARG CARGO_TARGET_DIR=/workspace/target
+ARG CARGO_TARGET_DIR=/cargo-build-cache/targets/lexique-bff
 ENV CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
 RUN apt-get update && apt-get install --yes --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 COPY . .
