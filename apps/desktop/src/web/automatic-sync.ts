@@ -51,14 +51,17 @@ export class AutomaticSync {
       return;
     }
     this.running = true; window.clearTimeout(this.timer);
-    try {
-      await this.host.checkAccount();
-      const view = await this.host.sync.refresh();
-      if (!view.folder_id || isolated.has(view.state)) return;
-      if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
-      this.onRecovered();
-    } catch (cause) { this.onError(`Automatic ${mode} synchronization failed: ${String(cause)}`); }
+    try { await this.synchronize(mode); }
+    catch (cause) { this.onError(`Automatic ${mode} synchronization failed: ${String(cause)}`); }
     finally { this.running = false; await this.next(); }
+  }
+  private async synchronize(mode: 'pull' | 'upload') {
+    if (!await this.host.checkAccount()) return;
+    const view = await this.host.sync.refresh();
+    if (!view.folder_id || isolated.has(view.state)) return;
+    if (mode === 'upload' && !view.pending) return;
+    if (mode === 'pull') await this.host.sync.manual(); else await this.host.sync.upload();
+    this.onRecovered();
   }
   private async next() {
     if (this.stopped) return;

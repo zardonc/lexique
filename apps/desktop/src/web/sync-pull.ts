@@ -32,7 +32,7 @@ interface ProjectionInput extends PullProgress { readonly binding: Binding; read
 interface PendingWriteInput extends Pick<PullState, 'captured'> { readonly changed: boolean }
 interface UnpublishedInput extends Pick<PullState, 'remote' | 'binding' | 'checkpoint'> { readonly origins: readonly OperationRecord[] }
 interface ProjectedInput extends ApplyOptions { readonly replica: string }
-interface MembershipInput extends Pick<PullProgress, 'remote' | 'incoming' | 'covered'>, Pick<PullState, 'checkpoint'> {}
+type MembershipInput = Pick<PullProgress, 'remote' | 'incoming' | 'covered'> & Pick<PullState, 'checkpoint'>;
 type CheckpointInput = Pick<ExchangeBaseInput, 'first' | 'checkpoint' | 'covered' | 'lastCheckpoint'>;
 interface CheckpointReplayInput { readonly previous: Remote['checkpoints'][number]; readonly latest: Manifest }
 interface RecordsInput { readonly records: readonly OperationRecord[]; readonly covered: Record<string, string>; readonly sequences: Map<string, string> }
@@ -73,7 +73,7 @@ async function prepare(context: WebContext, remote: Remote, options: ApplyOption
   await installSyncedSnapshot(context, snapshot, { revision: state.local.revision, sync, extra, replace: options.first === 'replace_local' });
   return { applied: incoming.applied, waiting: incoming.waiting, conflicts: exchange.rows.filter((row) => row.record_type === 'conflict').length };
 }
-function validateEpochCheckpoint(changed: boolean, checkpoint: ReturnType<typeof selectCheckpoint>, remote: Remote) {
+function validateEpochCheckpoint(changed: boolean, checkpoint: Checkpoint, remote: Remote) {
   if (changed && (!checkpoint || remote.anomalies.length)) throw new Error('Membership checkpoint is incomplete. Local learning was retained.');
 }
 function validateComplete(options: ApplyOptions, waiting: boolean, epochChanged: boolean) {
@@ -138,7 +138,7 @@ function membershipWrites({ remote, checkpoint, incoming, covered }: MembershipI
   }
   return writes;
 }
-function gcMembershipWrites(remote: Remote, checkpoint: ReturnType<typeof selectCheckpoint>): Write[] {
+function gcMembershipWrites(remote: Remote, checkpoint: Checkpoint): Write[] {
   const writes: Write[] = [], dataset_id = checkpoint?.manifest.dataset_id ?? remote.commits[0]?.manifest.dataset_id;
   if (remote.replacement) writes.push({ store: 'metadata', value: { key: `sync_gc_proof:${remote.replacement.dataset_id}`, value: remote.replacement.commit_id } });
   if (dataset_id) writes.push({ store: 'metadata', value: { key: 'sync_known_replicas', value: { dataset_id, replicas: remote.known_replicas ?? [] } } });
@@ -157,7 +157,7 @@ function buildExchange(context: WebContext, input: ExchangeInput) {
   if (!first && rebase) replayLocal(exchange, operations, covered);
   return { exchange, covered };
 }
-function validateReplacement(first: 'merge' | 'replace_local' | undefined, remote: Remote, checkpoint: ReturnType<typeof selectCheckpoint>) {
+function validateReplacement(first: 'merge' | 'replace_local' | undefined, remote: Remote, checkpoint: Checkpoint) {
   if (first === 'replace_local' && (!checkpoint || remote.anomalies.length)) throw new Error('Remote library is incomplete or damaged. Local learning and outbox were retained.');
 }
 function exchangeBase(input: ExchangeBaseInput) {

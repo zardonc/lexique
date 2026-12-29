@@ -141,18 +141,20 @@ export class WebRuntimeAdapter {
     forgetCloudSession(); this.automatic?.close(); this.speech?.cancel(); this.onStatus(message);
   }
   private logoutChanged = () => { if (pendingLogout()) this.block(logoutMessage); };
-  async checkAccount() {
+  async checkAccount(): Promise<boolean> {
     if (this.blocked) throw new ReloginRequired(this.blocked);
     const { db } = await this.database, rows = await readStores(db, ['metadata']);
     const binding = (rows.get('metadata') as { key: string; value: Binding }[]).find((row) => row.key === 'sync_binding')?.value;
-    if (!binding || !navigator.onLine) return;
+    if (!binding) return true;
+    if (!navigator.onLine) return false;
     try {
       const session = await accountSession(binding.provider);
       if (binding.provider !== session.provider || binding.account_sub !== session.sub) {
         throw new ReloginRequired('The signed-in account differs from this device library. Protect your data before clearing or switching accounts.');
       }
+      return true;
     } catch (cause) {
-      if (cause instanceof AccountUnavailable) { this.onSyncStatus(cause.message); return; }
+      if (cause instanceof AccountUnavailable) { this.onSyncStatus(cause.message); return false; }
       const message = String(cause); this.block(message); this.channel.postMessage({ type: 'account-blocked', message }); throw cause;
     }
   }

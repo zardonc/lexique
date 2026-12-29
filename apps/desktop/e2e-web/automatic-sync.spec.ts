@@ -3,6 +3,7 @@ import { GoogleFixture, syncCall } from './google-fixture';
 import { start, create, save, runtimeCall, grammar, stored } from './helpers';
 import type { AutomaticSync as SyncScheduler } from '../src/web/automatic-sync';
 import type { WebRuntimeAdapter } from '../src/web/runtime';
+import type { Route } from '@playwright/test';
 
 test('connected library uploads after fifteen idle seconds and retains local saves until then', async ({ page }) => {
   const cloud = new GoogleFixture(); await cloud.attach(page);
@@ -34,6 +35,36 @@ test('automatic synchronization recovery clears the cloud alert and preserves lo
   await expect(page.getByTestId('web-pending')).toContainText(': 0');
   await expect(alert).toHaveCount(0);
   expect((await runtimeCall(page, 'listVocabulary', '', 'updated-desc')).result).toHaveLength(2);
+});
+
+test('an unavailable account preserves its alert until an actual automatic pull succeeds', async ({ page }) => {
+  const cloud = new GoogleFixture(); await cloud.attach(page);
+  await start(page); await create(page, 'bonjour'); await save(page);
+  expect((await syncCall(page, 'create')).ok).toBe(true);
+  await expect(page.getByTestId('web-pending')).toContainText(': 0');
+  const online = () => page.evaluate(async () => {
+    const path = '/src/web/automatic-sync.ts';
+    const { AutomaticSync } = await import(path) as { AutomaticSync: typeof SyncScheduler };
+    const prototype = AutomaticSync.prototype as unknown as { run(mode: 'pull' | 'upload'): Promise<void> };
+    const original = prototype.run;
+    let completed: Promise<void> | undefined;
+    prototype.run = function (mode) { const result = original.call(this, mode); if (mode === 'pull') completed = result; return result; };
+    try { window.dispatchEvent(new Event('online')); await completed; }
+    finally { prototype.run = original; }
+  });
+  const pattern = '**/api/auth/google_drive/session';
+  const unavailable = (route: Route) => route.fulfill({ status: 503, json: {} });
+  await page.route(pattern, unavailable);
+  const before = cloud.requests.length;
+  await online();
+  const alert = page.getByRole('alert').filter({ hasText: 'Account service is unavailable' });
+  await expect(alert).toBeVisible();
+  expect(cloud.requests).toHaveLength(before);
+  await page.unroute(pattern, unavailable);
+  await online();
+  await expect(alert).toHaveCount(0);
+  expect(cloud.requests.length).toBeGreaterThan(before);
+  expect((await runtimeCall(page, 'listVocabulary', '', 'updated-desc')).result).toHaveLength(1);
 });
 
 test('the tenth committed rating uploads without waiting for idle while another card remains', async ({ page }) => {
@@ -191,7 +222,7 @@ for (const trigger of ['tenth rating', 'queue completion', 'failed tenth rating'
       const errors: string[] = [];
       const host = {
         pendingWork: async () => ({ pending: ratings, signature: String(ratings), ratings }),
-        checkAccount: async () => {},
+        checkAccount: async () => true,
         sync: {
           subscribe: async () => () => {},
           refresh: async () => {

@@ -34,7 +34,7 @@ function automatic(t, overrides = {}) {
   t.after(() => { sync.close(); globalThis.window = priorWindow; globalThis.document = priorDocument;
     if (priorNavigator) Object.defineProperty(globalThis, 'navigator', priorNavigator); else delete globalThis.navigator; });
   const errors = [], recovered = [];
-  const host = { pendingWork: async () => ({ pending: 0, ratings: 0, signature: '' }), checkAccount: async () => {},
+  const host = { pendingWork: async () => ({ pending: 0, ratings: 0, signature: '' }), checkAccount: async () => true,
     sync: { subscribe: async () => () => {}, refresh: async () => ({}), status: async () => ({ state: 'synced' }) }, ...overrides };
   const sync = new AutomaticSync(host, (message) => errors.push(message), () => recovered.push(true));
   return { sync, errors, host, recovered };
@@ -68,6 +68,34 @@ test('automatic sync clears its alert only after a successful cloud operation', 
   assert.equal(recovered.length, 1);
 });
 
+test('an upload with no pending work preserves a previous pull failure', async (t) => {
+  const { sync, errors, host, recovered } = automatic(t);
+  host.sync.refresh = async () => ({ folder_id: 'remote', state: 'synced', pending: 0 });
+  host.sync.manual = async () => { throw new Error('cloud unavailable'); };
+  host.sync.upload = async () => assert.fail('No upload is needed');
+  await sync.start();
+  assert.match(errors[0], /cloud unavailable/);
+  await sync.run('upload');
+  assert.equal(recovered.length, 0);
+  let uploaded = 0;
+  host.sync.refresh = async () => ({ folder_id: 'remote', state: 'synced', pending: 1 });
+  host.sync.upload = async () => { uploaded++; };
+  await sync.run('upload');
+  assert.equal(uploaded, 1);
+  assert.equal(recovered.length, 1);
+});
+
+for (const mode of ['pull', 'upload']) test(`an unavailable account prevents automatic ${mode} and recovery`, async (t) => {
+  const { sync, host, recovered } = automatic(t, { checkAccount: async () => false });
+  const requests = [];
+  host.sync.refresh = async () => ({ folder_id: 'remote', state: 'synced', pending: 1 });
+  host.sync.manual = async () => requests.push('pull');
+  host.sync.upload = async () => requests.push('upload');
+  await sync.run(mode);
+  assert.deepEqual(requests, []);
+  assert.equal(recovered.length, 0);
+});
+
 test('resequence comparator treats colliding sequence numbers as equal', () => {
   class Records extends Array {
     sort(compare) {
@@ -92,9 +120,21 @@ for (const row of [
   { key: 'pause:NaN', value: true },
   { key: 'pause:0', value: false },
   { key: 'pause:9007199254740992', value: true },
+  { key: 'pause:1 ', value: true },
+  { key: 'pause:01', value: false },
+  { key: 'pause:+1', value: true },
+  { key: 'pause:1e0', value: true },
 ]) test(`persisted ${row.key} is rejected before learning uses invalid data`, async () => {
   const stores = new Map(['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
     'sync_settings_clock', 'sync_conflicts', 'sync_identities', 'memberships'].map((name) => [name, []]));
   stores.set('metadata', [row]);
   await assert.rejects(readState(undefined, stores), /metadata/);
+});
+
+test('canonical pause identities preserve enabled pauses and accept safe integer boundaries', async () => {
+  const stores = new Map(['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
+    'sync_settings_clock', 'sync_conflicts', 'sync_identities', 'memberships'].map((name) => [name, []]));
+  stores.set('metadata', [{ key: 'pause:1', value: true }, { key: 'pause:2', value: false },
+    { key: 'pause:9007199254740991', value: true }]);
+  assert.deepEqual((await readState(undefined, stores)).paused, [1, Number.MAX_SAFE_INTEGER]);
 });
