@@ -49,7 +49,11 @@ test('an unavailable account preserves its alert until an actual automatic pull 
     const original = prototype.run;
     let completed: Promise<void> | undefined;
     prototype.run = function (mode) { const result = original.call(this, mode); if (mode === 'pull') completed = result; return result; };
-    try { window.dispatchEvent(new Event('online')); await completed; }
+    try {
+      window.dispatchEvent(new Event('online'));
+      if (!completed) throw new Error('Expected online event to trigger an automatic pull');
+      await completed;
+    }
     finally { prototype.run = original; }
   });
   const pattern = '**/api/auth/google_drive/session';

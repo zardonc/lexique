@@ -117,6 +117,7 @@ for (const row of [
   { key: 'review_scope', value: { kind: 'vocabulary', category_ids: [], include_uncategorized: false } },
   { key: 'save:broken', request: {}, result: {} },
   { key: 'grammar-save:broken', request: {}, result: {} },
+  { key: 'pause:', value: true },
   { key: 'pause:NaN', value: true },
   { key: 'pause:0', value: false },
   { key: 'pause:9007199254740992', value: true },
