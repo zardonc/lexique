@@ -4,6 +4,9 @@ import { GoogleFixture, syncCall, rateRecognition } from './google-fixture';
 import type { WebRuntimeAdapter } from '../src/web/runtime';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cargoOutput } from '../../../scripts/cargo-output.mjs';
 
 test('Web review subscribes to actual disconnected sync status', async ({ page }) => {
   test.setTimeout(60_000);
@@ -332,7 +335,10 @@ test('desktop Stored backup travels through Drive and returns to the native shar
     expect(imported.snapshot!.records.map((row) => row.headword)).toEqual(admitted.records.map((row) => row.headword));
     expect(imported.snapshot!.ratings.map((row) => row.result)).toEqual(admitted.ratings.map((row) => row.result));
     const request = { entry: 7, input: JSON.stringify({ captured_at: Math.floor(Date.now() / 1000), snapshot: imported.snapshot }) };
-    const native = spawnSync('../../target/debug/examples/learning.exe', [], { input: JSON.stringify(request) + '\n', encoding: 'utf8', timeout: 60_000, windowsHide: true });
+    const { directory } = cargoOutput(['--profile', 'dev'], { cwd: fileURLToPath(new URL('../../../', import.meta.url)) });
+    const executable = join(directory, 'examples', `learning${process.platform === 'win32' ? '.exe' : ''}`);
+    const native = spawnSync(executable, [], { input: JSON.stringify(request) + '\n', encoding: 'utf8', timeout: 60_000, windowsHide: true });
+    expect(native.error, executable).toBeUndefined();
     expect(native.status, native.stderr).toBe(0); const result = JSON.parse(native.stdout) as { Ok?: { records: unknown[] }; Err?: string };
     expect(result.Err).toBeUndefined(); expect(result.Ok?.records).toEqual(imported.snapshot!.records);
   } finally { await context.close(); }

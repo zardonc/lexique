@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { cargoOutput } from './cargo-output.mjs';
 import { invokeJson, JsonEntry } from './wasm-json.mjs';
 
 const root = new URL('../', import.meta.url), fixtures = new URL('crates/core/tests/fixtures/', root);
@@ -26,12 +28,15 @@ for (const offset of [14, 30, central + 10, central + 8, central + 42]) {
 }
 cases.push({ name: 'truncated-zip', bytes: valid.subarray(0, -1), error: true });
 const requests = cases.map(row => ({ entry: JsonEntry.readBackup, input: [...header, ...row.bytes] }));
-const executable = fileURLToPath(new URL(`target/debug/examples/learning${process.platform === 'win32' ? '.exe' : ''}`, root));
+const nativeOutput = cargoOutput(['--profile', 'dev'], { cwd: fileURLToPath(root) });
+const executable = join(nativeOutput.directory, 'examples', `learning${process.platform === 'win32' ? '.exe' : ''}`);
 const native = spawnSync(executable, [], { input: requests.map(row => JSON.stringify(row)).join('\n') + '\n', encoding: 'utf8', timeout: 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true });
+assert.ifError(native.error);
 assert.equal(native.status, 0, native.stderr);
 const results = native.stdout.trim().split(/\r?\n/).map(JSON.parse);
 assert.equal(results.length, cases.length);
-const module = await WebAssembly.compile(await readFile(new URL('target/wasm32-unknown-unknown/wasm/lexique_core.wasm', root)));
+const wasmOutput = cargoOutput(['--target', 'wasm32-unknown-unknown', '--profile', 'wasm'], { cwd: fileURLToPath(root) });
+const module = await WebAssembly.compile(await readFile(join(wasmOutput.directory, 'lexique_core.wasm')));
 assert.deepEqual(WebAssembly.Module.imports(module), []);
 const instance = await WebAssembly.instantiate(module, {});
 for (const [index, row] of cases.entries()) {

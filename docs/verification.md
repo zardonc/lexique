@@ -1,5 +1,33 @@
 # 骨架验证记录
 
+## Web/WASM、测试与外置最终产物（#299，2026-12-29）
+
+Web 准备、WASM ABI、排程及学习／备份对照检查共用 Cargo metadata 的最终产物
+目录解析；Web 云盘备份回归同样读取实际原生 learning 程序。专用 WASM target、
+profile、编译设置和运行断言保持，Rust runner 继续从编译 JSON 发现测试程序。
+Docker 编译阶段解析并交接 WASM，Node 阶段消费该文件；Web／BFF 和后端 CI 使用
+runner 临时目录，上传真实 WASM、生产 Web／BFF 和各自的对照／资源证据。
+使用方式见[开发说明](development.md#检查与构建)。
+
+Windows x64 使用固定 Rust 1.99.1 与 pnpm 11.25.0，证据位于
+`target/implement-299/`；外置目录记录于 `external-output.txt`。
+当前 `target` 未搬移或清理，原有 Cargo 和 Web WASM 均为 2,784,184 字节，
+最终逐字节对照保持一致；旧对照报告及副本备份另保存在该目录的
+`preserved-evidence/`，资源来源、历史包和学习数据保持。
+
+| 检查 | 结果与证据 |
+| --- | --- |
+| 默认及外置布局 | 两种布局的 `pnpm bff:build`、`pnpm scheduling:build`、`pnpm learning:build`、ABI 和三项对照检查通过；`{default,external}-layout.log`、`{default,external}-receipt.json` |
+| 实际 Web／BFF 输出 | 两种布局的生产 Web WASM 与对应编译文件逐字节一致，Node／Worker bundle 均存在；`{default,external}-artifacts.json` |
+| 工具回归 | `pnpm test:tooling` 102 项通过，含 8 项 Web 外置产物／缺失路径／无工具链交接检查；`test-tooling.log` |
+| 前端与 BFF | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm bff:lint`、`pnpm bff:typecheck` 通过，`pnpm bff:test` 88 项通过；对应命令名日志 |
+| Rust 预编译与执行 | 两种布局均先运行 `pnpm rust:test:build`，再以 `RUST_TEST_THREADS=1 RUST_TEST_NOCAPTURE=1 pnpm test:rust` 执行 481 项；默认／外置完整命令分别为 41.50／43.45 秒，54 个测试程序各执行一次及四包 doctest 完成，硬 60 秒上限保持；`{default,external}-rust-{precompile,tests}.log` |
+| 默认 Web 云盘备份 | Google Drive 与 OneDrive 的两项实际浏览器／原生备份往返通过；`web-default-verified.log` |
+| CI 产物路径与 WASM 保持 | 本机执行工作流的 WASM step-output 命令，外置上传文件存在且路径匹配；原有两份 WASM 字节保持一致；`ci-artifact.log` |
+
+本机无 Docker，未执行容器构建及烟测；托管 CI、真实网盘账号、移动端和其他平台
+未执行。本票不改变公共缓存启用、人工验收、签名或正式发行门槛。
+
 ## 桌面外置最终产物（#298，2026-12-28）
 
 桌面构建、Windows portable 和 macOS DMG 打包共用 Cargo metadata 的最终产物

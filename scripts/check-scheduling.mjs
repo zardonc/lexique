@@ -5,10 +5,14 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { gzipSync } from 'node:zlib';
+import { join } from 'node:path';
+import { cargoOutput } from './cargo-output.mjs';
 
 const root = new URL('../', import.meta.url);
-const wasmPath = new URL('target/wasm32-unknown-unknown/wasm/lexique_core.wasm', root);
-const nativePath = new URL(`target/release/examples/schedule${process.platform === 'win32' ? '.exe' : ''}`, root);
+const wasmOutput = cargoOutput(['--target', 'wasm32-unknown-unknown', '--profile', 'wasm'], { cwd: fileURLToPath(root) });
+const nativeOutput = cargoOutput(['--profile', 'release'], { cwd: fileURLToPath(root) });
+const wasmPath = join(wasmOutput.directory, 'lexique_core.wasm');
+const nativePath = join(nativeOutput.directory, 'examples', `schedule${process.platform === 'win32' ? '.exe' : ''}`);
 const fixture = await readFile(new URL('crates/core/tests/fixtures/scheduling.json', root));
 const vectors = JSON.parse(fixture);
 const wasmBytes = await readFile(wasmPath);
@@ -56,7 +60,7 @@ for (let index = 0; index < 4096; index++) {
     retention_percent: 70 + index % 30,
   });
 }
-const native = spawnSync(fileURLToPath(nativePath), [], {
+const native = spawnSync(nativePath, [], {
   input: requests.map(request => JSON.stringify(request)).join('\n') + '\n',
   encoding: 'utf8', timeout: 60_000, maxBuffer: 32 * 1024 * 1024,
 });

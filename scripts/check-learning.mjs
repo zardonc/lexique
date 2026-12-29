@@ -3,6 +3,8 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { cargoOutput } from './cargo-output.mjs';
 import { invokeJson, JsonEntry } from './wasm-json.mjs';
 
 const root=new URL('../',import.meta.url);
@@ -21,12 +23,15 @@ for(let index=1;index<=100;index++) {
 largeSnapshot.snapshot.identities.records=100;
 all.push({name:'large_snapshot_preserves_learning_content',entry:JsonEntry.buildSnapshot,input:largeSnapshot,expected:{'/Ok/records/99/id':100,'/Ok/records/99/notes':'a'.repeat(12000),'/Ok/identities/records':100}});
 const requests=all.map(f=>({entry:f.entry,input:typeof f.input==='string'?f.input:JSON.stringify(f.input)}));
-const nativePath=new URL(`target/debug/examples/learning${process.platform==='win32'?'.exe':''}`,root);
-const native=spawnSync(fileURLToPath(nativePath),[],{input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n',encoding:'utf8',timeout:60000,maxBuffer:128*1024*1024});
+const nativeOutput=cargoOutput(['--profile','dev'],{cwd:fileURLToPath(root)});
+const nativePath=join(nativeOutput.directory,'examples',`learning${process.platform==='win32'?'.exe':''}`);
+const native=spawnSync(nativePath,[],{input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n',encoding:'utf8',timeout:60000,maxBuffer:128*1024*1024});
+assert.ifError(native.error);
 assert.equal(native.status,0,native.stderr);
 const nativeResults=native.stdout.trim().split(/\r?\n/).map(JSON.parse);
 assert.equal(nativeResults.length,all.length);
-const wasmBytes=await readFile(new URL('target/wasm32-unknown-unknown/wasm/lexique_core.wasm',root));
+const wasmOutput=cargoOutput(['--target','wasm32-unknown-unknown','--profile','wasm'],{cwd:fileURLToPath(root)});
+const wasmBytes=await readFile(join(wasmOutput.directory,'lexique_core.wasm'));
 const module=await WebAssembly.compile(wasmBytes);
 assert.deepEqual(WebAssembly.Module.imports(module),[],'The learning module must have no host imports');
 const instance=await WebAssembly.instantiate(module,{});

@@ -119,6 +119,7 @@ pnpm desktop:build       # 默认 Cargo --locked；仅构建原生可执行文�
 pnpm desktop:portable    # Windows x64 release ZIP，免安装，解压后运行 Lexique.exe
 pnpm test:native:fixtures # Windows 原生批次目录准入；检查后不启动应用
 pnpm test:tooling        # 原生目录准入、构建参数传递与隔离打包回归，不编译原生程序
+pnpm test:web:artifacts  # Web/WASM 外置产物、缺失产物及 Docker 装配交接回归
 pnpm test:speech:cleanup # Windows 缓存清理；需设置 LEXIQUE_TEST_EXECUTABLE
 cargo test --locked --release -p lexique-desktop --test speech_cache --lib --no-run
 pnpm test:speech:cache   # Windows 缓存发布 / 并发 / 重解析点；执行硬限 60 秒
@@ -126,8 +127,23 @@ pnpm test:desktop:lib    # 先预编译原生桌面库，再顺序九次执行�
 ```
 
 `pnpm wasm:build` 使用独立的 `wasm` Cargo profile，以体积优化、跨 crate LTO 和符号裁剪
-构建共享核心；产物位于 `target/wasm32-unknown-unknown/wasm/lexique_core.wasm`。
-Web、CI、Docker 和原生／WASM 对照检查读取同一产物，桌面原生 release 配置保持独立。
+构建共享核心；默认产物位于 `target/wasm32-unknown-unknown/wasm/lexique_core.wasm`。
+Web 装配、ABI 和原生／WASM 对照检查通过 Cargo metadata 解析最终产物目录，
+支持 `CARGO_TARGET_DIR` 和 Cargo `build.target-dir`，始终使用专用 WASM target／profile。
+原生对照程序按实际目标架构读取 `release/examples/schedule` 和 `debug/examples/learning`。
+构建与检查须使用相同的目录配置；缺失产物直接失败，不读取本地旧产物。
+
+设置外置目录后，继续使用 `pnpm bff:build`、`pnpm scheduling:build`、
+`pnpm learning:build` 及对应检查命令。Web／BFF 输出仍为 `apps/desktop/dist-web/`
+和 `apps/bff/dist/`，资源、发行物及验收证据保留原目录。Docker 编译阶段支持
+`--build-arg CARGO_TARGET_DIR=/cargo-final/lexique-bff`，将解析到的 WASM 交接给
+Node 装配阶段；`node scripts/prepare-web.mjs --wasm <文件>` 可直接消费此交接文件，
+装配阶段无需 Cargo 或 Python。普通 Web 准备和对照检查需要 Cargo 与 Python 3.11+。
+
+Web／BFF CI 使用 runner 临时目录编译，WASM 上传路径从同一解析器取得；
+生产 Web／BFF、对照报告和资源证据分别上传。Rust 测试仍先运行
+`pnpm rust:test:build`，再运行 `pnpm test:rust`，runner 从 Cargo 编译 JSON
+发现测试程序，支持同一外置目录且保留硬 60 秒执行上限。
 
 私有在线端控制面支持 Workers 与 Node 24 Docker，配置和定向验证见 [BFF 说明](../apps/bff/README.md)。
 同项目 Google 双客户端、HTTPS 自部署、密钥轮换及学习备份恢复见
@@ -135,7 +151,7 @@ Web、CI、Docker 和原生／WASM 对照检查读取同一产物，桌面原生
 
 GitHub Actions 的 `scaffold checks` 在 PR（含草稿）创建、重新打开或收到新提交时自动运行。合并或直接推送到 `main` 后，CI 检查 `main` 上的新提交。尚未开 PR 的分支可手动运行 `scaffold checks`。详见 [CI 工作流](../.github/workflows/ci.yml)。
 
-后端 runner 在独立预编译后读取 Cargo 测试程序清单，V03 独占执行，其他测试程序最多三个并发，最后执行四个包的 doctest。全部测试执行共用一个硬 60 秒截止时间；失败停止后续排队，超时终止正在运行的进程树。
+后端 runner 在独立预编译后读取 Cargo 测试程序清单，V03 独占执行，其他测试程序最多四个并发，最后执行四个包的 doctest。全部测试执行共用一个硬 60 秒截止时间；失败停止后续排队，超时终止正在运行的进程树。
 
 ### 手动预发行
 
