@@ -18,6 +18,11 @@ function parse<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
   catch (cause) { throw new Error(`Invalid local metadata: ${key}`, { cause }); }
 }
 
+function pauseIdentity(key: string) {
+  const suffix = parse(z.string().regex(/^[1-9][0-9]*$/u), key.slice(6), key);
+  return parse(z.number().int().positive().safe(), Number(suffix), key);
+}
+
 /** Metadata is read from IndexedDB before it enters replay or learning rules. */
 export function readMetadata(values: readonly unknown[]) {
   const rows = z.array(entrySchema).parse(values);
@@ -26,7 +31,7 @@ export function readMetadata(values: readonly unknown[]) {
   const autoEnroll = rows.find((row) => row.key === 'review_auto_enroll');
   const local = rows.find((row) => row.key === 'state');
   const paused = rows.filter((row) => row.key.startsWith('pause:')).map((row) => ({
-    id: parse(z.number().int().positive().safe(), Number(row.key.slice(6)), row.key), paused: parse(z.boolean(), row.value, row.key) }));
+    id: pauseIdentity(row.key), paused: parse(z.boolean(), row.value, row.key) }));
   return { rows,
     local: local ? parse(stateSchema, local, local.key) : undefined,
     saves: rows.filter((row) => row.key.startsWith('save:')).map((row) => parse(saveSchema, row, row.key)),
