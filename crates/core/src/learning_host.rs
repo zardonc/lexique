@@ -149,11 +149,8 @@ pub(crate) fn execute(request: Request) -> Result<Value, String> {
                         QueueClass::Intraday => 3,
                     };
                     let key = if class == QueueClass::Review {
-                        let due = learning_day_for(candidate.card.due_at.unwrap(), &timezone)?;
-                        let mut hash = 14695981039346656037_u64;
-                        for byte in due.bytes().chain(candidate.id.to_le_bytes()) {
-                            hash = (hash ^ u64::from(byte)).wrapping_mul(1099511628211);
-                        }
+                        let (due, hash, _) =
+                            review_card_order(candidate.id, &candidate.card, &timezone)?;
                         format!("{due}:{hash:020}:{:016}", candidate.id)
                     } else {
                         format!("{:016}", candidate.id)

@@ -157,7 +157,7 @@ export class WebRuntimeAdapter {
     }
   }
   async initialize() { await this.ready; }
-  async startAutomatic() { this.automatic = new AutomaticSync(this); await this.automatic.start(); }
+  async startAutomatic() { this.automatic = new AutomaticSync(this, this.onStatus); await this.automatic.start(); }
   async replacementCounts() {
     const { db } = await this.database;
     const [rows, vocabulary, grammar, cards, categories, pending] = await Promise.all([readStores(db, ['metadata']),

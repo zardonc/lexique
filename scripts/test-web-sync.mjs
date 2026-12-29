@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { test, after } from 'node:test';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, basename } from 'node:path';
+
+const require = createRequire(new URL('../apps/bff/package.json', import.meta.url));
+const { build } = require('esbuild');
+const directory = await mkdtemp(join(tmpdir(), 'lexique-web-sync-'));
+after(() => rm(directory, { recursive: true, force: true }));
+async function source(path) {
+  const result = await build({ entryPoints: [fileURLToPath(new URL(path, import.meta.url))],
+    bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', logLevel: 'silent' });
+  const compiled = join(directory, basename(path).replace(/\.ts$/u, '.mjs'));
+  await writeFile(compiled, result.outputFiles[0].text);
+  return import(pathToFileURL(compiled).href);
+}
+const { AutomaticSync } = await source('../apps/desktop/src/web/automatic-sync.ts');
+const { resequenceOperations } = await source('../apps/desktop/src/web/sync-pull.ts');
+const { readState } = await source('../apps/desktop/src/web/state.ts');
+
+function automatic(t, overrides = {}) {
+  const priorWindow = globalThis.window, priorDocument = globalThis.document;
+  const priorNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, clearTimeout() {}, setTimeout: () => 1 };
+  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
+  t.after(() => { sync.close(); globalThis.window = priorWindow; globalThis.document = priorDocument;
+    if (priorNavigator) Object.defineProperty(globalThis, 'navigator', priorNavigator); else delete globalThis.navigator; });
+  const errors = [];
+  const host = { pendingWork: async () => ({ pending: 0, ratings: 0, signature: '' }), checkAccount: async () => {},
+    sync: { subscribe: async () => () => {}, refresh: async () => ({}), status: async () => ({ state: 'synced' }) }, ...overrides };
+  const sync = new AutomaticSync(host, (message) => errors.push(message));
+  return { sync, errors, host };
+}
+
+test('automatic sync reports a failed pending-work read', async (t) => {
+  const { sync, errors } = automatic(t, { pendingWork: async () => { throw new Error('pending read failed'); } });
+  await sync.committed();
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /pending read failed/);
+});
+test('automatic sync reports failed refresh and retry status reads', async (t) => {
+  const { sync, errors, host } = automatic(t);
+  host.sync.refresh = async () => { throw new Error('refresh failed'); };
+  host.sync.status = async () => { throw new Error('status failed'); };
+  await sync.start();
+  assert.equal(errors.length, 2);
+  assert.match(errors[0], /refresh failed/);
+  assert.match(errors[1], /status failed/);
+});
+
+test('resequence comparator treats colliding sequence numbers as equal', () => {
+  class Records extends Array {
+    sort(compare) {
+      assert.equal(compare(this[0], this[1]), 0, 'Equal protocol sequences must compare equally');
+      assert.equal(compare(this[1], this[0]), 0);
+      return super.sort(compare);
+    }
+  }
+  const records = Records.from([{ op_id: 'a', seq: '9007199254740993' }, { op_id: 'b', seq: '9007199254740993' },
+    { op_id: 'c', seq: '9007199254740992' }]);
+  const result = resequenceOperations(records, { dataset_id: 'target', epoch: 2 }, 'new-replica');
+  assert.deepEqual(Array.from(result, (row) => [row.op_id, row.seq]), [['c', '1'], ['a', '2'], ['b', '3']]);
+  assert.deepEqual(Array.from(records, (row) => row.seq), ['9007199254740993', '9007199254740993', '9007199254740992']);
+});
+
+for (const row of [
+  { key: 'state', revision: 'invalid', records: 0, cards: 0, categories: 0 },
+  { key: 'review_settings', value: { retention_percent: 0, new_limit: 20, review_limit: 200, new_cards_ignore_review_limit: false } },
+  { key: 'review_scope', value: { kind: 'vocabulary', category_ids: [], include_uncategorized: false } },
+  { key: 'save:broken', request: {}, result: {} },
+  { key: 'grammar-save:broken', request: {}, result: {} },
+]) test(`persisted ${row.key} is rejected before learning uses invalid data`, async () => {
+  const stores = new Map(['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
+    'sync_settings_clock', 'sync_conflicts', 'sync_identities', 'memberships'].map((name) => [name, []]));
+  stores.set('metadata', [row]);
+  await assert.rejects(readState(undefined, stores), /metadata/);
+});

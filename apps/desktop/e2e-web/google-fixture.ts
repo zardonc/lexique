@@ -16,7 +16,43 @@ export class GoogleFixture {
   failDeletePath = ''; loseDeleteResponsePath = ''; readonly deleted: string[] = [];
   afterDelete?: () => Promise<void>;
   private next = 1;
-  async attach(target: Page | BrowserContext) {
+  // Keep Playwright request interception off the real service worker during takeover.
+  async attachToWindow(context: BrowserContext) {
+    const handlers = new Map<string, (route: Route) => unknown>();
+    await this.attach({ route: async (pattern, handler) => { handlers.set(String(pattern), handler); } });
+    await context.exposeBinding('googleRequest', async (_source, request: {
+      url: string; method: string; headers: Record<string, string>; body: string;
+    }) => {
+      const url = new URL(request.url);
+      const pattern = url.origin === 'https://www.googleapis.com' ? url.origin + '/**' : '**' + url.pathname;
+      const handle = handlers.get(pattern);
+      if (!handle) throw new Error('Unexpected cloud fixture request');
+      let response: Parameters<Route['fulfill']>[0] | undefined;
+      await handle({
+        request: () => ({ url: () => request.url, method: () => request.method, headers: () => request.headers,
+          postData: () => request.body, postDataJSON: () => JSON.parse(request.body) }),
+        fulfill: async (value: Parameters<Route['fulfill']>[0]) => { response = value; },
+        abort: async () => { throw new Error('Cloud request failed'); },
+      } as unknown as Route);
+      if (!response) throw new Error('Missing cloud fixture response');
+      return response;
+    });
+    await context.addInitScript(() => {
+      const original = window.fetch;
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+        if (url.origin !== 'https://www.googleapis.com' && !url.pathname.startsWith('/api/auth/')) return original(input, init);
+        const request = new Request(input, init);
+        const bridge = window as unknown as Window & { googleRequest: (request: object) => Promise<ResponseInit & { body?: string; contentType?: string }> };
+        const result = await bridge.googleRequest({ url: request.url, method: request.method,
+          headers: Object.fromEntries(request.headers), body: await request.text() });
+        const headers = new Headers(result.headers);
+        if (result.contentType) headers.set('Content-Type', result.contentType);
+        return new Response(result.body, { status: result.status, headers });
+      };
+    });
+  }
+  async attach(target: Pick<BrowserContext, 'route'>) {
     await target.route('**/api/auth/providers', (route) => route.fulfill({ status: 200, contentType: 'application/json',
       body: JSON.stringify({ providers: [{ provider: 'google_drive', client_id_hint: 'goog…test.com', login_enabled: true }] }) }));
     await target.route('**/api/auth/google_drive/session', (route) => route.fulfill({ status: this.tokenFailure ? 401 : 200,

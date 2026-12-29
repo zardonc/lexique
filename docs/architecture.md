@@ -154,6 +154,10 @@ Web API 依据 MDN／IndexedDB 标准，缓存与可控更新设计参考 MIT �
 
 ## 独立 WebRuntimeAdapter 与 IndexedDB（#280、#281）
 
+`state-metadata.ts` 在读取 IndexedDB 时复用平台的保存请求、保存结果、复习设置与范围校验，
+并校验本机状态和语法交换身份。损坏条目使整次状态读取失败并保留原始错误上下文，
+不修改数据库；持久化结构保持不变，合法记录继续兼容旧读端。
+
 `apps/desktop/src/web/` 使用真实 `WebRuntimeAdapter`、浏览器 IndexedDB 和无宿主导入的
 共享 WASM，复用已有 JSON ABI bridge、笔记／分类组件和三语三主题样式。独立 Vite 入口
 构建至 `dist-web/index.html`；构建边界拒绝包含 Tauri、OCR 或 native 模块的 chunk。
@@ -313,13 +317,14 @@ SQLite 在原迁移事务中升级至 Schema 25，Google 目录、游标及冻�
 目录和限流边界。`PUBLIC_ORIGIN` 为唯一公开回调／Origin 来源。长期令牌仅进入 HttpOnly 密封 Cookie，
 短期令牌只通过禁止缓存的 token JSON 返回；无服务端会话数据库，也不代理同步文件。
 开始登录时生成独立 `session_id`，写入 `kind: login` 的密封 `__Host-lexique_session` 锚点，
-并在临时 OAuth Cookie 中绑定同一身份。锚点不含续期凭据；成功回调与续期只写该身份的
-`__Host-lexique_refresh-<session_id>`，不写入或清理锚点及临时授权 Cookie。会话必须同时
+并在 `__Host-lexique_oauth-<session_id>` 临时 Cookie 中绑定同一身份。锚点不含续期凭据；
+成功回调写入该身份的 `__Host-lexique_refresh-<session_id>` 并清除同一身份的临时授权 Cookie，
+续期只写匹配的续期 Cookie，两者均不修改锚点。会话必须同时
 持有有效锚点和匹配身份／provider 的凭据。重新授权保留一个当前已登录身份及其凭据，
 新身份有凭据后优先使用它；缺少新凭据时仍允许原会话及缺 refresh token 的同账号授权。
-Cookie 名称继续绑定密封 AAD。开始登录清理无关续期 Cookie，退出清除请求携带的全部
+Cookie 名称继续绑定密封 AAD。开始登录清理无关续期及临时授权 Cookie，退出清除请求携带的全部
 续期 Cookie、锚点及 OAuth Cookie；迟到成功回调或续期不能重建已清除的锚点，也不能
-覆盖新登录的凭据或临时授权。临时授权由下一次登录覆盖、显式退出清理或自然到期。
+覆盖新登录的凭据或临时授权。成功回调仅清理对应登录的临时授权；未完成授权由下一次登录、显式退出清理或自然到期。
 旧凭据型锚点或已使用旧共用续期 Cookie 轮换的会话须重新登录；旧版应用拒绝新锚点，
 回滚应用后须重新登录，本机学习不变。密封密钥轮换保留旧锚点的解密
 密钥直到原会话到期；续期不会重写锚点，提前移除旧密钥会要求重新登录，学习库保持。

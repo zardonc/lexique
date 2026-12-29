@@ -2,6 +2,7 @@ import { BffError } from './config.ts';
 import type { BffEnvironment, Identity } from './config.ts';
 
 export const oauthCookie = '__Host-lexique_oauth';
+export const sessionOAuthCookie = (session: Pick<OAuthCookie, 'session_id'>) => `${oauthCookie}-${session.session_id}`;
 export const sessionCookie = '__Host-lexique_session';
 export const refreshCookie = '__Host-lexique_refresh';
 export const sessionRefreshCookie = (session: Pick<SessionCookie, 'session_id'>) => `${refreshCookie}-${session.session_id}`;
@@ -83,7 +84,13 @@ export function clearRefreshCookies(request?: Request, retained?: string): reado
 }
 
 export function clearCookies(request?: Request): readonly string[] {
-  return [cookieHeader(oauthCookie, '', 0), cookieHeader(sessionCookie, '', 0), ...clearRefreshCookies(request)];
+  return [...clearOAuthCookies(request), cookieHeader(sessionCookie, '', 0), ...clearRefreshCookies(request)];
+}
+
+export function clearOAuthCookies(request?: Request): readonly string[] {
+  const names = (request?.headers.get('cookie') ?? '').split(';').map((part) => part.trim().split('=')[0])
+    .filter((name) => /^__Host-lexique_oauth-[\w-]+$/u.test(name));
+  return [...new Set([oauthCookie, ...names])].map((name) => cookieHeader(name, '', 0));
 }
 
 export function createCookies(env: BffEnvironment) {
@@ -95,7 +102,7 @@ export function createCookies(env: BffEnvironment) {
   function key(id: string, name: string): Promise<CryptoKey> {
     const master = keys.get(id);
     if (!master) throw new Error('unknown_key');
-    const purpose = name.startsWith(`${refreshCookie}-`) ? refreshCookie : name;
+    const purpose = name.startsWith(`${refreshCookie}-`) ? refreshCookie : name.startsWith(`${oauthCookie}-`) ? oauthCookie : name;
     const tag = `${id}|${purpose}`;
     if (!derived.has(tag)) derived.set(tag, derive(master, purpose));
     return derived.get(tag)!;

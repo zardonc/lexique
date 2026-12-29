@@ -1,7 +1,7 @@
 import * as oauth from 'oauth4webapi';
 import { admitted, BffError, requireAdmission } from './config.ts';
 import type { BffConfig, Provider } from './config.ts';
-import { clearCookies, clearRefreshCookies, constantTimeEqual, cookieHeader, oauthCookie, sessionCookie, sessionRefreshCookie } from './cookies.ts';
+import { clearCookies, clearOAuthCookies, clearRefreshCookies, constantTimeEqual, cookieHeader, sessionOAuthCookie, sessionCookie, sessionRefreshCookie } from './cookies.ts';
 import type { createCookies, OAuthCookie, SessionCookie, LoginCookie } from './cookies.ts';
 import type { createGoogle } from './google.ts';
 import type { RateLimit, RatePolicy } from './rate-limit.ts';
@@ -74,15 +74,17 @@ export async function login(context: AuthContext, request: Request, consentRetry
   const anchor: LoginCookie = { kind: 'login', provider: context.provider, session_id,
     previous_session_id: prior?.session_id, exp: Math.floor(Date.now() / 1000) + context.config.sessionTtl };
   return redirect(await context.oauth.authorize(temporary), [
+    ...clearOAuthCookies(request),
     ...clearRefreshCookies(request, prior ? sessionRefreshCookie(prior) : undefined),
     cookieHeader(sessionCookie, await context.cookies.seal(sessionCookie, anchor), context.config.sessionTtl),
-    cookieHeader(oauthCookie, await context.cookies.seal(oauthCookie, temporary), 600)]);
+    cookieHeader(sessionOAuthCookie(temporary), await context.cookies.seal(sessionOAuthCookie(temporary), temporary), 600)]);
 }
 
 export async function callback(context: AuthContext, request: Request): Promise<Response> {
   requireAdmission(context.config);
   const url = new URL(request.url);
-  const temporary = temporaryCookie(await context.cookies.open(request, oauthCookie));
+  const anchor = loginValue(await context.cookies.open(request, sessionCookie), context.provider);
+  const temporary = temporaryCookie(await context.cookies.open(request, sessionOAuthCookie(anchor)));
   const states = url.searchParams.getAll('state');
   if (states.length !== 1 || !await constantTimeEqual(states[0], temporary.state) ||
       !await constantTimeEqual(temporary.provider, context.provider)) throw new BffError('state_rejected', 403);
@@ -124,7 +126,8 @@ async function completeLogin(context: AuthContext, { request, temporary, result 
   const now = Math.floor(Date.now() / 1000);
   const session: SessionCookie = { ...result.identity, provider: context.provider, refresh_token: refresh,
     session_id: temporary.session_id, iat: now, exp: now + context.config.sessionTtl, kid: context.cookies.kid };
-  return redirect(`${context.config.origin}/`, [await sealSession(context, session, sessionRefreshCookie(session))]);
+  return redirect(`${context.config.origin}/`, [await sealSession(context, session, sessionRefreshCookie(session)),
+    cookieHeader(sessionOAuthCookie(temporary), '', 0)]);
 }
 
 async function sessionAdmission(context: AuthContext, session: SessionCookie): Promise<void> {

@@ -41,7 +41,9 @@ test('session cookies satisfy host-prefix constraints, stay sealed, and reject t
 test('sealed OAuth cookie cannot be transplanted under the session cookie name', async (t) => {
   const fixture = await setup(t);
   await login(fixture);
-  fixture.jar.values.set('__Host-lexique_session', fixture.jar.values.get('__Host-lexique_oauth'));
+  const oauth = [...fixture.jar.values].find(([name]) => name.startsWith('__Host-lexique_oauth-'));
+  assert.ok(oauth);
+  fixture.jar.values.set('__Host-lexique_session', oauth[1]);
   const response = await post(fixture);
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: 'invalid_cookie' });
@@ -159,7 +161,9 @@ test('temporary OAuth cookies have an enforced ten-minute expiry', async (t) => 
   const fixture = await setup(t);
   const started = await login(fixture);
   assert.ok(started.headers.get('set-cookie').includes('Max-Age=600'));
-  fixture.jar.values.set('__Host-lexique_oauth', await sealedFixtureCookie('__Host-lexique_oauth', {
+  const name = [...fixture.jar.values.keys()].find((key) => key.startsWith('__Host-lexique_oauth-'));
+  assert.ok(name);
+  fixture.jar.values.set(name, await sealedFixtureCookie(name, {
     provider: 'google_drive', state: 'expired-state', code_verifier: 'expired-code', nonce: 'expired-nonce', exp: 1, consent_retry: false,
   }));
   const response = await fetch(`${fixture.app.url}/api/auth/google_drive/callback?code=fixture&state=expired-state`, {

@@ -5,6 +5,7 @@ import type { RateRequest, ReviewSettings, ReviewCard, ReviewProgress } from '..
 import type { ReviewScope } from '../platform/review-scope';
 import type { Write, StoreName } from './database';
 import { readStores } from './database';
+import { readMetadata } from './state-metadata';
 import type { LearningCore } from './wasm';
 
 export function wireCard(card: ReviewProgress['card']) {
@@ -58,21 +59,17 @@ export const nowSeconds = () => Math.floor(Date.now() / 1000);
 export async function readState(db: IDBDatabase, captured?: ReadonlyMap<StoreName, readonly unknown[]>): Promise<State> {
   const rows = captured ?? await readStores(db, ['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
     'sync_settings_clock', 'sync_conflicts', 'sync_identities', 'memberships']);
-  const metadata = rows.get('metadata') as readonly { readonly key: string }[];
-  return { local: metadata.find((row) => row.key === 'state') as LocalState ?? { key: 'state', revision: 0, records: 0, cards: 0, categories: 0 },
+  const checked = readMetadata(rows.get('metadata') ?? []), metadata = checked.rows;
+  return { local: checked.local ?? { key: 'state', revision: 0, records: 0, cards: 0, categories: 0 },
     sync: (rows.get('sync_state') as readonly SyncState[])[0] ?? { key: 'local', dataset_id: randomId(), replica_id: randomId(), epoch: 1, next_seq: '1' },
     records: rows.get('vocabulary') as readonly VocabularyRecord[], categories: rows.get('categories') as readonly LearningCategory[],
     cards: rows.get('cards') as readonly StoredCard[], identities: rows.get('sync_identities') as readonly Identity[],
-    memberships: rows.get('memberships') as readonly Membership[], saves: metadata.filter((row) => row.key.startsWith('save:')) as unknown as readonly SavedOperation[],
-    grammar: rows.get('grammar') as readonly GrammarRecord[], grammarSaves: metadata.filter((row) => row.key.startsWith('grammar-save:')) as unknown as readonly GrammarOperation[],
-    grammarExchanges: metadata.filter((row) => row.key.startsWith('grammar-exchange:')) as unknown as readonly GrammarExchange[],
+    memberships: rows.get('memberships') as readonly Membership[], saves: checked.saves,
+    grammar: rows.get('grammar') as readonly GrammarRecord[], grammarSaves: checked.grammarSaves,
+    grammarExchanges: checked.grammarExchanges,
     deletedGrammarOperations: metadata.filter((row) => row.key.startsWith('deleted-grammar:')).map((row) => row.key.slice('deleted-grammar:'.length)),
     ratings: rows.get('ratings') as readonly StoredRating[], retained: rows.get('retained_usage') as readonly RetainedUsage[],
-    paused: metadata.filter((row) => row.key.startsWith('pause:') && (row as unknown as { readonly value: boolean }).value).map((row) => Number(row.key.slice(6))),
-    settings: (metadata.find((row) => row.key === 'review_settings') as unknown as { readonly value: ReviewSettings })?.value
-      ?? { retention_percent: 80, new_limit: 20, review_limit: 200, new_cards_ignore_review_limit: false },
-    scope: (metadata.find((row) => row.key === 'review_scope') as unknown as { readonly value: ReviewScope })?.value ?? { kind: 'all' },
-    autoEnroll: (metadata.find((row) => row.key === 'review_auto_enroll') as unknown as { readonly value: boolean })?.value ?? false,
+    paused: checked.paused, settings: checked.settings, scope: checked.scope, autoEnroll: checked.autoEnroll,
     clocks: rows.get('sync_settings_clock') as readonly SettingsClock[],
     lockedCards: conflictCards(rows.get('sync_conflicts') as readonly StoredConflict[],
       rows.get('sync_identities') as readonly Identity[], rows.get('cards') as readonly StoredCard[]) };

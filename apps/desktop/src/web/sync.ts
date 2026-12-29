@@ -11,7 +11,7 @@ import { OneDrive } from './onedrive';
 import { datasets, readRemote, bindingMatches, selectCheckpoint } from './sync-remote';
 import type { Metadata } from './sync-remote';
 import { metadata, saveMetadata, freeze, publish, checkpoint, publishCheckpoint, pendingOrigins } from './sync-batches';
-import { applyRemote, cachedDirectory, resolveConflict } from './sync-pull';
+import { applyRemote, resequenceOperations, cachedDirectory, resolveConflict } from './sync-pull';
 import { exportSnapshot } from './snapshot';
 import { effectiveBinding, roster, acknowledge, retire, installRetirement, ReplicaRetired, MembershipChanged } from './sync-membership';
 import type { Reconfiguration } from './sync-membership';
@@ -110,7 +110,7 @@ export class CloudSync {
   private async create(auth: Awaited<ReturnType<CloudSync['authorized']>>) {
     const { context, drive, session } = auth, captured = await readStores(context.db, STORES);
     let draft = metadata<{ binding: Binding; info: Metadata }>(captured, 'sync_new_dataset');
-    if (auth.binding && !draft) throw new Error('This library already has an active cloud target');
+    if (auth.binding && (!draft || !bindingMatches(auth.binding, draft.binding))) throw new Error('This library already has an active cloud target');
     if (!draft) { const dataset_id = randomId(); draft = { binding: { provider: auth.provider, account_sub: session.sub, account_email: session.email,
       dataset_id, remote_root_id: 'root', name: `Lexique-${dataset_id}`, epoch: 1 }, info: { protocol_version: 1, dataset_id, epoch: 1,
       encryption: 'none', created_at: new Date().toISOString(), created_by_replica: randomId() } }; await saveMetadata(context, 'sync_new_dataset', draft); }
@@ -120,8 +120,7 @@ export class CloudSync {
     let sync = { ...latest.sync, dataset_id: binding.dataset_id, epoch: binding.epoch }, rewritten = pending;
     if (latest.sync.dataset_id !== binding.dataset_id) {
       const replica = draft.info.created_by_replica;
-      rewritten = pending.slice().sort((a, b) => BigInt(a.seq) < BigInt(b.seq) ? -1 : 1)
-        .map((op, index) => ({ ...op, protocol_version: 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica, seq: String(index + 1) }));
+      rewritten = resequenceOperations(pending, binding, replica);
       sync = { ...sync, replica_id: replica, next_seq: String(rewritten.length + 1) };
     }
     const operations = new Map(rewritten.map((op) => [op.op_id, op]));
@@ -145,8 +144,9 @@ export class CloudSync {
       await this.requireActive();
       await this.transition({ state: 'syncing', error: null }); const auth = await this.authorized();
       if (!auth.binding) throw new Error('Connect this library to a cloud dataset first');
-      const draft = metadata<unknown>(await readStores(auth.context.db, ['metadata']), 'sync_new_dataset');
-      if (draft) { await this.create(auth); return; }
+      const draft = metadata<{ binding: Binding }>(await readStores(auth.context.db, ['metadata']), 'sync_new_dataset');
+      if (draft && bindingMatches(auth.binding, draft.binding)) { await this.create(auth); return; }
+      if (draft) await saveMetadata(auth.context, 'sync_new_dataset', null);
       await this.catchUp(auth);
     }));
   }

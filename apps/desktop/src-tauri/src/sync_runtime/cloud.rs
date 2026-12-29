@@ -211,30 +211,33 @@ impl RemoteSyncStore for DurableCloud {
                 folder,
                 database,
             } => {
-                use rusqlite::{OptionalExtension, params};
-                let json: Option<zeroize::Zeroizing<String>> = {
-                    let db = super::connection::open_database(database)
-                        .map_err(DurableError::Storage)?;
-                    db.query_row("SELECT remote_handle_json FROM sync_upload_sessions WHERE provider='onedrive' AND root_id=?1 AND path=?2",
-                        params![folder, path], |row| row.get::<_, String>(0)).optional()
-                        .map_err(|error| DurableError::Storage(error.to_string()))?.map(zeroize::Zeroizing::new)
-                };
+                let json = super::connection::read_upload_session(database, folder, path)
+                    .map_err(DurableError::Storage)?;
                 let saved: Option<onedrive::Upload> = json
                     .as_deref()
                     .map(|json| serde_json::from_str(json))
                     .transpose()
                     .map_err(|_| DurableError::Storage("Invalid OneDrive upload state".into()))?;
-                let result = store.put_resumable::<DurableError>(path, bytes, saved, |upload| {
-                    let db = super::connection::open_database(database).map_err(DurableError::Storage)?;
-                    match upload {
-                        Some(upload) => {
-                            let json = zeroize::Zeroizing::new(serde_json::to_string(upload).map_err(|_| DurableError::Storage("Could not encode OneDrive upload state".into()))?);
-                            db.execute("INSERT INTO sync_upload_sessions(provider,root_id,path,remote_handle_json) VALUES('onedrive',?1,?2,?3) ON CONFLICT(provider,root_id,path) DO UPDATE SET remote_handle_json=excluded.remote_handle_json", params![folder,path,json.as_str()])
-                        }
-                        None => db.execute("DELETE FROM sync_upload_sessions WHERE provider='onedrive' AND root_id=?1 AND path=?2", params![folder,path]),
-                    }.map_err(|error| DurableError::Storage(error.to_string()))?;
-                    Ok(())
-                }).await;
+                let result = store
+                    .put_resumable::<DurableError>(path, bytes, saved, |upload| {
+                        let json = upload
+                            .map(serde_json::to_string)
+                            .transpose()
+                            .map_err(|_| {
+                                DurableError::Storage(
+                                    "Could not encode OneDrive upload state".into(),
+                                )
+                            })?
+                            .map(zeroize::Zeroizing::new);
+                        super::connection::write_upload_session(
+                            database,
+                            folder,
+                            path,
+                            json.as_deref().map(String::as_str),
+                        )
+                        .map_err(DurableError::Storage)
+                    })
+                    .await;
                 match result {
                     Err(DurableError::Drive(error)) => self.retain(path, Err(error)),
                     other => other,
