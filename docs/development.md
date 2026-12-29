@@ -28,7 +28,8 @@ WASM 保留原位；启用配置会首次编译新的中间产物，不搬运旧
 回退到原布局可在当前进程设置 `CARGO_BUILD_BUILD_DIR` 为仓库 `target` 的绝对路径；
 删除该环境变量即恢复配置。中间产物和最终产物保持可重新构建，回退无需删除公共缓存或
 现有 target。公共配置生效时不要运行 `cargo clean`：它会清理当前中间目录，可能影响
-共享者。单项目清理必须先切换到该项目独立的中间目录；本票不执行清理。
+共享者。单项目清理必须先确认最终目录和中间目录均为该项目独有；本票只在现有
+target 之外的新建临时工作区执行清理隔离测试，不清理 Lexique 当前 target 或公共缓存根。
 
 在初始化 MSVC 并确认 pinned Cargo 后运行 `pnpm test:build:cache`，或运行：
 
@@ -40,6 +41,10 @@ python -B -X utf8 scripts/check-cargo-cache.py --output-dir target/cache-probes 
 记录 Cargo JSON 中的依赖 `fresh`、同名程序的实际输出与并行等待，比较依赖版本、
 features、profile、WASM target、rustflags 和可选已安装工具链导致的 miss。
 另记录同名程序暖构建／相同包身份的限制，并实际验证各自独立中间目录的冷／暖构建。
+清理测试在系统临时目录创建相同包身份的 A/B，使用公共缓存中本次探针独有命名空间下的
+`{workspace-path-hash}` 子目录。执行前检查两项目最终目录归属和中间目录不重叠，
+只对 A 执行 `cargo clean --locked --offline`；检查 A 程序已移除，B 程序逐字节不变且
+输出正确，B 的资源、证据和中间目录哨兵文件均保留。临时源码、B 产物与清理报告保留供复查。
 报告的 `status=passed` 表示探针完成，共享准入由 `shared_mode` 单独记录；
 `shared_mode=limited` 不能作为共享模式验收通过。完整 JSON／stderr 和生成的工作区保留在
 输出目录，便于复查。

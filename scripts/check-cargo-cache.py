@@ -76,6 +76,75 @@ def build(cargo, directory, output, environment, name, options=()):
     return record
 
 
+def cleanup_preservation(cargo, output, probe_cache, environment):
+    fixtures = Path(tempfile.mkdtemp(prefix='lexique-cache-cleanup-')).resolve()
+    if fixtures.is_relative_to(ROOT / 'target'):
+        raise AssertionError('Cleanup fixtures must be outside the existing target')
+    namespace = (probe_cache / 'cleanup').resolve()
+    cleanup_env = environment.copy()
+    cleanup_env.pop('CARGO_BUILD_BUILD_DIR', None)
+    directories = [workspace(fixtures, name, package='cleanup-identical-package')
+                   for name in ('cleanup-a', 'cleanup-b')]
+    record = {'fixtures': str(fixtures), 'cache_namespace': str(namespace),
+              'workspaces': [], 'builds': [], 'status': 'failed'}
+    try:
+        for directory in directories:
+            (directory / '.cargo').mkdir()
+            (directory / '.cargo/config.toml').write_text(
+                '[build]\nbuild-dir = '
+                + json.dumps(str(namespace / '{workspace-path-hash}')) + '\n', encoding='utf-8')
+            metadata = json.loads(command(
+                [cargo, 'metadata', '--no-deps', '--format-version', '1'], directory, cleanup_env))
+            target = Path(metadata['target_directory']).resolve()
+            build_directory = Path(metadata['build_directory']).resolve()
+            if target != directory / 'target' or not build_directory.is_relative_to(namespace):
+                raise AssertionError('Cleanup paths must belong to the disposable fixtures')
+            if build_directory == namespace:
+                raise AssertionError('Cleanup must not remove the shared fixture cache namespace')
+            record['workspaces'].append({'workspace': str(directory), 'target': str(target),
+                                         'build_directory': str(build_directory)})
+        first_build, second_build = [Path(item['build_directory']) for item in record['workspaces']]
+        if first_build.is_relative_to(second_build) or second_build.is_relative_to(first_build):
+            raise AssertionError('Cleanup requires independent build directories')
+        for directory in directories:
+            item = build(cargo, directory, output, cleanup_env, directory.name)
+            if item['program_output'] != directory.name:
+                raise AssertionError('Cleanup fixture executable contains another workspace output')
+            record['builds'].append(item)
+        first, second = directories
+        executable = Path(record['builds'][1]['executable'])
+        preserved = {executable: executable.read_bytes()}
+        for path, contents in ((second / 'resources/dictionary.txt', b'fixture resource\n'),
+                               (second / 'evidence/receipt.txt', b'fixture evidence\n'),
+                               (second_build / 'preservation.txt', b'fixture intermediate\n')):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents)
+            preserved[path] = contents
+        args = [cargo, 'clean', '--locked', '--offline', '--target-dir',
+                record['workspaces'][0]['target']]
+        started = time.perf_counter()
+        result = subprocess.run(args, cwd=first, env=cleanup_env, capture_output=True, text=True)
+        record['command'] = args
+        record['seconds'] = time.perf_counter() - started
+        record['exit_code'] = result.returncode
+        (output / 'cleanup.log').write_text(result.stdout + result.stderr, encoding='utf-8')
+        if result.returncode:
+            raise RuntimeError(f'Fixture cleanup failed ({result.returncode}); see cleanup.log')
+        record['first_executable_removed'] = not Path(record['builds'][0]['executable']).exists()
+        if not record['first_executable_removed']:
+            raise AssertionError('Fixture cleanup did not remove the first executable')
+        record['preserved_paths'] = [str(path) for path in preserved]
+        if any(path.read_bytes() != contents for path, contents in preserved.items()):
+            raise AssertionError('Cleanup changed another workspace artifact, resource or evidence')
+        record['second_program_output'] = command([str(executable)], second, cleanup_env).strip()
+        if record['second_program_output'] != second.name:
+            raise AssertionError('The preserved executable no longer runs correctly')
+        record['status'] = 'passed'
+        return record
+    finally:
+        (output / 'cleanup-report.json').write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'target/cache-probes')
@@ -180,6 +249,7 @@ def main():
             isolated_env = {**environment, 'CARGO_BUILD_BUILD_DIR': str(probe_cache / directory.name)}
             require_fresh(run(directory.name + '-warm', directory, env=isolated_env), True)
         report['isolated_fallback_correct'] = True
+        report['cleanup_preservation'] = cleanup_preservation(cargo, output, probe_cache, environment)
         report['shared_mode'] = ('supported' if report['same_name_warm_artifacts_correct']
                                  and report['parallel_artifacts_correct']
                                  and report['identical_package_identity']['correct'] else 'limited')

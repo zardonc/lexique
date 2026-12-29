@@ -17,9 +17,10 @@ Windows x64 使用固定 Rust/Cargo 1.99.1，MSVC 环境已初始化。公共根
 
 | 验证 | 结果与证据 |
 | --- | --- |
-| 临时工作区公共依赖 | `libm 0.2.16`、`arch`、dev、Windows MSVC：首个工作区 `fresh=false`，第二工作区与暖构建 `fresh=true`；完整命令、产物路径、两套实际 Cargo/rustc 版本和生成源码见 `probes/run-pq415gqz/report.json` |
+| 临时工作区公共依赖 | `libm 0.2.16`、`arch`、dev、Windows MSVC：首个工作区 `fresh=false`，第二工作区与暖构建 `fresh=true`；完整命令、产物路径、两套实际 Cargo/rustc 版本和生成源码见 `probes/run-qxrckw4y/report.json` |
 | miss 条件 | 依赖改为 `0.2.15`、新增 `force-soft-floats`、release、wasm32、`-Cdebuginfo=1`、Cargo/rustc 1.101.0 各样本均 `fresh=false`；源位置也可能限制复用，未承诺任意项目通用 |
 | 同名最终程序与并行 | 不同包名的首次输出及并行输出正确，公共目录出现明确锁等待；之后重建 A 读到 `flags`，相同包身份的 B 读到 A，共享模式记为 `limited`；隔离回退两项目冷／暖输出均正确 |
+| 单项目清理隔离 | 新建系统临时 A/B 使用相同包身份及独立 hash 中间目录；只清理 A 的新建编译产物，B 程序逐字节保留且输出正确，资源、证据与中间目录哨兵均保留；完整路径、命令及归属检查见 `probes/run-qxrckw4y/cleanup-report.json` |
 | 配置、回退及最终目录 | 仓库配置、环境、CLI 的优先级通过；切换中间目录到原 target 的回退通过；单独改变最终目录不改变中间目录，见 `priority.json` |
 | 桌面 Release | 最终隔离配置下 `pnpm desktop:build --no-bundle --target x86_64-pc-windows-msvc --profile release` 冷构建通过；保留既有 18 项编译警告，见 `desktop-cold.log` |
 | Web/WASM/BFF | `pnpm bff:build`、排程／学习构建、WASM ABI、排程／学习／备份一致性全部通过；发出的 WASM 与 Cargo 文件一致，34 个 Web 生产文件与 #299 保留产物逐字节相同，Node/Worker bundle 存在，见 `wasm.log`、`artifacts.json` |
@@ -33,17 +34,19 @@ Windows x64 使用固定 Rust/Cargo 1.99.1，MSVC 环境已初始化。公共根
 应用 crate。WASM 在最终隔离目录的首次冷编译由 Cargo 报告
 **1 分 36 秒**，见 `wasm-first.log`；最终配置的 Web/BFF 命令为 **30.17 秒**，该次 WASM
 已预热。运行期间其他构建可能并发，这些值是实际墙钟记录，不作为隔离条件下的性能倍率。
-编译目录文件逻辑大小为当前工作区 **10.39 GiB**、公共根累计 **18.42 GiB**，见
+完整构建后测量的编译目录文件逻辑大小为该工作区 **10.39 GiB**、公共根累计 **18.42 GiB**，见
 `cache-size.json`；硬链接未去重，文件系统实际分配未测。它与发布包体积分别计量。
 
-全部执行证据位于 `target/implement-300/`，原生烟测使用新建的独立 portable 数据目录。
+执行报告位于 `target/implement-300/`，原生烟测使用新建的独立 portable 数据目录。
+清理测试源码与 B 产物保留在报告所记录的系统临时目录，位于 Lexique 现有 target 之外。
 首轮工具计时用例在并发冷编译期间失败，源不变的完整复核通过；原始日志保留于
 `checks-first.log`，该次延迟未单独归因。共享模式的失败保留在探针报告中，没有将
 `status=passed`（探针完成）冒充 `shared_mode` 准入通过。
 
 Docker、托管 CI、macOS 实机／DMG、完整语音发行输入及真实云账户未运行。
 本次 Web 仅验收主复习烟测；完整 PWA 的 Service Worker 更新用例仍保留 #299 记录的失败，
-编译目录调整不改变该项验收状态。未执行 Cargo clean、旧 target 搬移或公共缓存整根清理。
+编译目录调整不改变该项验收状态。Cargo clean 仅用于新建外部临时 A 的隔离测试；
+未清理 Lexique 当前 target，未搬移旧 target，也未清理公共缓存根。
 
 ## Web/WASM、测试与外置最终产物（#299，2026-12-29）
 
