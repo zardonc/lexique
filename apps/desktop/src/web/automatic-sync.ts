@@ -12,7 +12,7 @@ export class AutomaticSync {
   private pending = 0;
   private pullRequested = false;
   private uploadRequested = false;
-  constructor(private readonly host: WebRuntimeAdapter) {}
+  constructor(private readonly host: WebRuntimeAdapter, private readonly onError: (message: string) => void) {}
   async start() {
     window.addEventListener('online', this.online);
     window.addEventListener('beforeunload', this.leave);
@@ -38,7 +38,7 @@ export class AutomaticSync {
       if (!state.pending) return;
       if (state.ratings >= 10) { void this.run('upload'); return; }
       this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
-    } catch { /* The runtime and sync subscriptions report storage/account failures. */ }
+    } catch (cause) { this.onError(`Could not read pending synchronization work: ${String(cause)}`); }
   }
   completed() { void this.run('upload'); }
   committed() { return this.changed(); }
@@ -55,7 +55,7 @@ export class AutomaticSync {
       const view = await this.host.sync.refresh();
       if (!view.folder_id || isolated.has(view.state)) return;
       if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
-    } catch { /* Sync retains frozen batches and exposes its failure status. */ }
+    } catch (cause) { this.onError(`Automatic ${mode} synchronization failed: ${String(cause)}`); }
     finally { this.running = false; await this.next(); }
   }
   private async next() {
@@ -71,7 +71,7 @@ export class AutomaticSync {
     try { const state = await this.host.pendingWork(); this.pending = state.pending; this.signature = state.signature;
       const view = await this.host.sync.status(); if (isolated.has(view.state)) return;
       if (state.pending) this.timer = window.setTimeout(() => { void this.run('upload'); }, 15_000);
-    } catch { /* Account/storage failures are shown by the runtime. */ }
+    } catch (cause) { this.onError(`Could not schedule synchronization retry: ${String(cause)}`); }
   }
   private online = () => { this.foregroundAt = Date.now(); void this.run('pull'); };
   private visibility = () => {

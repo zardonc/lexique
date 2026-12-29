@@ -8,7 +8,8 @@ for (const [provider, initialize] of [['google_drive', setup], ['onedrive', micr
     const started = await login(fixture), cookies = fixture.jar.header();
     const completed = await callback({ ...fixture, jar: { header: () => cookies, apply: () => {} } }, started);
     assert.equal(completed.status, 302);
-    assert.ok(completed.headers.getSetCookie().every((cookie) => cookie.startsWith('__Host-lexique_refresh-')));
+    assert.ok(completed.headers.getSetCookie().every((cookie) => cookie.startsWith('__Host-lexique_refresh-')
+      || cookie.startsWith('__Host-lexique_oauth-') && cookie.includes('Max-Age=0')));
     assert.equal((await post(fixture, 'logout')).status, 204);
     const next = nextLogin === 'none' ? undefined : await login(fixture);
     if (nextLogin === 'complete') {

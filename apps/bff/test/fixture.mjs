@@ -209,7 +209,7 @@ export async function sealedFixtureCookie(name, payload) {
   const encoder = new TextEncoder();
   const master = await crypto.subtle.importKey('raw', Buffer.alloc(32, 1), 'HKDF', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: encoder.encode('lexique-bff-v1'),
-    info: encoder.encode(name) }, master, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    info: encoder.encode(name.startsWith('__Host-lexique_oauth-') ? '__Host-lexique_oauth' : name) }, master, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(`${name}|v1|first`) },
     key, encoder.encode(JSON.stringify({ ...payload, kid: 'first' })));

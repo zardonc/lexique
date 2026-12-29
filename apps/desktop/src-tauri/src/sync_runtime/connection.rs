@@ -25,6 +25,26 @@ pub(super) fn open_database(database: &Path) -> Result<Connection, String> {
     crate::vocabulary::open(&DatabasePath(database.to_owned()))
 }
 
+pub(super) fn read_upload_session(
+    database: &Path,
+    root: &str,
+    path: &str,
+) -> Result<Option<zeroize::Zeroizing<String>>, String> {
+    storage::read_sync_upload_session(&open_database(database)?, "onedrive", root, path)
+        .map(|value| value.map(zeroize::Zeroizing::new))
+        .map_err(|error| error.to_string())
+}
+
+pub(super) fn write_upload_session(
+    database: &Path,
+    root: &str,
+    path: &str,
+    handle: Option<&str>,
+) -> Result<(), String> {
+    storage::write_sync_upload_session(&open_database(database)?, "onedrive", root, path, handle)
+        .map_err(|error| error.to_string())
+}
+
 pub(super) fn set_metadata(db: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
     db.execute("INSERT INTO app_metadata(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [key, value])?;
     Ok(())

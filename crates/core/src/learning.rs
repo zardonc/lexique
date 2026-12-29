@@ -269,6 +269,20 @@ pub struct Selection {
     pub quota_blocked: bool,
 }
 
+pub(crate) fn review_card_order(
+    id: i64,
+    card: &Card,
+    timezone: &str,
+) -> Result<(String, u64, i64), String> {
+    let due = card.due_at.ok_or("Review card has no due time")?;
+    let day = learning_day_for(due, timezone)?;
+    let mut hash = 14695981039346656037_u64;
+    for byte in day.bytes().chain(id.to_le_bytes()) {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(1099511628211);
+    }
+    Ok((day, hash, id))
+}
+
 pub fn select_candidates<'a>(
     candidates: impl IntoIterator<Item = (i64, &'a Card)>,
     day: &str,
@@ -285,13 +299,7 @@ pub fn select_candidates<'a>(
             QueueClass::Intraday => intraday.push(id),
             QueueClass::Interday => interday.push(id),
             QueueClass::Review => {
-                let due = card.due_at.ok_or("Review card has no due time")?;
-                let due_day = learning_day_for(due, timezone)?;
-                let mut hash = 14695981039346656037_u64;
-                for byte in due_day.bytes().chain(id.to_le_bytes()) {
-                    hash = (hash ^ u64::from(byte)).wrapping_mul(1099511628211);
-                }
-                old.push((due_day, hash, id));
+                old.push(review_card_order(id, card, timezone)?);
             }
         }
     }

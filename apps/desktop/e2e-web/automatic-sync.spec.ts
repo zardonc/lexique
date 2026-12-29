@@ -58,23 +58,30 @@ test('completing the actual review queue flushes before the idle threshold', asy
 });
 
 test('foreground pulls are throttled for sixty seconds and online recovery pulls immediately', async ({ page }) => {
+  const clockStart = new Date('2026-12-29T12:00:00Z');
+  await page.clock.install({ time: clockStart }); await page.clock.pauseAt(clockStart);
   const cloud = new GoogleFixture(); await cloud.attach(page); await start(page);
   await create(page, 'bonjour'); await save(page);
   const connected = await syncCall(page, 'create');
   expect(connected.ok).toBe(true);
+  await page.clock.runFor(1_000);
   await page.reload(); await expect(page.getByTestId('web-pending')).toContainText(': 0');
-  await expect.poll(async () => {
+  const lastSync = async () => {
     const rows = (await stored(page)).metadata as { key: string; value: { last_sync_at?: string } }[];
     return rows.find((row) => row.key === 'sync_status')?.value.last_sync_at;
-  }).not.toBe(connected.view!.last_sync_at);
-  await page.clock.install(); const before = cloud.requests.filter((row) => row.url.includes('/changes?')).length;
+  };
+  await expect.poll(lastSync).not.toBe(connected.view!.last_sync_at);
+  const startupSync = await lastSync();
+  const before = cloud.requests.filter((row) => row.url.includes('/changes?')).length;
   const foreground = () => page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await foreground(); await page.waitForTimeout(150); expect(cloud.requests.filter((row) => row.url.includes('/changes?'))).toHaveLength(before);
-  await page.clock.fastForward(60_000); await foreground();
-  await expect.poll(() => cloud.requests.filter((row) => row.url.includes('/changes?')).length).toBeGreaterThan(before);
+  await page.clock.runFor(59_999); await foreground();
+  expect(cloud.requests.filter((row) => row.url.includes('/changes?'))).toHaveLength(before);
+  await page.clock.runFor(1); await foreground();
+  await expect.poll(() => cloud.requests.filter((row) => row.url.includes('/changes?')).length).toBe(before + 1);
+  await expect.poll(lastSync).not.toBe(startupSync);
   const after = cloud.requests.filter((row) => row.url.includes('/changes?')).length;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => cloud.requests.filter((row) => row.url.includes('/changes?')).length).toBeGreaterThan(after);
@@ -157,6 +164,7 @@ for (const trigger of ['tenth rating', 'queue completion', 'failed tenth rating'
       const path = '/src/web/automatic-sync.ts';
       const { AutomaticSync } = await import(path) as { AutomaticSync: typeof SyncScheduler };
       let ratings = 0, sent = 0;
+      const errors: string[] = [];
       const host = {
         pendingWork: async () => ({ pending: ratings, signature: String(ratings), ratings }),
         checkAccount: async () => {},
@@ -179,10 +187,12 @@ for (const trigger of ['tenth rating', 'queue completion', 'failed tenth rating'
           },
         },
       };
-      const sync = new AutomaticSync(host as unknown as WebRuntimeAdapter);
-      try { await sync.start(); return sent; }
+      const sync = new AutomaticSync(host as unknown as WebRuntimeAdapter, (message) => errors.push(message));
+      try { await sync.start(); return { sent, errors }; }
       finally { sync.close(); }
     }, trigger);
-    expect(uploads).toBe(trigger === 'queue completion' ? 1 : 10);
+    expect(uploads.sent).toBe(trigger === 'queue completion' ? 1 : 10);
+    expect(uploads.errors).toHaveLength(trigger === 'failed tenth rating' ? 1 : 0);
+    if (trigger === 'failed tenth rating') expect(uploads.errors[0]).toContain('offline');
   });
 }

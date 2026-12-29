@@ -45,17 +45,17 @@ SameSite=Lax. OAuth temporary cookies expire after ten minutes and bind provider
 PKCE verifier, nonce and the one-time consent retry. Cookie size is bounded below 4096 bytes.
 
 Starting login creates a unique `session_id` in a sealed `kind: login` anchor at
-`__Host-lexique_session` and binds the same ID into the temporary OAuth cookie. The anchor
-contains no refresh credential. Successful callbacks and renewals write only
-`__Host-lexique_refresh-<session_id>`; they never write or clear the anchor or temporary
-OAuth cookie. Requests require the valid anchor plus its matching credential cookie and
+`__Host-lexique_session` and binds the same ID into `__Host-lexique_oauth-<session_id>`. The anchor
+contains no refresh credential. Successful callbacks write `__Host-lexique_refresh-<session_id>`
+and clear only that login's temporary OAuth cookie. Renewals write the matching refresh cookie;
+neither operation changes the anchor. Requests require the valid anchor plus its matching credential cookie and
 provider. During reauthorization, the anchor can retain one previous session ID and its
 credential until the new login completes. A late callback cannot restore a signed-out
 anchor, interrupt a newer pending login, or overwrite that login's credential.
 Cookie names remain authenticated by the sealing AAD.
-Starting login removes unrelated renewal cookies; logout clears all presented renewal
-cookies, the anchor and the OAuth cookie. The temporary OAuth cookie expires after ten
-minutes or is replaced by the next login. All error responses leave cookies unchanged
+Starting login removes unrelated renewal and temporary OAuth cookies; logout clears all presented renewal
+and temporary cookies and the anchor. An unfinished temporary OAuth cookie expires after ten
+minutes. All error responses leave cookies unchanged
 and retain their real HTTP error; an older failure cannot delete a newer login or a
 successful concurrent renewal.
 The Web client serializes token requests across same-origin tabs with a per-provider
