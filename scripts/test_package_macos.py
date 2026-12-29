@@ -40,7 +40,7 @@ class MacPackageTests(unittest.TestCase):
         destination.write_bytes(data)
 
     def native_command(self, command, **kwargs):
-        if command[0] == 'node':
+        if command[0] == 'cargo':
             return self.run(command, **kwargs)
         self.calls.append(command)
         if command[0] == self.failed_command:
@@ -104,6 +104,14 @@ class MacPackageTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             package_macos.package(self.root / 'wrong-architecture', 'arm64', 'lite', None)
         self.assertFalse(any(command[0] == 'hdiutil' for command in self.calls))
+
+    def test_unsupported_profiles_fail_before_native_build_or_delivery(self):
+        for profile in ('test', 'bench'):
+            with self.subTest(profile=profile):
+                with self.assertRaisesRegex(ValueError, 'Tauri.*profile'):
+                    package_macos.package(self.root / profile, 'x64', 'lite', None, profile=profile)
+                self.assertFalse((self.root / profile).exists())
+                self.assertEqual(self.calls, [])
 
 
 if __name__ == '__main__':

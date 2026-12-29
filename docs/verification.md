@@ -4,7 +4,9 @@
 
 桌面构建、Windows portable 和 macOS DMG 打包共用 Cargo metadata 的最终产物
 目录解析，支持默认布局、配置／环境目录及显式 `--target-dir`，并按 target 和
-profile 读取应用。资源生成目录仍为仓库 `target/desktop-*`；语音、OCR 来源、
+profile 读取应用。目标架构同时支持 Cargo 分层 `build.target` 配置，显式参数和
+环境优先；不支持的 `test`／`bench` profile 在构建和打包前失败。
+资源生成目录仍为仓库 `target/desktop-*`；语音、OCR 来源、
 历史交付与证据保持各自语义。当前 `target` 未搬移或清理，WASM 源码、profile、
 Web 准备和相关 CI 入口未修改。使用方式见[开发说明](development.md#检查与构建)。
 
@@ -14,11 +16,11 @@ Windows x64 使用 Rust 1.99.1、pnpm 11.25.0、Node 26.13.1 与 Python 3.14，
 
 | 检查 | 结果与证据 |
 | --- | --- |
-| 完整工具测试 | `pnpm test:tooling` 通过，85 项检查；包括桌面参数 10 项、Windows 打包 22 项和 macOS 打包控制流 4 项；`tooling.log` |
-| 前端静态检查 | `pnpm lint`、`pnpm typecheck` 通过；`lint.log`、`typecheck.log` |
-| 实际桌面构建 | 外置 `CARGO_TARGET_DIR` 下执行 `pnpm desktop:build --no-bundle --target x86_64-pc-windows-msvc` 通过，包含前端生产构建；`native-build.log`、`native-output.txt` |
-| 实际 Windows 打包 | 相同外置目录执行 `package_portable.py --variant lite --target x86_64-pc-windows-msvc` 通过，ZIP 为 60,513,550 字节，验证 188 个文件；`native-package.json` |
-| Windows 原生烟测 | 从该包启动隔离应用，三份随包词典共九次离线查询、变位原生 IPC 读取及重启通过；`native-smoke.log`，完整 `report.json`／`cleanup.json` 位于 `target/release-v0.1.0-beta.1/issue298-native/`，自有进程和 worker 均已清理 |
+| 完整工具测试 | `pnpm test:tooling` 通过，92 项检查；包括桌面参数 12 项、Cargo 解析／Windows 打包 27 项和 macOS 打包控制流 5 项；`tooling-review.log` |
+| 前端静态检查 | `pnpm lint`、`pnpm typecheck` 通过；`static-review.log` |
+| 实际桌面构建 | 外置目录下执行 `pnpm desktop:build --no-bundle --target x86_64-pc-windows-msvc --profile release --target-dir <外置目录>` 通过，包含前端生产构建；`native-build-review.log`、`native-output.txt` |
+| 实际 Windows 打包 | 相同外置目录执行 `package_portable.py --variant lite --target x86_64-pc-windows-msvc --target-dir <外置目录>` 通过，ZIP 为 60,513,550 字节，验证 188 个文件；`native-package-review.json` |
+| Windows 原生烟测 | 首次提交 `ce554153` 的隔离包通过三份随包词典共九次离线查询、变位原生 IPC 读取及重启；`native-smoke.log`，完整 `report.json`／`cleanup.json` 位于 `target/release-v0.1.0-beta.1/issue298-native/`，自有进程和 worker 均已清理 |
 | 文档与差异 | `pnpm test:docs`、`git diff --check` 通过；`docs.log` |
 | 打包失败路径 | 缺失应用、错误架构、失效配置、资源缺失及旧资源不匹配均保持失败；外置缺失时不读取本地旧应用 |
 

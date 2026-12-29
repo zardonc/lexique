@@ -12,6 +12,46 @@ from unittest.mock import patch
 import zipfile
 
 from package_portable import package
+from cargo_output import configured_target, resolve_output
+
+
+class CargoOutputTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='lexique-cargo-config-')
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+        self.root = self.directory / 'project'
+        self.root.mkdir()
+        self.enterContext(patch.dict(os.environ, {'CARGO_HOME': str(self.directory / 'home')}))
+        os.environ.pop('CARGO_BUILD_TARGET', None)
+        os.environ.pop('CARGO_TARGET_DIR', None)
+        (self.root / 'Cargo.toml').write_text('[package]\nname="cargo-output-fixture"\nversion="0.1.0"\nedition="2021"\n')
+        (self.root / 'src').mkdir()
+        (self.root / 'src/main.rs').write_text('fn main() {}')
+
+    def config(self, directory, value, name='config.toml'):
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_text(f'[build]\ntarget={value}\n')
+
+    def test_cargo_home_ancestor_and_extensionless_config_precedence(self):
+        self.config(self.directory / 'home', '"x86_64-pc-windows-msvc"')
+        self.assertEqual(configured_target(self.root), 'x86_64-pc-windows-msvc')
+        self.config(self.directory / '.cargo', '"aarch64-pc-windows-msvc"')
+        self.assertEqual(configured_target(self.root), 'aarch64-pc-windows-msvc')
+        self.config(self.root / '.cargo', '"x86_64-apple-darwin"')
+        self.config(self.root / '.cargo', '"aarch64-apple-darwin"', name='config')
+        self.assertEqual(configured_target(self.root), 'aarch64-apple-darwin')
+
+    def test_single_target_array_and_explicit_environment_overrides(self):
+        self.config(self.root / '.cargo', '["x86_64-pc-windows-msvc"]')
+        self.assertEqual(resolve_output(self.root, None, 'dev')['target'], 'x86_64-pc-windows-msvc')
+        self.config(self.root / '.cargo', '["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]')
+        with self.assertRaisesRegex(ValueError, 'one Cargo target'):
+            resolve_output(self.root, None, 'release')
+        with patch.dict(os.environ, {'CARGO_BUILD_TARGET': 'x86_64-apple-darwin'}):
+            self.assertEqual(resolve_output(self.root, None, 'release')['target'], 'x86_64-apple-darwin')
+            layout = resolve_output(self.root, 'aarch64-apple-darwin', 'release')
+            self.assertEqual(Path(layout['directory']), self.root / 'target/aarch64-apple-darwin/release')
 
 
 class PortableTests(unittest.TestCase):
@@ -145,6 +185,28 @@ class PortableTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'does not match Windows x64'):
             package(self.root, target='aarch64-pc-windows-msvc')
         self.assertFalse(self.output.exists())
+
+    def test_cargo_configured_target_packages_its_architecture_directory(self):
+        final = self.root / 'configured-output/x86_64-pc-windows-msvc/release'
+        shutil.copytree(self.root / 'target/release', final)
+        self.write('.cargo/config.toml', b'[build]\ntarget-dir="configured-output"\ntarget="x86_64-pc-windows-msvc"\n')
+        result = package(self.root)
+        with zipfile.ZipFile(result['archive']) as zipped:
+            self.assertEqual(zipped.read(self.name + '/Lexique.exe'), (final / 'lexique-desktop.exe').read_bytes())
+
+    def test_configured_target_must_match_package_architecture(self):
+        self.write('.cargo/config.toml', b'[build]\ntarget="aarch64-pc-windows-msvc"\n')
+        with self.assertRaisesRegex(ValueError, 'does not match Windows x64'):
+            package(self.root)
+        self.assertFalse(self.output.exists())
+
+    def test_unsupported_profiles_preserve_package_inputs(self):
+        before = self.files()
+        for profile in ('test', 'bench'):
+            with self.subTest(profile=profile):
+                with self.assertRaisesRegex(ValueError, 'Tauri.*profile'):
+                    package(self.root, profile=profile)
+                self.assertEqual(self.files(), before)
 
     def test_stale_executable_checksums_prevent_delivery(self):
         executable = self.root / "target/release/lexique-desktop.exe"

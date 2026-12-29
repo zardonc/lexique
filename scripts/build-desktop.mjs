@@ -22,9 +22,12 @@ for (let index = 0; index < tauriArgs.length; index += 1) {
   }
 }
 let output;
+let target;
 try {
   const layout = cargoOutput(args, { cwd: fileURLToPath(root), env });
   output = layout.directory;
+  target = layout.target;
+  if (target && option(tauriArgs, '--target', '-t') === undefined) tauriArgs.push('--target', target);
   env.CARGO_TARGET_DIR = layout.targetDirectory;
   for (let index = 0; index < cargoArgs.length; index += 1) {
     if (cargoArgs[index] === '--target-dir') cargoArgs[++index] = layout.targetDirectory;
@@ -75,7 +78,6 @@ try {
 }
 if (result.error) console.error(result.error);
 if (result.status === 0) {
-  const target = option(args, '--target', '-t') ?? env.CARGO_BUILD_TARGET;
   const windows = target ? target.includes('windows') : process.platform === 'win32';
   const executable = join(output, `lexique-desktop${windows ? '.exe' : ''}`);
   if (!statSync(executable).isFile()) throw new Error(`Desktop application is not a file: ${executable}`);

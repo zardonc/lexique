@@ -26,6 +26,7 @@ function fixture(run) {
     writeFileSync(join(directory, 'resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx'), 'FreeDict MDX fixture');
     copyFileSync(join(root, 'scripts/build-desktop.mjs'), join(directory, 'scripts/build-desktop.mjs'));
     copyFileSync(join(root, 'scripts/cargo-output.mjs'), join(directory, 'scripts/cargo-output.mjs'));
+    copyFileSync(join(root, 'scripts/cargo_output.py'), join(directory, 'scripts/cargo_output.py'));
     for (const profile of ['debug', 'release']) {
       mkdirSync(join(directory, 'target', profile), { recursive: true });
       writeFileSync(join(directory, 'target', profile, 'lexique-desktop' + (process.platform === 'win32' ? '.exe' : '')), 'application fixture');
@@ -107,6 +108,30 @@ test('Cargo configured output and development profile aliases use the actual fin
   const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--profile', 'dev'], { cwd: directory, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(readFileSync(join(output, 'dictionary/resource.txt'), 'utf8'), 'desktop-dictionary-sample');
+}));
+
+test('Cargo configured target architecture determines the final desktop directory', () => fixture((directory, cli) => {
+  writeFileSync(cli, `require('node:fs').writeFileSync('received.json', JSON.stringify(process.argv.slice(2)));`);
+  mkdirSync(join(directory, '.cargo'));
+  writeFileSync(join(directory, '.cargo/config.toml'), '[build]\ntarget-dir="configured-output"\ntarget="x86_64-pc-windows-msvc"\n');
+  const output = join(directory, 'configured-output/x86_64-pc-windows-msvc/release');
+  mkdirSync(output, { recursive: true });
+  writeFileSync(join(output, 'lexique-desktop.exe'), 'configured target application');
+  const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs'], { cwd: directory, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'received.json'), 'utf8')),
+    ['build', '--target', 'x86_64-pc-windows-msvc', '--', '--locked']);
+  assert.equal(readFileSync(join(output, 'dictionary/resource.txt'), 'utf8'), 'desktop-dictionary-sample');
+}));
+
+test('unsupported Tauri test and bench profiles fail before building', () => fixture((directory, cli) => {
+  writeFileSync(cli, `require('node:fs').writeFileSync('cli-started', 'unexpected build');`);
+  for (const profile of ['test', 'bench']) {
+    const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--profile', profile], { cwd: directory, encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Tauri.*profile/);
+    assert.ok(!existsSync(join(directory, 'cli-started')));
+  }
 }));
 
 test('a successful CLI without an application or prepared resource remains a failed build', () => fixture((directory, cli) => {

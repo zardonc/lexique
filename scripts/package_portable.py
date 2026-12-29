@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_speech import stage
 from freedict_mdx import verify
 from core_pilot import MATERIALS, read_json
-from cargo_output import cargo_output
+from cargo_output import cargo_output, configured_target
 
 
 def package(root: Path, output_directory: Path | None = None, architecture: str = "x64",
@@ -34,7 +34,7 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     if architecture not in targets:
         raise ValueError(f"Unsupported Windows architecture: {architecture}")
     expected_target, machine = targets[architecture]
-    target = target or os.environ.get('CARGO_BUILD_TARGET') or (expected_target if architecture == 'arm64' else None)
+    target = target or os.environ.get('CARGO_BUILD_TARGET') or configured_target(root.resolve()) or (expected_target if architecture == 'arm64' else None)
     if target is not None and target != expected_target:
         raise ValueError(f'Target {target} does not match Windows {architecture}')
     release = cargo_output(root, target, profile, target_directory)

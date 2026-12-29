@@ -156,11 +156,13 @@ gh workflow run release.yml --repo zardonc/lexique --ref main -f release_tag=v0.
 桌面最终产物目录由 `cargo metadata` 的 `target_directory` 解析，支持默认布局、
 Cargo `build.target-dir` 配置、`CARGO_TARGET_DIR` 和显式 `--target-dir`。
 桌面入口的相对 `--target-dir` 从仓库根目录解析，优先于环境和配置；路径可以包含空格。
-`--target`（或 `CARGO_BUILD_TARGET`）决定架构子目录，`--profile` 决定 profile 子目录，
-其中 `dev`／`test` 使用 `debug`，`bench` 使用 `release`；默认仍为 release。
+目标架构按 `--target`、`CARGO_BUILD_TARGET`、Cargo `build.target` 的顺序解析，
+支持 Cargo 的分层配置及单目标数组；多目标配置须显式选择一个目标。
+`--profile` 支持 `dev`、`release` 和自定义应用 profile，其中 `dev` 使用 `debug`；
+默认仍为 release。Tauri 不支持的 `test`／`bench` 在构建和打包前报错。
 Windows 打包的 `--architecture` 校验真实 PE 架构，显式 `--target` 必须与之匹配。
 macOS 打包按 `--arch` 传递目标三元组，并用 `lipo` 校验 `.app` 中的真实可执行文件。
-这些入口需要 Node、Cargo 和 Python；macOS DMG 生成需要原生 Mac。
+这些入口需要 Node、Cargo 和 Python 3.11 或更新版本；macOS DMG 生成需要原生 Mac。
 
 在 PowerShell 7 中只为桌面构建和打包设置外置目录，例如：
 
