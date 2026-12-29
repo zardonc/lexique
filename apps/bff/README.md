@@ -58,6 +58,9 @@ and temporary cookies and the anchor. An unfinished temporary OAuth cookie expir
 minutes. All error responses leave cookies unchanged
 and retain their real HTTP error; an older failure cannot delete a newer login or a
 successful concurrent renewal.
+An authorization started before the transaction-cookie upgrade still has the legacy
+`__Host-lexique_oauth` name. Its callback returns `403 invalid_oauth_cookie`; start login
+again to obtain a transaction cookie. The legacy cookie expires within ten minutes.
 The Web client serializes token requests across same-origin tabs with a per-provider
 Web Lock held through response processing, so rotating refresh tokens are used in order.
 Access tokens and page-local request deduplication remain in memory.

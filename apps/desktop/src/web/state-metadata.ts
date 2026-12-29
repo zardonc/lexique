@@ -25,6 +25,8 @@ export function readMetadata(values: readonly unknown[]) {
   const scope = rows.find((row) => row.key === 'review_scope');
   const autoEnroll = rows.find((row) => row.key === 'review_auto_enroll');
   const local = rows.find((row) => row.key === 'state');
+  const paused = rows.filter((row) => row.key.startsWith('pause:')).map((row) => ({
+    id: parse(z.number().int().positive().safe(), Number(row.key.slice(6)), row.key), paused: parse(z.boolean(), row.value, row.key) }));
   return { rows,
     local: local ? parse(stateSchema, local, local.key) : undefined,
     saves: rows.filter((row) => row.key.startsWith('save:')).map((row) => parse(saveSchema, row, row.key)),
@@ -34,5 +36,5 @@ export function readMetadata(values: readonly unknown[]) {
       : { retention_percent: 80, new_limit: 20, review_limit: 200, new_cards_ignore_review_limit: false },
     scope: scope ? parse(reviewScopeSchema, scope.value, scope.key) : { kind: 'all' as const },
     autoEnroll: autoEnroll ? parse(z.boolean(), autoEnroll.value, autoEnroll.key) : false,
-    paused: rows.filter((row) => row.key.startsWith('pause:') && parse(z.boolean(), row.value, row.key)).map((row) => Number(row.key.slice(6))) };
+    paused: paused.filter((row) => row.paused).map((row) => row.id) };
 }

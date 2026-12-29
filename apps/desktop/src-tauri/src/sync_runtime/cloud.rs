@@ -211,7 +211,7 @@ impl RemoteSyncStore for DurableCloud {
                 folder,
                 database,
             } => {
-                let json = super::connection::read_upload_session(database, folder, path)
+                let json = super::connection::read_onedrive_upload_session(database, folder, path)
                     .map_err(DurableError::Storage)?;
                 let saved: Option<onedrive::Upload> = json
                     .as_deref()
@@ -229,7 +229,7 @@ impl RemoteSyncStore for DurableCloud {
                                 )
                             })?
                             .map(zeroize::Zeroizing::new);
-                        super::connection::write_upload_session(
+                        super::connection::write_onedrive_upload_session(
                             database,
                             folder,
                             path,

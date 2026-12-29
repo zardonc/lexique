@@ -23,7 +23,9 @@ pub use sync_connect::*;
 pub use sync_engine::*;
 pub use sync_membership::*;
 pub use sync_remote::*;
-pub use sync_upload::{read_sync_upload_session, write_sync_upload_session};
+pub use sync_upload::{
+    create_sync_upload_session, read_sync_upload_session, write_sync_upload_session,
+};
 mod note_interchange;
 mod sync_checkpoint_import;
 pub use note_interchange::*;

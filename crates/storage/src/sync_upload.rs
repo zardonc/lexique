@@ -35,3 +35,17 @@ pub fn write_sync_upload_session(
     }?;
     Ok(())
 }
+
+pub fn create_sync_upload_session(
+    db: &Connection,
+    provider: &str,
+    root: &str,
+    path: &str,
+    handle: &str,
+) -> Result<(), StorageError> {
+    db.execute(
+        "INSERT INTO sync_upload_sessions(provider,root_id,path,remote_handle_json) VALUES(?1,?2,?3,?4)",
+        params![provider, root, path, handle],
+    )?;
+    Ok(())
+}
