@@ -12,7 +12,8 @@ export class AutomaticSync {
   private pending = 0;
   private pullRequested = false;
   private uploadRequested = false;
-  constructor(private readonly host: WebRuntimeAdapter, private readonly onError: (message: string) => void) {}
+  constructor(private readonly host: WebRuntimeAdapter, private readonly onError: (message: string) => void,
+    private readonly onRecovered: () => void = () => {}) {}
   async start() {
     window.addEventListener('online', this.online);
     window.addEventListener('beforeunload', this.leave);
@@ -55,6 +56,7 @@ export class AutomaticSync {
       const view = await this.host.sync.refresh();
       if (!view.folder_id || isolated.has(view.state)) return;
       if (mode === 'pull') await this.host.sync.manual(); else if (view.pending) await this.host.sync.upload();
+      this.onRecovered();
     } catch (cause) { this.onError(`Automatic ${mode} synchronization failed: ${String(cause)}`); }
     finally { this.running = false; await this.next(); }
   }

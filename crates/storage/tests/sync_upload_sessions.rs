@@ -1,4 +1,6 @@
-use lexique_storage::{read_sync_upload_session, write_sync_upload_session};
+use lexique_storage::{
+    create_sync_upload_session, read_sync_upload_session, write_sync_upload_session,
+};
 use rusqlite::Connection;
 
 #[path = "fixtures/database.rs"]
@@ -60,4 +62,27 @@ fn upload_session_database_failures_remain_visible() {
     let db = Connection::open_in_memory().unwrap();
     assert!(read_sync_upload_session(&db, "onedrive", "root", "object").is_err());
     assert!(write_sync_upload_session(&db, "onedrive", "root", "object", None).is_err());
+}
+
+#[test]
+fn reserved_upload_identity_cannot_be_replaced_by_a_second_creation() {
+    let db = database::open();
+    let first = r#"{"file_id":"reserved-a"}"#;
+    create_sync_upload_session(&db, "google_drive", "root", "object", first).unwrap();
+    assert!(
+        create_sync_upload_session(
+            &db,
+            "google_drive",
+            "root",
+            "object",
+            r#"{"file_id":"reserved-b"}"#
+        )
+        .is_err()
+    );
+    assert_eq!(
+        read_sync_upload_session(&db, "google_drive", "root", "object")
+            .unwrap()
+            .as_deref(),
+        Some(first)
+    );
 }

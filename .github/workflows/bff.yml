@@ -3,9 +3,9 @@ name: BFF checks
 on:
   push:
     branches: [main]
-    paths: ['apps/bff/**', 'apps/desktop/**', 'crates/**', 'vendor/**', 'scripts/prepare-web.mjs', 'scripts/test-web-sync.mjs', 'scripts/cargo-output.mjs', 'scripts/cargo_output.py', '.cargo/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.dockerignore', '.github/workflows/bff.yml']
+    paths: ['apps/bff/**', 'apps/desktop/**', 'crates/**', 'vendor/**', 'scripts/prepare-web.mjs', 'scripts/cargo-output.mjs', 'scripts/cargo_output.py', '.cargo/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.dockerignore', '.github/workflows/bff.yml']
   pull_request:
-    paths: ['apps/bff/**', 'apps/desktop/**', 'crates/**', 'vendor/**', 'scripts/prepare-web.mjs', 'scripts/test-web-sync.mjs', 'scripts/cargo-output.mjs', 'scripts/cargo_output.py', '.cargo/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.dockerignore', '.github/workflows/bff.yml']
+    paths: ['apps/bff/**', 'apps/desktop/**', 'crates/**', 'vendor/**', 'scripts/prepare-web.mjs', 'scripts/cargo-output.mjs', 'scripts/cargo_output.py', '.cargo/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.dockerignore', '.github/workflows/bff.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm bff:lint && pnpm bff:typecheck && pnpm bff:build && pnpm bff:test
-      - run: pnpm test:web:sync
       - run: pnpm --filter @lexique/bff exec wrangler deploy --dry-run --outdir dist/worker-deploy
       - run: docker build --build-arg CARGO_TARGET_DIR=/cargo-final/lexique-bff --tag lexique-bff-ci --file apps/bff/Dockerfile .
       - run: pnpm --filter @lexique/bff test:docker

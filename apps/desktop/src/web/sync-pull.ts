@@ -15,8 +15,9 @@ import { Exchange } from './sync-apply';
 import { canonicalJson } from './vocabulary';
 import { previousFrontier } from './sync-membership';
 
+interface PreparedPull { readonly snapshot: LearningSnapshot; readonly state: State; readonly covered: Record<string, string>; readonly heads: readonly string[] }
 interface ApplyOptions { readonly binding: Binding; readonly first?: 'merge' | 'replace_local'; readonly revision?: number; readonly rejoin?: boolean;
-  readonly beforeInstall?: (prepared: { readonly snapshot: LearningSnapshot; readonly state: State; readonly covered: Record<string, string>; readonly heads: readonly string[] }) => Promise<Manifest> }
+  readonly beforeInstall?: (prepared: PreparedPull) => Promise<Manifest> }
 type Captured = Awaited<ReturnType<typeof readStores>>;
 type Checkpoint = ReturnType<typeof selectCheckpoint>;
 interface PullState { readonly captured: Captured; readonly state: State; readonly binding: Binding; readonly remote: Remote; readonly checkpoint: Checkpoint }
@@ -28,6 +29,15 @@ interface ExchangeBaseInput { readonly first?: ApplyOptions['first']; readonly c
 interface PullProgress extends Pick<PullState, 'captured' | 'remote'> { readonly incoming: ReturnType<typeof applyCommits>;
   readonly covered: Record<string, string>; readonly epochChanged: boolean }
 interface ProjectionInput extends PullProgress { readonly binding: Binding; readonly exchange: Exchange }
+interface PendingWriteInput extends Pick<PullState, 'captured'> { readonly changed: boolean }
+interface UnpublishedInput extends Pick<PullState, 'remote' | 'binding' | 'checkpoint'> { readonly origins: readonly OperationRecord[] }
+interface ProjectedInput extends ApplyOptions { readonly replica: string }
+interface MembershipInput extends Pick<PullProgress, 'remote' | 'incoming' | 'covered'>, Pick<PullState, 'checkpoint'> {}
+type CheckpointInput = Pick<ExchangeBaseInput, 'first' | 'checkpoint' | 'covered' | 'lastCheckpoint'>;
+interface CheckpointReplayInput { readonly previous: Remote['checkpoints'][number]; readonly latest: Manifest }
+interface RecordsInput { readonly records: readonly OperationRecord[]; readonly covered: Record<string, string>; readonly sequences: Map<string, string> }
+interface BaselineRatingInput { readonly row: WireRecord; readonly rows: readonly WireRecord[]; readonly binding: Binding }
+interface ConflictResolutionInput { readonly conflict_id: string; readonly selected_op_id?: string; readonly result?: unknown }
 export async function applyRemote(context: WebContext, remote: Remote, options: ApplyOptions) {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { return await prepare(context, remote, options); }
@@ -69,7 +79,7 @@ function validateEpochCheckpoint(changed: boolean, checkpoint: ReturnType<typeof
 function validateComplete(options: ApplyOptions, waiting: boolean, epochChanged: boolean) {
   if ((options.first === 'replace_local' || options.rejoin || epochChanged) && waiting) throw new Error('Remote library has a sequence gap. Local learning and outbox were retained.');
 }
-function pendingWrites(options: ApplyOptions, pending: OperationRecord[], { changed, captured }: { changed: boolean; captured: Awaited<ReturnType<typeof readStores>> }): Write[] {
+function pendingWrites(options: ApplyOptions, pending: OperationRecord[], { changed, captured }: PendingWriteInput): Write[] {
   const writes: Write[] = [];
   if (options.first) writes.push({ store: 'metadata', remove: 'sync_new_dataset' });
   const origins: Write = { store: 'metadata', value: { key: 'sync_pending_origins', value: pendingOrigins(captured, options.rejoin || options.first === 'replace_local' ? [] : pending) } };
@@ -95,7 +105,7 @@ export function resequenceOperations(records: readonly OperationRecord[], bindin
     .sort((a, b) => { const left = BigInt(a.seq), right = BigInt(b.seq); return left < right ? -1 : left > right ? 1 : 0; })
     .map((op, index) => ({ ...op, protocol_version: binding.epoch > 1 ? 2 : 1, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica, seq: String(index + 1) }));
 }
-function unpublishedOperations(outbox: readonly OperationRecord[], { remote, binding, origins, checkpoint }: { remote: Remote; binding: Binding; origins: OperationRecord[]; checkpoint: ReturnType<typeof selectCheckpoint> }) {
+function unpublishedOperations(outbox: readonly OperationRecord[], { remote, binding, origins, checkpoint }: UnpublishedInput) {
   const published = new Map(remote.commits.flatMap((commit) => commit.records).map((op) => [op.op_id, op]));
   for (const origin of origins.filter((op) => op.dataset_id === binding.dataset_id && op.epoch <= binding.epoch)) {
     const covered = origin.epoch === binding.epoch ? checkpoint?.manifest.covered_frontier ?? {} : previousFrontier(remote, origin.epoch);
@@ -115,13 +125,12 @@ function validateOperationContent(op: OperationRecord, known: OperationRecord) {
   const original = { ...op, protocol_version: known.protocol_version, dataset_id: known.dataset_id, epoch: known.epoch, replica_id: known.replica_id, seq: known.seq };
   if (canonicalJson(original) !== canonicalJson(known)) throw new Error('Operation identity collision. Pending operations were retained.');
 }
-function projectedSync(state: State, { binding, first, rejoin, replica }: ApplyOptions & { readonly replica: string }, pending: number) {
+function projectedSync(state: State, { binding, first, rejoin, replica }: ProjectedInput, pending: number) {
   const sync = { ...state.sync, dataset_id: binding.dataset_id, epoch: binding.epoch, replica_id: replica };
   if (first === 'replace_local' || rejoin) return { ...sync, next_seq: '1' };
   return state.sync.dataset_id !== binding.dataset_id || state.sync.epoch !== binding.epoch ? { ...sync, next_seq: String(pending + 1) } : sync;
 }
-function membershipWrites({ remote, checkpoint, incoming, covered }: { remote: Remote; checkpoint: ReturnType<typeof selectCheckpoint>;
-  incoming: ReturnType<typeof applyCommits>; covered: Record<string, string> }): Write[] {
+function membershipWrites({ remote, checkpoint, incoming, covered }: MembershipInput): Write[] {
   const writes: Write[] = [{ store: 'metadata', value: { key: 'sync_membership', value: remote.membership ?? null } }, { store: 'metadata', value: { key: 'sync_acks', value: remote.acks ?? [] } }];
   writes.push(...gcMembershipWrites(remote, checkpoint));
   if (checkpoint && !incoming.waiting && !remote.anomalies.length && Object.entries(checkpoint.manifest.covered_frontier).every(([r, s]) => BigInt(covered[r] ?? '0') >= BigInt(s))) {
@@ -156,7 +165,7 @@ function exchangeBase(input: ExchangeBaseInput) {
   return { rebase, covered: checkpoint && (first || rebase) ? { ...checkpoint.manifest.covered_frontier } : input.covered,
     base: checkpoint && rebase && first !== 'merge' ? checkpoint.rows.filter((row) => row.record_type !== 'header') : localRows };
 }
-function needsCheckpoint({ first, checkpoint, covered, lastCheckpoint }: { first?: 'merge' | 'replace_local'; checkpoint: ReturnType<typeof selectCheckpoint>; covered: Record<string, string>; lastCheckpoint?: string }) {
+function needsCheckpoint({ first, checkpoint, covered, lastCheckpoint }: CheckpointInput) {
   if (!checkpoint || first === 'merge') return false;
   return first === 'replace_local' || checkpoint.manifest.commit_id !== lastCheckpoint || Object.entries(checkpoint.manifest.covered_frontier).some(([replica, seq]) => BigInt(seq) > BigInt(covered[replica] ?? '0'));
 }
@@ -182,7 +191,7 @@ function applyCommits(exchange: Exchange, remote: Remote, covered: Record<string
   }
   return { applied, segments, waiting: pending.length > 0, seen };
 }
-export function replayCheckpoint(context: WebContext, remote: Remote, { previous, latest }: { readonly previous: Remote['checkpoints'][number]; readonly latest: Manifest }) {
+export function replayCheckpoint(context: WebContext, remote: Remote, { previous, latest }: CheckpointReplayInput) {
   const exchange = new Exchange(context.core, { rows: previous.rows.filter((r) => r.record_type !== 'header'), operations: [] });
   const covered = { ...previous.manifest.covered_frontier };
   const commits = remote.commits.filter(({ manifest }) => BigInt(manifest.objects[0].start_seq!) <= BigInt(latest.covered_frontier[manifest.replica_id] ?? '0'))
@@ -190,7 +199,7 @@ export function replayCheckpoint(context: WebContext, remote: Remote, { previous
   const incoming = applyCommits(exchange, { ...remote, commits }, covered);
   return { records: exchange.rows.map((r) => exchange.reference(r)), covered, waiting: incoming.waiting };
 }
-function applyRecords(exchange: Exchange, { records, covered, sequences }: { records: readonly OperationRecord[]; covered: Record<string, string>; sequences: Map<string, string> }) {
+function applyRecords(exchange: Exchange, { records, covered, sequences }: RecordsInput) {
   let applied = 0;
   for (const op of records) {
     checkSequence(sequences, op);
@@ -259,7 +268,7 @@ function baselineJson(row: WireRecord) {
     return (key === 'difficulty' || key === 'stability') && typeof value === 'number' ? Math.fround(value) : value;
   });
 }
-function mergeBaselineRating(exchange: Exchange, { row, rows, binding }: { row: WireRecord; rows: readonly WireRecord[]; binding: Binding }) {
+function mergeBaselineRating(exchange: Exchange, { row, rows, binding }: BaselineRatingInput) {
   const card = payload<WireCard>(row), history = rows.find((row) => row.record_type === 'rating' && payload<{ op_id: string }>(row).op_id === card.entity.parent_op_id);
   if (!history) return;
   const r = payload<Extract<HistoryRecord, { record_type: 'rating' }>['payload']>(history);
@@ -279,7 +288,7 @@ function mergeFact(exchange: Exchange, row: WireRecord) {
   exchange.rows.push(structuredClone(row));
 }
 function historyContent(row: WireRecord) { const value = { ...row.payload as object } as Record<string, unknown>; delete value.active; return value; }
-export async function resolveConflict(context: WebContext, binding: Binding, input: { readonly conflict_id: string; readonly selected_op_id?: string; readonly result?: unknown }) {
+export async function resolveConflict(context: WebContext, binding: Binding, input: ConflictResolutionInput) {
   const captured = await readStores(context.db, STORES), state = await readState(context.db, captured), snapshot = await exportSnapshot(context, captured);
   const operations = [...captured.get('sync_outbox') as OperationRecord[], ...(captured.get('sync_applied_ops') as { record: OperationRecord }[]).map((row) => row.record)];
   const exchange = new Exchange(context.core, { rows: wireSnapshot(snapshot, state, binding), operations }), conflict = exchange.rows.find((row) => row.record_type === 'conflict' && payload<Conflict>(row).conflict_id === input.conflict_id);

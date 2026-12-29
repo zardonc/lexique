@@ -29,6 +29,11 @@ pub(super) struct DurableDrive {
 }
 
 #[derive(Deserialize, Serialize)]
+struct DriveUploadSession {
+    file_id: String,
+}
+
+#[derive(Deserialize, Serialize)]
 pub(super) struct DriveInventory {
     pub(super) objects: Vec<wire::RemoteObject>,
     pub(super) token: String,
@@ -167,27 +172,28 @@ impl wire::RemoteSyncStore for DurableDrive {
     ) -> Result<wire::PutOutcome, Self::Error> {
         let existing = {
             let db = open_database(&self.database).map_err(DurableError::Storage)?;
-            db.query_row(
-                "SELECT json_extract(remote_handle_json,'$.file_id') FROM sync_upload_sessions WHERE provider='google_drive' AND root_id=?1 AND path=?2",
-                params![self.folder, path],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()
-            .map_err(|e| DurableError::Storage(e.to_string()))?
+            storage::read_sync_upload_session(&db, "google_drive", &self.folder, path)
+                .map_err(|e| DurableError::Storage(e.to_string()))?
         };
+        let existing = existing
+            .as_deref()
+            .map(serde_json::from_str::<DriveUploadSession>)
+            .transpose()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
         let id = if let Some(id) = existing {
-            id
+            id.file_id
         } else {
             let id = self.store.generate_id().await?;
             let mut db = open_database(&self.database).map_err(DurableError::Storage)?;
             let tx = db
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|e| DurableError::Storage(e.to_string()))?;
-            tx.execute(
-                "INSERT INTO sync_upload_sessions(provider,root_id,path,remote_handle_json) VALUES('google_drive',?1,?2,json_object('file_id',?3))",
-                params![self.folder, path, id],
-            )
+            let handle = serde_json::to_string(&DriveUploadSession {
+                file_id: id.clone(),
+            })
             .map_err(|e| DurableError::Storage(e.to_string()))?;
+            storage::create_sync_upload_session(&tx, "google_drive", &self.folder, path, &handle)
+                .map_err(|e| DurableError::Storage(e.to_string()))?;
             storage::retain_sync_batch_drive_id(&tx, path, &id)
                 .map_err(|e| DurableError::Storage(e.to_string()))?;
             tx.commit()

@@ -25,7 +25,7 @@ pub(super) fn open_database(database: &Path) -> Result<Connection, String> {
     crate::vocabulary::open(&DatabasePath(database.to_owned()))
 }
 
-pub(super) fn read_upload_session(
+pub(super) fn read_onedrive_upload_session(
     database: &Path,
     root: &str,
     path: &str,
@@ -35,7 +35,7 @@ pub(super) fn read_upload_session(
         .map_err(|error| error.to_string())
 }
 
-pub(super) fn write_upload_session(
+pub(super) fn write_onedrive_upload_session(
     database: &Path,
     root: &str,
     path: &str,

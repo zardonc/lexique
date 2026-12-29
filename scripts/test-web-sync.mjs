@@ -6,15 +6,19 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 
-const require = createRequire(new URL('../apps/bff/package.json', import.meta.url));
-const { build } = require('esbuild');
+const require = createRequire(new URL('../apps/desktop/package.json', import.meta.url));
+const { build } = await import(pathToFileURL(require.resolve('vite')).href);
 const directory = await mkdtemp(join(tmpdir(), 'lexique-web-sync-'));
 after(() => rm(directory, { recursive: true, force: true }));
 async function source(path) {
-  const result = await build({ entryPoints: [fileURLToPath(new URL(path, import.meta.url))],
-    bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', logLevel: 'silent' });
+  const result = await build({ configFile: false, logLevel: 'silent',
+    build: { write: false, minify: false, target: 'es2022',
+      lib: { entry: fileURLToPath(new URL(path, import.meta.url)), formats: ['es'], fileName: 'test.mjs' },
+      rollupOptions: { output: { inlineDynamicImports: true } } } });
   const compiled = join(directory, basename(path).replace(/\.ts$/u, '.mjs'));
-  await writeFile(compiled, result.outputFiles[0].text);
+  const chunks = (Array.isArray(result) ? result : [result]).flatMap((output) => output.output).filter((output) => output.type === 'chunk');
+  assert.equal(chunks.length, 1);
+  await writeFile(compiled, chunks[0].code);
   return import(pathToFileURL(compiled).href);
 }
 const { AutomaticSync } = await source('../apps/desktop/src/web/automatic-sync.ts');
@@ -29,11 +33,11 @@ function automatic(t, overrides = {}) {
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
   t.after(() => { sync.close(); globalThis.window = priorWindow; globalThis.document = priorDocument;
     if (priorNavigator) Object.defineProperty(globalThis, 'navigator', priorNavigator); else delete globalThis.navigator; });
-  const errors = [];
+  const errors = [], recovered = [];
   const host = { pendingWork: async () => ({ pending: 0, ratings: 0, signature: '' }), checkAccount: async () => {},
     sync: { subscribe: async () => () => {}, refresh: async () => ({}), status: async () => ({ state: 'synced' }) }, ...overrides };
-  const sync = new AutomaticSync(host, (message) => errors.push(message));
-  return { sync, errors, host };
+  const sync = new AutomaticSync(host, (message) => errors.push(message), () => recovered.push(true));
+  return { sync, errors, host, recovered };
 }
 
 test('automatic sync reports a failed pending-work read', async (t) => {
@@ -50,6 +54,18 @@ test('automatic sync reports failed refresh and retry status reads', async (t) =
   assert.equal(errors.length, 2);
   assert.match(errors[0], /refresh failed/);
   assert.match(errors[1], /status failed/);
+});
+
+test('automatic sync clears its alert only after a successful cloud operation', async (t) => {
+  const { sync, errors, host, recovered } = automatic(t);
+  host.sync.refresh = async () => ({ folder_id: 'remote', state: 'synced' });
+  host.sync.manual = async () => { throw new Error('cloud unavailable'); };
+  await sync.start();
+  assert.equal(errors.length, 1);
+  assert.equal(recovered.length, 0);
+  host.sync.manual = async () => {};
+  await sync.run('pull');
+  assert.equal(recovered.length, 1);
 });
 
 test('resequence comparator treats colliding sequence numbers as equal', () => {
@@ -73,6 +89,9 @@ for (const row of [
   { key: 'review_scope', value: { kind: 'vocabulary', category_ids: [], include_uncategorized: false } },
   { key: 'save:broken', request: {}, result: {} },
   { key: 'grammar-save:broken', request: {}, result: {} },
+  { key: 'pause:NaN', value: true },
+  { key: 'pause:0', value: false },
+  { key: 'pause:9007199254740992', value: true },
 ]) test(`persisted ${row.key} is rejected before learning uses invalid data`, async () => {
   const stores = new Map(['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
     'sync_settings_clock', 'sync_conflicts', 'sync_identities', 'memberships'].map((name) => [name, []]));

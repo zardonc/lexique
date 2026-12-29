@@ -19,6 +19,23 @@ test('connected library uploads after fifteen idle seconds and retains local sav
   expect((await runtimeCall(page, 'listVocabulary', '', 'updated-desc')).result).toHaveLength(2);
 });
 
+test('automatic synchronization recovery clears the cloud alert and preserves local learning', async ({ page }) => {
+  const cloud = new GoogleFixture(); await cloud.attach(page);
+  await start(page); await create(page, 'bonjour'); await save(page);
+  expect((await syncCall(page, 'create')).ok).toBe(true);
+  await page.reload(); await expect(page.getByTestId('web-pending')).toContainText(': 0');
+  cloud.failPath = 'commits/';
+  await create(page, 'salut'); await save(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  const alert = page.getByRole('alert').filter({ hasText: 'Automatic pull synchronization failed' });
+  await expect(alert).toBeVisible();
+  cloud.failPath = '';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByTestId('web-pending')).toContainText(': 0');
+  await expect(alert).toHaveCount(0);
+  expect((await runtimeCall(page, 'listVocabulary', '', 'updated-desc')).result).toHaveLength(2);
+});
+
 test('the tenth committed rating uploads without waiting for idle while another card remains', async ({ page }) => {
   test.setTimeout(90_000);
   const cloud = new GoogleFixture(); await cloud.attach(page); await start(page);
@@ -73,13 +90,20 @@ test('foreground pulls are throttled for sixty seconds and online recovery pulls
   await expect.poll(lastSync).not.toBe(connected.view!.last_sync_at);
   const startupSync = await lastSync();
   const before = cloud.requests.filter((row) => row.url.includes('/changes?')).length;
-  const foreground = () => page.evaluate(() => {
+  const foreground = () => page.evaluate(async () => {
+    const path = '/src/web/automatic-sync.ts';
+    const module = await import(path) as { AutomaticSync: typeof SyncScheduler };
+    const prototype = module.AutomaticSync.prototype as unknown as { run(mode: 'pull' | 'upload'): Promise<void> };
+    const original = prototype.run;
+    let pulls = 0;
+    prototype.run = function (mode) { if (mode === 'pull') pulls++; return original.call(this, mode); };
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
-    document.dispatchEvent(new Event('visibilitychange'));
+    try { document.dispatchEvent(new Event('visibilitychange')); return pulls; }
+    finally { prototype.run = original; }
   });
-  await page.clock.runFor(59_999); await foreground();
+  await page.clock.runFor(59_999); expect(await foreground()).toBe(0);
   expect(cloud.requests.filter((row) => row.url.includes('/changes?'))).toHaveLength(before);
-  await page.clock.runFor(1); await foreground();
+  await page.clock.runFor(1); expect(await foreground()).toBe(1);
   await expect.poll(() => cloud.requests.filter((row) => row.url.includes('/changes?')).length).toBe(before + 1);
   await expect.poll(lastSync).not.toBe(startupSync);
   const after = cloud.requests.filter((row) => row.url.includes('/changes?')).length;

@@ -38,7 +38,7 @@ export class WebRuntimeAdapter {
   private readonly database: typeof this.ready;
   blocked = '';
   schemaBlocked = false;
-  constructor(private readonly onStatus: (message: string) => void) {
+  constructor(private readonly onStatus: (message: string) => void, private readonly onSyncStatus: (message: string) => void = onStatus) {
     window.addEventListener('storage', this.logoutChanged);
     this.database = deviceDatabase((message) => { if (message.includes('isolated') || message.includes('Reload this tab')) this.block(message, !message.includes('isolated')); else onStatus(message); })
       .then(async (db) => { try { if (pendingLogout()) this.block(logoutMessage); return { db, core: await LearningCore.load() }; } catch (cause) { closeDeviceDatabase(db); throw cause; } });
@@ -152,12 +152,12 @@ export class WebRuntimeAdapter {
         throw new ReloginRequired('The signed-in account differs from this device library. Protect your data before clearing or switching accounts.');
       }
     } catch (cause) {
-      if (cause instanceof AccountUnavailable) { this.onStatus(cause.message); return; }
+      if (cause instanceof AccountUnavailable) { this.onSyncStatus(cause.message); return; }
       const message = String(cause); this.block(message); this.channel.postMessage({ type: 'account-blocked', message }); throw cause;
     }
   }
   async initialize() { await this.ready; }
-  async startAutomatic() { this.automatic = new AutomaticSync(this, this.onStatus); await this.automatic.start(); }
+  async startAutomatic() { this.automatic = new AutomaticSync(this, this.onSyncStatus, () => this.onSyncStatus('')); await this.automatic.start(); }
   async replacementCounts() {
     const { db } = await this.database;
     const [rows, vocabulary, grammar, cards, categories, pending] = await Promise.all([readStores(db, ['metadata']),

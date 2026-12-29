@@ -35,6 +35,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:build-args
+      - run: pnpm test:web:sync
       - run: pnpm test:web:artifacts
       - run: pnpm lint && pnpm typecheck && pnpm build
       - run: pnpm --filter @lexique/desktop exec playwright install --with-deps chromium

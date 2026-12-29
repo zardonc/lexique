@@ -78,9 +78,13 @@ export function cookieHeader(name: string, value: string, maxAge: number): strin
 }
 
 export function clearRefreshCookies(request?: Request, retained?: string): readonly string[] {
+  return clearNamedCookies(refreshCookie, request, retained);
+}
+
+function clearNamedCookies(base: string, request?: Request, retained?: string): readonly string[] {
   const names = (request?.headers.get('cookie') ?? '').split(';').map((part) => part.trim().split('=')[0])
-    .filter((name) => /^__Host-lexique_refresh-[\w-]+$/u.test(name));
-  return [...new Set([refreshCookie, ...names])].filter((name) => name !== retained).map((name) => cookieHeader(name, '', 0));
+    .filter((name) => name.startsWith(`${base}-`) && /^[\w-]+$/u.test(name.slice(base.length + 1)));
+  return [...new Set([base, ...names])].filter((name) => name !== retained).map((name) => cookieHeader(name, '', 0));
 }
 
 export function clearCookies(request?: Request): readonly string[] {
@@ -88,9 +92,7 @@ export function clearCookies(request?: Request): readonly string[] {
 }
 
 export function clearOAuthCookies(request?: Request): readonly string[] {
-  const names = (request?.headers.get('cookie') ?? '').split(';').map((part) => part.trim().split('=')[0])
-    .filter((name) => /^__Host-lexique_oauth-[\w-]+$/u.test(name));
-  return [...new Set([oauthCookie, ...names])].map((name) => cookieHeader(name, '', 0));
+  return clearNamedCookies(oauthCookie, request);
 }
 
 export function createCookies(env: BffEnvironment) {
