@@ -1,5 +1,11 @@
 # D2 默认词典与分级来源调查
 
+本文保留 2026-11-09–11 的调查及当时政策判断；2026-12-28 的资源政策和当前逐字段
+准入以[#302 来源报告](resource-admission-302.md)、[ADR 0002](adr/0002-source-and-resource-licensing.md)
+及 [ADR 0012](adr/0012-user-imported-cefr-grading-overlay.md)为准。官方 FLELex 可独立
+按 NC-SA 准入，原“NC 不符合默认资源政策”不再是当前拒绝理由；历史覆盖、原作
+授权、固定版本疑问及既有验收证据仍分别保留。本机 CEFR 导入实现未因文档更新改变。
+
 调查日期：2026-11-09；资源契约、扩展质量、来源链、替代定义边界、完整表达分级、XML 字段、印刷对照、新增法语分级来源及自定义 MDX/MDD 筛选复核：2026-11-10（America/Vancouver）。基线：`ea2c95ec099388642c2aef5e68a3159cc86f4479`。
 依据 [#9 的 D2 切片](lookup-enhancement-slices.md#d2有来源的完整核心摘要)、[产品基线](product.md)及 [ADR 0002](adr/0002-source-and-resource-licensing.md)。
 FreeDict 法英补充 MDX 与自选链接目录接入验证：2026-11-11（UTC），见[产品接入证据](evidence/d2-mdx/README.md)。
