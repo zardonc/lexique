@@ -1,5 +1,50 @@
 # 骨架验证记录
 
+## 公共构建目录与隔离回退（#300，2026-12-29）
+
+Windows x64 使用固定 Rust/Cargo 1.99.1，MSVC 环境已初始化。公共根为
+`C:\Users\inthe\IdeaProjects\cargo-build-cache`；默认配置采用
+`../cargo-build-cache/{workspace-path-hash}`，本 checkout 的有效中间目录为公共根下
+`75\2a4aa884731324`，最终产物仍在 `lexique\target`。
+配置优先级、目录约定和回退见[开发说明](development.md#公共-cargo-中间缓存300)。
+现有 Cargo/Web WASM 各 2,784,184 字节且逐字节不变，所记录的 138 个 target 子目录均保留；
+资源、历史包、证据和学习数据未清理，Vane-Snip 和其他项目设置未修改。
+
+**公共跨项目共享未通过准入，当前启用工作区隔离回退。** 公共依赖在匹配条件下实际复用，
+但 Cargo 1.99.1 的同名程序在后续暖构建中可读到另一工作区内容；相同包身份也会误复用。
+独立中间目录的冷／暖构建正确，这只集中管理编译目录，不代表默认配置已实现跨项目复用。
+1.101.0 仅作为工具链 miss 的已安装对照，没有据此宣称新版修复共享限制。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| 临时工作区公共依赖 | `libm 0.2.16`、`arch`、dev、Windows MSVC：首个工作区 `fresh=false`，第二工作区与暖构建 `fresh=true`；完整命令、产物路径、两套实际 Cargo/rustc 版本和生成源码见 `probes/run-pq415gqz/report.json` |
+| miss 条件 | 依赖改为 `0.2.15`、新增 `force-soft-floats`、release、wasm32、`-Cdebuginfo=1`、Cargo/rustc 1.101.0 各样本均 `fresh=false`；源位置也可能限制复用，未承诺任意项目通用 |
+| 同名最终程序与并行 | 不同包名的首次输出及并行输出正确，公共目录出现明确锁等待；之后重建 A 读到 `flags`，相同包身份的 B 读到 A，共享模式记为 `limited`；隔离回退两项目冷／暖输出均正确 |
+| 配置、回退及最终目录 | 仓库配置、环境、CLI 的优先级通过；切换中间目录到原 target 的回退通过；单独改变最终目录不改变中间目录，见 `priority.json` |
+| 桌面 Release | 最终隔离配置下 `pnpm desktop:build --no-bundle --target x86_64-pc-windows-msvc --profile release` 冷构建通过；保留既有 18 项编译警告，见 `desktop-cold.log` |
+| Web/WASM/BFF | `pnpm bff:build`、排程／学习构建、WASM ABI、排程／学习／备份一致性全部通过；发出的 WASM 与 Cargo 文件一致，34 个 Web 生产文件与 #299 保留产物逐字节相同，Node/Worker bundle 存在，见 `wasm.log`、`artifacts.json` |
+| Rust 测试 | 先 `pnpm rust:test:build`，再 `pnpm test:rust`；481 项通过，54 个程序各执行一次及四组 doctest 通过，测试程序从公共中间目录的 Cargo JSON 发现；执行硬限保持 60 秒，见 `rust-summary.json` |
+| 基础与工具检查 | rustfmt、lint、typecheck 通过；`pnpm test:tooling` 为 101 项通过、1 项因缺少已验证语音包／Opus 输入跳过，见 `checks-receipt.json`、`tooling-summary.json` |
+| Web 原生 WASM 烟测 | 生产页面通过评分、刷新后持久化及撤销；使用独立端口 1452，既有服务保留，见 `web-smoke.log` |
+| Windows Lite 包与原生烟测 | 最终包 60,513,552 字节，188 个文件校验通过；独立 SQLite 离线启动、三份词典九次查询、变位原生 IPC 与重启通过，自有 host／worker／helper 均为零，见 `final-package.json`、`final-native-smoke.log`、`final-native-destination.txt` |
+
+首次最终隔离目录的 Rust 测试预编译为 **308.35 秒**。桌面完整命令冷构建为
+**555.27 秒**，暖构建为 **383.70 秒**，包含前端和资源准备；该次暖构建仍重编了
+应用 crate。WASM 在最终隔离目录的首次冷编译由 Cargo 报告
+**1 分 36 秒**，见 `wasm-first.log`；最终配置的 Web/BFF 命令为 **30.17 秒**，该次 WASM
+已预热。运行期间其他构建可能并发，这些值是实际墙钟记录，不作为隔离条件下的性能倍率。
+编译目录文件逻辑大小为当前工作区 **10.37 GiB**、公共根累计 **18.42 GiB**，见
+`cache-size.json`；硬链接未去重，文件系统实际分配未测。它与发布包体积分别计量。
+
+全部执行证据位于 `target/implement-300/`，原生烟测使用新建的独立 portable 数据目录。
+首轮工具计时用例在并发冷编译期间失败，源不变的完整复核通过；原始日志保留于
+`checks-first.log`，该次延迟未单独归因。共享模式的失败保留在探针报告中，没有将
+`status=passed`（探针完成）冒充 `shared_mode` 准入通过。
+
+Docker、托管 CI、macOS 实机／DMG、完整语音发行输入及真实云账户未运行。
+本次 Web 仅验收主复习烟测；完整 PWA 的 Service Worker 更新用例仍保留 #299 记录的失败，
+编译目录调整不改变该项验收状态。未执行 Cargo clean、旧 target 搬移或公共缓存整根清理。
+
 ## Web/WASM、测试与外置最终产物（#299，2026-12-29）
 
 Web 准备、WASM ABI、排程及学习／备份对照检查共用 Cargo metadata 的最终产物

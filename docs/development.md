@@ -2,6 +2,51 @@
 
 Build and test Lexique from source. For the product overview, see [README](../README.md).
 
+## 公共 Cargo 中间缓存（#300）
+
+固定工具链为 Rust/Cargo 1.99.1。仓库 `.cargo/config.toml` 设置
+`build.build-dir = "../cargo-build-cache/{workspace-path-hash}"`；Cargo 从 checkout 根目录
+解析相对路径，以工作区 manifest 路径的 hash 分配独立子目录。
+本机公共中间根目录为 `C:\Users\inthe\IdeaProjects\cargo-build-cache`，最终产物仍在
+`C:\Users\inthe\IdeaProjects\lexique\target`。已有 target 中的资源、发行包、证据与
+WASM 保留原位；启用配置会首次编译新的中间产物，不搬运旧目录。
+
+中间目录按命令行 `--config build.build-dir=...`、`CARGO_BUILD_BUILD_DIR`、当前仓库
+配置、祖先目录配置、Cargo home 配置的优先级选择。最终目录独立按 `--target-dir`、
+`CARGO_TARGET_DIR`、Cargo `build.target-dir` 选择；最终目录变化不改变公共中间目录。
+可用 `cargo metadata --no-deps --format-version 1` 查看 `build_directory` 和
+`target_directory`。其他位置的 checkout 可用 `CARGO_BUILD_BUILD_DIR` 指向上述公共根下
+该工作区独有的绝对路径，
+无需修改其他项目或全局 Cargo 配置。
+
+探针在同一中间目录观察到条件匹配的公共依赖复用，以及版本、features、profile、目标、
+工具链和 rustflags 改变后的 miss；源位置也可能影响指纹。但 Cargo 1.99.1 的不同工作区
+同名程序会在后续暖构建中误读另一工作区内容，相同包身份也存在误复用。
+因此直接共享模式未满足产物隔离要求，默认使用工作区隔离回退。这只集中管理中间目录，
+不代表当前配置实现跨项目依赖复用；不应把 `CARGO_BUILD_BUILD_DIR` 指向公共根来绕过隔离。
+
+回退到原布局可在当前进程设置 `CARGO_BUILD_BUILD_DIR` 为仓库 `target` 的绝对路径；
+删除该环境变量即恢复配置。中间产物和最终产物保持可重新构建，回退无需删除公共缓存或
+现有 target。公共配置生效时不要运行 `cargo clean`：它会清理当前中间目录，可能影响
+共享者。单项目清理必须先切换到该项目独立的中间目录；本票不执行清理。
+
+在初始化 MSVC 并确认 pinned Cargo 后运行 `pnpm test:build:cache`，或运行：
+
+```powershell
+python -B -X utf8 scripts/check-cargo-cache.py --output-dir target/cache-probes --alternate-toolchain 1.101.0
+```
+
+探针在有效中间目录下创建本次运行专用的冷缓存子目录，在证据目录建立临时小工作区，
+记录 Cargo JSON 中的依赖 `fresh`、同名程序的实际输出与并行等待，比较依赖版本、
+features、profile、WASM target、rustflags 和可选已安装工具链导致的 miss。
+另记录同名程序暖构建／相同包身份的限制，并实际验证各自独立中间目录的冷／暖构建。
+报告的 `status=passed` 表示探针完成，共享准入由 `shared_mode` 单独记录；
+`shared_mode=limited` 不能作为共享模式验收通过。完整 JSON／stderr 和生成的工作区保留在
+输出目录，便于复查。
+不传 `--alternate-toolchain` 时明确记录该比较未执行。探针不初始化 Vane-Snip。
+配置依据见 [Cargo build cache](https://doc.rust-lang.org/cargo/reference/build-cache.html)
+与 [Cargo configuration](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir)。
+
 ## 开始开发
 
 安装 Node.js 22.12+、pnpm 11.25.0、Python 3.12+（仅标准库，用于内置资源转换）与 Rust。原生开发还需要 [Tauri 平台依赖](https://v2.tauri.app/start/prerequisites/)：Windows 的 MSVC C++ Build Tools / Windows SDK / WebView2，macOS 的 Xcode command line tools。Rust 工具链文件会安装所需组件和 WASM 目标。

@@ -37,6 +37,7 @@
     "conjugation:table": "python -X utf8 scripts/conjugation_sample.py table",
     "test:conjugation": "python -X utf8 -m unittest discover -s scripts -p test_conjugation_sample.py -v",
     "test:build-args": "node --test scripts/test-build-desktop.mjs",
+    "test:build:cache": "python -B -X utf8 scripts/check-cargo-cache.py",
     "test:web:artifacts": "node --test scripts/test-web-build-artifacts.mjs",
     "test:native:fixtures": "node --test scripts/test-native-d2-fixtures.mjs",
     "test:tooling": "pnpm test:rust:runner && pnpm test:native:fixtures && pnpm test:build-args && pnpm test:web:artifacts && python -X utf8 -m unittest discover -s scripts -p test_package_portable.py -v && pnpm test:speech:portable && pnpm test:frequency && python -B -X utf8 -m unittest discover -s scripts -p test_check_sherpa.py -v && pnpm test:release",
