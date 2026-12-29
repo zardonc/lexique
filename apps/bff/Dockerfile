@@ -1,4 +1,4 @@
-FROM rust:1.99.1-bookworm AS core-build
+FROM rust:1.101.0-bookworm AS core-build
 WORKDIR /workspace
 COPY . .
 RUN rustup target add wasm32-unknown-unknown && cargo build --locked --profile wasm -p lexique-core --target wasm32-unknown-unknown

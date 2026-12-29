@@ -1,5 +1,16 @@
 # 骨架验证记录
 
+## Rust 工具链与 WASM 基线（#297，2026-12-28）
+
+基于 `44af484e959e59fffd8fb8dc1d7dc6aee0f5e0fc` 完成 `1.99.1` 与官方 2026-12-24
+发布的 `1.101.0` 同源 Windows x64 冷／暖构建比较，统一固定为 `1.101.0`。
+工作区最低版本、test／WASM／release profile、锁文件及应用源码保持。
+格式、锁定编译、严格后端 Clippy、481 项后端测试（完整命令 32.55 秒，硬 60 秒保持）、
+实际 WASM 排程／学习／备份对照和 Windows release 编译通过。
+测量、命令、保留的 WASM 源 ref 与回退见[工具链证据](evidence/issue-297/README.md)。
+改动后的 macOS／其他架构 CI、Docker 构建、GUI、真实云端与发行打包未运行；
+既有平台和 M5／M6 门槛保持。
+
 ## PR #295 原生 CI 执行顺序（2026-12-25）
 
 `88a8aabcde7f6fdf1da66f89cadbb13c6655f238` 的 Windows x64 原生 CI 编译通过，
