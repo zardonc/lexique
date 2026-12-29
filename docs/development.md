@@ -153,6 +153,38 @@ gh workflow run release.yml --repo zardonc/lexique --ref main -f release_tag=v0.
 
 已有 portable 交付会被保留；再次交付可运行 `pnpm desktop:portable --output-dir <新目录>`。构建入口会在最终进程边界追加 Cargo 的 `--locked`，无需经 pnpm 手动传递分隔符。
 
+桌面最终产物目录由 `cargo metadata` 的 `target_directory` 解析，支持默认布局、
+Cargo `build.target-dir` 配置、`CARGO_TARGET_DIR` 和显式 `--target-dir`。
+桌面入口的相对 `--target-dir` 从仓库根目录解析，优先于环境和配置；路径可以包含空格。
+`--target`（或 `CARGO_BUILD_TARGET`）决定架构子目录，`--profile` 决定 profile 子目录，
+其中 `dev`／`test` 使用 `debug`，`bench` 使用 `release`；默认仍为 release。
+Windows 打包的 `--architecture` 校验真实 PE 架构，显式 `--target` 必须与之匹配。
+macOS 打包按 `--arch` 传递目标三元组，并用 `lipo` 校验 `.app` 中的真实可执行文件。
+这些入口需要 Node、Cargo 和 Python；macOS DMG 生成需要原生 Mac。
+
+在 PowerShell 7 中只为桌面构建和打包设置外置目录，例如：
+
+```powershell
+$taskPriorTargetDir = $env:CARGO_TARGET_DIR
+try {
+  $env:CARGO_TARGET_DIR = 'D:\Lexique final artifacts'
+  pnpm desktop:build --no-bundle --target x86_64-pc-windows-msvc
+  if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed' }
+  python -B -X utf8 scripts/package_portable.py --variant lite --target x86_64-pc-windows-msvc --output-dir target/new-delivery
+  if ($LASTEXITCODE -ne 0) { throw 'Portable packaging failed' }
+} finally {
+  $env:CARGO_TARGET_DIR = $taskPriorTargetDir
+}
+```
+
+构建与打包须使用相同的目录、target 和 profile。Windows 打包另支持 `--profile`
+和 `--target-dir`；macOS 的 `package_macos.py` 同样支持这两项，并在内部构建所选架构。
+词典、核心词典、变位和词频生成物仍位于仓库 `target/desktop-*`，语音和 OCR 来源、
+历史发行物及验收证据继续按原目录使用。资源拷贝从这些源目录写入最终产物目录，
+打包保留既有资源验证；路径错误或缺失产物直接失败。配置新目录不会搬移或清理当前
+`target`，也不会改变 WASM 的现有构建入口。原生 portable CI 与手动发行 CI 使用
+runner 临时目录验证外置最终产物，上传的发行包和资源证据保持现有独立目录。
+
 文档检查与 #24 设计验证共用格式及链接规则，检查 Git 跟踪的 Markdown。`vendor/` 与 `.gitattributes` 标注 `-text` 的原样许可保持上游格式；`target/`、`.tooling/` 的本机证据链接及 `AGENTS.md` 的可选环境指针单独计数。CI 独立运行文档检查及其回归；Windows portable job 预编译缓存和桌面库测试后分别执行；缓存测试有 60 秒硬限，桌面库全套按其余测试、词典恢复域测试、备份测试、普通恢复测试、三项强制退出循环测试各自独立执行、回滚强制退出循环测试及独立启动／原始文件恢复测试分为九次顺序执行，每次显式单线程并保持 60 秒硬限。
 
 2026-11-15 UTC，Windows x64 桌面库八分区共 95 个条目各选一次，93 通过，两个中断子进程入口按用途忽略；原有 94 个条目全部保留，新增原始恢复回退门禁回归。完整名单、时限与实际结果见 [#68 验证记录](evidence/issue-68/README.md)。

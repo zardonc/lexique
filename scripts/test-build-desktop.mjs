@@ -10,8 +10,14 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 
 function fixture(run) {
   const directory = mkdtempSync(join(tmpdir(), 'lexique-build-'));
+  const inherited = { CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR, CARGO_BUILD_TARGET: process.env.CARGO_BUILD_TARGET };
+  delete process.env.CARGO_TARGET_DIR;
+  delete process.env.CARGO_BUILD_TARGET;
   try {
     mkdirSync(join(directory, 'scripts'));
+    writeFileSync(join(directory, 'Cargo.toml'), '[package]\nname="desktop-build-fixture"\nversion="0.1.0"\nedition="2021"\n');
+    mkdirSync(join(directory, 'src'));
+    writeFileSync(join(directory, 'src/main.rs'), 'fn main() {}');
     for (const name of ['desktop-dictionary-sample', 'desktop-core-pilot', 'desktop-conjugation-v6-stats', 'desktop-frequency-v1']) {
       mkdirSync(join(directory, 'target', name), { recursive: true });
       writeFileSync(join(directory, 'target', name, 'resource.txt'), name);
@@ -19,12 +25,21 @@ function fixture(run) {
     mkdirSync(join(directory, 'resources/freedict-fra-eng-mdx-0.4.1'), { recursive: true });
     writeFileSync(join(directory, 'resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx'), 'FreeDict MDX fixture');
     copyFileSync(join(root, 'scripts/build-desktop.mjs'), join(directory, 'scripts/build-desktop.mjs'));
+    copyFileSync(join(root, 'scripts/cargo-output.mjs'), join(directory, 'scripts/cargo-output.mjs'));
+    for (const profile of ['debug', 'release']) {
+      mkdirSync(join(directory, 'target', profile), { recursive: true });
+      writeFileSync(join(directory, 'target', profile, 'lexique-desktop' + (process.platform === 'win32' ? '.exe' : '')), 'application fixture');
+    }
     const config = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
     writeFileSync(join(directory, 'package.json'), JSON.stringify(config));
     const cli = join(directory, 'apps/desktop/node_modules/@tauri-apps/cli/tauri.js');
     mkdirSync(dirname(cli), { recursive: true });
     return run(directory, cli);
   } finally {
+    for (const [key, value] of Object.entries(inherited)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     rmSync(directory, { recursive: true, force: true });
   }
 }
@@ -43,6 +58,79 @@ test('public pnpm build preserves spaced arguments and sends locked to Cargo', (
   assert.equal(readFileSync(join(directory, 'target/debug/frequency/resource.txt'), 'utf8'), 'desktop-frequency-v1');
   assert.equal(readFileSync(join(directory, 'target/debug/dictionary/core-pilot-79/resource.txt'), 'utf8'), 'desktop-core-pilot');
   assert.equal(readFileSync(join(directory, 'target/debug/dictionary/freedict-fra-eng-mdx/freedict-fra-eng-0.4.1.mdx'), 'utf8'), 'FreeDict MDX fixture');
+}));
+
+test('desktop build copies prepared resources to the external target and selected architecture', () => fixture((directory, cli) => {
+  writeFileSync(cli, 'process.exit(0);');
+  const external = mkdtempSync(join(tmpdir(), 'lexique-final outputs-'));
+  try {
+    mkdirSync(join(external, 'x86_64-pc-windows-msvc/debug'), { recursive: true });
+    writeFileSync(join(external, 'x86_64-pc-windows-msvc/debug/lexique-desktop.exe'), 'selected application');
+    const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--debug', '--target=x86_64-pc-windows-msvc'], {
+      cwd: directory, encoding: 'utf8', env: { ...process.env, CARGO_TARGET_DIR: external },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(readFileSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary/core-pilot-79/resource.txt'), 'utf8'), 'desktop-core-pilot');
+    assert.equal(readFileSync(join(external, 'x86_64-pc-windows-msvc/debug/conjugation/resource.txt'), 'utf8'), 'desktop-conjugation-v6-stats');
+    assert.equal(readFileSync(join(directory, 'target/desktop-frequency-v1/resource.txt'), 'utf8'), 'desktop-frequency-v1');
+    assert.ok(!existsSync(join(directory, 'target/x86_64-pc-windows-msvc/debug')));
+  } finally {
+    rmSync(external, { recursive: true, force: true });
+  }
+}));
+
+test('Cargo profile and target-dir arguments survive pnpm separators and override configured output', () => fixture((directory, cli) => {
+  writeFileSync(cli, `require('node:fs').writeFileSync('received.json', JSON.stringify(process.argv.slice(2)));`);
+  mkdirSync(join(directory, '.cargo'));
+  writeFileSync(join(directory, '.cargo/config.toml'), '[build]\ntarget-dir="configured-output"\n');
+  for (const separator of [[], ['--']]) {
+    const output = join(directory, 'final with spaces', 'desktop-ci');
+    mkdirSync(output, { recursive: true });
+    writeFileSync(join(output, 'lexique-desktop' + (process.platform === 'win32' ? '.exe' : '')), 'profile application');
+    const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--no-bundle', ...separator,
+      '--profile=desktop-ci', '--target-dir', 'final with spaces'], { cwd: directory, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(directory, 'received.json'), 'utf8')),
+      ['build', '--no-bundle', '--', '--profile=desktop-ci', '--target-dir', join(directory, 'final with spaces'), '--locked']);
+    assert.equal(readFileSync(join(output, 'frequency/resource.txt'), 'utf8'), 'desktop-frequency-v1');
+    assert.ok(!existsSync(join(directory, 'configured-output')));
+  }
+}));
+
+test('Cargo configured output and development profile aliases use the actual final directory', () => fixture((directory, cli) => {
+  writeFileSync(cli, 'process.exit(0);');
+  mkdirSync(join(directory, '.cargo'));
+  writeFileSync(join(directory, '.cargo/config.toml'), '[build]\ntarget-dir="configured-output"\n');
+  const output = join(directory, 'configured-output/debug');
+  mkdirSync(output, { recursive: true });
+  writeFileSync(join(output, 'lexique-desktop' + (process.platform === 'win32' ? '.exe' : '')), 'dev application');
+  const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--profile', 'dev'], { cwd: directory, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(readFileSync(join(output, 'dictionary/resource.txt'), 'utf8'), 'desktop-dictionary-sample');
+}));
+
+test('a successful CLI without an application or prepared resource remains a failed build', () => fixture((directory, cli) => {
+  writeFileSync(cli, 'process.exit(0);');
+  rmSync(join(directory, 'target/release/lexique-desktop' + (process.platform === 'win32' ? '.exe' : '')));
+  const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs'], { cwd: directory, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /lexique-desktop/);
+  assert.ok(!existsSync(join(directory, 'target/release/dictionary')));
+  writeFileSync(join(directory, 'target/release/lexique-desktop' + (process.platform === 'win32' ? '.exe' : '')), 'application fixture');
+  rmSync(join(directory, 'target/desktop-conjugation-v6-stats'), { recursive: true });
+  const missingResource = spawnSync(process.execPath, ['scripts/build-desktop.mjs'], { cwd: directory, encoding: 'utf8' });
+  assert.equal(missingResource.status, 1);
+  assert.match(missingResource.stderr, /desktop-conjugation-v6-stats/);
+}));
+
+test('an invalid Cargo output configuration fails before invoking the desktop CLI', () => fixture((directory, cli) => {
+  writeFileSync(cli, `require('node:fs').writeFileSync('cli-started', 'unexpected build');`);
+  const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs'], {
+    cwd: directory, encoding: 'utf8', env: { ...process.env, CARGO_TARGET_DIR: '' },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Cargo metadata failed/);
+  assert.ok(!existsSync(join(directory, 'cli-started')));
 }));
 
 test('CLI failure remains a failed build', () => fixture((directory, cli) => {

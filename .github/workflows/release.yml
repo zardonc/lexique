@@ -40,6 +40,8 @@ jobs:
   windows:
     if: inputs.build_windows
     runs-on: windows-latest
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}/lexique-final/windows-x64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -94,6 +96,8 @@ jobs:
           - runner: macos-15-intel
             arch: x64
     runs-on: ${{ matrix.runner }}
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}/lexique-final/macos-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

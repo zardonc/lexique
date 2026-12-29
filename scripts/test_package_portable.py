@@ -8,6 +8,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from package_portable import package
@@ -24,6 +25,11 @@ class PortableTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop('CARGO_TARGET_DIR', None)
+        os.environ.pop('CARGO_BUILD_TARGET', None)
+        self.write('Cargo.toml', b'[package]\nname="portable-fixture"\nversion="0.1.0"\nedition="2021"\n')
+        self.write('src/main.rs', b'fn main() {}')
         self.name = "Lexique-0.1.0-windows-x64-portable"
         self.output = self.root / "target/portable"
         binary = bytearray(256)
@@ -100,6 +106,45 @@ class PortableTests(unittest.TestCase):
     def files(self):
         return {p.relative_to(self.root).as_posix(): p.read_bytes()
                 for p in self.root.rglob("*") if p.is_file()}
+
+    def test_external_final_directory_packages_the_selected_target_and_profile(self):
+        with tempfile.TemporaryDirectory(prefix='lexique-external outputs-') as temporary:
+            external = Path(temporary)
+            shutil.copytree(self.root / 'target/release', external / 'x86_64-pc-windows-msvc/debug')
+            with patch.dict(os.environ, {'CARGO_TARGET_DIR': str(external)}):
+                result = package(self.root, target='x86_64-pc-windows-msvc', profile='dev')
+            with zipfile.ZipFile(result['archive']) as zipped:
+                self.assertEqual(zipped.read(self.name + '/Lexique.exe'),
+                                 (external / 'x86_64-pc-windows-msvc/debug/lexique-desktop.exe').read_bytes())
+                self.assertEqual(zipped.read(self.name + '/dictionary/dictionary.sqlite3'), b'verified dictionary')
+                self.assertEqual(zipped.read(self.name + '/frequency/frequency.sqlite3'), b'verified frequency')
+            self.assertTrue((self.root / 'target/desktop-core-pilot/report.json').is_file())
+
+    def test_missing_external_application_does_not_fall_back_to_local_release(self):
+        with tempfile.TemporaryDirectory(prefix='lexique-missing-output-') as temporary:
+            with patch.dict(os.environ, {'CARGO_TARGET_DIR': temporary}):
+                with self.assertRaises(FileNotFoundError):
+                    package(self.root)
+            self.assertFalse(self.output.exists())
+
+    def test_explicit_final_directory_overrides_environment_and_checks_arm64_binary(self):
+        with tempfile.TemporaryDirectory(prefix='lexique-arm64 outputs-') as temporary:
+            external = Path(temporary)
+            final = external / 'aarch64-pc-windows-msvc/release'
+            shutil.copytree(self.root / 'target/release', final)
+            executable = final / 'lexique-desktop.exe'
+            binary = bytearray(executable.read_bytes())
+            struct.pack_into('<H', binary, 0x84, 0xAA64)
+            executable.write_bytes(binary)
+            with patch.dict(os.environ, {'CARGO_TARGET_DIR': str(self.root / 'wrong-output')}):
+                result = package(self.root, architecture='arm64', target_directory=external)
+            with zipfile.ZipFile(result['archive']) as zipped:
+                self.assertEqual(zipped.read('Lexique-0.1.0-windows-arm64-portable/Lexique.exe'), binary)
+
+    def test_requested_target_must_match_package_architecture(self):
+        with self.assertRaisesRegex(ValueError, 'does not match Windows x64'):
+            package(self.root, target='aarch64-pc-windows-msvc')
+        self.assertFalse(self.output.exists())
 
     def test_stale_executable_checksums_prevent_delivery(self):
         executable = self.root / "target/release/lexique-desktop.exe"
