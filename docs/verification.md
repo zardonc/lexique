@@ -9,6 +9,7 @@ Docker 编译阶段解析并交接 WASM，Node 阶段消费该文件；Web／BFF
 runner 临时目录，上传真实 WASM、生产 Web／BFF 和各自的对照／资源证据。
 使用方式见[开发说明](development.md#检查与构建)。
 
+验证代码提交为 `d22c96f389bd7cb46dcabdd93e1208bc51f380e9`。
 Windows x64 使用固定 Rust 1.99.1 与 pnpm 11.25.0，证据位于
 `target/implement-299/`；外置目录记录于 `external-output.txt`。
 当前 `target` 未搬移或清理，原有 Cargo 和 Web WASM 均为 2,784,184 字节，
@@ -18,13 +19,20 @@ Windows x64 使用固定 Rust 1.99.1 与 pnpm 11.25.0，证据位于
 | 检查 | 结果与证据 |
 | --- | --- |
 | 默认及外置布局 | 两种布局的 `pnpm bff:build`、`pnpm scheduling:build`、`pnpm learning:build`、ABI 和三项对照检查通过；`{default,external}-layout.log`、`{default,external}-receipt.json` |
-| 实际 Web／BFF 输出 | 两种布局的生产 Web WASM 与对应编译文件逐字节一致，Node／Worker bundle 均存在；`{default,external}-artifacts.json` |
+| 实际 Web／BFF 输出 | 两种布局的生产 Web WASM 与对应编译文件逐字节一致，34 个生产 Web 文件在两种布局完全一致，Node／Worker bundle 均存在；`{default,external}-artifacts.json`、`production-layout-identity.log` |
 | 工具回归 | `pnpm test:tooling` 102 项通过，含 8 项 Web 外置产物／缺失路径／无工具链交接检查；`test-tooling.log` |
 | 前端与 BFF | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm bff:lint`、`pnpm bff:typecheck` 通过，`pnpm bff:test` 88 项通过；对应命令名日志 |
 | Rust 预编译与执行 | 两种布局均先运行 `pnpm rust:test:build`，再以 `RUST_TEST_THREADS=1 RUST_TEST_NOCAPTURE=1 pnpm test:rust` 执行 481 项；默认／外置完整命令分别为 41.50／43.45 秒，54 个测试程序各执行一次及四包 doctest 完成，硬 60 秒上限保持；`{default,external}-rust-{precompile,tests}.log` |
 | 默认 Web 云盘备份 | Google Drive 与 OneDrive 的两项实际浏览器／原生备份往返通过；`web-default-verified.log` |
+| 外置完整 Web 回归 | 197 项执行结果为 180 通过、5 失败、12 按环境跳过，单次全量未全绿；`web-external-verified.log`。四项需显式原生 fixture 的失败在补齐后通过，计时失败项独立复查通过；原始记录保留 |
+| 原生 SQLite 与浏览器恢复 | 从 `cargo test --locked --release -p lexique-desktop --lib --no-run --message-format=json` 取得当前测试程序；Google Drive／OneDrive 四项 A/B/C 合并、覆盖与 GC 恢复，以及浏览器 JSON／桌面 ZIP 往返均通过；`native-lib-artifacts.jsonl`、`web-native-recheck.log`、`web-snapshot-recheck.log` |
+| 生产 Web／PWA | 10 项专项中 9 通过、1 个 SW 更新用例失败；生产听力评分／撤销专项通过；`web-production-verified.log`、`web-speech-production-recheck.log`。完整及专项组合覆盖 197 个唯一用例，196 通过，1 失败，无剩余跳过；`web-summary.json` |
 | CI 产物路径与 WASM 保持 | 本机执行工作流的 WASM step-output 命令，外置上传文件存在且路径匹配；原有两份 WASM 字节保持一致；`ci-artifact.log` |
+| 两路代码审查 | `5ccc15db → d22c96f3` 的 Standards／Spec 各 0 项问题 |
 
+SW 更新用例 `pwa.spec.ts:151` 在外置、独立重检和默认布局对照中均未收到预期的
+`domcontentloaded` 事件。相关业务源码未修改，默认／外置生产文件逐字节一致；
+该问题尚未定位，运行断言保持。自动同步节流项独立重检通过，其全量失败记录仍保留。
 本机无 Docker，未执行容器构建及烟测；托管 CI、真实网盘账号、移动端和其他平台
 未执行。本票不改变公共缓存启用、人工验收、签名或正式发行门槛。
 
