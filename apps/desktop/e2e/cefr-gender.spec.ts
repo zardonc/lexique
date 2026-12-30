@@ -91,16 +91,17 @@ test('the visible notebook page uses one CEFR request and one failure banner wit
   await expect.poll(() => page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'cefr_lookup').length)).toBe(2);
 });
 
-test('CEFR settings preserve an installed resource on rejected replacement and support remove and the official link', async ({ page }) => {
+test('CEFR settings show built-in grades without a download link and preserve import replacement and removal', async ({ page }) => {
   await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
-    cefr_settings: [{ value: { row_count: 2 } }], cefr_import: [{ error: { code: 'invalid_query', message: 'Expected the exact 10-column FleLex_TT_Beacco.tsv header' } }, { value: { row_count: 3 } }],
-    cefr_remove: [{ value: { row_count: null } }] });
+    cefr_settings: [{ value: { row_count: 2, builtin_count: 25 } }], cefr_import: [{ error: { code: 'invalid_query', message: 'Expected the exact 10-column FleLex_TT_Beacco.tsv header' } }, { value: { row_count: 3, builtin_count: 25 } }],
+    cefr_remove: [{ value: { row_count: null, builtin_count: 25 } }] });
   await page.goto('/');
   await openSettings(page, 'dictionaries');
   const section = page.getByRole('region', { name: 'Optional CEFR grading (FLELex TT-Beacco)', exact: true });
   await page.getByRole('tab', { name: 'Vocabulary levels', exact: true }).click();
-  await section.getByRole('button', { name: 'Open official download page', exact: true }).click();
-  expect(await page.evaluate(() => window.testNative.calls.find((call) => call.command === 'dictionary_resource_open')?.args?.id)).toBe('flelex-tt-beacco');
+  await expect(section.getByText('Built-in graded senses: 25', { exact: true })).toBeVisible();
+  await expect(section).toContainText('An imported FLELex file takes priority; removing it restores the built-in source.');
+  await expect(section.getByRole('button', { name: 'Open official download page', exact: true })).toHaveCount(0);
   await section.getByLabel('Replace .tsv').setInputFiles({ name: 'wrong.tsv', mimeType: 'text/tab-separated-values', buffer: Buffer.from('word\ttag\tlevel') });
   await expect(section.getByRole('alert')).toContainText('10-column');
   await expect(section.getByRole('status')).toHaveText('Imported rows: 2');
@@ -108,5 +109,6 @@ test('CEFR settings preserve an installed resource on rejected replacement and s
   await expect(section.getByRole('status')).toHaveText('Imported rows: 3');
   await section.getByRole('button', { name: 'Remove CEFR resource', exact: true }).click();
   await expect(section.getByRole('status')).toHaveText('No CEFR resource imported');
+  await expect(section.getByText('Built-in graded senses: 25', { exact: true })).toBeVisible();
   await expect(section.locator('.cefr-badge')).toHaveCount(0);
 });

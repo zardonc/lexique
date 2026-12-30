@@ -11,6 +11,7 @@
 | 验证 | 结果与证据 |
 | --- | --- |
 | 前端 | lint、typecheck、生产 build 通过；全套 Playwright 972 项通过，`lint.log`、`typecheck.log`、`build.log`、`e2e-all.log` |
+| CEFR 随包设置 | 官方许可允许非商业再分发；等级已编入应用并随资源提供，设置移除重复下载按钮。最新 lint、typecheck、build 通过，CEFR 设置／显示 5 项和核心查询／摘录／学习保存 29 项通过；`flelex-permission.html`、`lint-final.log`、`typecheck-final.log`、`build-final.log`、`cefr-settings-green.log`、`core-ui-final.log` |
 | 核心构建 | `test_core_pilot` 与 `test_core_content` 22 项通过；最终内容的构建／校验及补充模块 2 项重验通过；非法输入不替换既有资源；`python.log`、`content-v2.log`、`core-prepare-v2.log` |
 | 共享后端全套 | 最终内容先预编译，再运行 `pnpm test:rust`：490 项通过、0 项忽略，V03 按原预算通过，执行硬限仍为 60 秒；`rust-build-v2.log`、`rust-v2.log` |
 | 便携打包 | 29 项通过，包含补充内容与通知进入 ZIP 的实际文件校验；`packaging.log` |
