@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { start, create, save, runtimeCall } from './helpers';
 
 test('large stored histories and a ten-thousand-card collection use bounded WASM requests', async ({ page }) => {
+  // Seeding 10,000 cards and their sync identities requires over 40,000 IndexedDB writes.
+  test.slow();
   await start(page); await create(page, 'mot1'); await save(page); await page.getByRole('button', { name: 'Add to review', exact: true }).click();
   await expect(page.getByTestId('web-cards')).toContainText('recognition');
   expect(await runtimeCall(page, 'reviewSettings', { retention_percent: 80, new_limit: 10000, review_limit: 10000, new_cards_ignore_review_limit: false })).toMatchObject({ ok: true });

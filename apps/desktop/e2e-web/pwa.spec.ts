@@ -149,7 +149,7 @@ test('production offline logout stays isolated after reopen and clears only afte
 });
 
 test('a real waiting worker preserves drafts in another tab and waits for pending data before update', async ({ page, context }) => {
-  test.setTimeout(90_000); const cloud = new GoogleFixture(); await cloud.attach(context); await open(page);
+  test.setTimeout(90_000); const cloud = new GoogleFixture(); await cloud.attachToWindow(context); await open(page);
   await create(page, 'mise à jour'); await save(page); await connect(page); await openWord(page, 'mise à jour');
   await page.locator('#personal-notes').fill('draft preserved across worker activation');
   const path = new URL('../dist-web/sw.js', import.meta.url), original = await readFile(path, 'utf8');
