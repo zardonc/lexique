@@ -19,7 +19,7 @@ class CargoOutputTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='lexique-cargo-config-')
         self.addCleanup(self.temporary.cleanup)
-        self.directory = Path(self.temporary.name)
+        self.directory = Path(self.temporary.name).resolve()
         self.root = self.directory / 'project'
         self.root.mkdir()
         shutil.copyfile(Path(__file__).resolve().parent.parent / 'rust-toolchain.toml', self.root / 'rust-toolchain.toml')
