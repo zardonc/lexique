@@ -14,6 +14,7 @@ SQLite 为 21,385,216 字节；批次最大实际输入 281,376 字节，最大�
 | 权威源与运行集成 | 当前冻结源 14 项通过，包含全部 4,062 载荷与旧准入输入逐项相等、原 ID、注释排除、预分配行位、完整 CoreSense／出处契约、协议前缀大小写、性别来源对应、字段阈值及非法输入保留旧库；`source-scheme-final.log` |
 | 固定批次及审核依赖 | 11 项通过；135 批次精确覆盖、同词头不拆分、补内容不漂移、预算超限拒绝、全局三轮完成门；`batches-contract-final.log` |
 | 源／派生清单 | 完整源及固定清单校验通过，独立输入成功导出；`source-scheme-validation.log`、`manifest-scheme-final.log`、`export-final.log` |
+| CI 核心资源入口 | CI 与桌面构建使用同一权威源；核心集成测试独立预编译后 8 项通过，执行硬限 60 秒；`manual-source-prepare.log`、`manual-core-test-build.log`、`manual-core-tests.log` |
 | 旧核心与首批补充 | 20 项核心及 2 项补充回归通过；`core-suite.log` 中相应模块 |
 | 共享 Rust 后端 | 先执行 `pnpm rust:test:build`，更新后的核心测试单独预编译；`pnpm test:rust` 490 项通过，保留硬 60 秒上限；`rust-tests-build.log`、`rust-core-build.log`、`rust-tests-final.log` |
 | 编译与静态检查 | Rust workspace check、rustfmt、前端 lint／typecheck／生产 build 通过；`rust-check.log`、`rust-fmt.log`、`lint.log`、`typecheck.log`、`frontend-build.log` |
