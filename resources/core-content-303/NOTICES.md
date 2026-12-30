@@ -2,7 +2,7 @@
 
 ## Existing core definitions
 
-Each definition-derived example in `content.json` retains its selected
+Each definition-derived example in the [authoritative source](../core-source-304/source.json) retains its selected
 definition provenance from `resources/core-pilot-79`, including its
 attribution, fixed revision, source URL, CC BY-SA 4.0 license URL, and original
 modification description. Its example-specific span and modification fields

@@ -1,0 +1,41 @@
+# Notices
+
+## Admitted definitions and examples
+
+The 4,062 retained CoreSense records keep their original field provenance,
+fixed source URLs, contributor attribution and recorded licences. The source
+and full notices are preserved in [core-pilot-79](../core-pilot-79/README.md)
+and its [NOTICES.md](../core-pilot-79/NOTICES.md). Definitions, translations,
+IPA and optional noun gender are retained unchanged. The 303 examples keep
+their selected definition's attribution and CC BY-SA 4.0 provenance, with
+example-specific modification notices. The Anki definitions and examples
+are not included in this source.
+
+## Lexique membership
+
+Lexique 3.83 by Boris New and Christophe Pallier supplies exact `lemme` and
+`cgram` membership. Each retained binding identifies its physical TSV row;
+duplicate lemma/POS bindings use the first physical row. The upstream source
+is `https://www.lexique.org/databases/Lexique383/Lexique383.tsv`.
+This layer retains CC BY-SA 4.0 and the source materials in
+[lexique-3.83](../lexique-3.83/README.md). Membership does not assign a grade.
+
+## Official FLELex membership and grades
+
+The fixed official FLELex TT-Beacco snapshot was retained on December 29,
+2026: 14,236 data rows and 718,413 bytes. Each lexical and grade record
+identifies the original word, tag and physical source row. The original
+snapshot is retained locally at `target/issue-302/author/flelex-TT-Beacco.tsv`.
+Frequency columns are not converted into grades. Selected headword values
+match the verified export and the unchanged official level; they do not
+assign every sense a grade.
+
+FLELex is credited to UCLouvain CENTAL, François, Gala, Watrin and Fairon
+(2014), and Pintard and François (2020). The official source and download
+page is `https://cental.uclouvain.be/cefrlex/flelex/download/`.
+The layer retains CC BY-NC-SA 4.0, including the noncommercial, attribution,
+modification and ShareAlike requirements, with legal code at
+`https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en`.
+
+The code remains MIT. Third-party layers retain their separate licences;
+no blanket licence is asserted for the combined resource.

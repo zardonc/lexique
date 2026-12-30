@@ -336,7 +336,7 @@ def load_inputs(source_dir):
 def load_content(path, selected):
     if path is None:
         return None
-    value = read_json(Path(path))
+    value = path if isinstance(path, dict) else read_json(Path(path))
     if set(value) != {"format_version", "content_version", "senses"} or value["format_version"] != 1:
         raise ValueError("Unsupported core content format")
     text(value["content_version"], "core content version", 200)
@@ -417,22 +417,38 @@ def load_content(path, selected):
     return value
 
 
-def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", content_path=None):
+def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", content_path=None, authority_path=None):
     destination, source_dir = Path(destination), Path(source_dir)
-    curated, scope, selected, aliases, scope_gaps = load_inputs(source_dir)
-    content = load_content(content_path, selected)
+    authority = None
+    if authority_path:
+        if content_path:
+            raise ValueError("Authoritative source and separate supplemental content are mutually exclusive")
+        from core_source import load_source, runtime_inputs
+        authority = load_source(authority_path)
+        (curated, scope, selected, aliases, scope_gaps), content = runtime_inputs(authority)
+        content_path = authority_path
+    else:
+        curated, scope, selected, aliases, scope_gaps = load_inputs(source_dir)
+        content = load_content(content_path, selected)
     if source_dir.resolve() == destination.resolve() or source_dir.resolve().is_relative_to(destination.resolve()):
         raise ValueError("Prepared output must not overwrite curated inputs")
+    if authority_path and Path(authority_path).resolve().is_relative_to(destination.resolve()):
+        raise ValueError("Prepared output must not overwrite the authoritative source")
     project_license = Path(project_license)
     if not project_license.is_file():
         raise ValueError("Missing separate MIT project/converter licence")
-    version = text(curated["content_version"], "content version", 200) + "+gender-2"
+    version = authority["source_version"] if authority else text(curated["content_version"], "content version", 200) + "+gender-2"
+    denominator_groups = len(scope)
+    denominator_headwords = len({group["word"] for group in scope})
     source = {"title": "Lexique FR–EN–ZH", "version": version,
               "attribution": "Wiktionnaire/Wiktionary and Wikisource contributors; Théodore Soulice (1836); Académie française (DAF8, 1935); Ministère de la Culture / FranceTerme (CULT430, 2005-01-18, Licence Ouverte 1.0); selected adaptations by Lexique contributors; Lexique 3.83 membership by Boris New and Christophe Pallier",
               "license": "CC BY-SA 4.0", "source_url": "https://github.com/zardonc/lexique/tree/main/resources/core-pilot-79",
               "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en"}
     metadata = {"format_version": "2", "content_version": version, "source": compact(source),
-                "scope_denominator_groups": "4087", "scope_denominator_headwords": "3773"}
+                "scope_denominator_groups": str(denominator_groups), "scope_denominator_headwords": str(denominator_headwords)}
+    if authority:
+        source["source_url"] = "https://github.com/zardonc/lexique/tree/main/resources/core-source-304"
+        metadata["source"] = compact(source)
     if content:
         metadata["core_content_format"] = "1"
         metadata["core_content_version"] = content["content_version"]
@@ -442,14 +458,14 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
     annotation_rows = {row for row, gap in scope_gaps.items() if "annotation_exception_decision" in gap}
     accepted_rows = complete_rows | specialist_rows
     acceptance = {"accepted_groups": len(accepted_rows), "approved_specialist_exception_groups": len(specialist_rows),
-                  "remaining_unaccepted_groups": 4087 - len(accepted_rows),
+                  "remaining_unaccepted_groups": denominator_groups - len(accepted_rows),
                   "annotation_exception_groups": len(annotation_rows)}
-    if (curated.get("complete_groups"), curated.get("remaining_groups")) != (len(complete_rows), 4087 - len(complete_rows)):
+    if (curated.get("complete_groups"), curated.get("remaining_groups")) != (len(complete_rows), denominator_groups - len(complete_rows)):
         raise ValueError("Curated everyday-sense coverage differs from its review")
     if any(curated.get(key) != value for key, value in acceptance.items()):
         raise ValueError("Curated scope acceptance differs from its reviewed specialist exception")
-    coverage = {"denominator_groups": 4087, "denominator_headwords": 3773, "complete_groups": len(complete_rows),
-                "complete_fields": len(selected) * 4, "remaining_groups": 4087 - len(complete_rows), **acceptance,
+    coverage = {"denominator_groups": denominator_groups, "denominator_headwords": denominator_headwords, "complete_groups": len(complete_rows),
+                "complete_fields": len(selected) * 4, "remaining_groups": denominator_groups - len(complete_rows), **acceptance,
                 "incomplete_groups": [{"frozen_row": index, **group,
                                        "incomplete_fields": [] if index in selected_rows else list(FIELDS),
                                        **scope_gaps.get(index, {})}
@@ -539,7 +555,7 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
                                 "selected_scope_acceptance": "passed" if not ((scope_gaps.keys() & selected_rows) - specialist_rows) else "incomplete",
                                 **acceptance,
                                 "selected_source_rights_and_materials": "passed", "complete_groups": len(complete_rows),
-                                "complete_senses": len(selected), "complete_fields": len(selected) * 4, "remaining_groups": 4087 - len(complete_rows)},
+                                "complete_senses": len(selected), "complete_fields": len(selected) * 4, "remaining_groups": denominator_groups - len(complete_rows)},
                   "learner_acceptance": {"status": "not_run", "accepted": False}, "first_release": "incomplete",
                   "content_batches": content_batches,
                   "limits": {"query_utf8_bytes": 512, "matching_senses": 200, "response_bytes": 4 * 1024 * 1024,
@@ -554,6 +570,10 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
             report["content"] = {"version": content["content_version"], "sense_count": len(content["senses"]),
                                  "graded_senses": sum(sense["level"] is not None for sense in content["senses"]),
                                  "example_count": sum(len(sense["examples"]) for sense in content["senses"])}
+        if authority:
+            report["authoritative_scope"] = {"source_version": authority["source_version"], **authority["summary"],
+                                             "runtime_headwords": len({word for _, _, word, _ in selected}),
+                                             "full_content_construction": "pending", "language_review_rounds": "not_started"}
         (staged / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         destination.mkdir(parents=True, exist_ok=True)
         for file in staged.iterdir():
@@ -570,8 +590,9 @@ def main():
     parser.add_argument("--source-dir", type=Path, default=RESOURCE)
     parser.add_argument("--project-license", type=Path, default=ROOT / "LICENSE")
     parser.add_argument("--content", type=Path)
+    parser.add_argument("--authority", type=Path)
     args = parser.parse_args()
-    report = prepare(args.destination, args.source_dir, args.project_license, args.content)
+    report = prepare(args.destination, args.source_dir, args.project_license, args.content, args.authority)
     print(json.dumps({"sqlite_sha256": report["sqlite_sha256"], "sqlite_bytes": report["sqlite_bytes"], "admission": report["admission"]}))
 
 

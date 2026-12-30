@@ -434,7 +434,12 @@ Google 向固定 `translate.googleapis.com/translate_a/single` POST 表单，拒
 
 ## 自选 CEFR 叠层与名词性别
 
-首批内置等级与例句由 `resources/core-content-303/content.json` 唯一维护。
+核心字段及首批内置等级、例句统一由 `resources/core-source-304/source.json` 维护。
+`scripts/core_source.py` 校验精确 NFC 身份、冻结词性行位、来源及完整输入决定；
+`scripts/core_batches.py` 从其中固定的词头范围生成内容与三轮审核清单。
+正常桌面构建使用 `core_pilot.py --authority`，只编译已完成的准入义项；
+历史 `core-pilot-79` 输入保留为不可编辑的来源与审核证据。
+全量内容完成门阻塞全部 R1，随后以全局完成门依次启动 R2 和 R3，见[范围清单](core-scope-304.md)。
 `core_pilot.py --content` 把补充内容写入格式 2 资源中的独立 `core_content` 表，
 元数据标记 `core_content_format=1`；原 `senses` 载荷、`builtin-core` 身份、固定行号和
 义项 ID 保持。构建要求完整来源、许可与 `checked` 审核状态，绑定已准入义项，

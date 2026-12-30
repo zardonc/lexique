@@ -1,6 +1,7 @@
 # Core content pilot 303
 
-`content.json` is the `core-content-303-v2` supplement for 34 already admitted
+The `core-content-303-v2` supplement is maintained in
+[the authoritative 304 source](../core-source-304/source.json) for 34 already admitted
 senses in `core-pilot-79` (`core-162-v1+gender-2`). Three senses (`table`,
 `propos`, and `sens`) come from its admitted batch-97 range. It adds 25 CEFR grades and
 short French examples with Chinese and English translations. It does not add or

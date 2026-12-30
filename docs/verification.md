@@ -1,5 +1,31 @@
 # 骨架验证记录
 
+## 全量核心范围与唯一源（#304）
+
+Windows x64；权威源 `core-source-304-v1`，本机证据位于 `target/issue-304/`。
+冻结范围为 7,081 词头、4,062 已准入义项及 4,517 待建设词性组，
+135 内容批次及 544 个内容／审核任务与完成门；详见[范围清单](core-scope-304.md)。
+当前运行库保持全部旧 CoreSense 载荷、稳定 ID、25 个等级与 18 条三语例句。
+SQLite 为 21,385,216 字节；批次最大实际输入 281,376 字节，最大预计输入
+503,233 字节，均低于 512 KiB。范围等级 3,116 词头只属于后续内容输入。
+
+| 验证 | 结果与本机证据 |
+| --- | --- |
+| 权威源与运行集成 | 当前冻结源 8 项通过，包含全部 4,062 载荷与旧准入输入逐项相等、原 ID、注释排除、预分配行位、字段阈值、非法输入保留旧库；`source-final-tree.log` |
+| 固定批次及审核依赖 | 11 项通过；135 批次精确覆盖、同词头不拆分、补内容不漂移、预算超限拒绝、全局三轮完成门；`batches-validated.log` |
+| 源／派生清单 | 完整源及固定清单校验通过，独立输入成功导出；`source-validation.log`、`manifest-check-final.log`、`export-final.log` |
+| 旧核心与首批补充 | 20 项核心及 2 项补充回归通过；`core-suite.log` 中相应模块 |
+| 共享 Rust 后端 | 先执行 `pnpm rust:test:build`，更新后的核心测试单独预编译；`pnpm test:rust` 490 项通过，保留硬 60 秒上限；`rust-tests-build.log`、`rust-core-build.log`、`rust-tests-final.log` |
+| 编译与静态检查 | Rust workspace check、rustfmt、前端 lint／typecheck／生产 build 通过；`rust-check.log`、`rust-fmt.log`、`lint.log`、`typecheck.log`、`frontend-build.log` |
+| 便携打包 | 29 项通过，保留核心补充与独立通知；`packaging-tests.log` |
+| 文档 | 链接与格式检查通过；`docs.log` |
+| 历史全量内容回归 | 424 项执行，22 失败、106 错误、4 跳过；部分旧来源原始快照缺失，宽集未通过。当前冻结源另以 8 项集成独立复验通过；`core-suite.log`、`source-final-tree.log` |
+
+187 个候选及旧报告中的 592 扩展组保持待核实，扩展逐项清单／审核证据尚未恢复。
+全量内容建设和三轮语言审核未执行；R1 必须等待全量内容完成门。
+本票不修改学习数据库或接口，资源更新沿用既有摘要、笔记和评分保持路径。
+界面交互未变化，浏览器全套未重复执行；GUI、干净机器、macOS 和正式发行未验收。
+
 ## 首批核心等级、例句与学习流程（#303）
 
 功能实现基线为 `3cf89e97347f245727a4e2b40113294b22989aa0`，平台为 Windows x64。

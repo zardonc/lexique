@@ -32,8 +32,11 @@ fn main() {
         "scripts/dictionary_sample.py",
         "resources/freedict-fra-zho-2025.11.23",
         "scripts/core_pilot.py",
+        "scripts/core_source.py",
+        "scripts/core_batches.py",
+        "resources/cefr-alignment.json",
         "resources/core-pilot-79",
-        "resources/core-content-303",
+        "resources/core-source-304",
         "scripts/frequency_sample.py",
         "resources/lexique-3.83",
         "scripts/conjugation_sample.py",
@@ -80,8 +83,8 @@ fn main() {
             "scripts/core_pilot.py",
             "prepare",
             "target/desktop-core-pilot",
-            "--content",
-            "resources/core-content-303/content.json",
+            "--authority",
+            "resources/core-source-304/source.json",
         ])
         .current_dir(&root)
         .status()

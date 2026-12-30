@@ -3,7 +3,7 @@
 [#303](https://github.com/zardonc/lexique/issues/303) 在既有已准入核心中选择 34 个义项，
 覆盖多义、不同词性、未知等级及有／无例句状态。25 个义项有等级：A1 22、A2 1、B1 1、
 B2 1；另有九个未知等级。18 条法语例句带中文与英文翻译。
-唯一补充源是[content.json](../resources/core-content-303/content.json)，
+补充内容现统一维护于 #304 的[source.json](../resources/core-source-304/source.json)，
 来源说明和通知见[README](../resources/core-content-303/README.md)及
 [NOTICES](../resources/core-content-303/NOTICES.md)。
 
@@ -52,5 +52,5 @@ B2 1；另有九个未知等级。18 条法语例句带中文与英文翻译。
 SQLite 为 21,385,216 字节，未压缩核心目录（不含 report）为 211,421,031 字节，
 其中包含原有来源与许可材料。当前补充内容不要求提高既有资源或查询响应上限。
 精确数据保留在 `target/issue-303/measurement.json`。
-后续 #304 可先采用每批 64–96 个义项、每义项一例的规模，按现有字段约束自动校验，
-再根据实际输入与查询体积调整。语言检查作为质量抽样，不增加用户确认门槛。
+后续范围及每批 64 工作单元的固定规模见[#304 清单](core-scope-304.md)。
+语言检查作为质量抽样，不增加用户确认门槛。
