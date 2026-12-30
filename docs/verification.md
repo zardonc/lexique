@@ -18,6 +18,11 @@ Linux／Windows shell、含空格的临时路径和两种 macOS 架构后缀，
 托管检查、产物和最终关闭状态见 [#298](https://github.com/zardonc/lexique/issues/298)
 与 [#299](https://github.com/zardonc/lexique/issues/299) 的修复交付记录。
 
+Windows portable 的工具回归发现临时目录使用 8.3 短路径时，桌面参数夹具把
+短路径与 Cargo 解析后的同一完整路径作字符串比较。已有路径断言在本机短路径
+临时目录下复现；夹具现在通过原生 realpath 统一实际目录，继续检查参数分隔符、
+含空格的外置目录、profile 和资源拷贝。对应命令和日志保存在上述证据目录。
+
 ## 工单 #297–#302 验收核对（2026-12-29 本机日期）
 
 本次核对 `main` 的源码为 `33489104cde8c49fcd6aacf708a56a4452222561`。
