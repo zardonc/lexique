@@ -123,14 +123,7 @@ pub fn rotate_sync_replica(db: &mut Connection) -> Result<(), StorageError> {
     Ok(())
 }
 
-pub(crate) fn kind_key(kind: EntityKind) -> &'static str {
-    match kind {
-        EntityKind::Vocabulary => "vocabulary",
-        EntityKind::Grammar => "grammar",
-        EntityKind::Category => "category",
-        EntityKind::Card => "card",
-    }
-}
+pub(crate) use wire::merge::entity_key as kind_key;
 
 pub fn sync_identity(
     connection: &Connection,
@@ -204,7 +197,7 @@ pub(crate) fn enqueue_identified(
     let state = sync_state(connection)?;
     let (op_id, group, at): (String, String, String) = connection.prepare_cached("SELECT lower(hex(randomblob(16))),write_group_id,strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM sync_state WHERE id=1")?.query_row([], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
     let record = OplogRecord {
-        protocol_version: 1,
+        protocol_version: if state.epoch > 1 { 2 } else { 1 },
         dataset_id: state.dataset_id,
         epoch: state.epoch,
         replica_id: state.replica_id,
@@ -399,9 +392,10 @@ pub(crate) fn card_record(
 }
 
 pub(crate) fn card_ensure(connection: &Connection, id: i64) -> Result<(), StorageError> {
-    enqueue(
+    // The review-card insert trigger creates the identity in the same transaction.
+    enqueue_identified(
         connection,
-        Some(id),
+        Some(sync_identity(connection, EntityKind::Card, id)?),
         Operation::CardEnsure(card_record(connection, id)?),
     )?;
     Ok(())
@@ -456,16 +450,7 @@ pub(crate) fn scheduling_change(
         [],
         |r| r.get(0),
     )?;
-    let (ms, counter) = if now > ms {
-        (now, 0)
-    } else {
-        (
-            ms,
-            counter
-                .checked_add(1)
-                .ok_or_else(|| StorageError::Invalid("Scheduling clock overflow".into()))?,
-        )
-    };
+    let (ms, counter) = wire::merge::next_scheduling_clock(ms, counter, now).map_err(invalid)?;
     let replica = sync_state(connection)?.replica_id;
     connection.execute("UPDATE sync_settings_clock SET hlc_ms=?1,hlc_counter=?2,replica_id=?3 WHERE setting_key=?4",params![ms,counter,replica,setting.key()])?;
     enqueue(

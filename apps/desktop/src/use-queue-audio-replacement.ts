@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RuntimeAdapter } from './platform/runtime';
-import { AudioGenerationFailed } from './platform/runtime';
+import { AudioGenerationFailed } from './platform/review-data';
 import { errorMessage } from './platform/vocabulary';
 import type { SpeechAudio } from './platform/speech';
 

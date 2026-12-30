@@ -16,11 +16,11 @@ export function useSync(runtime: RuntimeAdapter, onReplaced: () => void) {
   useEffect(() => {
     let disposed = false, received = false, unlisten: (() => void) | undefined;
     const failed = (cause: unknown) => { if (!disposed) setError(errorMessage(cause)); };
-    void runtime.onSyncStatus((value) => { if (!disposed) { received = true; accept(value); } }, failed).then(async (cleanup) => {
+    void runtime.onSyncStatus((value) => { if (!disposed) { received = true; accept(value); setError(''); } }, failed).then(async (cleanup) => {
       if (disposed) { cleanup(); return; }
       unlisten = cleanup;
       const value = await runtime.syncStatus();
-      if (!disposed && !received) accept(value);
+      if (!disposed && !received) { accept(value); setError(''); }
     }).catch(failed);
     return () => { disposed = true; unlisten?.(); };
   }, [runtime, subscription]);

@@ -3,6 +3,9 @@ use lexique_storage::{
 };
 use rusqlite::Connection;
 
+#[path = "fixtures/database.rs"]
+mod fixture_database;
+
 fn request(operation: &str) -> GrammarSaveRequest {
     GrammarSaveRequest {
         operation: operation.into(),
@@ -16,7 +19,7 @@ fn request(operation: &str) -> GrammarSaveRequest {
 
 #[test]
 fn grammar_notes_keep_independent_identity_and_multiline_content() {
-    let connection = Connection::open_in_memory().unwrap();
+    let connection = fixture_database::open();
     initialize(&connection).unwrap();
     let first = save_grammar(&connection, &request("first-note"), 100)
         .unwrap()
@@ -47,7 +50,7 @@ fn grammar_notes_keep_independent_identity_and_multiline_content() {
 #[test]
 fn note_category_and_card_limits_count_unicode_characters_without_losing_input() {
     use lexique_storage::{GrammarCardRequest, create_category, save_grammar_card};
-    let connection = Connection::open_in_memory().unwrap();
+    let connection = fixture_database::open();
     initialize(&connection).unwrap();
     let mut draft = request("unicode-limits");
     draft.title = format!("  {}  ", "📖".repeat(200));
@@ -122,7 +125,7 @@ fn grammar_records_do_not_enter_word_audio_batches_or_dictionary_reference_reade
         add_review_batch, export_learning_snapshot, referenced_custom_dictionary_ids,
         validate_learning_snapshot,
     };
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let note = save_grammar(&connection, &request("audio-boundary"), 100)
         .unwrap()
@@ -146,7 +149,7 @@ fn mixed_review_planning_only_requests_audio_for_vocabulary() {
         GrammarCardRequest, WordDemand, add_review, plan_review_words, review_queue,
         save_grammar_card,
     };
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let note = save_grammar(&connection, &request("grammar-audio-planning"), 100)
         .unwrap()
@@ -182,7 +185,7 @@ fn grammar_question_answer_cards_share_review_and_keep_progress_when_edited() {
         GrammarCardRequest, Rating, RatingRequest, add_review, rate_card, review_cards,
         review_progress, review_queue, save_grammar_card, set_review_paused,
     };
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let now = 1_700_000_000;
     let note = save_grammar(&connection, &request("grammar-review-note"), now * 1000)
@@ -277,7 +280,7 @@ fn deletion_keeps_consumed_quota_and_only_clears_the_deleted_latest_undo() {
         GrammarCardRequest, Rating, RatingRequest, delete_grammar, rate_card, review_queue,
         review_settings, save_grammar_card, set_review_settings, undo_target,
     };
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let now = 1_700_000_000;
     let mut notes = vec![];
@@ -406,7 +409,7 @@ fn grammar_deletion_preserves_unrelated_vocabulary_batch_history() {
         add_review_batch, batch_status, delete_grammar, export_learning_snapshot,
         import_learning_snapshot, read_learning_snapshot, review_cards,
     };
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let record = word(&mut connection, &[]);
     let ids = [record.id, record.id + 1];
@@ -428,7 +431,7 @@ fn grammar_deletion_preserves_unrelated_vocabulary_batch_history() {
     let snapshot = export_learning_snapshot(&mut connection, 1002).unwrap();
     let bytes = serde_json::to_vec(&snapshot).unwrap();
     let snapshot = read_learning_snapshot(bytes.as_slice(), 1002).unwrap();
-    let mut restored = Connection::open_in_memory().unwrap();
+    let mut restored = fixture_database::open();
     initialize(&restored).unwrap();
     import_learning_snapshot(&mut restored, &snapshot, 1002).unwrap();
     assert_eq!(
@@ -448,7 +451,7 @@ fn vocabulary_batch_history_replays_and_resumes_when_missing_ids_become_grammar(
         export_learning_snapshot, import_learning_snapshot, read_learning_snapshot,
     };
     use std::panic::{AssertUnwindSafe, catch_unwind};
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let record = word(&mut connection, &[]);
     let mut ids = vec![record.id, record.id + 1];
@@ -489,7 +492,7 @@ fn vocabulary_batch_history_replays_and_resumes_when_missing_ids_become_grammar(
     let snapshot = export_learning_snapshot(&mut connection, 1005).unwrap();
     let bytes = serde_json::to_vec(&snapshot).unwrap();
     let snapshot = read_learning_snapshot(bytes.as_slice(), 1005).unwrap();
-    let mut restored = Connection::open_in_memory().unwrap();
+    let mut restored = fixture_database::open();
     initialize(&restored).unwrap();
     import_learning_snapshot(&mut restored, &snapshot, 1005).unwrap();
     assert_eq!(
@@ -506,7 +509,7 @@ fn deleted_note_save_replays_stay_rejected_after_snapshot_restore() {
     use lexique_storage::{
         delete_grammar, export_learning_snapshot, import_learning_snapshot, read_learning_snapshot,
     };
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let draft = request("deleted-note-create");
     let note = save_grammar(&connection, &draft, 100).unwrap().record;
@@ -535,7 +538,7 @@ fn deleted_note_save_replays_stay_rejected_after_snapshot_restore() {
         read_learning_snapshot(serde_json::to_vec(&duplicate).unwrap().as_slice(), 101).is_err()
     );
     let snapshot = read_learning_snapshot(bytes.as_slice(), 101).unwrap();
-    let mut restored = Connection::open_in_memory().unwrap();
+    let mut restored = fixture_database::open();
     initialize(&restored).unwrap();
     import_learning_snapshot(&mut restored, &snapshot, 101).unwrap();
     assert!(save_grammar(&restored, &draft, 102).is_err());
@@ -556,7 +559,7 @@ fn older_restores_keep_deleted_operations_and_restored_receipts_remain_replayabl
         delete_grammar, deleted_grammar_operations, export_learning_snapshot,
         import_learning_snapshot, preserve_deleted_grammar_operations, read_learning_snapshot,
     };
-    let mut current = Connection::open_in_memory().unwrap();
+    let mut current = fixture_database::open();
     initialize(&current).unwrap();
     let draft = request("deleted-after-old-backup");
     let note = save_grammar(&current, &draft, 100).unwrap().record;
@@ -565,7 +568,7 @@ fn older_restores_keep_deleted_operations_and_restored_receipts_remain_replayabl
     let operations = deleted_grammar_operations(&current).unwrap();
 
     for version in [1, 2] {
-        let mut restored = Connection::open_in_memory().unwrap();
+        let mut restored = fixture_database::open();
         initialize(&restored).unwrap();
         let empty = export_learning_snapshot(&mut restored, 101).unwrap();
         let mut value = serde_json::to_value(empty).unwrap();
@@ -596,7 +599,7 @@ fn older_restores_keep_deleted_operations_and_restored_receipts_remain_replayabl
         );
     }
 
-    let mut restored = Connection::open_in_memory().unwrap();
+    let mut restored = fixture_database::open();
     initialize(&restored).unwrap();
     import_learning_snapshot(&mut restored, &before_deletion, 101).unwrap();
     preserve_deleted_grammar_operations(&restored, &operations).unwrap();
@@ -609,7 +612,7 @@ fn older_restores_keep_deleted_operations_and_restored_receipts_remain_replayabl
 #[test]
 fn deletion_retries_finish_only_the_requested_identity() {
     use lexique_storage::{StorageError, create_category, delete_category, delete_grammar, get};
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let category = create_category(&connection, "Temps").unwrap();
     let word = word(&mut connection, &[category.id]);
@@ -658,7 +661,7 @@ fn shared_categories_are_unique_and_changes_preserve_notes_and_review() {
         add_review, create_category, delete_category, get, learning_categories, rename_category,
         review_progress,
     };
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     assert!(learning_categories(&connection).unwrap().is_empty());
     let category = create_category(&connection, " Pronoms ").unwrap();
@@ -720,7 +723,7 @@ fn shared_categories_are_unique_and_changes_preserve_notes_and_review() {
 #[test]
 fn bulk_classification_preserves_other_memberships_and_reports_each_record() {
     use lexique_storage::{CategoryBulkRequest, bulk_classify, create_category};
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let first = create_category(&connection, "Temps").unwrap();
     let second = create_category(&connection, "Erreurs").unwrap();
@@ -796,7 +799,7 @@ fn bulk_classification_preserves_other_memberships_and_reports_each_record() {
 #[test]
 fn complete_backup_restores_notes_classification_quota_undo_and_identity_watermarks() {
     use lexique_storage::*;
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let now = 1_700_000_000;
     let category = create_category(&connection, "Règles").unwrap();
@@ -865,7 +868,7 @@ fn complete_backup_restores_notes_classification_quota_undo_and_identity_waterma
     assert!(!content.contains("removed-grammar-body-distinct"));
     assert!(!content.contains("removed-grammar-answer-distinct"));
     let snapshot = read_learning_snapshot(bytes.as_slice(), now + 2).unwrap();
-    let mut restored = Connection::open_in_memory().unwrap();
+    let mut restored = fixture_database::open();
     initialize(&restored).unwrap();
     import_learning_snapshot(&mut restored, &snapshot, now + 2).unwrap();
     assert_eq!(get_grammar(&restored, notes[0].id).unwrap(), notes[0]);
@@ -907,7 +910,7 @@ fn complete_backup_restores_notes_classification_quota_undo_and_identity_waterma
 #[test]
 fn grammar_due_sort_uses_raw_due_dates_then_new_and_unenrolled_records() {
     use lexique_storage::*;
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let now = 1_700_000_000;
     let unenrolled = save_grammar(&connection, &request("sort-unenrolled"), 1)
@@ -965,7 +968,7 @@ fn grammar_due_sort_uses_raw_due_dates_then_new_and_unenrolled_records() {
 #[test]
 fn vocabulary_and_grammar_share_quota_and_review_records_remain_distinct() {
     use lexique_storage::*;
-    let mut connection = Connection::open_in_memory().unwrap();
+    let mut connection = fixture_database::open();
     initialize(&connection).unwrap();
     let word = word(&mut connection, &[]);
     let word_cards = add_review(&mut connection, word.id).unwrap();

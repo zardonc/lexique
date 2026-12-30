@@ -5,6 +5,7 @@ import {
   googleClientSecretPattern,
 } from './platform/sync';
 import type { SyncView } from './platform/sync';
+import { onedriveClientIdPattern } from './platform/sync';
 
 export interface CredentialDraft {
   readonly clientId: string;
@@ -27,6 +28,14 @@ export type LoginResolution =
 const clientIdRegex = new RegExp(`^${googleClientIdPattern}$`);
 const clientSecretRegex = new RegExp(`^${googleClientSecretPattern}$`);
 
+type CredentialValidation = { readonly ok: true; readonly draft: CredentialDraft } | { readonly ok: false; readonly error: CredentialErrorKey };
+
+function validateOneDriveDraft(clean: CredentialDraft): CredentialValidation {
+  if (clean.clientSecret) return { ok: false, error: 'invalid_client_secret' };
+  if (!new RegExp(`^${onedriveClientIdPattern}$`).test(clean.clientId) || clean.clientId === '00000000-0000-0000-0000-000000000000') return { ok: false, error: 'invalid_client_id' };
+  return { ok: true, draft: { clientId: clean.clientId, clientSecret: '' } };
+}
+
 export function normalizeDraft(draft: CredentialDraft): CredentialDraft {
   return { clientId: draft.clientId.trim(), clientSecret: draft.clientSecret.trim() };
 }
@@ -38,9 +47,11 @@ export function hasAnyDraft(draft: CredentialDraft): boolean {
 
 export function validateCredentialDraft(
   draft: CredentialDraft,
-): { readonly ok: true; readonly draft: CredentialDraft } | { readonly ok: false; readonly error: CredentialErrorKey } {
+  provider: SyncView['provider'] = 'google_drive',
+): CredentialValidation {
   const clean = normalizeDraft(draft);
   if (!clean.clientId) return { ok: false, error: 'missing_client_id' };
+  if (provider === 'onedrive') return validateOneDriveDraft(clean);
   if (!clean.clientSecret) return { ok: false, error: 'missing_client_secret' };
   if (clean.clientId.length > googleClientIdMaxLength || !clientIdRegex.test(clean.clientId)) {
     return { ok: false, error: 'invalid_client_id' };
@@ -53,7 +64,7 @@ export function validateCredentialDraft(
 
 export function resolveLoginMode(view: SyncView, draft: CredentialDraft): LoginResolution {
   if (hasAnyDraft(draft)) {
-    const checked = validateCredentialDraft(draft);
+    const checked = validateCredentialDraft(draft, view.provider);
     if (!checked.ok) return { kind: 'invalid_draft', error: checked.error };
     return { kind: 'custom_draft', clientId: checked.draft.clientId, clientSecret: checked.draft.clientSecret };
   }

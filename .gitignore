@@ -26,3 +26,5 @@ Thumbs.db
 .tooling/
 .history/
 __pycache__/
+debug.log
+apps/bff/public/fixture.wasm

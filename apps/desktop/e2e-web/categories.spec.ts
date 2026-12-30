@@ -1,0 +1,33 @@
+import { test, expect } from '@playwright/test';
+import { start, create, save, openWord, stored } from './helpers';
+
+test('category rename and deletion preserve dirty notes and enrolled cards', async ({ page, context }) => {
+  await start(page);
+  await page.getByText('Manage categories', { exact: true }).click();
+  await page.getByLabel('New category name', { exact: true }).fill('School');
+  await page.getByRole('button', { name: 'Create category', exact: true }).click();
+  await expect(page.getByLabel('Category name: School', { exact: true })).toBeVisible();
+  await create(page, 'école'); await page.locator('#personal-notes').fill('keep note');
+  await page.getByRole('group', { name: 'Record categories', exact: true }).getByLabel('School', { exact: true }).check(); await save(page);
+  await page.getByRole('button', { name: 'Add to review', exact: true }).click();
+  await expect(page.getByTestId('web-cards')).toContainText('listening');
+  await page.getByLabel('Category name: School', { exact: true }).fill('Education');
+  await page.locator('.category-manager li').getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect(page.getByLabel('Category name: Education', { exact: true })).toBeVisible();
+  const other = await context.newPage(); await start(other);
+  await other.getByText('Manage categories', { exact: true }).click();
+  await page.locator('#personal-notes').fill('unsaved note');
+  await other.locator('.category-manager li').getByRole('button', { name: 'Delete category', exact: true }).click();
+  await other.getByRole('dialog').getByRole('button', { name: 'Confirm deletion', exact: true }).click();
+  await expect(other.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('#personal-notes')).toHaveValue('unsaved note');
+  await expect(page.getByRole('group', { name: 'Record categories', exact: true }).getByLabel('Education', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Another editor changed this record');
+  await expect(page.locator('#personal-notes')).toHaveValue('unsaved note');
+  await page.reload(); await openWord(page, 'école');
+  await expect(page.locator('#personal-notes')).toHaveValue('keep note');
+  await expect(page.getByTestId('web-cards')).toContainText('listening');
+  const rows = await stored(page); expect(rows.categories).toHaveLength(0); expect(rows.memberships).toHaveLength(0);
+  expect(rows.cards).toHaveLength(2); expect(rows.sync_outbox).toHaveLength(7);
+});

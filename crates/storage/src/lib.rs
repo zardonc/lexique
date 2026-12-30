@@ -12,12 +12,20 @@ mod sync_checkpoint;
 mod sync_connect;
 mod sync_download;
 mod sync_engine;
+mod sync_gc;
 mod sync_history;
+pub use sync_gc::{GcReport, collect_sync_history, sync_gc_pending};
+mod sync_membership;
 mod sync_remote;
+mod sync_upload;
 pub use sync_checkpoint::*;
 pub use sync_connect::*;
 pub use sync_engine::*;
+pub use sync_membership::*;
 pub use sync_remote::*;
+pub use sync_upload::{
+    create_sync_upload_session, read_sync_upload_session, write_sync_upload_session,
+};
 mod note_interchange;
 mod sync_checkpoint_import;
 pub use note_interchange::*;
@@ -156,6 +164,15 @@ impl From<serde_json::Error> for StorageError {
     }
 }
 
+impl From<lexique_core::portable::LearningError> for StorageError {
+    fn from(error: lexique_core::portable::LearningError) -> Self {
+        match error {
+            lexique_core::portable::LearningError::Invalid(message) => Self::Invalid(message),
+            lexique_core::portable::LearningError::Json(error) => Self::Json(error),
+        }
+    }
+}
+
 impl From<rusqlite::Error> for StorageError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Database(error)
@@ -267,6 +284,9 @@ fn migrate(connection: &Connection, version: u32) -> Result<u32, StorageError> {
     }
     if version < 24 {
         transaction.execute_batch(include_str!("../migrations/0024_sync_runtime.sql"))?;
+    }
+    if version < 25 {
+        transaction.execute_batch(include_str!("../migrations/0025_sync_providers.sql"))?;
     }
     if transaction
         .prepare("PRAGMA foreign_key_check")?

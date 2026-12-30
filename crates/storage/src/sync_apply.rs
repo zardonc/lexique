@@ -2,19 +2,21 @@ use crate::sync::invalid;
 use crate::{StorageError, sync, sync_engine};
 use lexique_sync as wire;
 use rusqlite::{Connection, OptionalExtension, params};
+use wire::merge::{ApplyPlan, RecordWrite};
 use wire::{EntityIdentity, EntityKind, Operation, OplogRecord, SnapshotRecord};
+mod input;
 
 pub(crate) fn is_deleted(db: &Connection, e: &EntityIdentity) -> Result<bool, StorageError> {
     let id = sync_engine::canonical_sync_id(db, e.entity_kind, &e.sync_id)?;
-    Ok(db
-        .prepare(
-            "SELECT 1 FROM sync_tombstones WHERE entity_kind=?1 AND sync_id=?2 AND generation>=?3",
-        )?
-        .exists(params![
-            sync::kind_key(e.entity_kind),
-            id,
-            sync::sql_counter(e.generation.0)?
-        ])?)
+    let generation: Option<i64> = db.query_row(
+        "SELECT MAX(generation) FROM sync_tombstones WHERE entity_kind=?1 AND sync_id=?2",
+        params![sync::kind_key(e.entity_kind), id],
+        |r| r.get(0),
+    )?;
+    Ok(wire::merge::deletion_blocks(
+        e.generation,
+        generation.map(|g| wire::Counter(g as u64)),
+    ))
 }
 
 fn identity(db: &Connection, id: i64, e: &EntityIdentity, op: &str) -> Result<(), StorageError> {
@@ -39,12 +41,14 @@ pub(crate) fn setting(db: &Connection, c: &wire::SetScheduling) -> Result<(), St
         [c.setting.key()],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
-    let incoming = (
-        sync::sql_counter(c.clock.hlc_ms.0)?,
-        sync::sql_counter(c.clock.hlc_counter.0)?,
-        c.clock.replica_id.clone(),
-    );
-    if incoming > current {
+    sync::sql_counter(c.clock.hlc_ms.0)?;
+    sync::sql_counter(c.clock.hlc_counter.0)?;
+    let current = wire::SettingsClock {
+        hlc_ms: wire::Counter(current.0 as u64),
+        hlc_counter: wire::Counter(current.1 as u64),
+        replica_id: current.2,
+    };
+    if wire::merge::scheduling_wins(&c.clock, &current) {
         crate::sync_checkpoint_import::install_setting(db, c)?;
     }
     Ok(())
@@ -99,34 +103,18 @@ pub(crate) fn project_history(db: &Connection, card: &str) -> Result<(), Storage
         return Ok(());
     };
     let rows = sync_engine::sync_card_history(db, card)?;
-    let undos: std::collections::HashMap<_, _> = rows
-        .iter()
-        .filter_map(|r| match r {
-            SnapshotRecord::Undo(u) if u.active => {
-                Some((u.undo.rating_op_id.clone(), u.op_id.clone()))
-            }
-            _ => None,
-        })
-        .collect();
-    for id in undos.keys() {
-        set_history_active(db, id, false)?;
+    let projection = wire::merge::project_history(&rows);
+    for id in projection.inactive_ratings {
+        set_history_active(db, &id, false)?;
     }
-    for row in &rows {
-        let SnapshotRecord::Rating(r) = row else {
-            continue;
-        };
+    for projected in projection.ratings {
+        let r = projected.rating;
         let local: String = db.query_row(
             "SELECT local_operation FROM sync_review_history WHERE op_id=?1",
             [&r.op_id],
             |r| r.get(0),
         )?;
-        let undone = if let Some(undo) = undos.get(&r.op_id) {
-            Some(undo.clone())
-        } else if !r.active {
-            Some(format!("sync-inactive:{}", r.op_id))
-        } else {
-            None
-        };
+        let undone = projected.undo_operation;
         let request = crate::RatingRequest {
             operation: local.clone(),
             card_id: id,
@@ -143,99 +131,28 @@ pub(crate) fn project_history(db: &Connection, card: &str) -> Result<(), Storage
 }
 
 pub(crate) fn activate_ancestors(db: &Connection, head: &str) -> Result<(), StorageError> {
-    let mut next = Some(head.to_owned());
-    let mut seen = std::collections::HashSet::new();
-    while let Some(id) = next {
-        if !seen.insert(id.clone()) {
-            return Err(invalid("Review history ancestry cycle"));
-        }
+    let context = input::history_context(db, head)?;
+    for id in wire::merge::active_history(&context, head).map_err(invalid)? {
         set_history_active(db, &id, true)?;
-        let json: Option<String> = db
-            .query_row(
-                "SELECT record_json FROM sync_review_history WHERE op_id=?1",
-                [&id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        next = if let Some(json) = json {
-            match serde_json::from_str::<SnapshotRecord>(&json)? {
-                SnapshotRecord::Rating(r) => r.parent_op_id,
-                SnapshotRecord::Undo(r) => r.parent_op_id,
-                _ => None,
-            }
-        } else {
-            let json = db
-                .query_row(
-                    "SELECT record_json FROM sync_operation_records WHERE op_id=?1 AND record_json IS NOT NULL UNION ALL SELECT payload_json FROM sync_outbox WHERE op_id=?1 LIMIT 1",
-                    [&id],
-                    |r| r.get::<_, Option<String>>(0),
-                )
-                .optional()?
-                .flatten();
-            if let Some(json) = json {
-                let record: OplogRecord =
-                    wire::decode_json(json.as_bytes()).map_err(sync::protocol_error)?;
-                match record.operation {
-                    Operation::ConflictResolve(r) => r.selected_branch,
-                    _ => record.entity.and_then(|e| e.parent_op_id),
-                }
-            } else {
-                let baseline: Option<String> = db
-                    .query_row(
-                        "SELECT history_json FROM sync_operation_records WHERE op_id=?1",
-                        [&id],
-                        |r| r.get(0),
-                    )
-                    .optional()?
-                    .flatten();
-                if let Some(baseline) = baseline {
-                    for ancestor in serde_json::from_str::<Vec<String>>(&baseline)? {
-                        set_history_active(db, &ancestor, true)?;
-                    }
-                }
-                None
-            }
-        };
     }
     Ok(())
 }
 
 pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageError> {
     let e = op.entity.as_ref().unwrap();
-    let local = sync_engine::sync_local_id(db, e.entity_kind, &e.sync_id)?;
-    match &op.operation {
-        Operation::VocabUpsert(c) => {
+    let facts = input::load(db, op)?;
+    let plan = wire::merge::plan_operation(&op.operation, &facts).map_err(invalid)?;
+    match (&op.operation, plan) {
+        (Operation::VocabUpsert(c), ApplyPlan::Record(write)) => {
             let stored = crate::sync_checkpoint_import::validate_vocabulary(c)?;
             let headword = crate::normalize_headword(&c.headword);
-            let same = crate::find(db, &headword)?.map(|r| r.id);
-            if let Some(id) = same
-                && local.is_none()
-            {
+            if let RecordWrite::Merge(id) = write {
                 let existing = sync::sync_identity(db, EntityKind::Vocabulary, id)?;
                 let current = sync::vocabulary_content(&crate::get(db, id)?)?;
                 let canonical = merge_identity(db, id, e)?;
-                let target = EntityIdentity {
-                    sync_id: canonical,
-                    ..existing.clone()
-                };
-                crate::sync_engine::create_conflict(
-                    db,
-                    &target,
-                    wire::ConflictKind::HeadwordMerge,
-                    None,
-                    wire::ConflictBranch {
-                        op_ids: vec![
-                            existing
-                                .parent_op_id
-                                .unwrap_or_else(|| format!("baseline-{}", existing.sync_id)),
-                        ],
-                        value: wire::ConflictValue::Vocabulary(Box::new(current)),
-                    },
-                    wire::ConflictBranch {
-                        op_ids: vec![op.op_id.clone()],
-                        value: wire::ConflictValue::Vocabulary(c.clone()),
-                    },
-                )?;
+                let conflict = wire::merge::headword_conflict(&existing, &canonical, current, op)
+                    .map_err(invalid)?;
+                crate::sync_engine::conflict::persist_conflict(db, &conflict)?;
                 return Ok(());
             }
             let snapshot = serde_json::to_string(&stored)?;
@@ -249,20 +166,20 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
                 .transpose()?;
             let examples =
                 serde_json::to_string(&sync::convert::<Vec<crate::Example>>(&c.more_examples)?)?;
-            let id = if let Some(id) = local {
-                if same.is_some_and(|other| other != id) {
-                    return Err(invalid("Headword edit collides with another record"));
+            let id = match write {
+                RecordWrite::Update(id) => {
+                    db.execute("UPDATE vocabulary SET headword=?1,snapshot=?2,notes=?3,example_fr=?4,example_zh=?5,example_source=?6,example_sense=?7,more_examples=?8,updated_at=?9,revision=revision+1 WHERE id=?10",params![headword,snapshot,c.notes,c.example_fr,c.example_zh,source,c.example_sense,examples,c.updated_at.0,id])?;
+                    id
                 }
-                db.execute("UPDATE vocabulary SET headword=?1,snapshot=?2,notes=?3,example_fr=?4,example_zh=?5,example_source=?6,example_sense=?7,more_examples=?8,updated_at=?9,revision=revision+1 WHERE id=?10",params![headword,snapshot,c.notes,c.example_fr,c.example_zh,source,c.example_sense,examples,c.updated_at.0,id])?;
-                id
-            } else {
-                db.execute("INSERT INTO vocabulary(headword,snapshot,notes,example_fr,example_zh,example_source,example_sense,more_examples,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",params![headword,snapshot,c.notes,c.example_fr,c.example_zh,source,c.example_sense,examples,c.created_at.0,c.updated_at.0])?;
-                db.last_insert_rowid()
+                RecordWrite::Insert => {
+                    db.execute("INSERT INTO vocabulary(headword,snapshot,notes,example_fr,example_zh,example_source,example_sense,more_examples,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",params![headword,snapshot,c.notes,c.example_fr,c.example_zh,source,c.example_sense,examples,c.created_at.0,c.updated_at.0])?;
+                    db.last_insert_rowid()
+                }
+                RecordWrite::Merge(_) => unreachable!("Merge was applied above"),
             };
             identity(db, id, e, &op.op_id)?;
         }
-        Operation::VocabSetPaused(c) | Operation::GrammarSetPaused(c) => {
-            let id = local.ok_or_else(|| invalid("Missing paused record"))?;
+        (Operation::VocabSetPaused(c) | Operation::GrammarSetPaused(c), ApplyPlan::Paused(id)) => {
             if c.paused {
                 db.execute(
                     "INSERT INTO review_paused(vocabulary_id) VALUES(?1) ON CONFLICT DO NOTHING",
@@ -273,65 +190,52 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             }
             identity(db, id, e, &op.op_id)?;
         }
-        Operation::CategoryCreate(c) | Operation::CategoryRename(c) => {
+        (
+            Operation::CategoryCreate(c) | Operation::CategoryRename(c),
+            ApplyPlan::Category { write, merge },
+        ) => {
             crate::grammar::validate_title(&c.name)?;
             if crate::categories::category_name_key(&c.name) != c.name_key {
                 return Err(invalid("Category name and normalization disagree"));
             }
-            let same: Option<i64> = db
-                .query_row(
-                    "SELECT id FROM learning_categories WHERE name_key=?1",
-                    [&c.name_key],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if let Some(id) = local {
-                if let Some(other) = same.filter(|other| *other != id) {
-                    merge_category(db, id, other)?;
-                }
-                db.execute(
-                    "UPDATE learning_categories SET name=?1,name_key=?2 WHERE id=?3",
-                    params![c.name, c.name_key, id],
-                )?;
-                identity(db, id, e, &op.op_id)?;
-            } else if let Some(id) = same {
-                merge_identity(db, id, e)?;
-            } else {
-                db.execute(
-                    "INSERT INTO learning_categories(name,name_key) VALUES(?1,?2)",
-                    params![c.name, c.name_key],
-                )?;
-                identity(db, db.last_insert_rowid(), e, &op.op_id)?;
-            }
-        }
-        Operation::CategorySetMembership(c) => {
-            let kind = if c.record_kind == wire::RecordKind::Grammar {
-                EntityKind::Grammar
-            } else {
-                EntityKind::Vocabulary
-            };
-            let record = sync_engine::sync_local_id(db, kind, &c.record_sync_id)?;
-            let category =
-                sync_engine::sync_local_id(db, EntityKind::Category, &c.category_sync_id)?;
-            if let (Some(record), Some(category)) = (record, category) {
-                let changed = if c.present {
-                    db.execute("INSERT INTO record_categories(record_id,category_id) VALUES(?1,?2) ON CONFLICT DO NOTHING",params![record,category])?
-                } else {
+            match write {
+                RecordWrite::Update(id) => {
+                    if let Some(other) = merge {
+                        merge_category(db, id, other)?;
+                    }
                     db.execute(
-                        "DELETE FROM record_categories WHERE record_id=?1 AND category_id=?2",
-                        params![record, category],
-                    )?
-                };
-                if changed > 0 {
-                    db.execute("UPDATE vocabulary SET revision=revision+1,updated_at=MAX(updated_at+1,CAST(unixepoch('subsec')*1000 AS INTEGER)) WHERE id=?1", [record])?;
+                        "UPDATE learning_categories SET name=?1,name_key=?2 WHERE id=?3",
+                        params![c.name, c.name_key, id],
+                    )?;
+                    identity(db, id, e, &op.op_id)?;
                 }
-            } else if !deleted_reference(db, kind, &c.record_sync_id)?
-                && !deleted_reference(db, EntityKind::Category, &c.category_sync_id)?
-            {
-                return Err(invalid("Membership references a missing entity"));
+                RecordWrite::Merge(id) => {
+                    merge_identity(db, id, e)?;
+                }
+                RecordWrite::Insert => {
+                    db.execute(
+                        "INSERT INTO learning_categories(name,name_key) VALUES(?1,?2)",
+                        params![c.name, c.name_key],
+                    )?;
+                    identity(db, db.last_insert_rowid(), e, &op.op_id)?;
+                }
             }
         }
-        Operation::CategoryDelete(c) => {
+        (Operation::CategorySetMembership(c), ApplyPlan::Membership { record, category }) => {
+            let changed = if c.present {
+                db.execute("INSERT INTO record_categories(record_id,category_id) VALUES(?1,?2) ON CONFLICT DO NOTHING",params![record,category])?
+            } else {
+                db.execute(
+                    "DELETE FROM record_categories WHERE record_id=?1 AND category_id=?2",
+                    params![record, category],
+                )?
+            };
+            if changed > 0 {
+                db.execute("UPDATE vocabulary SET revision=revision+1,updated_at=MAX(updated_at+1,CAST(unixepoch('subsec')*1000 AS INTEGER)) WHERE id=?1", [record])?;
+            }
+        }
+        (Operation::CategorySetMembership(_), ApplyPlan::Ignore) => {}
+        (Operation::CategoryDelete(c), ApplyPlan::DeleteCategory(local)) => {
             tombstone(db, e, &op.op_id, c.deleted_at.0)?;
             if let Some(id) = local {
                 db.execute("UPDATE vocabulary SET revision=revision+1,updated_at=MAX(updated_at+1,CAST(unixepoch('subsec')*1000 AS INTEGER)) WHERE id IN (SELECT record_id FROM record_categories WHERE category_id=?1)", [id])?;
@@ -339,7 +243,10 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             }
             db.execute("UPDATE sync_conflicts SET status='resolved',resolved_by_op=?1 WHERE entity_kind='category' AND entity_sync_id=?2",params![op.op_id,sync_engine::canonical_sync_id(db,EntityKind::Category,&e.sync_id)?])?;
         }
-        Operation::VocabDelete(c) | Operation::GrammarDelete(c) => {
+        (
+            Operation::VocabDelete(c) | Operation::GrammarDelete(c),
+            ApplyPlan::DeleteRecord(local),
+        ) => {
             for usage in &c.retained_review_usage {
                 crate::sync_history::store_usage(db, usage)?;
             }
@@ -376,62 +283,23 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             }
             project_usage(db)?;
         }
-        Operation::CardEnsure(c) => {
-            let kind = if c.record_kind == wire::RecordKind::Grammar {
-                EntityKind::Grammar
-            } else {
-                EntityKind::Vocabulary
-            };
-            let id = match sync_engine::sync_local_id(db, kind, &c.record_sync_id)? {
-                Some(id) => id,
-                None => {
-                    let owner = sync_engine::canonical_sync_id(db, kind, &c.record_sync_id)?;
-                    let deletion: Option<(String, i64)> = db.query_row(
-                        "SELECT deleted_by_op,deleted_at FROM sync_tombstones WHERE entity_kind=?1 AND sync_id=?2 ORDER BY generation DESC LIMIT 1",
-                        params![sync::kind_key(kind), owner],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    ).optional()?;
-                    if let Some((operation, at)) = deletion {
-                        tombstone(db, e, &operation, at)?;
-                        return Ok(());
-                    }
-                    return Err(invalid("Card references a missing record"));
-                }
-            };
-            let key = match c.card_kind {
-                wire::CardKind::Grammar => "grammar",
-                wire::CardKind::Recognition => "recognition",
-                wire::CardKind::Listening => "listening",
-            };
-            let existing: Option<i64> = db
-                .query_row(
-                    "SELECT id FROM review_cards WHERE vocabulary_id=?1 AND kind=?2",
-                    params![id, key],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if let Some(existing) = existing {
-                merge_identity(db, existing, e)?;
-            } else {
+        (Operation::CardEnsure(c), ApplyPlan::EnsureCard { owner, write }) => match write {
+            RecordWrite::Merge(id) => {
+                merge_identity(db, id, e)?;
+            }
+            RecordWrite::Insert => {
                 db.execute(
                     "INSERT INTO review_cards(vocabulary_id,kind) VALUES(?1,?2)",
-                    params![id, key],
+                    params![owner, input::card_key(c.card_kind)],
                 )?;
                 identity(db, db.last_insert_rowid(), e, &op.op_id)?;
             }
+            RecordWrite::Update(_) => unreachable!("Card ensure retains existing identity"),
+        },
+        (Operation::CardEnsure(_), ApplyPlan::DeletedCard { operation, at }) => {
+            tombstone(db, e, &operation, at)?;
         }
-        Operation::GrammarUpsertCard(c) => {
-            let id = local.ok_or_else(|| invalid("Missing grammar note"))?;
-            let card = sync_engine::sync_local_id(db, EntityKind::Card, &c.card_sync_id)?
-                .ok_or_else(|| invalid("Missing grammar card"))?;
-            let owner: i64 = db.query_row(
-                "SELECT vocabulary_id FROM review_cards WHERE id=?1",
-                [card],
-                |r| r.get(0),
-            )?;
-            if owner != id {
-                return Err(invalid("Grammar card belongs to another note"));
-            }
+        (Operation::GrammarUpsertCard(c), ApplyPlan::GrammarCard { note: id, card }) => {
             crate::grammar::validate_grammar_card_request(&crate::GrammarCardRequest {
                 operation: "remote-card".into(),
                 id,
@@ -442,31 +310,18 @@ pub(crate) fn apply(db: &Connection, op: &OplogRecord) -> Result<(), StorageErro
             db.execute("INSERT INTO grammar_cards(card_id,question,answer) VALUES(?1,?2,?3) ON CONFLICT(card_id) DO UPDATE SET question=excluded.question,answer=excluded.answer",params![card,c.question,c.answer])?;
             identity(db, id, e, &op.op_id)?;
         }
-        Operation::CardRate(c) => {
-            let id = local.ok_or_else(|| invalid("Missing rated card"))?;
-            let actual = crate::sync_history::card_state(&crate::review_progress(db, id)?.card)?;
-            if actual != c.before_state {
-                return Err(invalid("Rating does not descend from current card state"));
-            }
+        (Operation::CardRate(c), ApplyPlan::Rate(id)) => {
             progress(db, id, &c.result.card)?;
             project_history(db, &e.sync_id)?;
             identity(db, id, e, &op.op_id)?;
         }
-        Operation::CardUndo(c) => {
-            let id = local.ok_or_else(|| invalid("Missing undone card"))?;
-            let history = sync_engine::sync_card_history(db, &e.sync_id)?;
-            if !history
-                .iter()
-                .any(|r| matches!(r,SnapshotRecord::Rating(r) if r.op_id==c.rating_op_id))
-            {
-                return Err(invalid("Undo references a missing rating"));
-            }
+        (Operation::CardUndo(c), ApplyPlan::Undo(id)) => {
             set_history_active(db, &c.rating_op_id, false)?;
             progress(db, id, &c.restored_state)?;
             project_history(db, &e.sync_id)?;
             identity(db, id, e, &op.op_id)?;
         }
-        _ => return Err(invalid("Unsupported operation family")),
+        _ => return Err(invalid("Unexpected core operation plan")),
     }
     Ok(())
 }
@@ -532,16 +387,11 @@ pub(crate) fn merge_identity(
 ) -> Result<String, StorageError> {
     let existing = sync::sync_identity(db, incoming.entity_kind, local)?;
     let incoming_id = sync_engine::canonical_sync_id(db, incoming.entity_kind, &incoming.sync_id)?;
-    let canonical = existing.sync_id.min(incoming_id.clone());
-    for alias in [
-        &incoming.sync_id,
-        &incoming_id,
-        &sync::sync_identity(db, incoming.entity_kind, local)?.sync_id,
-    ] {
-        if *alias != canonical {
-            db.execute("UPDATE sync_identity_aliases SET canonical_sync_id=?1 WHERE entity_kind=?2 AND canonical_sync_id=?3",params![canonical,sync::kind_key(incoming.entity_kind),alias])?;
-            db.execute("INSERT INTO sync_identity_aliases(entity_kind,alias_sync_id,canonical_sync_id,generation) VALUES(?1,?2,?3,?4) ON CONFLICT(entity_kind,alias_sync_id) DO UPDATE SET canonical_sync_id=excluded.canonical_sync_id",params![sync::kind_key(incoming.entity_kind),alias,canonical,sync::sql_counter(incoming.generation.0)?])?;
-        }
+    let plan = wire::merge::merge_identity(&existing, incoming, &incoming_id);
+    let canonical = plan.canonical;
+    for alias in &plan.aliases {
+        db.execute("UPDATE sync_identity_aliases SET canonical_sync_id=?1 WHERE entity_kind=?2 AND canonical_sync_id=?3",params![canonical,sync::kind_key(incoming.entity_kind),alias])?;
+        db.execute("INSERT INTO sync_identity_aliases(entity_kind,alias_sync_id,canonical_sync_id,generation) VALUES(?1,?2,?3,?4) ON CONFLICT(entity_kind,alias_sync_id) DO UPDATE SET canonical_sync_id=excluded.canonical_sync_id",params![sync::kind_key(incoming.entity_kind),alias,canonical,sync::sql_counter(incoming.generation.0)?])?;
     }
     db.execute(
         "UPDATE sync_entity_identities SET sync_id=?1 WHERE entity_kind=?2 AND local_id=?3",

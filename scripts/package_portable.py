@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -14,11 +15,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_speech import stage
 from freedict_mdx import verify
 from core_pilot import MATERIALS, read_json
+from cargo_output import cargo_output, configured_target
 
 
 def package(root: Path, output_directory: Path | None = None, architecture: str = "x64",
             speech_bundle: Path | None = None, speech_encoder: Path | None = None,
-            speech_sources: Path | None = None, variant: str | None = None):
+            speech_sources: Path | None = None, variant: str | None = None,
+            target: str | None = None, profile: str = 'release', target_directory: Path | None = None):
     speech_inputs = (speech_bundle, speech_encoder, speech_sources)
     if any(speech_inputs) and not all(speech_inputs):
         raise ValueError("Speech bundle, encoder, and sources must be supplied together")
@@ -26,12 +29,15 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
         raise ValueError("Speech development resources require Windows x64")
     if variant not in (None, 'lite', 'full') or (variant is not None and (variant == 'full') != all(speech_inputs)):
         raise ValueError('Full requires speech resources; Lite must not include speech resources')
-    targets = {"x64": ("target/release", 0x8664),
-               "arm64": ("target/aarch64-pc-windows-msvc/release", 0xAA64)}
+    targets = {"x64": ("x86_64-pc-windows-msvc", 0x8664),
+               "arm64": ("aarch64-pc-windows-msvc", 0xAA64)}
     if architecture not in targets:
         raise ValueError(f"Unsupported Windows architecture: {architecture}")
-    release_path, machine = targets[architecture]
-    release = root / release_path
+    expected_target, machine = targets[architecture]
+    target = target or os.environ.get('CARGO_BUILD_TARGET') or configured_target(root.resolve()) or (expected_target if architecture == 'arm64' else None)
+    if target is not None and target != expected_target:
+        raise ValueError(f'Target {target} does not match Windows {architecture}')
+    release = cargo_output(root, target, profile, target_directory)
     executable = release / "lexique-desktop.exe"
     binary = executable.read_bytes()
     pe_offset = struct.unpack_from("<I", binary, 0x3C)[0]
@@ -217,10 +223,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, help="Separate delivery parent; existing artifacts are never overwritten")
     parser.add_argument("--architecture", choices=("x64", "arm64"), default="x64")
+    parser.add_argument('--target', help='Explicit Cargo target triple; must match the selected architecture')
+    parser.add_argument('--profile', default='release', help='Cargo profile used by the desktop build')
+    parser.add_argument('--target-dir', type=Path, help='Override the Cargo final artifact directory')
     parser.add_argument("--speech-bundle", type=Path, help="Verified speech evidence bundle")
     parser.add_argument("--speech-encoder", type=Path, help="Fixed Windows x64 Opus encoder DLL")
     parser.add_argument("--speech-sources", type=Path, help="Directory containing fixed Opus source archives")
     parser.add_argument("--variant", choices=('lite', 'full'), help='Pre-release package naming')
     args = parser.parse_args()
     print(json.dumps(package(Path(__file__).resolve().parent.parent, args.output_dir, args.architecture,
-                             args.speech_bundle, args.speech_encoder, args.speech_sources, args.variant), indent=2))
+                             args.speech_bundle, args.speech_encoder, args.speech_sources, args.variant,
+                             args.target, args.profile, args.target_dir), indent=2))

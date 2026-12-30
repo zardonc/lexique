@@ -5,16 +5,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::StorageError;
 
-// The same predicate filters metadata and rating eligibility before quota admission.
-pub(crate) const SCOPE_CONDITION: &str = "(json_extract(?1,'$.kind')='all' OR (json_extract(?1,'$.kind')='vocabulary' AND c.kind IN ('recognition','listening') AND (EXISTS(SELECT 1 FROM record_categories rc JOIN json_each(?1,'$.category_ids') selected ON selected.value=rc.category_id WHERE rc.record_id=c.vocabulary_id) OR (json_extract(?1,'$.include_uncategorized')=1 AND NOT EXISTS(SELECT 1 FROM record_categories rc WHERE rc.record_id=c.vocabulary_id)))))";
-
-fn card_in_scope(connection: &Connection, card_id: i64) -> Result<bool, StorageError> {
-    let encoded = serde_json::to_string(&crate::review_scope(connection)?)?;
-    Ok(connection.query_row(
-        &format!("SELECT EXISTS(SELECT 1 FROM review_cards c WHERE {SCOPE_CONDITION} AND c.id=?2)"),
-        params![encoded, card_id],
-        |row| row.get(0),
-    )?)
+pub(crate) fn card_in_scope(connection: &Connection, card_id: i64) -> Result<bool, StorageError> {
+    let scope = crate::review_scope(connection)?;
+    if scope == (crate::ReviewScope::All {}) {
+        return Ok(true);
+    }
+    if scope == (crate::ReviewScope::NeedsSelection {}) {
+        return Ok(false);
+    }
+    let (kind, word): (String, i64) = connection.query_row(
+        "SELECT kind,vocabulary_id FROM review_cards WHERE id=?1",
+        [card_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let categories = scope_categories(connection, word)?;
+    Ok(scope.contains(&kind, &categories))
 }
 
 pub fn auto_enroll(connection: &Connection) -> Result<bool, StorageError> {
@@ -56,15 +61,7 @@ pub fn review_paused(connection: &Connection, vocabulary_id: i64) -> Result<bool
     )?)
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ReviewSettings {
-    pub retention_percent: u8,
-    pub new_limit: u32,
-    pub review_limit: u32,
-    #[serde(default)]
-    pub new_cards_ignore_review_limit: bool,
-}
+pub use lexique_core::learning::ReviewSettings;
 
 pub fn review_settings(connection: &Connection) -> Result<ReviewSettings, StorageError> {
     let ignore: Option<String> = connection
@@ -138,53 +135,52 @@ pub fn set_review_settings(
     Ok(())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum QueueClass {
-    New,
-    Intraday,
-    Interday,
-    Review,
-}
-
-fn queue_class(card: &Card, day: &str, timezone: &str) -> Result<QueueClass, StorageError> {
-    match card.phase {
-        Phase::New => Ok(QueueClass::New),
-        Phase::Review => Ok(QueueClass::Review),
-        _ => {
-            let last = card
-                .last_review_at
-                .ok_or_else(|| StorageError::Invalid("Learning card has no review time".into()))?;
-            let last_day = lexique_core::scheduling::learning_day_for(last, timezone)
-                .map_err(StorageError::Invalid)?;
-            Ok(if last_day == day {
-                QueueClass::Intraday
-            } else {
-                QueueClass::Interday
-            })
-        }
-    }
-}
-
 fn daily_usage(connection: &Connection, day: &str, now: i64) -> Result<(u32, u32), StorageError> {
-    let mut statement = connection.prepare("SELECT quota, before_state, request FROM review_ratings WHERE undo_operation IS NULL AND learning_day = ?1 AND reviewed_at <= ?2")?;
+    let mut statement = connection.prepare("SELECT learning_day, reviewed_at, quota, before_state, request FROM review_ratings WHERE undo_operation IS NULL AND learning_day = ?1 AND reviewed_at <= ?2")?;
     let rows = statement.query_map(params![day, now], |row| {
         Ok((
             row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
+            row.get::<_, i64>(1)?,
             row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
         ))
     })?;
-    let (mut new, mut review) = (0_u32, 0_u32);
+    let mut ratings = Vec::new();
     for row in rows {
-        let (quota, before, request) = row?;
-        let (used_new, used_review) = rating_usage(&quota, &before, &request, day)?;
-        new = new.saturating_add(used_new);
-        review = review.saturating_add(used_review);
+        let (learning_day, reviewed_at, quota, before, request) = row?;
+        let request: RatingRequest = serde_json::from_str(&request)?;
+        ratings.push(lexique_core::learning::RatingUsage {
+            learning_day,
+            reviewed_at,
+            quota,
+            before_state: serde_json::from_str(&before)?,
+            timezone: request.timezone,
+            active: true,
+            undone: false,
+        });
     }
-    let retained: (u32, u32) = connection.query_row("SELECT COALESCE(SUM(new_cards),0), COALESCE(SUM(review_cards),0) FROM retained_review_usage WHERE learning_day = ?1 AND reviewed_at <= ?2", params![day, now], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    new = new.saturating_add(retained.0);
-    review = review.saturating_add(retained.1);
-    Ok((new, review))
+    let mut statement = connection.prepare("SELECT learning_day,reviewed_at,new_cards,review_cards FROM retained_review_usage WHERE learning_day=?1 AND reviewed_at<=?2")?;
+    let mut usage = Vec::new();
+    for row in statement.query_map(params![day, now], |row| {
+        Ok(lexique_core::learning::Usage {
+            learning_day: row.get(0)?,
+            reviewed_at: row.get(1)?,
+            new_cards: row.get(2)?,
+            review_cards: row.get(3)?,
+        })
+    })? {
+        usage.push(row?);
+    }
+    let totals = lexique_core::learning::effective_usage(
+        day,
+        now,
+        &review_settings(connection)?,
+        &ratings,
+        &usage,
+    )
+    .map_err(StorageError::Invalid)?;
+    Ok((totals.new_cards, totals.review_cards))
 }
 
 pub(crate) fn rating_usage(
@@ -193,18 +189,10 @@ pub(crate) fn rating_usage(
     request: &str,
     day: &str,
 ) -> Result<(u32, u32), StorageError> {
-    if quota == "new" {
-        return Ok((1, 0));
-    }
     let card: Card = serde_json::from_str(before)?;
     let request: RatingRequest = serde_json::from_str(request)?;
-    Ok((
-        0,
-        u32::from(matches!(
-            queue_class(&card, day, &request.timezone)?,
-            QueueClass::Interday | QueueClass::Review
-        )),
-    ))
+    lexique_core::learning::rating_usage(quota, &card, &request.timezone, day)
+        .map_err(StorageError::Invalid)
 }
 
 fn latest_review_time(connection: &Connection) -> Result<Option<i64>, StorageError> {
@@ -212,26 +200,10 @@ fn latest_review_time(connection: &Connection) -> Result<Option<i64>, StorageErr
 }
 
 fn remaining_limits(settings: &ReviewSettings, used_new: u32, used_review: u32) -> (usize, usize) {
-    let mut review = settings.review_limit.saturating_sub(used_review);
-    if !settings.new_cards_ignore_review_limit {
-        review = review.saturating_sub(used_new);
-    }
-    (
-        settings.new_limit.saturating_sub(used_new) as usize,
-        review as usize,
-    )
+    lexique_core::learning::remaining_limits(settings, used_new, used_review)
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RatingRequest {
-    pub operation: String,
-    pub card_id: i64,
-    pub expected_revision: i64,
-    pub rating: Rating,
-    pub now: i64,
-    pub timezone: String,
-}
+pub use lexique_core::learning::RatingRequest;
 
 #[derive(Clone, Serialize)]
 pub struct ReviewProgress {
@@ -246,13 +218,7 @@ pub struct ReviewAvailability {
     pub available_at: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct QueueCard {
-    pub id: i64,
-    pub vocabulary_id: i64,
-    pub kind: String,
-}
+pub use lexique_core::learning::QueueCard;
 
 pub struct QueueAudioMetadata {
     pub ready: std::collections::HashSet<i64>,
@@ -277,19 +243,32 @@ pub fn queue_audio_metadata(
         missing_words: Vec::new(),
         next_due: None,
     };
-    let condition = SCOPE_CONDITION;
-    let scope = serde_json::to_string(&crate::review_scope(connection)?)?;
-    let mut query=connection.prepare(&format!("SELECT c.id,c.vocabulary_id,json_extract(p.state,'$.due_at'),COALESCE(v.sealed=1 AND v.gc_state='live' AND v.verification IN ('unverified','verified'),0) FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id LEFT JOIN word_audio_selections s USING(vocabulary_id) LEFT JOIN speech_versions v ON v.locator=s.current_version WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND c.kind='listening' AND NOT EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id) ORDER BY c.id"))?;
-    for row in query.query_map([scope], |r| {
+    let scope = crate::review_scope(connection)?;
+    let mut query=connection.prepare("SELECT c.id,c.vocabulary_id,json_extract(p.state,'$.due_at'),COALESCE(v.sealed=1 AND v.gc_state='live' AND v.verification IN ('unverified','verified'),0),EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id),EXISTS(SELECT 1 FROM sync_locked_cards l WHERE l.card_id=c.id) FROM review_cards c LEFT JOIN review_progress p ON p.card_id=c.id LEFT JOIN word_audio_selections s USING(vocabulary_id) LEFT JOIN speech_versions v ON v.locator=s.current_version WHERE c.kind='listening' ORDER BY c.id")?;
+    for row in query.query_map([], |r| {
         Ok((
             r.get::<_, i64>(0)?,
             r.get::<_, i64>(1)?,
             r.get::<_, Option<i64>>(2)?,
             r.get::<_, bool>(3)?,
+            r.get::<_, bool>(4)?,
+            r.get::<_, bool>(5)?,
         ))
     })? {
-        let (card, word, due, ready) = row?;
-        if skipped.contains(&card) {
+        let (card, word, due, ready, paused, locked) = row?;
+        if skipped.contains(&card)
+            || !candidate_allowed(
+                connection,
+                &scope,
+                &QueueCard {
+                    id: card,
+                    vocabulary_id: word,
+                    kind: "listening".into(),
+                },
+                paused,
+                locked,
+            )?
+        {
             continue;
         }
         if let Some(due) = due.filter(|due| *due > now) {
@@ -315,18 +294,27 @@ pub struct ReviewQueue {
 }
 
 pub fn review_card_inventory(connection: &Connection) -> Result<Vec<QueueCard>, StorageError> {
-    let condition = SCOPE_CONDITION;
-    let scope = serde_json::to_string(&crate::review_scope(connection)?)?;
-    let mut statement =
-        connection.prepare(&format!("SELECT c.id, c.vocabulary_id, c.kind FROM review_cards c WHERE {condition} AND c.id NOT IN (SELECT card_id FROM sync_locked_cards) AND c.vocabulary_id NOT IN (SELECT vocabulary_id FROM review_paused) ORDER BY c.id"))?;
-    let rows = statement.query_map([scope], |row| {
-        Ok(QueueCard {
-            id: row.get(0)?,
-            vocabulary_id: row.get(1)?,
-            kind: row.get(2)?,
-        })
+    let scope = crate::review_scope(connection)?;
+    let mut statement=connection.prepare("SELECT c.id,c.vocabulary_id,c.kind,EXISTS(SELECT 1 FROM review_paused q WHERE q.vocabulary_id=c.vocabulary_id),EXISTS(SELECT 1 FROM sync_locked_cards l WHERE l.card_id=c.id) FROM review_cards c ORDER BY c.id")?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            QueueCard {
+                id: row.get(0)?,
+                vocabulary_id: row.get(1)?,
+                kind: row.get(2)?,
+            },
+            row.get::<_, bool>(3)?,
+            row.get::<_, bool>(4)?,
+        ))
     })?;
-    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    let mut result = Vec::new();
+    for row in rows {
+        let (card, paused, locked) = row?;
+        if candidate_allowed(connection, &scope, &card, paused, locked)? {
+            result.push(card);
+        }
+    }
+    Ok(result)
 }
 
 pub fn review_queue(
@@ -500,12 +488,14 @@ fn read_queue_from_cache(
     let empty_reason = match cache.scope() {
         crate::ReviewScope::NeedsSelection {} => Some("needs_selection".into()),
         crate::ReviewScope::Vocabulary { .. } if all.is_empty() => {
-            let encoded = serde_json::to_string(cache.scope())?;
-            let enrolled: bool = snapshot.query_row(
-                &format!("SELECT EXISTS(SELECT 1 FROM review_cards c WHERE {SCOPE_CONDITION})"),
-                [encoded],
-                |row| row.get(0),
-            )?;
+            let mut query = snapshot.prepare("SELECT id FROM review_cards")?;
+            let mut enrolled = false;
+            for id in query.query_map([], |r| r.get::<_, i64>(0))? {
+                if card_in_scope(snapshot, id?)? {
+                    enrolled = true;
+                    break;
+                }
+            }
             Some(if enrolled { "paused" } else { "empty_scope" }.into())
         }
         _ => None,
@@ -533,13 +523,7 @@ fn read_queue_from_cache(
             continue;
         }
         let state = &progress.card;
-        let (blocked, at) = if latest.is_some_and(|time| now < time) {
-            (Some("clock".to_owned()), latest)
-        } else if state.due_at.is_some_and(|due| now < due) {
-            (Some("due".to_owned()), state.due_at)
-        } else {
-            (None, None)
-        };
+        let (blocked, at) = lexique_core::learning::time_eligibility(state, now, latest);
         if let Some(blocked) = blocked {
             if reason.is_none()
                 || blocked == "clock"
@@ -552,40 +536,16 @@ fn read_queue_from_cache(
             pending.push((card, progress.card));
         }
     }
-    let mut new = Vec::new();
-    let mut old = Vec::new();
-    let mut interday = Vec::new();
-    let mut intraday = Vec::new();
-    for (card, state) in &pending {
-        match queue_class(state, &day, timezone)? {
-            QueueClass::New => new.push(card.id),
-            QueueClass::Intraday => intraday.push(card.id),
-            QueueClass::Interday => interday.push(card.id),
-            QueueClass::Review => {
-                let due = state
-                    .due_at
-                    .ok_or_else(|| StorageError::Invalid("Review card has no due time".into()))?;
-                let due_day = lexique_core::scheduling::learning_day_for(due, timezone)
-                    .map_err(StorageError::Invalid)?;
-                let mut hash = 14695981039346656037_u64;
-                for byte in due_day.bytes().chain(card.id.to_le_bytes()) {
-                    hash = (hash ^ u64::from(byte)).wrapping_mul(1099511628211);
-                }
-                old.push((due_day, hash, card.id));
-            }
-        }
-    }
-    old.sort_unstable();
-    let total_candidates = new.len() + old.len() + interday.len() + intraday.len();
-    interday.truncate(remaining_review);
-    old.truncate(remaining_review.saturating_sub(interday.len()));
-    let new_limit = if settings.new_cards_ignore_review_limit {
-        remaining_new
-    } else {
-        remaining_new.min(remaining_review.saturating_sub(interday.len() + old.len()))
-    };
-    new.truncate(new_limit);
-    if new.len() + old.len() + interday.len() + intraday.len() < total_candidates {
+    let selected = lexique_core::learning::select_candidates(
+        pending.iter().map(|(card, state)| (card.id, state)),
+        &day,
+        timezone,
+        &settings,
+        remaining_new,
+        remaining_review,
+    )
+    .map_err(StorageError::Invalid)?;
+    if selected.quota_blocked {
         let next_day = lexique_core::scheduling::next_learning_day_at(now, timezone)
             .map_err(StorageError::Invalid)?;
         if reason.is_none() || (reason.as_deref() != Some("clock") && Some(next_day) < available_at)
@@ -594,22 +554,7 @@ fn read_queue_from_cache(
             available_at = Some(next_day);
         }
     }
-    let old: Vec<i64> = old.into_iter().map(|(_, _, id)| id).collect();
-    let mut order = Vec::new();
-    let (mut ni, mut oi) = (0, 0);
-    while ni < new.len() || oi < old.len() {
-        if ni < new.len()
-            && (oi == old.len() || (2 * ni + 1) * old.len() <= (2 * oi + 1) * new.len())
-        {
-            order.push(new[ni]);
-            ni += 1;
-        } else {
-            order.push(old[oi]);
-            oi += 1;
-        }
-    }
-    order.extend(interday.iter().copied());
-    order.extend(intraday.iter().copied());
+    let order = selected.order;
     let admitted: std::collections::HashSet<i64> = order.iter().copied().collect();
     let existing = if reset { Vec::new() } else { existing };
     let mut positions: std::collections::HashMap<i64, i64> = existing.iter().copied().collect();
@@ -813,47 +758,26 @@ fn eligibility(
     timezone: &str,
     finish_presentation: bool,
 ) -> Result<(Option<String>, Option<i64>), StorageError> {
-    if !finish_presentation && !card_in_scope(connection, card_id)? {
-        return Ok((Some("scope".into()), None));
-    }
-    let paused: bool = connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM review_cards c JOIN review_paused p ON p.vocabulary_id = c.vocabulary_id WHERE c.id = ?1)",
-        [card_id], |row| row.get(0),
-    )?;
-    if connection
+    let in_scope = finish_presentation || card_in_scope(connection, card_id)?;
+    let paused=connection.query_row("SELECT EXISTS(SELECT 1 FROM review_cards c JOIN review_paused p ON p.vocabulary_id=c.vocabulary_id WHERE c.id=?1)",[card_id],|row|row.get(0))?;
+    let locked = connection
         .prepare("SELECT 1 FROM sync_locked_cards WHERE card_id=?1")?
-        .exists([card_id])?
-    {
-        return Ok((Some("sync_conflict".into()), None));
-    }
-    if paused {
-        return Ok((Some("paused".into()), None));
-    }
-    let day =
-        lexique_core::scheduling::learning_day_for(now, timezone).map_err(StorageError::Invalid)?;
-    let latest = latest_review_time(connection)?;
-    if latest.is_some_and(|time| now < time) {
-        return Ok((Some("clock".into()), latest));
-    }
-    if card.due_at.is_some_and(|due| now < due) {
-        return Ok((Some("due".into()), card.due_at));
-    }
-    let settings = review_settings(connection)?;
+        .exists([card_id])?;
+    let day = review_learning_day(now, timezone)?;
     let (used_new, used_review) = daily_usage(connection, &day, now)?;
-    let (new, review) = remaining_limits(&settings, used_new, used_review);
-    let blocked = match queue_class(card, &day, timezone)? {
-        QueueClass::New => new == 0 || (!settings.new_cards_ignore_review_limit && review == 0),
-        QueueClass::Interday | QueueClass::Review => review == 0,
-        QueueClass::Intraday => false,
-    };
-    let reason = if blocked { Some("quota") } else { None };
-    let available_at = reason
-        .map(|_| {
-            lexique_core::scheduling::next_learning_day_at(now, timezone)
-                .map_err(StorageError::Invalid)
-        })
-        .transpose()?;
-    Ok((reason.map(str::to_owned), available_at))
+    lexique_core::learning::eligibility(lexique_core::learning::Eligibility {
+        in_scope,
+        paused,
+        locked,
+        card,
+        now,
+        timezone,
+        latest: latest_review_time(connection)?,
+        settings: &review_settings(connection)?,
+        used_new,
+        used_review,
+    })
+    .map_err(StorageError::Invalid)
 }
 
 pub fn review_progress(
@@ -1375,4 +1299,37 @@ pub(crate) fn delete_grammar_learning(tx: &Connection, id: i64) -> Result<(), St
         tx.execute(sql, [id])?;
     }
     Ok(())
+}
+
+pub(crate) fn scope_categories(
+    connection: &Connection,
+    word: i64,
+) -> Result<Vec<i64>, StorageError> {
+    Ok(connection
+        .prepare(
+            "SELECT category_id FROM record_categories WHERE record_id=?1 ORDER BY category_id",
+        )?
+        .query_map([word], |row| row.get(0))?
+        .collect::<Result<Vec<_>, _>>()?)
+}
+
+pub(crate) fn candidate_allowed(
+    connection: &Connection,
+    scope: &crate::ReviewScope,
+    card: &QueueCard,
+    paused: bool,
+    locked: bool,
+) -> Result<bool, StorageError> {
+    let categories = if scope == &(crate::ReviewScope::All {}) {
+        Vec::new()
+    } else {
+        scope_categories(connection, card.vocabulary_id)?
+    };
+    Ok(lexique_core::learning::candidate_included(
+        scope,
+        &card.kind,
+        &categories,
+        paused,
+        locked,
+    ))
 }

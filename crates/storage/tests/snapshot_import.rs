@@ -2,11 +2,14 @@ use lexique_core::scheduling::{Rating, Scheduled};
 use lexique_storage::*;
 use rusqlite::{Connection, params};
 
+#[path = "fixtures/database.rs"]
+mod database;
+
 const CAPTURED_AT: i64 = 1_800_000_100;
 
 #[test]
 fn applied_review_scopes_roundtrip_with_category_identities_and_memberships() {
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     let voyage = create_category(&source, "Voyage").unwrap();
     let ecole = create_category(&source, "École").unwrap();
@@ -49,7 +52,7 @@ fn applied_review_scopes_roundtrip_with_category_identities_and_memberships() {
         assert_eq!(snapshot.preferences.review_scope, scope);
         let encoded = serde_json::to_vec(&snapshot).unwrap();
         let decoded = read_learning_snapshot(encoded.as_slice(), CAPTURED_AT).unwrap();
-        let mut destination = Connection::open_in_memory().unwrap();
+        let mut destination = database::open();
         initialize(&destination).unwrap();
         import_learning_snapshot(&mut destination, &decoded, CAPTURED_AT).unwrap();
         assert_eq!(review_scope(&destination).unwrap(), scope);
@@ -119,7 +122,7 @@ fn saved_word(connection: &mut Connection, operation: &str, headword: &str) -> i
 
 #[test]
 fn imported_record_and_preferences_are_readable_and_saved_operations_remain_idempotent() {
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     let id = saved_word(&mut source, "save-original", "école");
     set_interface_preferences(
@@ -137,7 +140,7 @@ fn imported_record_and_preferences_are_readable_and_saved_operations_remain_idem
         )
         .unwrap();
     let snapshot = export_learning_snapshot(&mut source, CAPTURED_AT).unwrap();
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     import_learning_snapshot(&mut target, &snapshot, CAPTURED_AT).unwrap();
 
@@ -182,7 +185,7 @@ fn imported_record_and_preferences_are_readable_and_saved_operations_remain_idem
 #[test]
 fn imported_decomposed_headword_is_findable_editable_and_replayable() {
     let headword = "e\u{301}te\u{301}";
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     let id = saved_word(&mut source, "save-original", headword);
     let mut snapshot = export_learning_snapshot(&mut source, CAPTURED_AT).unwrap();
@@ -190,7 +193,7 @@ fn imported_decomposed_headword_is_findable_editable_and_replayable() {
     snapshot.records[0].notes = format!("  {headword}\n");
     validate_learning_snapshot(&snapshot, CAPTURED_AT).unwrap();
 
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     import_learning_snapshot(&mut target, &snapshot, CAPTURED_AT).unwrap();
     for query in ["été", headword] {
@@ -220,14 +223,14 @@ fn imported_decomposed_headword_is_findable_editable_and_replayable() {
 
 #[test]
 fn snapshot_import_rejects_unicode_equivalent_headwords_without_writes() {
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     saved_word(&mut source, "save-original", "été");
     saved_word(&mut source, "save-second", "hiver");
     let mut snapshot = export_learning_snapshot(&mut source, CAPTURED_AT).unwrap();
     snapshot.records[1].headword = "e\u{301}te\u{301}".into();
 
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     let error = import_learning_snapshot(&mut target, &snapshot, CAPTURED_AT).unwrap_err();
     assert!(error.to_string().contains("duplicate vocabulary identity"));
@@ -269,7 +272,7 @@ fn queue_rows(connection: &Connection) -> Vec<(i64, i64)> {
 #[test]
 fn imported_equal_time_history_keeps_undo_order_quota_queue_and_absent_progress() {
     const NOW: i64 = 1_794_564_000;
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     let ecole = saved_word(&mut source, "save-ecole", "école");
     let etre = saved_word(&mut source, "save-etre", "être");
@@ -332,7 +335,7 @@ fn imported_equal_time_history_keeps_undo_order_quota_queue_and_absent_progress(
         NOW,
     );
     let snapshot = export_learning_snapshot(&mut source, NOW + 1).unwrap();
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     import_learning_snapshot(&mut target, &snapshot, NOW + 1).unwrap();
 
@@ -474,7 +477,7 @@ fn imported_equal_time_history_keeps_undo_order_quota_queue_and_absent_progress(
 #[test]
 fn imported_partial_batches_keep_voice_identity_failures_and_speech_resume_budgets() {
     const NOW: i64 = 1_794_564_000;
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     let ecole = saved_word(&mut source, "save-ecole", "école");
     let etre = saved_word(&mut source, "save-etre", "être");
@@ -525,7 +528,7 @@ fn imported_partial_batches_keep_voice_identity_failures_and_speech_resume_budge
     let first_status = serde_json::to_value(batch_status(&source, "z-first").unwrap()).unwrap();
     let last_status = serde_json::to_value(batch_status(&source, "a-last").unwrap()).unwrap();
     let snapshot = export_learning_snapshot(&mut source, NOW + 1).unwrap();
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     import_learning_snapshot(&mut target, &snapshot, NOW + 1).unwrap();
 
@@ -624,7 +627,7 @@ fn imported_partial_batches_keep_voice_identity_failures_and_speech_resume_budge
 #[test]
 fn imported_audio_keeps_shared_selection_legacy_nulls_absolute_protection_and_unpublished_intent() {
     const NOW: i64 = 1_794_564_000;
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     let ecole = saved_word(&mut source, "save-ecole", "école");
     let etre = saved_word(&mut source, "save-etre", "être");
@@ -898,7 +901,7 @@ fn imported_audio_keeps_shared_selection_legacy_nulls_absolute_protection_and_un
         },
     ];
     validate_learning_snapshot(&snapshot, NOW + 1).unwrap();
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     import_learning_snapshot(&mut target, &snapshot, NOW + 1).unwrap();
 
@@ -1102,7 +1105,7 @@ fn imported_audio_keeps_shared_selection_legacy_nulls_absolute_protection_and_un
 
 #[test]
 fn snapshot_import_rolls_back_partial_writes_when_sqlite_runs_out_of_pages() {
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     let pages: i64 = target
         .pragma_query_value(None, "page_count", |row| row.get(0))
@@ -1113,7 +1116,7 @@ fn snapshot_import_rolls_back_partial_writes_when_sqlite_runs_out_of_pages() {
     target.pragma_update(None, "max_page_count", pages).unwrap();
     let changes = target.total_changes();
 
-    let mut source = Connection::open_in_memory().unwrap();
+    let mut source = database::open();
     initialize(&source).unwrap();
     saved_word(&mut source, "save-small", "petit");
     for index in 0..free_pages + 2 {
@@ -1166,7 +1169,7 @@ fn snapshot_import_rejects_populated_or_incompatible_destinations_without_writes
     saved_word(&mut source, "save-source", "école");
     let snapshot = export_learning_snapshot(&mut source, CAPTURED_AT).unwrap();
 
-    let mut target = Connection::open_in_memory().unwrap();
+    let mut target = database::open();
     initialize(&target).unwrap();
     let preserved = saved_word(&mut target, "save-destination", "reste");
     let changes = target.total_changes();
@@ -1179,7 +1182,7 @@ fn snapshot_import_rejects_populated_or_incompatible_destinations_without_writes
     assert_eq!(list(&target, "", "headword-asc").unwrap().len(), 1);
     assert!(target.is_autocommit());
 
-    let mut metadata_target = Connection::open_in_memory().unwrap();
+    let mut metadata_target = database::open();
     initialize(&metadata_target).unwrap();
     metadata_target
         .execute(

@@ -8,18 +8,52 @@ import { SecretInput } from './components/ui/secret-input';
 import { StatusBadge, type StatusTone } from './components/ui/status-badge';
 import type { Locale } from './content';
 import type { RuntimeAdapter } from './platform/runtime';
-import type { SyncView } from './platform/sync';
-import { googleClientIdMaxLength, googleClientIdPattern, googleClientSecretMaxLength, googleClientSecretPattern } from './platform/sync';
-import { syncDate, syncMessages, type SyncText } from './sync-content';
+import type { SyncView, SyncProvider } from './platform/sync';
+import { googleClientIdMaxLength, googleClientIdPattern, googleClientSecretMaxLength, googleClientSecretPattern, onedriveClientIdPattern } from './platform/sync';
+import { providerSettingsMessages, providerSyncError, providerSyncText, providerSwitchHint, syncProviderNames, syncProviders } from './sync-provider-content';
+import { syncDate, type SyncText } from './sync-content';
 import { SyncConnectDialog } from './sync-connect';
 import { isSyncConnected } from './sync-credentials';
+import { requiresRejoin, rejoinText } from './replica-rejoin-content';
 import { SyncMedia } from './sync-media';
+import { ReplicaRoster } from './replica-roster';
 import type { SyncController } from './use-sync';
 import { type PendingCredentialSwitch, useSyncCredentials } from './use-sync-credentials';
 
+function providerError(message: string, text: SyncText): string {
+  const errors: Readonly<Record<string, string>> = { sync_provider_connected: text.providerSwitchConnected,
+    sync_provider_cleanup_pending: text.providerCleanupPending, sync_provider_unavailable: text.providerUnavailable };
+  return errors[message] ?? message;
+}
+
+function SyncProviderPicker({ sync, locale }: { readonly sync: SyncController; readonly locale: Locale }) {
+  const view = sync.view, text = providerSyncText(locale, view?.provider), settings = providerSettingsMessages[locale];
+  if (!view) return null;
+  const blocked = sync.busy || view.cleanup_pending || isSyncConnected(view) || view.state === 'authorizing';
+  return <fieldset className="sync-provider-picker" aria-describedby="sync-provider-hint">
+    <legend>{text.provider}</legend>
+    <div className="sync-provider-options">{syncProviders.map((provider) => {
+      const available = view.available_providers.includes(provider);
+      return <label key={provider} className="sync-provider-option" data-selected={view.provider === provider} data-disabled={blocked || !available}>
+        <input type="radio" name="sync-provider" value={provider} aria-label={syncProviderNames[provider]} checked={view.provider === provider}
+          disabled={blocked || !available} onChange={() => { void sync.run({ action: 'provider', provider }); }} />
+        <span>{syncProviderNames[provider]}{!available && <small>{settings.unavailable}</small>}</span>
+      </label>;
+    })}</div>
+    <p id="sync-provider-hint" className="sync-hint">{settings.hint}</p>
+    {(isSyncConnected(view) || view.state === 'authorizing') && <p className="sync-hint">{text.providerSwitchConnected}</p>}
+    {view.cleanup_pending && <p className="sync-hint">{text.providerCleanupPending}</p>}
+  </fieldset>;
+}
+
+function providerSettingsHeading(locale: Locale, view: SyncController['view']): string {
+  const connection = providerSettingsMessages[locale].connection;
+  return view ? `${syncProviderNames[view.provider]} · ${connection}` : connection;
+}
+
 type CredentialsHandle = ReturnType<typeof useSyncCredentials>;
 
-const warningStates = new Set(['quarantined', 'upgrade_required', 'configuration_needed', 'reauthorization_needed', 'unavailable']);
+const warningStates = new Set(['quarantined', 'upgrade_required', 'configuration_needed', 'reauthorization_needed', 'unavailable', 'replica_retired', 'membership_changed']);
 const neutralStates = new Set(['disconnected', 'cancelled', 'offline']);
 
 function statusTone(view: SyncView | null | undefined, hasError: boolean): StatusTone {
@@ -40,7 +74,7 @@ function credentialBadge(view: SyncView | null | undefined, text: SyncText): { r
 
 function canChooseDataset(view: SyncController['view']) {
   if (view?.cleanup_pending) return false;
-  return view?.state === 'needs_first_connect' || (view?.state === 'upgrade_required' && !view.folder_id);
+  return view?.state === 'needs_first_connect' || requiresRejoin(view?.state) || (view?.state === 'upgrade_required' && !view.folder_id);
 }
 
 function showDetailsCard(view: SyncView | null | undefined): boolean {
@@ -74,10 +108,10 @@ function heroIntroText(view: SyncView | null | undefined, text: SyncText): strin
 }
 
 function SyncAlerts({ sync, locale }: { readonly sync: SyncController; readonly locale: Locale }) {
-  const text = syncMessages[locale], alerts = collectAlerts(sync.view, text);
+  const text = providerSyncText(locale, sync.view?.provider), alerts = collectAlerts(sync.view, text);
   return <>
-    {sync.error && <p role="alert" className="sync-alert">{sync.error}<Button variant="outline" onClick={sync.retry}>{text.retry}</Button></p>}
-    {alerts.map((message) => <p key={message} role="alert" className="sync-alert">{message}</p>)}
+    {sync.error && <p role="alert" className="sync-alert">{providerError(providerSyncError(sync.error, locale, sync.view?.provider), text)}<Button variant="outline" onClick={sync.retry}>{text.retry}</Button></p>}
+    {alerts.map((message) => <p key={message} role="alert" className="sync-alert">{providerError(providerSyncError(message, locale, sync.view?.provider), text)}</p>)}
     {sync.view?.replica_rotated && <p className="sync-hint">{text.replicaHint}</p>}
   </>;
 }
@@ -86,7 +120,7 @@ function HeroActions({ sync, credentials, locale, onDataset, onConflicts }: {
   readonly sync: SyncController; readonly credentials: CredentialsHandle; readonly locale: Locale;
   readonly onDataset: () => void; readonly onConflicts: () => void;
 }) {
-  const text = syncMessages[locale], view = sync.view;
+  const text = providerSyncText(locale, sync.view?.provider), view = sync.view;
   if (!view) return <div className="actions"><Button variant="default" disabled><LogIn size={16} aria-hidden="true" />{text.connect}</Button></div>;
   if (view.cleanup_pending) return <div className="actions">
     <Button variant="default" disabled={sync.busy} onClick={() => { void sync.run({ action: 'disconnect' }); }}><RefreshCw size={16} aria-hidden="true" />{text.retryCleanup}</Button>
@@ -106,7 +140,7 @@ function PrimaryHeroButton({ view, busy, credentials, text }: {
     return <Button variant="default" disabled={busy} onClick={() => { void credentials.startLogin(); }}><LogIn size={16} aria-hidden="true" />{reauth ? text.reconnect : text.connect}</Button>;
   }
   if (view.folder_id) {
-    return <Button variant="default" disabled={busy || view.state === 'upgrade_required'} onClick={() => { void credentials.startSync(); }}><RefreshCw size={16} aria-hidden="true" />{text.syncNow}</Button>;
+    return <Button variant="default" disabled={busy || view.state === 'upgrade_required' || requiresRejoin(view.state)} onClick={() => { void credentials.startSync(); }}><RefreshCw size={16} aria-hidden="true" />{text.syncNow}</Button>;
   }
   return null;
 }
@@ -115,10 +149,10 @@ function ReadyHeroActions({ sync, credentials, locale, onDataset, onConflicts }:
   readonly sync: SyncController; readonly credentials: CredentialsHandle; readonly locale: Locale;
   readonly onDataset: () => void; readonly onConflicts: () => void;
 }) {
-  const text = syncMessages[locale], view = sync.view!, connected = isSyncConnected(view);
+  const text = providerSyncText(locale, sync.view?.provider), view = sync.view!, connected = isSyncConnected(view);
   return <div className="actions">
     <PrimaryHeroButton view={view} busy={sync.busy} credentials={credentials} text={text} />
-    {canChooseDataset(view) && <Button variant="outline" disabled={sync.busy} onClick={onDataset}>{text.firstTitle}</Button>}
+    {canChooseDataset(view) && <Button variant="outline" disabled={sync.busy} onClick={onDataset}>{requiresRejoin(view.state) ? rejoinText[locale].title : text.firstTitle}</Button>}
     {view.conflicts > 0 && <Button variant="outline" onClick={onConflicts}><ShieldAlert size={16} aria-hidden="true" />{text.openConflicts} · {view.conflicts}</Button>}
     {connected && <Button variant="outline" disabled={sync.busy} onClick={() => { void sync.run({ action: 'disconnect' }); }}>{text.disconnect}</Button>}
     {!connected && view.client_mode === 'byo' && <Button variant="outline" disabled={sync.busy} onClick={() => { void credentials.requestReset(); }}>{text.restoreDefault}</Button>}
@@ -129,7 +163,7 @@ function SyncHeroCard({ sync, credentials, locale, onDataset, onConflicts }: {
   readonly sync: SyncController; readonly credentials: CredentialsHandle; readonly locale: Locale;
   readonly onDataset: () => void; readonly onConflicts: () => void;
 }) {
-  const text = syncMessages[locale], view = sync.view;
+  const text = providerSyncText(locale, sync.view?.provider), view = sync.view;
   const statusLabel = syncStatusLabel(view, Boolean(sync.error), text);
   const mode = credentialBadge(view, text), intro = isSyncConnected(view) || view?.cleanup_pending ? '' : heroIntroText(view, text);
   return <div className="sync-card sync-hero-card">
@@ -149,7 +183,7 @@ function SyncHeroCard({ sync, credentials, locale, onDataset, onConflicts }: {
 function SyncDetailsCard({ runtime, sync, locale, onNewDataset }: {
   readonly runtime: RuntimeAdapter; readonly sync: SyncController; readonly locale: Locale; readonly onNewDataset: () => void;
 }) {
-  const text = syncMessages[locale], view = sync.view, intervals = [0, 5, 15, 30] as const;
+  const text = providerSyncText(locale, sync.view?.provider), view = sync.view, intervals = [0, 5, 15, 30] as const;
   if (!view || !showDetailsCard(view)) return null;
   const connected = isSyncConnected(view);
   return <div className="sync-card sync-details-card">
@@ -167,21 +201,21 @@ function SyncDetailsCard({ runtime, sync, locale, onNewDataset }: {
   </div>;
 }
 
-function AdvancedFields({ credentials, disabled, text }: {
-  readonly credentials: CredentialsHandle; readonly disabled: boolean; readonly text: SyncText;
+function AdvancedFields({ credentials, disabled, text, provider }: {
+  readonly credentials: CredentialsHandle; readonly disabled: boolean; readonly text: SyncText; readonly provider?: SyncProvider;
 }) {
   return <>
     <label htmlFor="sync-client-id">{text.client}
-      <Input id="sync-client-id" name="client_id" autoComplete="off" autoCapitalize="none" spellCheck={false} pattern={googleClientIdPattern}
-        aria-describedby="sync-client-hint" value={credentials.clientId} maxLength={googleClientIdMaxLength} disabled={disabled}
+      <Input id="sync-client-id" name="client_id" autoComplete="off" autoCapitalize="none" spellCheck={false} pattern={provider === 'onedrive' ? onedriveClientIdPattern : googleClientIdPattern}
+        aria-describedby="sync-client-hint" value={credentials.clientId} maxLength={provider === 'onedrive' ? 36 : googleClientIdMaxLength} disabled={disabled}
         onChange={(event) => credentials.setClientId(event.target.value)} />
     </label>
-    <label htmlFor="sync-client-secret">{text.clientSecret}
+    {provider !== 'onedrive' && <label htmlFor="sync-client-secret">{text.clientSecret}
       <SecretInput id="sync-client-secret" name="client_secret" visible={credentials.secretVisible} onVisibleChange={credentials.setSecretVisible}
         showLabel={text.showSecret} hideLabel={text.hideSecret} pattern={googleClientSecretPattern} aria-describedby="sync-client-hint"
         value={credentials.clientSecret} maxLength={googleClientSecretMaxLength} disabled={disabled}
         onChange={(event) => credentials.setClientSecret(event.target.value)} />
-    </label>
+    </label>}
   </>;
 }
 
@@ -199,7 +233,8 @@ function AdvancedActions({ activeSession, isCustom, disabled, credentials, text 
 function SyncAdvancedCard({ sync, credentials, locale }: {
   readonly sync: SyncController; readonly credentials: CredentialsHandle; readonly locale: Locale;
 }) {
-  const text = syncMessages[locale], view = sync.view;
+  const text = providerSyncText(locale, sync.view?.provider), view = sync.view;
+  const disabled = !view || sync.busy || view.cleanup_pending;
   const activeSession = credentials.activeSession;
   const isCustom = view?.client_mode === 'byo';
   const badge = isCustom ? <StatusBadge tone="primary">{text.modeCustom}</StatusBadge> : undefined;
@@ -208,18 +243,19 @@ function SyncAdvancedCard({ sync, credentials, locale }: {
     <p id="sync-client-hint" className="sync-hint">{text.clientHint}</p>
     {isCustom && <p role="status" className="sync-hint">{text.clientSaved}</p>}
     <form aria-label={text.advanced} noValidate onSubmit={(event) => { event.preventDefault(); void credentials.requestSave(!activeSession); }}>
-      <AdvancedFields credentials={credentials} disabled={!view || sync.busy || view.cleanup_pending} text={text} />
+      <AdvancedFields credentials={credentials} disabled={disabled} text={text} provider={view?.provider} />
       {credentials.draftError && <p role="alert" className="sync-alert">{text.credentialErrors[credentials.draftError]}</p>}
-      <AdvancedActions activeSession={activeSession} isCustom={isCustom} disabled={!view || sync.busy || view.cleanup_pending} credentials={credentials} text={text} />
+      <AdvancedActions activeSession={activeSession} isCustom={isCustom} disabled={disabled} credentials={credentials} text={text} />
     </form>
   </CollapsibleSection>;
 }
 
-function CredentialSwitchDialog({ pending, locale, busy, onConfirm, onCancel }: {
+function CredentialSwitchDialog({ pending, locale, provider, busy, onConfirm, onCancel }: {
   readonly pending: PendingCredentialSwitch | null; readonly locale: Locale; readonly busy: boolean;
   readonly onConfirm: () => void; readonly onCancel: () => void;
+  readonly provider?: SyncProvider;
 }) {
-  const text = syncMessages[locale];
+  const text = providerSyncText(locale, provider);
   return <Dialog open={pending !== null} onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>
     <DialogContent>
       <DialogTitle>{text.switchTitle}</DialogTitle>
@@ -235,7 +271,8 @@ function CredentialSwitchDialog({ pending, locale, busy, onConfirm, onCancel }: 
 export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
   readonly runtime: RuntimeAdapter; readonly sync: SyncController; readonly locale: Locale; readonly visible: boolean; readonly onConflicts: () => void;
 }) {
-  const text = syncMessages[locale], view = sync.view;
+  const text = providerSyncText(locale, sync.view?.provider), view = sync.view;
+  const cleanupPending = Boolean(view?.cleanup_pending);
   const [dialog, setDialog] = useState<'connect' | 'repair' | null>(null);
   const credentials = useSyncCredentials({ sync, visible });
   useEffect(() => {
@@ -244,11 +281,17 @@ export function SyncSettings({ runtime, sync, locale, visible, onConflicts }: {
   }, [visible, view?.state, view?.cleanup_pending]);
   return <section className="sync-settings" aria-labelledby="sync-settings-heading">
     <h3 id="sync-settings-heading">{text.title}</h3>
-    <SyncHeroCard sync={sync} credentials={credentials} locale={locale} onDataset={() => setDialog('connect')} onConflicts={onConflicts} />
+    <SyncProviderPicker sync={sync} locale={locale} />
+    <p className="sync-hint">{providerSwitchHint(locale)}</p>
+    <div className="sync-provider-settings" role="group" aria-labelledby="sync-provider-settings-heading">
+      <h4 id="sync-provider-settings-heading">{providerSettingsHeading(locale, view)}</h4>
+      <SyncHeroCard sync={sync} credentials={credentials} locale={locale} onDataset={() => setDialog('connect')} onConflicts={onConflicts} />
+      <SyncAdvancedCard sync={sync} credentials={credentials} locale={locale} />
+    </div>
     <SyncDetailsCard runtime={runtime} sync={sync} locale={locale} onNewDataset={() => setDialog('repair')} />
-    <SyncAdvancedCard sync={sync} credentials={credentials} locale={locale} />
-    <CredentialSwitchDialog pending={view?.cleanup_pending ? null : credentials.pendingSwitch} locale={locale} busy={sync.busy}
+    <ReplicaRoster sync={sync} locale={locale} />
+    <CredentialSwitchDialog pending={cleanupPending ? null : credentials.pendingSwitch} locale={locale} provider={view?.provider} busy={sync.busy}
       onConfirm={() => { void credentials.confirmSwitch(); }} onCancel={credentials.cancelSwitch} />
-    {visible && dialog && !view?.cleanup_pending && <SyncConnectDialog key={dialog} runtime={runtime} sync={sync} locale={locale} repair={dialog === 'repair'} onClose={() => setDialog(null)} />}
+    {visible && dialog && !cleanupPending && <SyncConnectDialog key={dialog} runtime={runtime} sync={sync} locale={locale} repair={dialog === 'repair'} onClose={() => setDialog(null)} />}
   </section>;
 }

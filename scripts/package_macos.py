@@ -3,20 +3,24 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import subprocess
 from package_speech_pack import digest
+from cargo_output import cargo_output
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def package(output, arch, variant, speech):
+def package(output, arch, variant, speech, profile='release', target_directory=None):
     if platform.system() != 'Darwin':
         raise ValueError('DMG creation requires macOS')
     if (variant == 'full') != (speech is not None):
         raise ValueError('Full requires a verified speech directory; Lite excludes speech')
     if output.exists():
         raise FileExistsError(f'Preserving existing DMG output: {output}')
+    target = {'arm64': 'aarch64-apple-darwin', 'x64': 'x86_64-apple-darwin'}[arch]
+    final = cargo_output(ROOT, target, profile, target_directory)
     output.mkdir(parents=True)
     config = json.loads((ROOT / 'apps/desktop/src-tauri/tauri.conf.json').read_text())
     resources = config['bundle']['resources']
@@ -34,9 +38,14 @@ def package(output, arch, variant, speech):
                  for source, destination in resources.items()}
     override = output / 'tauri-bundle.json'
     override.write_text(json.dumps({'bundle': {'active': True, 'resources': resources}}))
-    target = {'arm64': 'aarch64-apple-darwin', 'x64': 'x86_64-apple-darwin'}[arch]
-    subprocess.run(['pnpm', 'desktop:build', '--target', target, '--bundles', 'app', '--config', str(override.resolve())], cwd=ROOT, check=True)
-    application = ROOT / f'target/{target}/release/bundle/macos/Lexique.app'
+    subprocess.run(['pnpm', 'desktop:build', '--target', target, '--bundles', 'app', '--config', str(override.resolve()),
+                    '--profile', profile, '--target-dir', str(final.parents[1])], cwd=ROOT, check=True)
+    application = final / 'bundle/macos/Lexique.app'
+    info = plistlib.loads((application / 'Contents/Info.plist').read_bytes())
+    executable = application / 'Contents/MacOS' / info['CFBundleExecutable']
+    if not executable.is_file():
+        raise FileNotFoundError(f'App is missing its executable: {executable}')
+    subprocess.run(['lipo', '-verify_arch', 'arm64' if arch == 'arm64' else 'x86_64', str(executable)], check=True)
     content = application / 'Contents/Resources'
     if (content / 'speech').exists() != (variant == 'full'):
         raise ValueError('App speech resources do not match the selected variant')
@@ -61,5 +70,7 @@ if __name__ == '__main__':
     parser.add_argument('--arch', required=True, choices=['arm64', 'x64'])
     parser.add_argument('--variant', required=True, choices=['lite', 'full'])
     parser.add_argument('--speech', type=Path)
+    parser.add_argument('--profile', default='release')
+    parser.add_argument('--target-dir', type=Path)
     args = parser.parse_args()
-    package(args.output.resolve(), args.arch, args.variant, args.speech)
+    package(args.output.resolve(), args.arch, args.variant, args.speech, args.profile, args.target_dir)

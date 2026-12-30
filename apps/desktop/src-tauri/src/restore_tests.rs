@@ -482,7 +482,7 @@ fn complete_backup_restores_checkpoint_inactive_history_conflict_text_and_select
     let schedule = serde_json::to_value(storage::review_progress(&local, card).unwrap()).unwrap();
     local
         .execute(
-            "UPDATE sync_state SET drive_folder_id='fixture-provider-binding' WHERE id=1",
+            "UPDATE sync_state SET remote_root_id='fixture-provider-binding' WHERE id=1",
             [],
         )
         .unwrap();
@@ -562,7 +562,7 @@ fn complete_backup_restores_checkpoint_inactive_history_conflict_text_and_select
     assert!(
         restored
             .query_row(
-                "SELECT drive_folder_id FROM sync_state WHERE id=1",
+                "SELECT remote_root_id FROM sync_state WHERE id=1",
                 [],
                 |r| r.get::<_, Option<String>>(0)
             )

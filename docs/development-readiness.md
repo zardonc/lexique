@@ -1,8 +1,46 @@
 # 开发链路与外部资源准入清单
 
-更新：2026-11-11。依据：`Requirements-Consolidated.md` v1.0、当前仓库及用户确认。需求材料中的建议与网页示例不自动成为已确认选型；外部资料不能代替本项目运行验收。
+## Google 自部署与实际资源门槛（#287，2026-12-20）
+
+[部署恢复指南](google-web-self-deployment.md)与[逐项预期／实际矩阵](evidence/issue-287/README.md)
+已补齐。当前源码的正式 WASM/Web/BFF 构建、Node 已编译包 loopback、12 项部署包装器、
+生产 PWA 离线重开／评分续传及 Workers dry-run 通过；Google/OIDC 与 Worker 绑定仍为
+本机合成边界。Docker CLI 不可用，托管 origin／授权账号／物理移动资源未提供，本次原生
+GUI 与实际可听语音未观察，#287 继续开放。真实服务、物理桌面↔移动会合和 M6 整体准入
+不能由这些本机构建／自动化替代；完整集成与原生 SQLite exchange 另行验收。
+
+## Web 自动同步与 PWA 开发切片（#286，2026-12-20）
+
+自动调度、账号挂载前隔离、临时会话清理、可控 SW 更新及正式 Web／BFF 静态装配已接入。
+开发检查使用实际 Edge、IndexedDB、共享 WASM 和生产 SW；Google/BFF 身份响应为边界模拟，
+Node 与 Worker 包装器另用实际 loopback HTTP 验证正式静态产物和身份接口。Workers dry-run
+仅证明构建装配；Docker 执行、托管 HTTPS、真实云账号、移动 Safari 主屏幕及物理桌面互通
+继续属于 #287／#294 的独立门槛，不能由本机浏览器或编译通过替代。
+
+更新：2026-12-28。依据：`Requirements-Consolidated.md` v1.0、当前仓库及用户确认。需求材料中的建议与网页示例不自动成为已确认选型；外部资料不能代替本项目运行验收。
+
+## Web 手动同步开发切片（#285，2026-12-20）
+
+独立 Web 已接入同源 BFF 短期凭据与浏览器 CORS 直连 Google Drive、首次三种连接、
+安全备份替换、共享 WASM 冲突裁决和检查点恢复。开发验证使用模拟 Google HTTP 与实际
+IndexedDB／WASM，原生共享 importer 验证桌面格式交换；具体命令和结果见
+[验证记录](verification.md)。这不代表真实 Google 账号、物理桌面或移动设备互通通过。
+M6 的浏览器持久性／部署 origin、真实服务、移动强关恢复及 Safari／Firefox 门槛继续保留；
+自动调度／PWA／账号清理由 #286 承担，实际互通及整体准入由 #287／#294 承担。
+WASM 使用独立的体积优化 profile，原始产物 2,784,184 字节、gzip 635,408 字节；
+仍高于 358,400 字节设计目标，不改变预算或宣称正式发行就绪。
+
+Web 已统一具名 ABI 入口与提供商无关的远端对象接口；原生两种网盘共用 HTTP、错误、
+数据集类型与回环 OAuth 校验。对应开发检查见[验证记录](verification.md)。
 
 ## 已确认的边界
+
+2026-12-28，[#302 准入报告](resource-admission-302.md)按 [#296](https://github.com/zardonc/lexique/issues/296)
+更新资源政策：源码 MIT，项目自身非商用，新核心可以采用有明确来源权利的 NC-SA，
+第三方内容分别许可；旧默认 NC 禁令及仅用户导入 CEFR 政策不再适用。现有 BY-SA
+核心和 FreeDict 固定准入范围保持，官方 FLELex 直接数据可单独按 NC-SA 准入；
+Anki 词条集合、作者等级、释义和例句按上游链分别待核实。首批可采用现有核心小样
+及明确未知等级，实际混合构建、内置分级和新例句由后续任务验证。
 
 2026-12-02，UI Batch 1–4 接入已核验的 shadcn/ui MIT 源码与 Radix Tabs／Dialog／Slider 原语，
 Tailwind 3.4 构建链及类名工具；class-variance-authority 保留 Apache-2.0 原文。
@@ -17,7 +55,8 @@ Ma Shan Zheng 完整中文／数字字形及 Quintessential Latin Extended 古�
 
 2026-11-27：自选 FLELex TT-Beacco 本机导入与名词性别实现见
 [ADR 0012](adr/0012-user-imported-cefr-grading-overlay.md)及[验证记录](verification.md#自选-cefr-与名词性别)。
-仓库及默认包仅含 MIT 对齐规则，不分发 FLELex 数据；用户自行遵循其 CC BY-NC-SA 4.0 条款。
+当前仓库及默认包仅含 MIT 对齐规则，不包含 FLELex 数据；用户自行遵循其 CC BY-NC-SA 4.0 条款。
+这描述既有实现；官方数据的后续随包准入按本次政策与来源报告办理，不再因 NC 条款拒绝。
 LMY 已批准 194 行名词复核的 Lexique 优先／Candidate 回退规则，新增 193 条性别，`gens` 保持空值。
 2026-11-29，D2 固定核心的语义验收、Windows x64 整机离线与原生文件选择器通过，
 官方 FLELex 本机导入及显示通过，见[验收记录](evidence/d2-closeout/verification-2026-11-29.md)。
@@ -26,8 +65,8 @@ LMY 已批准 194 行名词复核的 Lexique 优先／Candidate 回退规则，�
 
 1. 按下述 M0–M6 顺序推进。中间里程碑是开发验收，桌面正式发行仍包含已要求的默认词典、完整约定变位和法语离线语音。
 2. 许可允许时，内置词典及变位可转换为只读结构化资源，优先评估 SQLite；具体格式尚未冻结。自定义 MDX/MDD 支持保留，资源与用户学习数据分别管理。
-3. 默认资源需要明确允许目标转换与随包再分发，并且没有非商业用途限制；可接受署名、来源保留及数据的相同方式共享条件。代码、文字、媒体、模型和声线分别核查。
-4. 项目自有源码采用 MIT，第三方内容不因此改为 MIT。
+3. 默认资源需要明确允许目标转换与随包再分发；可接受 NC-SA、署名、来源保留及数据的相同方式共享条件，并落实具体使用限制。代码、文字、等级、例句、媒体、模型和声线逐来源／字段核查；不把既有 BY-SA 内容直接改标 NC-SA。
+4. 项目自有源码采用 MIT，项目自身非商用承诺约束项目运作，第三方内容不因此改为 MIT 或被统一追加 NC 限制。
 5. 每个平台 / 架构分别提供完整版与 Lite 版。完整版内嵌 TTS 模型，不受 200 MB 安装包上限限制，仍应尽量减少磁盘占用；Lite 版不内嵌 TTS 模型，由用户通过“额外资源”主动下载，保留既有包体目标。默认词典、变位及其他资源不变。分别报告压缩包、安装占用、模型下载及系统运行依赖；本次预发行已接入 Lite／Full 打包与语音包安装；跨平台运行和正式发行验收仍按当前门槛执行。
 6. Windows 11 主包优先使用已有 WebView2；为缺少运行时的机器提供微软官方离线依赖包与检测提示。分别报告主包、依赖包和缺依赖机器的完整离线下载总量。
 7. 首期 M3 纳入其他应用选词、屏幕区域 OCR、词频颜色和 WPM；词频采用 Lexique 3.83 字幕词元频率及产品 100／10 分档。WPM 为朗读速度，范围 80–240、步长 20、默认 180。四项已完成 Windows x64 检查，见[新增交付计划](lookup-notes-speech-plan.md)；其他平台测试按用户要求暂缓。
@@ -82,17 +121,17 @@ FSRS 使用固定版本默认参数，不提供优化与额外间隔随机扰动
 | --- | --- | --- | --- |
 | 法法、法英、法中词典 | Kaikki / Wiktionary 三种释义语言均有可评估来源 | 固定快照、许可及署名；分别核验释义语言、常用词覆盖、例句、词形 / 词义去重与转换后体积 | M1 前至少准入一个真实小样；完整三语内容在词典模块及 M5 验收 |
 | 完整变位与反查 | Lefff 3.4、RosaeNLG 的 Lefff 衍生数据与离线生成方案 | 数据 LGPL-LR 条款、语式 / 时态矩阵、助动词、代词式、缺陷动词、多匹配及生成样例 | M3 开发前确认覆盖与生成路径；M5 全量验收 |
-| A1–B2 分级词表 | 尚无符合当前政策且已准入的完整来源；FLELex 为 CC BY-NC-SA 4.0 | 允许目标发行的来源或额外授权；词元 / 多词表达、分级依据、数量与质量 | 分级模块开发前；不阻塞 M1，仍是默认词库发行门槛 |
+| A1–B2 分级词表 | 官方 FLELex TT-Beacco 直接数据可按 CC BY-NC-SA 4.0 独立准入；Anki 作者合并等级仍待核实 | 固定来源快照、署名／修改、词元／义项关联、推断等级语义与实际 BY-SA／NC-SA 组织，见[#302](resource-admission-302.md) | 当前本机导入保持；内置分级、完整覆盖与正式分发由后续任务验收，不因旧 NC 禁令阻塞 |
 | 生词词频颜色 | [Lexique 3.83 原作者版本](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html)，数据 CC BY-SA 4.0；选择 `freqlemfilms2` | 完整源、词元／词性去重合计、100／10 及未知、通知、覆盖、体积和原生恢复见 [#57](evidence/issue-57/README.md) | Windows x64 转换／界面／开发包已验收；不代替分级词表，其他平台与 M5 另验 |
 | 屏幕／图片 OCR | 随包固定 Tesseract.js／core 7.0.0、`tessdata_fast` `fra` + `eng`、XCap 0.9.9（[资源目录](../resources/tesseract-fra/README.md)）；可选按需 `onnxruntime` v1.23.2（MIT）与 RapidOCR v3.10.0／PaddleOCR `latin`／`ch` 模型包（Apache-2.0，[ONNX 准入](../resources/ocr-onnx/README.md)） | 完整随包运行库与法英数据、输入上限、125%／175% 双屏（[#59](evidence/issue-59/README.md)）、ONNX 锁文件／法语重音词典核验／打包与管理器回归通过（[#271](evidence/issue-271/README.md)） | 随包 `fra + eng` 与 ONNX 准入锁文件已完成；真实 ONNX 权重推理、云端／AI 实网烟测、macOS Apple Vision 实机与 M5 正式发行另验 |
 | 自定义与随包 MDX/MDD | `mdictlib` 0.2.8 + LZO，MIT；Windows x64 有界导入／多标签／HTML 隔离及一份 FreeDict 法英 0.4.1 随包补充 MDX 已接入 | [#3 格式矩阵](evidence/issue-3/README.md)、[#9 产品证据](evidence/issue-9/README.md)及[法英随包证据](evidence/d2-mdx/README.md)；MDD 媒体、四架构和整机断网首装分别验收 | 当前一份法语 MDX 随开发包；其余八类、12 项仅提供链接，用户导入文件分别管理；正式发行按 M5 |
 | 离线 TTS | 继续使用已接入的 Supertonic 3，不再测试替代模型；范围及上游证据缺口见[准入决定](evidence/issue-14/README.md) | 现有单词／变位证据保留；例句接入、正式发行许可、四架构实机、干净机器、体积和启动成本 | Windows M2 单词与 M3 变位已验收；例句按剩余 M3 范围、成品按 M5 验收 |
 | FSRS | 官方 `fsrs-rs v6.6.2` 已选为首选验证候选，BSD-3-Clause；有同一 Rust 核心的浏览器 WASM 方案 | 固定核心版本、模式、参数、时间规则与固定向量；算法升级边界；优化器依赖的实际体积 | M2 开发前完成候选验证并锁定调度规则；现有版本 ABI 不代表学习逻辑验收 |
 | Google OAuth / Drive 文件同步 | 官方桌面 OAuth + PKCE；优先验证 `drive.file` 是否足够 | 项目归属、测试 / 生产配置、Desktop 客户端、测试账户 / 文件目录、API、回调与刷新；发行品牌 / 域名 / 隐私页；对象 ID / 重试 / changes 及恢复 | M4 对应适配器接入前；不阻塞 M1–M3 |
-| OneDrive / Microsoft Graph 文件同步 | 同一 JSON / JSONL 协议，供应商适配独立 | 应用注册、账户 / 租户与实际权限、回调 / 凭据、item ID / ETag / delta、上传会话、冲突策略与恢复 | M4 第二适配器接入前；桌面镜像目录模式须另验，不能代替 API 证据 |
-| 普通翻译 / AI | 普通翻译独立适配；AI 使用用户的 OpenAI 兼容服务 | 服务条件、网络、三语方向、长度 / 配额 / 成本、错误、数据去向及凭据注入 | M4 对应适配器开发前；无需提前取得全部服务密钥 |
+| OneDrive / Microsoft Graph 文件同步 | 同一 JSON / JSONL v1 协议，采用 Entra `/common` 与最小权限 `Files.ReadWrite.AppFolder`（`/me/drive/special/approot`） | 同一 Entra `Application (client) ID` 跨桌面公开流（`http://localhost` + PKCE，无密钥）与 Web BFF 机密流共享 `approot`；一级子目录发现、4 MiB 分流 `uploadSession`（`conflictBehavior=fail`）、回读字节 SHA-256 与 `/delta` 恢复（[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)） | M4-S4（阶段 3）接入前；桌面镜像目录模式不在本规划范围 |
+| 普通翻译 / AI | 免凭据微软／Google + DeepL + 共享多 Profile `LlmProvider` 已接入桌面端 | 服务条件、网络、三语方向、长度 / 配额 / 成本、错误、数据去向及凭据注入（[#259](evidence/issue-259/README.md)、[#271](evidence/issue-271/README.md)） | 桌面端已合入 `main`；云端／AI 实网烟测与跨平台实机按各自门槛 |
 | 工具链与验证平台 | 仓库有四目标编译 CI 配置，本轮未验证远端运行 | pnpm、Rust、MSVC / Windows SDK、WebView2；macOS 构建与四架构真实运行 / 安装渠道 | M1 前先有一个可运行原生环境；M5 前完成全部目标 |
-| 发行与自部署设施 | Windows 官方 WebView2 离线依赖包；后续签名 / 公证身份、Web 域名与 BFF | 依赖版本与分发条款、最低 OS、离线安装说明、更新策略；Web HTTPS、回调与访问控制 | 对应安装器 / Web 实现前；不阻塞最早本地业务链路 |
+| 发行与自部署设施 | Windows 官方 WebView2 离线依赖包；后续签名 / 公证身份；M6 同源零数据库控制面 BFF（Cloudflare Workers Static Assets / 单容器 Docker） | 依赖版本与分发条款、最低 OS、离线安装说明、更新策略；Web 同源 HTTPS、`/api/auth/:provider/*` Fail-Closed OIDC 白名单、AEAD `__Host-` Cookie、限流与四层 CSRF（[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)） | 对应安装器 / M6 Web 实现前；不阻塞本地离线链路 |
 
 ### 词典、变位与分级数据
 
@@ -100,7 +139,7 @@ FSRS 使用固定版本默认参数，不提供优化与额外间隔随机扰动
 - 页面词形统计和原始 / 后处理体积不能证明学习者词头覆盖或成品包体。后处理下载正在弃用，导入方案应评估[原始 JSONL](https://kaikki.org/dictionary/rawdata.html)并固定可重现快照。
 - Wiktionary 文字需核对具体来源和 CC BY-SA 等适用条件；导入文本例外及音频 / 图片分别处理。提取器代码许可不能覆盖内容许可。[Wikimedia 条款](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use/en)。
 - [Lefff 原作者](https://pauillac.inria.fr/~sagot/index.html#lefff)列出 3.4 与 LGPL-LR；[衍生数据说明](https://raw.githubusercontent.com/RosaeNLG/rosaenlg/master/packages/french-verbs-lefff/README.md)保留该数据许可，不能按外层包的 Apache 标签处理。形态反查能力不代表全部复合时态已覆盖，本轮未成功取得并校验原作者完整归档。
-- [FLELex 官方下载](https://cental.uclouvain.be/cefrlex/flelex/download/)明确 CC BY-NC-SA 4.0，不符合默认资源政策；分级语料频率不能直接当成唯一教学必背清单。本轮未找到可直接准入的替代完整 A1–B2 词表。
+- [FLELex 官方下载](https://cental.uclouvain.be/cefrlex/flelex/download/)明确 CC BY-NC-SA 4.0；2026-12-28 政策允许直接官方词汇数据作为独立 NC-SA 来源，见[#302](resource-admission-302.md)。分级语料频率与 Beacco 推断等级不等于唯一教学必背清单、逐义项认证或作者牌组等级；具体构建和覆盖仍须验收。
 - [mdictlib](https://github.com/lonelam/mdictlib)是解析器候选，不赋予第三方词典内容再分发权；声明支持的格式仍需本项目实测。
 - 2026-11-07，[#3 证据](evidence/issue-3/README.md)完成固定 `mdictlib 0.2.8 + lzo` 的 Windows x64 独立读取验证：六组原创合法配对、12 个真实 MDX 与两个同名 MDD 通过，校验／截断／大小／不支持头部失败可复现。自定义词典正式适配、外部 HTML 显示及四目标执行仍按对应门槛验收；第三方文件未准入默认包或公开夹具。
 
@@ -180,7 +219,7 @@ Google Drive 多设备测试通过，见[验收记录](evidence/issue-238/multid
 该测试包的多设备门槛已完成；完整音频、macOS、OneDrive、浏览器持久化、干净机器、
 生产 OAuth 和正式发行仍分别验收。
 
-应用作为学习数据入口、跨云兼容、后台批量与确认后本地恢复是本次明确要求。较早 Sheets 项目 / 删行门槛改为文件协议门槛；[格式评估](sync-format-evaluation.md)与[同步设计](sync-design.md)是候选方案，正式跟踪在 [#1](https://github.com/zardonc/lexique/issues/1)。当前浏览器仍是预览，现有 M2 实际 WASM 算法证据不能替代 IndexedDB / 浏览器同步验收。
+应用作为学习数据入口、跨云兼容、后台批量与确认后本地恢复是明确要求。桌面端 Google Drive v1（`schema 22–24`）已基于 `crates/sync` 不可变 JSON/JSONL 协议落地并合入 `main`；后续多网盘单活动目标抽象（`Schema 25` + OneDrive `Files.ReadWrite.AppFolder`）、WASM 在线学习端（IndexedDB 严格事务 + 纯 Rust WASM 合并核心 + 同源零数据库控制面 BFF）以及滚动 GC／副本退役方案已于 2026-12-19 锁定，详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md)、[ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md) 与[四阶段分片实施计划](multi-cloud-and-wasm-web-plan.md)。当前浏览器分支仍报告只读预览，现有 M2 实际 WASM 算法证据不能替代 IndexedDB / 浏览器同步运行验收。
 
 接入前必须冻结同步共享范围、稳定操作与同词身份、因果分支 / 撤销 / 删除、不同设备额度、未知高版本、来源认证及密钥恢复、设备成员 / epoch、快照一致 frontier 和 GC 依赖。验证本地业务与 outbox 原子提交；云端结果不明重试、缺口、外部文件修改与删除不得清空本地。清理须有相关设备持久 ack / rebase、上一检查点及增量恢复链，并区分业务历史与可丢弃传输日志。
 
@@ -206,6 +245,6 @@ FreeDict French-English 0.4.1 的官方源归档、发布 SHA-512、完整 AUTHO
 
 2026-12-01：因 Pico（含 FP32 原始输出）孤立词发音未通过，且 Mini 女声存在孤立词语调上扬、暂不与 Supertonic 3 混用，用户决定暂时不替换语音模型，仅保留本轮评估结论与文档，见 [Mini 独立词试听记录](evidence/tts-generation/mini-shortword-demo-2026-12-01.md)。
 
-## v0.1.0-beta.1 当前准备状态
+## 预发行准备状态（v0.1.0-beta.1 至 v0.1.0-beta.4）
 
-Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立语音包已公开预发行。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖，语音清单可扩展平台。主题词汇、练习及云同步不包含在本版中。第三方资源许可、干净机器、签名与公证门槛继续保留。详见[发布计划](release-prep-v0.1.0-beta.1.md)与[验证记录](verification.md)。
+Windows x64 Lite／Full、macOS arm64／x64 Lite／Full 和三平台独立 `speech-assets-v1` 语音包已推进至 `v0.1.0-beta.4` 公开预发行（含 Google Drive 自定义凭据同步、近似查词与最近记录、免凭据微软／Google 翻译）；多引擎 OCR 与共享 LLM 提供商改造（PR #272、#273）、隐藏待开发侧栏入口（PR #274）与 `ocr-onnx-v1` 资源打包工作流（PR #275）已合入 `main`。Windows 使用已人工验收的程序，语音下载与本地导入通过原生检查；macOS 两架构通过原生 CI 构建、Full 资源清单及法语 CPU 合成烟测，GUI 和设备验收仍待执行。发布工作流仅手动触发，人工验收输入控制发布操作；已有公开资产复用且不覆盖。主题词汇、练习、OneDrive 与在线学习端尚未发布。第三方资源许可、干净机器、签名与公证门槛继续保留。早期发布基线见[发布计划](release-prep-v0.1.0-beta.1.md)，验证汇总见[验证记录](verification.md)。

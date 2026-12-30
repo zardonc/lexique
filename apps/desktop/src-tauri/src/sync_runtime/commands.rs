@@ -1,11 +1,11 @@
 use super::{
     CycleHistory, MediaAnomaly, RepairChoice, SyncAction, SyncResponse,
     connection::{Backend, set_metadata},
-    credentials::save_client,
+    credentials::save_provider_client,
     publish,
     state::{SyncFailure, SyncState},
 };
-use crate::google_drive::DriveError;
+use crate::cloud_error::CloudError;
 use lexique_storage as storage;
 use std::sync::atomic::AtomicBool;
 use tauri::Manager;
@@ -19,6 +19,7 @@ pub(super) fn reset_connection(
         "DELETE FROM app_metadata WHERE key IN (?1,?2)",
         [super::ACCOUNT_EMAIL, super::DISCONNECT_PENDING],
     )?;
+    storage::clear_sync_membership_state(&tx)?;
     unbind_dataset(&tx, state)?;
     tx.commit()?;
     Ok(())
@@ -29,18 +30,19 @@ pub(super) fn unbind_dataset(
     state: SyncState,
 ) -> Result<(), SyncFailure> {
     db.execute(
-        "DELETE FROM app_metadata WHERE key LIKE ?1",
-        [super::drive::INVENTORY_PATTERN],
+        "DELETE FROM app_metadata WHERE key LIKE 'sync-inventory:'||(SELECT provider FROM sync_state WHERE id=1)||':%'",
+        [],
     )?;
-    db.execute("UPDATE sync_state SET drive_folder_id=NULL,drive_folder_name=NULL,drive_changes_page_token=NULL,status=?1 WHERE id=1", [state.as_str()])?;
+    db.execute("DELETE FROM sync_upload_sessions WHERE provider=(SELECT provider FROM sync_state WHERE id=1)", [])?;
+    db.execute("UPDATE sync_state SET remote_root_id=NULL,remote_root_name=NULL,remote_cursor=NULL,status=?1 WHERE id=1", [state.as_str()])?;
     Ok(())
 }
 
 pub(super) fn reset_connection_after_disconnect(
     db: &mut rusqlite::Connection,
-    result: &Result<(), DriveError>,
+    result: &Result<(), CloudError>,
 ) -> Result<(), SyncFailure> {
-    if let Err(error @ DriveError::DisconnectCleanup { .. }) = result {
+    if let Err(error @ CloudError::DisconnectCleanup { .. }) = result {
         return Err(error.clone().into());
     }
     reset_connection(db, SyncState::Disconnected)
@@ -62,12 +64,48 @@ impl Backend {
         cancelled: &AtomicBool,
     ) -> Result<SyncResponse, SyncFailure> {
         match action {
+            SyncAction::RetireReplica {
+                replica_id,
+                confirmed,
+            } => {
+                let _admission = self.maintenance.admit()?;
+                let remote = self.bound()?;
+                storage::retire_sync_replica(&mut self.db, &remote, &replica_id, confirmed)
+                    .await
+                    .map_err(|error| super::state::retain_sync_error(&self.db, error))?;
+                self.refresh()?;
+                self.status_response()
+            }
+            SyncAction::Provider { provider } => {
+                let _admission = self.maintenance.admit()?;
+                let tx = self
+                    .db
+                    .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+                let current = super::state::read_view(&tx, false)?;
+                current.check_provider(provider)?;
+                tx.execute(
+                    "UPDATE sync_state SET status=CASE WHEN provider!=?1 THEN 'disconnected' ELSE status END,provider=?1 WHERE id=1",
+                    [provider.as_str()],
+                )?;
+                tx.commit()?;
+                if current.provider != provider {
+                    self.oauth = None;
+                }
+                self.refresh()?;
+                if current.provider != provider {
+                    publish(&self.app, &self.view, |view| {
+                        view.client_saved(false);
+                        super::credentials::load_client(self.credentials.as_ref(), view);
+                    });
+                }
+                self.status_response()
+            }
             SyncAction::Disconnect {} => {
                 let _admission = self.maintenance.admit()?;
                 // Commit the intent before OAuth I/O so interruption cannot resume syncing.
                 set_metadata(&self.db, super::DISCONNECT_PENDING, "true")?;
                 self.refresh()?;
-                let revoked = match self.google() {
+                let revoked = match self.cloud() {
                     Ok(_) => {
                         let result = self
                             .oauth
@@ -79,9 +117,18 @@ impl Backend {
                         result.map_err(SyncFailure::from)
                     }
                     Err(error) => {
-                        self.credentials
-                            .clear(crate::translation_store::GOOGLE_DRIVE_OAUTH_SLOT)
-                            .map_err(|clear| error.credential_cleanup_failed(clear))?;
+                        let provider = super::state::read_view(&self.db, false)?.provider;
+                        let clear = match provider {
+                            lexique_sync::SyncProvider::GoogleDrive => {
+                                crate::translation_store::clear_google_oauth(
+                                    self.credentials.as_ref(),
+                                )
+                            }
+                            lexique_sync::SyncProvider::OneDrive => self
+                                .credentials
+                                .clear(crate::translation_store::ONEDRIVE_OAUTH_SLOT),
+                        };
+                        clear.map_err(|clear| error.credential_cleanup_failed(clear))?;
                         reset_connection(&mut self.db, SyncState::Disconnected)?;
                         Err(error)
                     }
@@ -103,7 +150,7 @@ impl Backend {
                 self.status_response()
             }
             SyncAction::Datasets {} => Ok(SyncResponse::Datasets(
-                self.google()?
+                self.cloud()?
                     .discover_datasets()
                     .await
                     .map_err(SyncFailure::from)?,
@@ -114,7 +161,7 @@ impl Backend {
                     storage::sync_dataset_summary(&self.db).map_err(SyncFailure::from)?
                 };
                 let remote = if let Some(folder) = folder_id {
-                    let google = self.google()?;
+                    let google = self.cloud()?;
                     if !google
                         .discover_datasets()
                         .await
@@ -164,8 +211,9 @@ impl Backend {
                 client_secret,
             } => {
                 let _admission = self.maintenance.admit()?;
-                let saved = save_client(
+                let saved = save_provider_client(
                     self.credentials.as_ref(),
+                    super::state::read_view(&self.db, false)?.provider,
                     client_id.as_deref(),
                     client_secret.as_ref().map(|secret| secret.as_str()),
                 );

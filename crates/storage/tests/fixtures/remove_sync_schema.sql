@@ -1,4 +1,4 @@
-DROP TABLE sync_upload_ids;
+DROP TABLE sync_upload_sessions;
 DROP TABLE sync_cycle_history;
 DROP TABLE sync_media_anomalies;
 DROP TRIGGER sync_note_lock;

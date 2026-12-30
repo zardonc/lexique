@@ -76,6 +76,18 @@ function exampleTooLong(editor: NonNullable<Notebook['editor']>) {
   return [editor.example_fr, editor.example_zh, ...editor.more_examples.flatMap((e) => [e.fr, e.zh])].some((value) => characterCount(value) > 20_000);
 }
 
+function OptionalExampleSpeech(props: Parameters<typeof ExampleSpeech>[0]) {
+  return import.meta.env.MODE === 'web' ? null : <ExampleSpeech {...props} />;
+}
+
+function EditorReviewTools({ notebook, runtime, text, onReviewChanged }: { readonly notebook: Notebook; readonly runtime: RuntimeAdapter;
+  readonly text: NotebookText; readonly onReviewChanged: () => void }) {
+  if (import.meta.env.MODE === 'web') return null;
+  return <><SavedNoteExport runtime={runtime} text={text.exportText} record={notebook.editor!.record} disabled={notebook.busy} />
+    {notebook.editor!.record && <ReviewCards key={`${notebook.editor!.record.id}-${notebook.version}`} record={notebook.editor!.record}
+      runtime={runtime} text={text} onChanged={onReviewChanged} />}</>;
+}
+
 function ExampleEditor({ notebook, text, runtime }: { readonly notebook: Notebook; readonly text: NotebookText; readonly runtime: RuntimeAdapter }) {
   const editor = notebook.editor!;
   const overLimit = exampleTooLong(editor);
@@ -88,7 +100,7 @@ function ExampleEditor({ notebook, text, runtime }: { readonly notebook: Noteboo
     {editor.snapshot.import_source && editor.example_sense === null && <p role="status">{text.interchange.association}</p>}
     <ExampleSource source={editor.example_source} text={text} runtime={runtime} />
     <label htmlFor="example-fr">{text.exampleFr}</label><textarea id="example-fr" lang="fr" value={editor.example_fr} disabled={notebook.busy} rows={3} aria-invalid={characterCount(editor.example_fr) > 20_000} aria-describedby={overLimit ? 'example-limit' : undefined} onChange={(event) => notebook.editExample('example_fr', event.target.value)} />
-    <ExampleSpeech value={editor.example_fr} runtime={runtime} text={text} />
+    <OptionalExampleSpeech value={editor.example_fr} runtime={runtime} text={text} />
     <label htmlFor="example-zh">{text.exampleZh}</label><textarea id="example-zh" lang="zh" value={editor.example_zh} disabled={notebook.busy} rows={3} aria-invalid={characterCount(editor.example_zh) > 20_000} aria-describedby={overLimit ? 'example-limit' : undefined} onChange={(event) => notebook.editExample('example_zh', event.target.value)} />
     {editor.more_examples.map((example, index) => <fieldset key={index}><legend>{text.exampleUser} {index + 2}</legend>
       <ExampleSource source={example.source} text={text} runtime={runtime} />
@@ -97,7 +109,7 @@ function ExampleEditor({ notebook, text, runtime }: { readonly notebook: Noteboo
         <option value="">{text.exampleSenseUnspecified}</option>{editor.snapshot.digest.map((entry, at) => <option key={at} value={at}>{digestLabel(entry, text.missing)}</option>)}
       </select></label>
       <label htmlFor={`example-fr-${index}`}>{text.exampleFr}</label><textarea id={`example-fr-${index}`} lang="fr" value={example.fr} disabled={notebook.busy} aria-invalid={characterCount(example.fr) > 20_000} aria-describedby={overLimit ? 'example-limit' : undefined} onChange={(event) => notebook.editMore(editor.more_examples.map((item, i) => i === index ? { ...item, fr: event.target.value } : item))} />
-      <ExampleSpeech value={example.fr} runtime={runtime} text={text} />
+      <OptionalExampleSpeech value={example.fr} runtime={runtime} text={text} />
       <label htmlFor={`example-zh-${index}`}>{text.exampleZh}</label><textarea id={`example-zh-${index}`} lang="zh" value={example.zh} disabled={notebook.busy} aria-invalid={characterCount(example.zh) > 20_000} aria-describedby={overLimit ? 'example-limit' : undefined} onChange={(event) => notebook.editMore(editor.more_examples.map((item, i) => i === index ? { ...item, zh: event.target.value } : item))} />
       <button disabled={notebook.busy} onClick={() => notebook.editMore(editor.more_examples.filter((_, i) => i !== index))}>{text.removeExample}</button></fieldset>)}
     <button disabled={notebook.busy || editor.more_examples.length >= 100} onClick={() => notebook.editMore([...editor.more_examples, { fr: '', zh: '' }])}>{text.addExample}</button>
@@ -109,7 +121,7 @@ function ExcerptEditor({ notebook, text, runtime }: { readonly notebook: Noteboo
   return (<fieldset><legend>{text.excerpt}</legend>
       <ExampleSource source={notebook.excerpt.source} text={text} runtime={runtime} />
       <label htmlFor="excerpt-fr">{text.excerptFr}</label><textarea id="excerpt-fr" lang="fr" disabled={notebook.busy} value={notebook.excerpt.fr} onChange={(event) => notebook.editExcerpt('fr', event.target.value)} />
-      <ExampleSpeech value={notebook.excerpt.fr} runtime={runtime} text={text} />
+      {import.meta.env.MODE !== 'web' && <ExampleSpeech value={notebook.excerpt.fr} runtime={runtime} text={text} />}
       <label htmlFor="excerpt-zh">{text.excerptZh}</label><textarea id="excerpt-zh" lang="zh" disabled={notebook.busy} value={notebook.excerpt.zh} onChange={(event) => notebook.editExcerpt('zh', event.target.value)} />
       <button disabled={notebook.busy || (!notebook.excerpt.fr && !notebook.excerpt.zh)} onClick={notebook.transferExcerpt}>{text.transferExcerpt}</button>
       <button disabled={notebook.busy} onClick={notebook.cancelExcerpt}>{text.cancelExcerpt}</button>
@@ -132,7 +144,7 @@ export function VocabularyEditor({ notebook, text, viewExisting, runtime, onRevi
     <SaveActions notebook={notebook} text={text} overLimit={overLimit} />
     {notebook.editor.record
       ? <SavedVocabularySummary snapshot={snapshot} text={text} runtime={runtime} /> : <VocabularySummary snapshot={snapshot} text={text} runtime={runtime} />}
-    <SpeechButton key={snapshot.headword} word={snapshot.headword} runtime={runtime} text={text} />
+    {import.meta.env.MODE !== 'web' && <SpeechButton key={snapshot.headword} word={snapshot.headword} runtime={runtime} text={text} />}
     <label htmlFor="personal-notes">{text.notes}</label>
     <textarea ref={textarea} id="personal-notes" value={notes} disabled={notebook.busy} rows={8} spellCheck={false}
       aria-invalid={characterCount(notes) > 20_000} aria-describedby="note-count" onChange={(event) => notebook.edit(event.target.value)} />
@@ -143,8 +155,7 @@ export function VocabularyEditor({ notebook, text, viewExisting, runtime, onRevi
     <ExampleEditor key={snapshot.headword} notebook={notebook} text={text} runtime={runtime} />
     {notebook.error && <p role="alert">{text.saveError}: {notebook.error}</p>}
     {notebook.audioError && <p role="alert">{text.listeningPending}: {notebook.audioError}</p>}
-    <SavedNoteExport runtime={runtime} text={text.exportText} record={notebook.editor.record} disabled={notebook.busy} />
-    {notebook.editor.record && <ReviewCards key={`${notebook.editor.record.id}-${notebook.version}`} record={notebook.editor.record} runtime={runtime} text={text} onChanged={onReviewChanged} />}
+    <EditorReviewTools notebook={notebook} runtime={runtime} text={text} onReviewChanged={onReviewChanged} />
     {notebook.existing && <p role="status">{text.existing} <button onClick={viewExisting}>{text.view}</button></p>}
     <Conflict notebook={notebook} text={text} runtime={runtime} /><SavedSource snapshot={snapshot} text={text} />
   </section>;

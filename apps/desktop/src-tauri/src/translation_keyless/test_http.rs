@@ -5,6 +5,30 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) fn hold_clock_for_io() -> std::sync::mpsc::Sender<()> {
+    let (release, wait) = std::sync::mpsc::channel();
+    // A blocking task keeps paused Tokio time stationary while real sockets are pending.
+    tokio::task::spawn_blocking(move || {
+        let _ = wait.recv();
+    });
+    release
+}
+
+pub(crate) async fn finish_response(socket: &mut tokio::net::TcpStream) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    socket.shutdown().await.unwrap();
+    // Keep the clock held until the client consumes the response or rejects it and closes.
+    match socket.read(&mut [0]).await {
+        Ok(0) => {}
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::ConnectionAborted | std::io::ErrorKind::ConnectionReset
+            ) => {}
+        result => panic!("Unexpected data after the complete HTTP request: {result:?}"),
+    }
+}
+
 pub(crate) struct Request {
     pub headers: String,
     pub form: BTreeMap<String, String>,

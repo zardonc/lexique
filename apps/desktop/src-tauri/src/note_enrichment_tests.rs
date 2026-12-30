@@ -1,4 +1,5 @@
 use super::*;
+use crate::file_database;
 use lexique_storage::{find, get, initialize, read_dictionary_catalog, write_dictionary_catalog};
 use std::path::PathBuf;
 
@@ -79,6 +80,7 @@ impl Fixture {
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
             std::fs::copy(repo.join(source), target).unwrap();
         }
+        file_database::open(&root.join("lexique.sqlite3"));
         Self(root)
     }
     fn open(&self) -> Connection {

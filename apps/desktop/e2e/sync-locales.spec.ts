@@ -7,9 +7,9 @@ import { noteConflict } from './sync-conflict-fixture';
 import { syncMessages } from '../src/sync-content';
 
 const cases = [
-  { locale: 'zh', title: '云端同步（Google Drive）', conflicts: '同步冲突' },
-  { locale: 'en', title: 'Cloud sync (Google Drive)', conflicts: 'Sync conflicts' },
-  { locale: 'fr', title: 'Synchronisation cloud (Google Drive)', conflicts: 'Conflits de synchronisation' },
+  { locale: 'zh', title: '云端同步', conflicts: '同步冲突' },
+  { locale: 'en', title: 'Cloud sync', conflicts: 'Sync conflicts' },
+  { locale: 'fr', title: 'Synchronisation cloud', conflicts: 'Conflits de synchronisation' },
 ] as const;
 const themes = [
   { theme: 'neo_ink', color: 'rgb(242, 236, 224)', surface: 'rgba(250, 246, 238, 0.9)' },

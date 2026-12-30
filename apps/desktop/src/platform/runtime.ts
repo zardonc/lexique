@@ -29,6 +29,9 @@ import { reviewScopeSchema, type ReviewScope } from './review-scope';
 import { applyQueueDelta, queueCursor } from './queue-delta';
 import { syncRuntime } from './sync';
 import { recentLookupsRuntime } from './recent-lookups';
+import { rateRequestSchema, reviewSettingsSchema, RatingRejected, UndoRejected, AudioGenerationFailed } from './review-data';
+import type { ratingSchema } from './review-data';
+export { rateRequestSchema, RatingRejected, UndoRejected, AudioGenerationFailed } from './review-data';
 
 async function dictionaryUpload(file: File) {
   if (!/\.mdx$/i.test(file.name) || !file.size || file.size > 128 * 1024 * 1024) throw { code: 'limit', message: 'MDX: non-empty, at most 128 MiB' };
@@ -60,15 +63,12 @@ const reviewKindSchema = z.enum(['recognition', 'listening', 'grammar']);
 const cardsSchema = z.array(z.object({ id: z.number().int().positive().safe(),
   kind: reviewKindSchema }).strict().readonly()).max(2).readonly();
 export type ReviewCard = z.infer<typeof cardsSchema>[number];
-const ratingSchema = z.enum(['again', 'hard', 'good', 'easy']);
 const scheduleCardSchema = z.object({ phase: z.enum(['new', 'learning_first', 'learning_last', 'review', 'relearning']),
   memory: z.object({ stability: z.number().finite(), difficulty: z.number().finite() }).strict().nullable(),
   last_review_at: z.number().int().safe().nullable(), due_at: z.number().int().safe().nullable() }).strict();
 const progressSchema = z.object({ revision: z.number().int().nonnegative().safe(), card: scheduleCardSchema }).strict();
 const availabilitySchema = z.object({ progress: progressSchema, reason: z.enum(['clock', 'due', 'quota', 'deferred', 'paused', 'scope']).nullable(),
   available_at: z.number().int().safe().nullable() }).strict();
-export const rateRequestSchema = z.object({ operation: z.string().min(1).max(128), card_id: z.number().int().positive().safe(),
-  expected_revision: z.number().int().nonnegative().safe(), rating: ratingSchema, timezone: z.string().min(1).max(128) }).strict();
 const scheduledSchema = z.object({ card: scheduleCardSchema, elapsed_days: z.number().int().nonnegative(),
   step_seconds: z.number().int().positive().nullable(), interval_days: z.number().int().positive().nullable(),
   model: z.object({ version: z.string(), parameters: z.array(z.number().finite()) }).strict(),
@@ -77,11 +77,6 @@ const rateOutcomeSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('committed'), result: scheduledSchema }).strict(),
   z.object({ status: z.literal('rejected'), code: z.enum(['clock', 'due', 'quota', 'deferred', 'paused', 'scope', 'conflict', 'invalid']), detail: z.string() }).strict(),
 ]);
-export class RatingRejected extends Error {
-  constructor(readonly code: 'clock' | 'due' | 'quota' | 'deferred' | 'paused' | 'scope' | 'conflict' | 'invalid', detail: string) { super(detail); }
-}
-export class UndoRejected extends Error {}
-export class AudioGenerationFailed extends Error {}
 const undoOutcomeSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('committed'), queue_rebuilt: z.boolean() }).strict(),
   z.object({ status: z.literal('rejected'), detail: z.string() }).strict(),
@@ -90,9 +85,6 @@ export type Rating = z.infer<typeof ratingSchema>;
 export type RateRequest = z.infer<typeof rateRequestSchema>;
 export type ReviewProgress = z.infer<typeof progressSchema>;
 export type ReviewAvailability = z.infer<typeof availabilitySchema>;
-const reviewSettingsSchema = z.object({ retention_percent: z.number().int().min(70).max(99),
-  new_limit: z.number().int().min(0).max(1_000_000), review_limit: z.number().int().min(0).max(1_000_000),
-  new_cards_ignore_review_limit: z.boolean() }).strict().readonly();
 export type ReviewSettings = z.infer<typeof reviewSettingsSchema>;
 const queueCardSchema = z.object({ id: z.number().int().positive().safe(), vocabulary_id: z.number().int().positive().safe(), kind: reviewKindSchema }).strict();
 const windowEntrySchema = z.object({ card: queueCardSchema, record: reviewRecordSchema, progress: progressSchema,

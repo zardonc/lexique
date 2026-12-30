@@ -62,8 +62,16 @@ pub(super) fn parse_min_app_version(value: &str, label: &str) -> Result<semver::
 }
 
 pub(super) fn ensure_app_compatible(value: &str, label: &str) -> Result<(), OcrError> {
+    ensure_version_compatible(value, label, env!("CARGO_PKG_VERSION"))
+}
+
+pub(super) fn ensure_version_compatible(
+    value: &str,
+    label: &str,
+    current: &str,
+) -> Result<(), OcrError> {
     let mut minimum = parse_min_app_version(value, label)?;
-    let mut current = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+    let mut current = semver::Version::parse(current)
         .map_err(|error| OcrError::new(OcrErrorCode::InvalidResponse, error.to_string()))?;
     minimum.build = semver::BuildMetadata::EMPTY;
     current.build = semver::BuildMetadata::EMPTY;

@@ -20,6 +20,11 @@ function acceptRecord(record: VocabularyRecord): Editor {
   return { snapshot: record, record, notes: record.notes, category_ids: record.category_ids ?? [], example_fr: record.example_fr, example_zh: record.example_zh, example_source: record.example_source, example_sense: record.example_sense, more_examples: record.more_examples };
 }
 
+function manualEditor(headword: string): Editor {
+  return { snapshot: { headword: headword.normalize('NFC'), reference: null, digest: [] }, record: null,
+    notes: '', category_ids: [], example_fr: '', example_zh: '', example_sense: null, more_examples: [] };
+}
+
 function savePayload(editor: Editor) {
   return { headword: editor.snapshot.headword, notes: editor.notes, category_ids: editor.category_ids, example_fr: editor.example_fr, example_zh: editor.example_zh, example_source: editor.example_source, example_sense: editor.example_sense, more_examples: editor.more_examples,
     id: editor.record?.id ?? null, revision: editor.record?.revision ?? null };
@@ -38,12 +43,12 @@ function needsExampleSense(editor: Editor) {
   const original = editor.record;
   const persistedUnlinked = original?.example_sense === null
     && [original.example_fr, original.example_zh, ...original.more_examples.flatMap((example) => [example.fr, example.zh])].some((value) => value.trim());
-  return editor.example_sense === null && hasContent && !persistedUnlinked && !editor.snapshot.import_source;
+  return editor.example_sense === null && hasContent && !persistedUnlinked && editor.snapshot.reference !== null && !editor.snapshot.import_source;
 }
 
 function editMoreExamples(editor: Editor, examples: VocabularyRecord['more_examples']) {
   return examples.map((example) => editor.more_examples.some((old) => old.fr === example.fr && old.zh === example.zh)
-    || (!editor.snapshot.import_source && example.sense === undefined) ? example : { fr: example.fr, zh: example.zh });
+    || (editor.snapshot.reference !== null && !editor.snapshot.import_source && example.sense === undefined) ? example : { fr: example.fr, zh: example.zh });
 }
 
 
@@ -111,6 +116,7 @@ export function useNotebook(runtime: RuntimeAdapter) {
     clear(); setEditor({ snapshot: snapshotFromLookup(lookup), record: null, notes: '', category_ids: [], example_fr: '', example_zh: '', example_sense: null, more_examples: [] });
   }
   const excerpts = useExcerpt(editor, setEditor, { open, collect, changed: () => { setExisting(null); } });
+  function createManual(headword: string) { clear(); setEditor(manualEditor(headword)); }
   function applyResult(result: SaveResult, payload: ReturnType<typeof savePayload>) {
     setVersion((value) => value + 1);
     if (result.outcome === 'existing') { setExisting(result.record); return false; }
@@ -137,7 +143,7 @@ export function useNotebook(runtime: RuntimeAdapter) {
     } catch (cause) { setError(errorMessage(cause)); return false; }
     finally { saving.current = false; setBusy(false); }
   }
-  return { ...excerpts, preservesExcerpt: Boolean(excerpts.excerpt || hasExcerptSource(editor)), editor, conflict, existing, error, audioError: '', busy, dirty: excerpts.excerptPending || hasUnsavedNotes(editor, operation.current), meaningRequired: editor !== null && needsExampleSense(editor), version, save, clear, open, collect,
+  return { ...excerpts, preservesExcerpt: Boolean(excerpts.excerpt || hasExcerptSource(editor)), editor, conflict, existing, error, audioError: '', busy, dirty: excerpts.excerptPending || hasUnsavedNotes(editor, operation.current), meaningRequired: editor !== null && needsExampleSense(editor), version, save, createManual, clear, open, collect,
     refresh: () => refreshVocabulary(runtime, editor?.record ?? null, { open, setBusy, setError }), editCategories: (category_ids: readonly number[]) => { setEditor((value) => value && { ...value, category_ids }); setExisting(null); },
     edit: (notes: string) => { setEditor((value) => value && { ...value, notes }); setExisting(null); },
     editExample: (field: 'example_fr' | 'example_zh', text: string) => { setEditor((value) => value && { ...value, [field]: text, ...(value.snapshot.import_source ? { example_source: undefined, example_sense: null } : {}) }); setExisting(null); },

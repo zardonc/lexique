@@ -78,7 +78,7 @@ function useBackupStatus(runtime: RuntimeAdapter) {
   return { status, error, current, live, unlisten, update, receive, reset, refresh: () => request(runtime.backupStatus), cancel: () => request(runtime.cancelBackup), failed: (cause: unknown) => setError(errorMessage(cause)) };
 }
 
-function useBackupExport(runtime: RuntimeAdapter, onResolved: (batch: BatchStatus | null) => void, onStarted: () => void) {
+export function useBackupExport(runtime: RuntimeAdapter, onResolved: (batch: BatchStatus | null) => void, onStarted: () => void) {
   const operation = useBackupStatus(runtime);
   const [preparing, setPreparing] = useState(false), [cancelling, setCancelling] = useState(false), starting = useRef(false);
   async function start() {

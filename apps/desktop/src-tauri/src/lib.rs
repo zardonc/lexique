@@ -5,10 +5,15 @@ mod audio_maintenance;
 mod cefr;
 mod conjugation;
 use cefr::{cefr_import, cefr_lookup, cefr_remove, cefr_settings};
+mod cloud_dataset;
+mod cloud_error;
+mod cloud_http;
 mod dictionaries;
 mod dictionary_links;
 pub(crate) mod google_drive;
 mod interface;
+mod oauth_loopback;
+mod onedrive;
 mod recent_lookups;
 use recent_lookups::dictionary_recent_lookups;
 mod ai_provider_commands;
@@ -28,6 +33,12 @@ use interface::interface_preferences;
 mod backup;
 mod backup_operations;
 mod backup_preview;
+#[cfg(test)]
+#[path = "../../../../crates/storage/tests/fixtures/file_database.rs"]
+mod file_database;
+#[cfg(test)]
+#[path = "../../../../crates/storage/tests/fixtures/database.rs"]
+mod fixture_database;
 mod maintenance;
 mod ocr;
 mod ocr_capture;

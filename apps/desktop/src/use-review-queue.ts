@@ -12,6 +12,7 @@ interface Subscription {
   readonly scope: ReviewScope | null;
   readonly preserveScopePresentation: RefObject<boolean>;
   readonly runtime: RuntimeAdapter; readonly skipped: RefObject<number[]>; readonly advance: RefObject<number>;
+  readonly browserListening: boolean;
   readonly current: RefObject<QueueView | null>; readonly controller: RefObject<QueueRefresh | null>;
   readonly latest: RefObject<QueueView | null>;
   readonly pendingMessage: RefObject<string>; readonly setWakeAt: (value: number | undefined) => void;
@@ -34,9 +35,10 @@ function nextPresentation(result: QueueView | null, id: number | undefined) {
     summary: { ...result.summary, admitted_count: Math.max(0, result.summary.admitted_count - consumed) } };
 }
 
-function queueAudio(result: QueueView | null, pending: string) {
+function queueAudio(result: QueueView | null, pending: string, browserListening: boolean) {
   const card = result?.queue.cards[0];
   if (card?.kind !== 'listening') return null;
+  if (browserListening) return null;
   const entry = result?.window.find((entry) => entry.card.id === card.id);
   const bytes = entry?.audio ?? null;
   if (!bytes) throw new Error(pending);
@@ -44,7 +46,7 @@ function queueAudio(result: QueueView | null, pending: string) {
 }
 
 function useQueueEvents(options: Subscription) {
-  const { runtime, scope, preserveScopePresentation, skipped, advance, current, latest, controller, pendingMessage, setWakeAt, setError, setStatus, setView, setAudio } = options;
+  const { runtime, scope, preserveScopePresentation, skipped, advance, current, latest, controller, pendingMessage, setWakeAt, setError, setStatus, setView, setAudio, browserListening } = options;
   useEffect(() => {
     if (!scope) return;
     advance.current += 1; latest.current = null;
@@ -62,7 +64,7 @@ function useQueueEvents(options: Subscription) {
         latest.current = result;
         setWakeAt(nextQueueWake(result)); setError('');
         if (!current.current?.queue.cards.length) {
-          const bytes = queueAudio(result, pendingMessage.current);
+          const bytes = queueAudio(result, pendingMessage.current, browserListening);
           if (!valid()) return;
           current.current = result; setView(result); setAudio(bytes);
         } else { current.current = preservePresentation(current.current, result); setView(current.current); }
@@ -74,11 +76,12 @@ function useQueueEvents(options: Subscription) {
       failed: (cause) => setError(errorMessage(cause)) });
     refresh.invalidate(true);
     return () => { active = false; refresh.stop(); stop(); controller.current = null; };
-  }, [runtime, scope, preserveScopePresentation, skipped, advance, current, latest, controller, pendingMessage, setWakeAt, setError, setStatus, setView, setAudio]);
+  }, [runtime, scope, preserveScopePresentation, skipped, advance, current, latest, controller, pendingMessage, setWakeAt, setError, setStatus, setView, setAudio, browserListening]);
 }
 
-export function useReviewQueue(runtime: RuntimeAdapter, pending: string, { applied: scope, preservePresentation: preserveScopePresentation }: {
+export function useReviewQueue(runtime: RuntimeAdapter, pending: string, { applied: scope, preservePresentation: preserveScopePresentation, browserListening = false }: {
   readonly applied: ReviewScope | null; readonly preservePresentation: RefObject<boolean>;
+  readonly browserListening?: boolean;
 }) {
   const [view, setView] = useState<QueueView | null>(null);
   const [audio, setAudio] = useState<SpeechAudio | null>(null);
@@ -91,7 +94,7 @@ export function useReviewQueue(runtime: RuntimeAdapter, pending: string, { appli
   const advance = useRef(0);
   const controller = useRef<QueueRefresh | null>(null);
   const pendingMessage = useRef(pending); pendingMessage.current = pending;
-  useQueueEvents({ runtime, scope, preserveScopePresentation, skipped, current, latest, advance, controller, pendingMessage, setWakeAt, setError, setStatus, setView, setAudio });
+  useQueueEvents({ runtime, scope, preserveScopePresentation, skipped, current, latest, advance, controller, pendingMessage, setWakeAt, setError, setStatus, setView, setAudio, browserListening });
   useEffect(() => {
     if (wakeAt === undefined || document.visibilityState === 'hidden') return;
     const timer = window.setTimeout(() => controller.current?.invalidate(true), Math.min(2_147_483_647, Math.max(1, wakeAt - Date.now())));
@@ -104,7 +107,7 @@ export function useReviewQueue(runtime: RuntimeAdapter, pending: string, { appli
   async function next() {
     advance.current += 1;
     const result = nextPresentation(latest.current, current.current?.queue.cards[0]?.id);
-    latest.current = result; current.current = result; setView(result); setAudio(queueAudio(result, pendingMessage.current));
+    latest.current = result; current.current = result; setView(result); setAudio(queueAudio(result, pendingMessage.current, browserListening));
     setStatus(result ? 'ready' : 'loading'); controller.current?.invalidate(true);
   }
   function skip(id: number) { skipped.current = [...skipped.current, id]; void next(); }

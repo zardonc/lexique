@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use crate::Counter;
+use crate::{Counter, ManagedDelete};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct RemoteObject {
@@ -22,8 +22,15 @@ pub enum PutOutcome {
     AlreadyPresent,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteOutcome {
+    Deleted,
+    AlreadyAbsent,
+    Unsupported,
+}
+
 /// The adapter owns provider IDs, pagination, authentication and transport.
-/// Paths are relative to its bound dataset; v1 has no remote delete operation.
+/// Paths are relative to its bound dataset. Deletion requires a validated GC proof.
 pub trait RemoteSyncStore: Send + Sync {
     type Error: std::error::Error + Send + Sync + 'static;
 
@@ -47,4 +54,32 @@ pub trait RemoteSyncStore: Send + Sync {
         path: &str,
         bytes: &[u8],
     ) -> impl Future<Output = Result<PutOutcome, Self::Error>> + Send;
+
+    /// Verify dataset ownership and exact managed content; 404 is idempotent success.
+    /// Unsupported adapters retain the durable plan instead of simulating deletion.
+    fn delete(
+        &self,
+        _object: &ManagedDelete,
+    ) -> impl Future<Output = Result<DeleteOutcome, Self::Error>> + Send {
+        async { Ok(DeleteOutcome::Unsupported) }
+    }
+    fn supports_delete(&self) -> bool {
+        false
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncProvider {
+    GoogleDrive,
+    #[serde(rename = "onedrive")]
+    OneDrive,
+}
+
+impl SyncProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::GoogleDrive => "google_drive",
+            Self::OneDrive => "onedrive",
+        }
+    }
 }

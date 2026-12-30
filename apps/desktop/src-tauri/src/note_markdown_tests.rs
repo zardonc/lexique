@@ -1,7 +1,8 @@
 use super::parse_note_markdown;
+use crate::file_database;
 use lexique_storage::{
     ImportSource, NoteExample, NoteExportScope, NoteFormat, NoteImportContent, NoteImportItem,
-    capture_note_export, get, initialize, save_note_import_batch,
+    capture_note_export, get, save_note_import_batch,
 };
 use rusqlite::Connection;
 
@@ -65,8 +66,7 @@ fn directory() -> std::path::PathBuf {
 #[test]
 fn saved_single_markdown_file_roundtrips_unicode_backticks_and_every_newline_ending() {
     let path = directory();
-    let mut connection = Connection::open(path.join("learning.sqlite3")).unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = file_database::open(&path.join("learning.sqlite3"));
     let source = ImportSource {
         format: NoteFormat::Markdown,
         filename: "original.md".into(),
@@ -128,8 +128,7 @@ fn saved_single_markdown_file_roundtrips_unicode_backticks_and_every_newline_end
 #[test]
 fn default_markdown_exports_use_windows_filesystem_names_and_preserve_saved_text() {
     let path = directory();
-    let mut connection = Connection::open(path.join("learning.sqlite3")).unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = file_database::open(&path.join("learning.sqlite3"));
     let contents: Vec<_> = [
         "CON.txt",
         "con.TXT",
@@ -261,8 +260,7 @@ fn real_markdown_preview_commits_reopens_skips_and_clears_only_supplied_fields()
     use crate::note_import::{NoteImportAction, NoteImportSelection, commit_preview};
     let path = directory();
     let database = path.join("learning.sqlite3");
-    let mut connection = Connection::open(&database).unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = file_database::open(&database);
     let file = path.join("external.md");
     let initial = "# Lexique note v1\n\n## headword\n\n```text\nécole\n```\n\n## notes\n\n```text\n keep \r\n\n```\n\n## examples\n\n### 1\n\n#### zh\n\n```text\n译文\n```\n";
     std::fs::write(&file, initial).unwrap();
@@ -382,8 +380,7 @@ fn real_markdown_preview_commits_reopens_skips_and_clears_only_supplied_fields()
 #[test]
 fn invalid_template_files_report_filename_and_reason_without_writing() {
     let path = directory();
-    let mut connection = Connection::open(path.join("learning.sqlite3")).unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = file_database::open(&path.join("learning.sqlite3"));
     let file = path.join("invalid.md");
     let head = "# Lexique note v1\n\n## headword\n\n```text\nmot\n```\n";
     for (text, reason) in [
@@ -515,8 +512,7 @@ fn markdown_update_retains_metadata_and_unchanged_example_provenance_and_rejects
     };
     let path = directory();
     let database = path.join("learning.sqlite3");
-    let mut connection = Connection::open(&database).unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = file_database::open(&database);
     let snapshot: Snapshot = serde_json::from_value(serde_json::json!({
         "reference": { "dictionary": "Original dictionary", "dictionary_id": "mdx-12", "lookup_key": "école", "version": "1", "sha256": "a".repeat(64) },
         "digest": [{ "pronunciations": ["ipa"], "grammar": ["n.f."], "translation": "original meaning" }]
@@ -666,8 +662,7 @@ fn markdown_new_notes_use_shared_real_dictionary_enrichment_and_error_consent() 
         std::fs::copy(repo.join(source), destination).unwrap();
     }
     let database = crate::vocabulary::DatabasePath(path.join("learning.sqlite3"));
-    let mut connection = Connection::open(&database.0).unwrap();
-    initialize(&connection).unwrap();
+    let mut connection = file_database::open(&database.0);
     let file = path.join("dictionary.md");
     std::fs::write(&file, "# Lexique note v1\n\n## headword\n\n```text\nécole\n```\n\n## notes\n\n```text\n  imported text \r\n\n```\n").unwrap();
     let mut preview =

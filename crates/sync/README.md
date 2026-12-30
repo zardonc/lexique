@@ -1,4 +1,4 @@
-# Sync file protocol v1
+# Sync file protocol
 
 `lexique-sync` implements ticket #232 under spec #231. It uses only serde,
 serde_json and sha2; production code opens no files, connects to no network,
@@ -82,6 +82,29 @@ Identical CardState values from different ratings still require explicit history
 selection. Content-only resolutions omit the field; existing fixtures are unchanged.
 Storage resolves histories and unlocks the actual entity in the same transaction
 that enqueues this operation; it never reruns FSRS to select a schedule.
+
+## Controlled history collection
+
+`plan_gc` accepts verified checkpoints, complete manifest inventory, durable acks and
+the known current replica set. Missing acknowledgments, old baselines, gaps, forks,
+conflicts or unpublished operations block planning. The previous checkpoint frontier
+is the cleanup boundary. Latest and previous checkpoints and the whole intervening
+chain remain retained; this implementation also keeps every older checkpoint.
+
+The host replays retained history through its existing apply path. `verify_gc_replay`
+compares every protocol record with the verified latest checkpoint before publication.
+`GcReplacement` is immutable v2 metadata in the commits directory; all parents remain
+discoverable. The supported v1 decoder rejects its header with `UnsupportedVersion(2)`
+before interpreting its fields. New readers scan proofs before inspecting removed
+known commits and accept only exact manifests covered by those proofs.
+
+`ManagedDelete` has private fields and comes only from a valid replacement. Adapters
+check the bound dataset, managed relative path, directory ownership and complete record
+or object bytes. Historical JSON encodings compare as strict full typed records; oplog
+bytes must match their descriptors. A 404 is idempotent success; all other failures keep
+durable retry work. `supports_delete` defaults to false for read/write-only adapters.
+`verify_gc_recovery` requires the trusted previous checkpoint and complete retained
+chain before using fallback. No learning, rating, undo or quota record is deleted.
 
 ## Verification
 

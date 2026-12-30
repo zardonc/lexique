@@ -12,10 +12,12 @@ use std::{
 use tauri::{Emitter, Manager, State};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
+pub(crate) mod cloud;
 mod commands;
 mod connection;
 mod credentials;
 mod drive;
+mod onedrive;
 mod state;
 mod worker;
 
@@ -34,7 +36,14 @@ use worker::{Coordination, worker};
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum SyncAction {
+    Provider {
+        provider: wire::SyncProvider,
+    },
     Manual {},
+    RetireReplica {
+        replica_id: String,
+        confirmed: bool,
+    },
     #[serde(rename = "oauth_start")]
     OAuthStart {},
     #[serde(rename = "oauth_cancel")]
@@ -89,8 +98,19 @@ fn valid_sync_request_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c))
 }
 
+fn valid_remote_root_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 256
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.:!".contains(&c))
+}
+
 impl SyncAction {
     fn check_cleanup_pending(&self, pending: bool) -> Result<(), SyncFailure> {
+        if pending && matches!(self, Self::Provider { .. }) {
+            return Err("sync_provider_cleanup_pending".into());
+        }
         if pending
             && !matches!(
                 self,
@@ -114,21 +134,33 @@ impl SyncAction {
 
     fn validate(&self) -> Result<(), String> {
         let valid = match self {
+            Self::RetireReplica {
+                replica_id,
+                confirmed,
+            } => *confirmed && wire::validate_identity(replica_id).is_ok(),
             Self::Interval { minutes } => matches!(minutes, 0 | 5 | 15 | 30),
             Self::History { limit } => (1..=100).contains(limit),
-            Self::Preview { folder_id } => folder_id.as_deref().is_none_or(valid_sync_request_id),
+            Self::Preview { folder_id } => folder_id.as_deref().is_none_or(valid_remote_root_id),
             Self::Connect { folder_id, choice } => {
-                folder_id.as_deref().is_none_or(valid_sync_request_id)
+                folder_id.as_deref().is_none_or(valid_remote_root_id)
                     && (folder_id.is_some() || *choice == storage::FirstConnectChoice::NewDataset)
             }
             Self::Client {
                 client_id,
                 client_secret,
-            } => credentials::validate_client(
-                client_id.as_deref(),
-                client_secret.as_ref().map(|secret| secret.as_str()),
-            )
-            .is_ok(),
+            } => {
+                credentials::validate_client(
+                    client_id.as_deref(),
+                    client_secret.as_ref().map(|secret| secret.as_str()),
+                )
+                .is_ok()
+                    || credentials::validate_provider_client(
+                        wire::SyncProvider::OneDrive,
+                        client_id.as_deref(),
+                        client_secret.as_ref().map(|secret| secret.as_str()),
+                    )
+                    .is_ok()
+            }
             Self::CardHistory { card_sync_id } => valid_sync_request_id(card_sync_id),
             Self::Resolve {
                 conflict_id,
@@ -173,7 +205,7 @@ pub(crate) enum SyncResponse {
         started: bool,
     },
     Status(SyncView),
-    Datasets(Vec<crate::google_drive::DatasetRoot>),
+    Datasets(Vec<crate::cloud_dataset::DatasetRoot>),
     History(Vec<CycleHistory>),
     Conflicts(Vec<wire::SnapshotConflict>),
     CardHistory(Vec<wire::SnapshotRecord>),
@@ -314,7 +346,11 @@ impl SyncRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return Err("Sync is stopped".into());
         }
-        action.check_cleanup_pending(self.status()?.cleanup_pending)?;
+        let view = self.status()?;
+        if let SyncAction::Provider { provider } = &action {
+            view.check_provider(*provider)?;
+        }
+        action.check_cleanup_pending(view.cleanup_pending)?;
         match action {
             SyncAction::Manual {} => {
                 let started = !self.running.load(Ordering::Acquire)
@@ -372,6 +408,14 @@ pub(crate) fn preserve_cleanup_pending(
     target: &rusqlite::Connection,
 ) -> Result<(), String> {
     if state::cleanup_pending(old)? {
+        let provider: String = old
+            .query_row("SELECT provider FROM sync_state WHERE id=1", [], |r| {
+                r.get(0)
+            })
+            .map_err(|e| e.to_string())?;
+        target
+            .execute("UPDATE sync_state SET provider=?1 WHERE id=1", [provider])
+            .map_err(|e| e.to_string())?;
         connection::set_metadata(target, DISCONNECT_PENDING, "true")
             .map_err(|error| error.to_string())?;
     }
@@ -442,3 +486,5 @@ fn publish(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use worker::native_cycle;

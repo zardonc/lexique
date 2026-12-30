@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SyncAction } from './platform/sync';
+import type { SyncAction, SyncProvider } from './platform/sync';
 import type { SyncController } from './use-sync';
 import { isSyncConnected, resolveLoginMode, validateCredentialDraft } from './sync-credentials';
 import type { CredentialErrorKey } from './sync-credentials';
@@ -14,7 +14,8 @@ function needsInitialConfiguration(view: SyncController['view']): boolean {
   return !view.default_client_available && view.client_mode !== 'byo' && !isSyncConnected(view);
 }
 
-function buildClientAction(id: string | null, secret: string | null): SyncAction {
+function buildClientAction(id: string | null, secret: string | null, provider: SyncProvider): SyncAction {
+  if (provider === 'onedrive' && id !== null) return { action: 'client', client_id: id, client_secret: null };
   return id === null || secret === null
     ? { action: 'client', client_id: null, client_secret: null }
     : { action: 'client', client_id: id, client_secret: secret };
@@ -56,6 +57,7 @@ function useDraftLifecycle({ visible, advancedOpen, view, setAdvancedOpen, clear
   }, [connected, clearDraft, onHide]);
 
   useEffect(() => () => clearDraft(), [clearDraft]);
+  useEffect(() => { clearDraft(); onHide(); }, [view?.provider, clearDraft, onHide]);
 }
 
 interface CredentialSetters {
@@ -71,7 +73,7 @@ function useApplyClient({ sync, clearDraft, setters }: {
   return useCallback(async (id: string | null, secret: string | null, loginAfter: boolean) => {
     setters.setSecretVisible(false);
     setters.setDraftError(null);
-    const saved = await sync.run(buildClientAction(id, secret));
+    const saved = await sync.run(buildClientAction(id, secret, sync.view?.provider ?? 'google_drive'));
     if (!saved) return false;
     clearDraft();
     if (loginAfter) await sync.run({ action: 'oauth_start' });
@@ -107,7 +109,7 @@ function useCredentialActions({ sync, clientId, clientSecret, activeSession, app
 
   const requestSave = useCallback(async (loginAfter: boolean) => {
     if (!sync.view || sync.busy || sync.view.cleanup_pending) return;
-    const checked = validateCredentialDraft({ clientId, clientSecret });
+    const checked = validateCredentialDraft({ clientId, clientSecret }, sync.view.provider);
     if (!checked.ok) { setters.setSecretVisible(false); setters.setDraftError(checked.error); return; }
     if (activeSession) {
       setters.setSecretVisible(false);

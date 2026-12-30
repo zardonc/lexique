@@ -1,13 +1,7 @@
 use crate::{NoteExportCategory, NoteExportCategoryName, NoteExportScope, StorageError};
 use rusqlite::{Connection, TransactionBehavior};
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct GrammarExchangeIdentity {
-    pub record_id: i64,
-    pub exchange_id: String,
-}
+pub use lexique_core::portable::grammar_export::GrammarExchangeIdentity;
 
 pub(crate) fn grammar_exchange_identities(
     connection: &Connection,

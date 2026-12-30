@@ -499,6 +499,7 @@ pub(crate) async fn ai_provider_test_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{file_database, fixture_database};
     use std::sync::atomic::AtomicBool;
 
     struct EmptyStore;
@@ -516,8 +517,7 @@ mod tests {
 
     #[test]
     fn migration_requires_write_admission_while_already_migrated_reads_stay_read_only() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
-        lexique_storage::initialize(&connection).unwrap();
+        let connection = fixture_database::open();
         let legacy: lexique_storage::TranslationPreferences =
             serde_json::from_value(serde_json::json!({
                 "active_provider": "openai_compatible",
@@ -600,8 +600,7 @@ mod tests {
 
     #[test]
     fn legacy_key_only_unreadable_credential_surfaces_error() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
-        lexique_storage::initialize(&connection).unwrap();
+        let connection = fixture_database::open();
         let maintenance = MaintenanceCoordinator::default();
         let store = CountingUnreadableLegacyStore(AtomicUsize::new(0));
 
@@ -622,8 +621,7 @@ mod tests {
 
     #[test]
     fn migrated_and_url_configured_profiles_skip_legacy_credential_probe() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
-        lexique_storage::initialize(&connection).unwrap();
+        let connection = fixture_database::open();
         let legacy: lexique_storage::TranslationPreferences =
             serde_json::from_value(serde_json::json!({
                 "active_provider": "openai_compatible",
@@ -656,8 +654,7 @@ mod tests {
 
     #[test]
     fn legacy_key_only_readable_migrates_while_missing_key_stays_read_only() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
-        lexique_storage::initialize(&connection).unwrap();
+        let connection = fixture_database::open();
         let maintenance = MaintenanceCoordinator::default();
         let cancelled = AtomicBool::new(false);
 
@@ -767,7 +764,7 @@ mod tests {
 
     #[test]
     fn saving_profiles_cannot_remove_existing_profiles_or_replace_their_keys() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        let connection = fixture_database::open();
         seed_two_profiles(&connection);
         let previous = lexique_storage::ai_providers(&connection).unwrap();
         let store = MapStore::with_entries(&[("ai_provider:second", "saved-key")], None);
@@ -834,7 +831,7 @@ mod tests {
             std::process::id()
         )));
         assert!(!temp.0.exists());
-        let connection = rusqlite::Connection::open(&temp.0).unwrap();
+        let connection = file_database::open(&temp.0);
         seed_two_profiles(&connection);
         let previous = lexique_storage::ai_providers(&connection).unwrap();
         let mut added = previous.clone();
@@ -876,7 +873,7 @@ mod tests {
 
     #[test]
     fn saving_profiles_rejects_unknown_replacement_unmigrated_removal_and_db_write_failure() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        let connection = fixture_database::open();
         seed_two_profiles(&connection);
         let previous = lexique_storage::ai_providers(&connection).unwrap();
         let store = MapStore::with_entries(&[("ai_provider:second", "saved-key")], None);
@@ -928,8 +925,7 @@ mod tests {
             Some("saved-key")
         );
 
-        let legacy_conn = rusqlite::Connection::open_in_memory().unwrap();
-        lexique_storage::initialize(&legacy_conn).unwrap();
+        let legacy_conn = fixture_database::open();
         let mut prefs = lexique_storage::translation_preferences(&legacy_conn, "en").unwrap();
         prefs.openai_compatible.base_url = "https://api.example.com/v1".into();
         prefs.openai_compatible.model = "gpt-4o-mini".into();
@@ -949,7 +945,7 @@ mod tests {
 
     #[test]
     fn saving_profiles_allows_edits_additions_and_key_replacement() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        let connection = fixture_database::open();
         seed_two_profiles(&connection);
         let store = MapStore::with_entries(&[("ai_provider:second", "saved-key")], None);
         let mut updated = lexique_storage::ai_providers(&connection).unwrap();
@@ -991,8 +987,7 @@ mod tests {
 
     #[test]
     fn deleting_missing_profile_clears_orphaned_keys_and_can_retry() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
-        lexique_storage::initialize(&connection).unwrap();
+        let connection = fixture_database::open();
         lexique_storage::set_ai_providers(
             &connection,
             &lexique_storage::AiProviderConfig::default(),
@@ -1041,7 +1036,7 @@ mod tests {
 
     #[test]
     fn delete_profile_preserves_key_when_maintenance_or_sqlite_fails() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        let connection = fixture_database::open();
         seed_two_profiles(&connection);
         let store = MapStore::with_entries(&[("ai_provider:second", "secret-b")], None);
         let maintenance = MaintenanceCoordinator::default();
@@ -1081,7 +1076,7 @@ mod tests {
 
     #[test]
     fn delete_profile_rolls_back_sqlite_and_restores_primary_key_when_clear_fails() {
-        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        let connection = fixture_database::open();
         seed_two_profiles(&connection);
         let maintenance = MaintenanceCoordinator::default();
 

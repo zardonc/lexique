@@ -2284,8 +2284,11 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "fsrs",
+ "lexique-sync",
  "serde",
  "serde_json",
+ "sha2",
+ "unicode-normalization",
 ]
 
 [[package]]

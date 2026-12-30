@@ -42,6 +42,7 @@ pub fn sync_frontier(connection: &Connection) -> Result<wire::Frontier, StorageE
         .entry(state.replica_id)
         .and_modify(|v| v.0 = v.0.max(state.next_seq - 1))
         .or_insert(Counter(state.next_seq - 1));
+    frontier.retain(|_, sequence| sequence.0 > 0);
     Ok(frontier)
 }
 
@@ -60,8 +61,12 @@ pub(crate) fn capture_sync_checkpoint(
     tx: &Connection,
     checkpoint_id: &str,
 ) -> Result<Vec<SnapshotRecord>, StorageError> {
+    let mut metadata = sync::sync_dataset_metadata(tx)?;
+    if metadata.epoch > 1 {
+        metadata.protocol_version = 2;
+    }
     let mut records = vec![SnapshotRecord::Header(wire::SnapshotHeader {
-        metadata: sync::sync_dataset_metadata(tx)?,
+        metadata,
         checkpoint_id: checkpoint_id.into(),
         covered_frontier: sync_frontier(tx)?,
     })];

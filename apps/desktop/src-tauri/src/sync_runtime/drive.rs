@@ -1,18 +1,23 @@
 use super::connection::{open_database, set_metadata};
-use crate::google_drive::{DriveError, GoogleDriveStore};
+use crate::cloud_error::CloudError;
+use crate::google_drive::GoogleDriveStore;
 use lexique_storage as storage;
 use lexique_sync as wire;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-const INVENTORY_PREFIX: &str = "sync-drive-inventory:";
-pub(super) const INVENTORY_PATTERN: &str = "sync-drive-inventory:%";
+const INVENTORY_PREFIX: &str = "sync-inventory:google_drive:";
+pub(super) const INVENTORY_PATTERN: &str = "sync-inventory:google_drive:%";
 
 pub(super) fn clear_inventory(db: &rusqlite::Connection) -> Result<(), rusqlite::Error> {
     db.execute(
         "DELETE FROM app_metadata WHERE key LIKE ?1",
         [INVENTORY_PATTERN],
+    )?;
+    db.execute(
+        "DELETE FROM app_metadata WHERE key LIKE 'sync-inventory:onedrive:%'",
+        [],
     )?;
     Ok(())
 }
@@ -21,6 +26,11 @@ pub(super) struct DurableDrive {
     pub(super) store: GoogleDriveStore,
     pub(super) folder: String,
     pub(super) database: PathBuf,
+}
+
+#[derive(Deserialize, Serialize)]
+struct DriveUploadSession {
+    file_id: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -62,6 +72,15 @@ pub(super) fn retain_anomaly(database: &Path, path: &str, reason: &str) -> Resul
 
 impl wire::RemoteSyncStore for DurableDrive {
     type Error = DurableError;
+    fn supports_delete(&self) -> bool {
+        true
+    }
+    async fn delete(
+        &self,
+        object: &wire::ManagedDelete,
+    ) -> Result<wire::DeleteOutcome, Self::Error> {
+        self.store.delete(object).await.map_err(Into::into)
+    }
     async fn list(
         &self,
         prefix: &str,
@@ -112,7 +131,7 @@ impl wire::RemoteSyncStore for DurableDrive {
             .map_err(|e| DurableError::Storage(e.to_string()))?;
         set_metadata(&tx, &key, &json).map_err(|e| DurableError::Storage(e.to_string()))?;
         tx.execute(
-            "UPDATE sync_state SET drive_changes_page_token=?1 WHERE id=1 AND drive_folder_id=?2",
+            "UPDATE sync_state SET remote_cursor=?1 WHERE id=1 AND provider='google_drive' AND remote_root_id=?2",
             params![inventory.token, self.folder],
         )
         .map_err(|e| DurableError::Storage(e.to_string()))?;
@@ -129,7 +148,7 @@ impl wire::RemoteSyncStore for DurableDrive {
     }
     async fn get(&self, path: &str, max: usize) -> Result<Vec<u8>, Self::Error> {
         let result = self.store.get(path, max).await;
-        if matches!(result, Err(DriveError::Conflict | DriveError::NotFound)) {
+        if matches!(result, Err(CloudError::Conflict | CloudError::NotFound)) {
             retain_anomaly(
                 &self.database,
                 path,
@@ -153,27 +172,28 @@ impl wire::RemoteSyncStore for DurableDrive {
     ) -> Result<wire::PutOutcome, Self::Error> {
         let existing = {
             let db = open_database(&self.database).map_err(DurableError::Storage)?;
-            db.query_row(
-                "SELECT file_id FROM sync_upload_ids WHERE folder_id=?1 AND path=?2",
-                params![self.folder, path],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()
-            .map_err(|e| DurableError::Storage(e.to_string()))?
+            storage::read_sync_upload_session(&db, "google_drive", &self.folder, path)
+                .map_err(|e| DurableError::Storage(e.to_string()))?
         };
+        let existing = existing
+            .as_deref()
+            .map(serde_json::from_str::<DriveUploadSession>)
+            .transpose()
+            .map_err(|e| DurableError::Storage(e.to_string()))?;
         let id = if let Some(id) = existing {
-            id
+            id.file_id
         } else {
             let id = self.store.generate_id().await?;
             let mut db = open_database(&self.database).map_err(DurableError::Storage)?;
             let tx = db
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|e| DurableError::Storage(e.to_string()))?;
-            tx.execute(
-                "INSERT INTO sync_upload_ids(folder_id,path,file_id) VALUES(?1,?2,?3)",
-                params![self.folder, path, id],
-            )
+            let handle = serde_json::to_string(&DriveUploadSession {
+                file_id: id.clone(),
+            })
             .map_err(|e| DurableError::Storage(e.to_string()))?;
+            storage::create_sync_upload_session(&tx, "google_drive", &self.folder, path, &handle)
+                .map_err(|e| DurableError::Storage(e.to_string()))?;
             storage::retain_sync_batch_drive_id(&tx, path, &id)
                 .map_err(|e| DurableError::Storage(e.to_string()))?;
             tx.commit()
@@ -181,14 +201,14 @@ impl wire::RemoteSyncStore for DurableDrive {
             id
         };
         let result = self.store.put_reserved(path, bytes, &id).await;
-        if matches!(result, Err(DriveError::Conflict)) {
+        if matches!(result, Err(CloudError::Conflict)) {
             retain_anomaly(
                 &self.database,
                 path,
                 "Google Drive immutable object differs",
             )
             .map_err(|detail| DurableError::Retention {
-                cause: DriveError::Conflict,
+                cause: CloudError::Conflict,
                 detail,
             })?;
         }
@@ -198,12 +218,12 @@ impl wire::RemoteSyncStore for DurableDrive {
 
 #[derive(Debug)]
 pub(super) enum DurableError {
-    Drive(DriveError),
+    Drive(CloudError),
     Storage(String),
-    Retention { cause: DriveError, detail: String },
+    Retention { cause: CloudError, detail: String },
 }
-impl From<DriveError> for DurableError {
-    fn from(e: DriveError) -> Self {
+impl From<CloudError> for DurableError {
+    fn from(e: CloudError) -> Self {
         Self::Drive(e)
     }
 }

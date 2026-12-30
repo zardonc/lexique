@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 use wire::{EntityIdentity, EntityKind, Operation, OplogRecord, SnapshotRecord};
 
 mod reconcile;
+mod rejoin;
 mod remote;
 mod replacement;
 use remote::{download_sync_checkpoint, prepare_replacement};
 
+pub(crate) use reconcile::reconcile_in_transaction;
 pub use reconcile::reconcile_sync_checkpoint;
 pub use remote::{
     PreparedSyncReplacement, SyncDatasetPreview, SyncDatasetSummary, prepare_sync_replacement,
@@ -56,6 +58,9 @@ pub async fn connect_sync_dataset<R: wire::RemoteSyncStore>(
     choice: FirstConnectChoice,
     retain_backup: impl FnOnce(&crate::LearningSnapshot) -> Result<(), StorageError>,
 ) -> Result<crate::SyncReport, crate::SyncError<R::Error>> {
+    if crate::sync_membership::sync_reconfiguration(db)?.is_some() {
+        return rejoin::rejoin(db, remote, choice, retain_backup).await;
+    }
     if choice == FirstConnectChoice::NewDataset {
         let page = remote
             .list("", None)

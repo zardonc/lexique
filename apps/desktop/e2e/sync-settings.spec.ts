@@ -5,7 +5,7 @@ import { syncMessages } from '../src/sync-content';
 
 const disconnectedView = { ...syncView, state: 'disconnected', folder_id: null, account_email: null, pending: 0 } as const;
 
-async function openSyncSettings(page: Page, title = '云端同步（Google Drive）') {
+async function openSyncSettings(page: Page, title = '云端同步') {
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('tab', { name: title, exact: true }).click();

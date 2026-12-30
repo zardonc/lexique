@@ -8,9 +8,58 @@ import shutil
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from package_portable import package
+from cargo_output import configured_target, resolve_output
+
+
+class CargoOutputTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='lexique-cargo-config-')
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+        self.root = self.directory / 'project'
+        self.root.mkdir()
+        shutil.copyfile(Path(__file__).resolve().parent.parent / 'rust-toolchain.toml', self.root / 'rust-toolchain.toml')
+        self.enterContext(patch.dict(os.environ, {'CARGO_HOME': str(self.directory / 'home')}))
+        os.environ.pop('CARGO_BUILD_TARGET', None)
+        os.environ.pop('CARGO_TARGET_DIR', None)
+        (self.root / 'Cargo.toml').write_text('[package]\nname="cargo-output-fixture"\nversion="0.1.0"\nedition="2021"\n')
+        (self.root / 'src').mkdir()
+        (self.root / 'src/main.rs').write_text('fn main() {}')
+
+    def config(self, directory, value, name='config.toml'):
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_text(f'[build]\ntarget={value}\n')
+
+    def test_cargo_home_ancestor_and_extensionless_config_precedence(self):
+        self.config(self.directory / 'home', '"x86_64-pc-windows-msvc"')
+        self.assertEqual(configured_target(self.root), 'x86_64-pc-windows-msvc')
+        self.config(self.directory / '.cargo', '"aarch64-pc-windows-msvc"')
+        self.assertEqual(configured_target(self.root), 'aarch64-pc-windows-msvc')
+        self.config(self.root / '.cargo', '"x86_64-apple-darwin"')
+        self.config(self.root / '.cargo', '"aarch64-apple-darwin"', name='config')
+        self.assertEqual(configured_target(self.root), 'aarch64-apple-darwin')
+
+    def test_single_target_array_and_explicit_environment_overrides(self):
+        self.config(self.root / '.cargo', '["x86_64-pc-windows-msvc"]')
+        self.assertEqual(resolve_output(self.root, None, 'dev')['target'], 'x86_64-pc-windows-msvc')
+        self.config(self.root / '.cargo', '["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]')
+        with self.assertRaisesRegex(ValueError, 'one Cargo target'):
+            resolve_output(self.root, None, 'release')
+        with patch.dict(os.environ, {'CARGO_BUILD_TARGET': 'x86_64-apple-darwin'}):
+            self.assertEqual(resolve_output(self.root, None, 'release')['target'], 'x86_64-apple-darwin')
+            layout = resolve_output(self.root, 'aarch64-apple-darwin', 'release')
+            self.assertEqual(Path(layout['directory']), self.root / 'target/aarch64-apple-darwin/release')
+
+    def test_ancestor_cargo_home_does_not_duplicate_single_target_array(self):
+        home = self.directory / '.cargo'
+        self.config(home, '["x86_64-pc-windows-msvc"]')
+        with patch.dict(os.environ, {'CARGO_HOME': str(home)}):
+            layout = resolve_output(self.root, None, 'release')
+        self.assertEqual(Path(layout['directory']), self.root / 'target/x86_64-pc-windows-msvc/release')
 
 
 class PortableTests(unittest.TestCase):
@@ -24,6 +73,12 @@ class PortableTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+        shutil.copyfile(Path(__file__).resolve().parent.parent / 'rust-toolchain.toml', self.root / 'rust-toolchain.toml')
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop('CARGO_TARGET_DIR', None)
+        os.environ.pop('CARGO_BUILD_TARGET', None)
+        self.write('Cargo.toml', b'[package]\nname="portable-fixture"\nversion="0.1.0"\nedition="2021"\n')
+        self.write('src/main.rs', b'fn main() {}')
         self.name = "Lexique-0.1.0-windows-x64-portable"
         self.output = self.root / "target/portable"
         binary = bytearray(256)
@@ -100,6 +155,67 @@ class PortableTests(unittest.TestCase):
     def files(self):
         return {p.relative_to(self.root).as_posix(): p.read_bytes()
                 for p in self.root.rglob("*") if p.is_file()}
+
+    def test_external_final_directory_packages_the_selected_target_and_profile(self):
+        with tempfile.TemporaryDirectory(prefix='lexique-external outputs-') as temporary:
+            external = Path(temporary)
+            shutil.copytree(self.root / 'target/release', external / 'x86_64-pc-windows-msvc/debug')
+            with patch.dict(os.environ, {'CARGO_TARGET_DIR': str(external)}):
+                result = package(self.root, target='x86_64-pc-windows-msvc', profile='dev')
+            with zipfile.ZipFile(result['archive']) as zipped:
+                self.assertEqual(zipped.read(self.name + '/Lexique.exe'),
+                                 (external / 'x86_64-pc-windows-msvc/debug/lexique-desktop.exe').read_bytes())
+                self.assertEqual(zipped.read(self.name + '/dictionary/dictionary.sqlite3'), b'verified dictionary')
+                self.assertEqual(zipped.read(self.name + '/frequency/frequency.sqlite3'), b'verified frequency')
+            self.assertTrue((self.root / 'target/desktop-core-pilot/report.json').is_file())
+
+    def test_missing_external_application_does_not_fall_back_to_local_release(self):
+        with tempfile.TemporaryDirectory(prefix='lexique-missing-output-') as temporary:
+            with patch.dict(os.environ, {'CARGO_TARGET_DIR': temporary}):
+                with self.assertRaises(FileNotFoundError):
+                    package(self.root)
+            self.assertFalse(self.output.exists())
+
+    def test_explicit_final_directory_overrides_environment_and_checks_arm64_binary(self):
+        with tempfile.TemporaryDirectory(prefix='lexique-arm64 outputs-') as temporary:
+            external = Path(temporary)
+            final = external / 'aarch64-pc-windows-msvc/release'
+            shutil.copytree(self.root / 'target/release', final)
+            executable = final / 'lexique-desktop.exe'
+            binary = bytearray(executable.read_bytes())
+            struct.pack_into('<H', binary, 0x84, 0xAA64)
+            executable.write_bytes(binary)
+            with patch.dict(os.environ, {'CARGO_TARGET_DIR': str(self.root / 'wrong-output')}):
+                result = package(self.root, architecture='arm64', target_directory=external)
+            with zipfile.ZipFile(result['archive']) as zipped:
+                self.assertEqual(zipped.read('Lexique-0.1.0-windows-arm64-portable/Lexique.exe'), binary)
+
+    def test_requested_target_must_match_package_architecture(self):
+        with self.assertRaisesRegex(ValueError, 'does not match Windows x64'):
+            package(self.root, target='aarch64-pc-windows-msvc')
+        self.assertFalse(self.output.exists())
+
+    def test_cargo_configured_target_packages_its_architecture_directory(self):
+        final = self.root / 'configured-output/x86_64-pc-windows-msvc/release'
+        shutil.copytree(self.root / 'target/release', final)
+        self.write('.cargo/config.toml', b'[build]\ntarget-dir="configured-output"\ntarget="x86_64-pc-windows-msvc"\n')
+        result = package(self.root)
+        with zipfile.ZipFile(result['archive']) as zipped:
+            self.assertEqual(zipped.read(self.name + '/Lexique.exe'), (final / 'lexique-desktop.exe').read_bytes())
+
+    def test_configured_target_must_match_package_architecture(self):
+        self.write('.cargo/config.toml', b'[build]\ntarget="aarch64-pc-windows-msvc"\n')
+        with self.assertRaisesRegex(ValueError, 'does not match Windows x64'):
+            package(self.root)
+        self.assertFalse(self.output.exists())
+
+    def test_unsupported_profiles_preserve_package_inputs(self):
+        before = self.files()
+        for profile in ('test', 'bench'):
+            with self.subTest(profile=profile):
+                with self.assertRaisesRegex(ValueError, 'Tauri.*profile'):
+                    package(self.root, profile=profile)
+                self.assertEqual(self.files(), before)
 
     def test_stale_executable_checksums_prevent_delivery(self):
         executable = self.root / "target/release/lexique-desktop.exe"

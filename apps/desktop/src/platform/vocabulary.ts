@@ -39,7 +39,7 @@ export const recordSchema = z.object({
   id: positiveId, headword, reference: reference.nullable(), digest: z.array(digestEntry).readonly(), import_source: importSourceSchema.optional(), notes, example_fr: notes, example_zh: notes, example_source: exampleSource, example_sense: z.number().int().nonnegative().safe().nullable(), more_examples: moreExamples,
   revision: positiveId, created_at: positiveId, updated_at: positiveId,
   category_ids: categoryIdsSchema.optional(),
-}).strict().readonly().refine((value) => value.reference === null ? value.import_source !== undefined && value.digest.length === 0 && value.example_sense === null : value.digest.length > 0, 'Dictionary information is missing or inconsistent')
+}).strict().readonly().refine((value) => value.reference === null ? value.digest.length === 0 && value.example_sense === null : value.digest.length > 0, 'Dictionary information is missing or inconsistent')
   .refine((value) => (value.example_sense === null || value.example_sense < value.digest.length) && value.more_examples.every((example) => example.sense === undefined || example.sense < value.digest.length), 'Example meaning is not in the saved summary');
 export const saveRequestSchema = z.object({
   operation: z.string().min(1).max(128).regex(/^[a-zA-Z0-9-]+$/), headword, notes, example_fr: notes, example_zh: notes, example_source: exampleSource, example_sense: z.number().int().nonnegative().safe().nullable(), more_examples: moreExamples,

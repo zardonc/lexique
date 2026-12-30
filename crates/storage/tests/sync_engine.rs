@@ -1,14 +1,36 @@
 use lexique_storage::*;
 use lexique_sync as wire;
 
+#[path = "sync_engine_merge/mod.rs"]
+mod merge_regressions;
 #[path = "sync_engine_review/mod.rs"]
 mod review_regressions;
 use rusqlite::Connection;
 
+#[path = "fixtures/database.rs"]
+mod database;
+
 fn replica() -> Connection {
-    let db = Connection::open_in_memory().unwrap();
-    initialize(&db).unwrap();
-    db
+    database::open()
+}
+
+#[test]
+fn replicas_keep_independent_sync_identity_and_learning_state() {
+    let a = replica();
+    let b = replica();
+    assert_ne!(
+        sync_state(&a).unwrap().dataset_id,
+        sync_state(&b).unwrap().dataset_id
+    );
+    assert_ne!(
+        sync_state(&a).unwrap().replica_id,
+        sync_state(&b).unwrap().replica_id
+    );
+    let category = create_category(&a, "Only in the first replica").unwrap();
+    assert_eq!(learning_categories(&a).unwrap(), vec![category]);
+    assert!(learning_categories(&b).unwrap().is_empty());
+    assert!(learning_categories(&replica()).unwrap().is_empty());
+    assert!(sync_outbox(&b).unwrap().is_empty());
 }
 
 fn checkpoint(source: &mut Connection) -> StagedSyncCheckpoint {
@@ -365,8 +387,9 @@ fn untouched_checkpoint_grammar_answer_keeps_concurrent_branches() {
         .unwrap();
     }
     let mut c = checkpoint_copy(&mut b);
-    let incoming = sync_outbox(&a).unwrap().last().unwrap().clone();
-    apply_sync_operations(&mut c, &[incoming], "incoming").unwrap();
+    // Card edits publish both the note timestamp and the answer in one group.
+    let incoming = sync_outbox(&a).unwrap();
+    apply_sync_operations(&mut c, &incoming, "incoming").unwrap();
     assert_eq!(sync_conflicts(&c).unwrap().len(), 1);
 }
 

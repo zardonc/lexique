@@ -1,3 +1,9 @@
+[build]
+# Keep intermediate artifacts isolated and final artifacts in a project namespace.
+# Existing checkout-local target contents remain in place.
+build-dir = "../cargo-build-cache/{workspace-path-hash}"
+target-dir = "../cargo-build-cache/targets/lexique"
+
 [target.wasm32-unknown-unknown]
 # Scheduling never requests entropy; unused optimizer RNG must fail, not import browser glue.
 rustflags = ['--cfg', 'getrandom_backend="unsupported"']

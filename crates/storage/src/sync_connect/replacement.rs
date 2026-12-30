@@ -29,23 +29,24 @@ pub fn replace_sync_checkpoint(
     let staged = checkpoint.connection();
     crate::preserve_deleted_grammar_operations(staged, &crate::deleted_grammar_operations(&tx)?)?;
     let binding = tx.query_row(
-        "SELECT installation_id,drive_folder_id,drive_folder_name FROM sync_state WHERE id=1",
+        "SELECT installation_id,remote_root_id,remote_root_name,provider FROM sync_state WHERE id=1",
         [],
         |r| {
             Ok((
                 r.get::<_, Option<String>>(0)?,
                 r.get::<_, Option<String>>(1)?,
                 r.get::<_, Option<String>>(2)?,
+                r.get::<_, String>(3)?,
             ))
         },
     )?;
     staged.execute(
-        "UPDATE sync_state SET auto_sync_interval_min=?1,installation_id=?2,drive_folder_id=?3,drive_folder_name=?4 WHERE id=1",
-        params![interval,binding.0,binding.1,binding.2],
+        "UPDATE sync_state SET auto_sync_interval_min=?1,installation_id=?2,remote_root_id=?3,remote_root_name=?4,provider=?5 WHERE id=1",
+        params![interval,binding.0,binding.1,binding.2,binding.3],
     )?;
     // Native binding and reserved IDs must survive cancellation at the next network await.
     for table in [
-        "sync_upload_ids",
+        "sync_upload_sessions",
         "sync_cycle_history",
         "sync_media_anomalies",
     ] {

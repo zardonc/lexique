@@ -237,7 +237,7 @@ fn downgrade_boundary_keeps_schema_24_and_documents_strict_legacy_translation_re
     let schema: u32 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(schema, 24);
+    assert_eq!(schema, lexique_core::DATABASE_SCHEMA_VERSION);
 
     set_ai_providers(
         &connection,

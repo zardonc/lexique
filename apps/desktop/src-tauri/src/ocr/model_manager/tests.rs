@@ -24,7 +24,10 @@ use super::{
     archive::{extract_verified_archive, validate_member_path},
     current_platform,
     download::{download_and_install, download_and_install_with_maintenance},
-    manifest::{ensure_app_compatible, fetch_manifest, validate_manifest, write_manifest_cache},
+    manifest::{
+        ensure_app_compatible, ensure_version_compatible, fetch_manifest, validate_manifest,
+        write_manifest_cache,
+    },
     runtime_id_for_platform, runtime_library_name,
     state::{
         LocalZipImport, apply_pending_cleanup, delete_item, delete_item_with_runtime_loaded,
@@ -347,15 +350,29 @@ fn local_status_hides_incompatible_items_and_manifest_after_app_rollback() {
 
 #[test]
 fn app_version_comparison_includes_prerelease_and_ignores_build_metadata() {
-    for minimum in ["0.0.9", "0.1.0-beta.3", env!("CARGO_PKG_VERSION")] {
-        ensure_app_compatible(minimum, "test pack").unwrap();
+    for (current, minimum, compatible) in [
+        ("0.1.0-beta.4", "0.1.0-beta.3", true),
+        ("0.1.0-beta.4", "0.1.0-beta.10", false),
+        ("0.1.0-beta.10", "0.1.0-beta.4", true),
+        ("0.1.0-rc.1", "0.1.0-beta.10", true),
+        ("0.1.0-beta.4", "0.1.0", false),
+        ("0.1.0", "0.1.0-beta.10", true),
+        ("0.1.0", "0.1.1-beta.1", false),
+        ("0.1.0+app.1", "0.1.0+pack.2", true),
+        ("0.1.0-beta.4+app.1", "0.1.0-beta.4+pack.2", true),
+    ] {
+        let result = ensure_version_compatible(minimum, "test pack", current);
+        assert_eq!(result.is_ok(), compatible, "{current} versus {minimum}");
+        if let Err(error) = result {
+            assert_eq!(error.code, OcrErrorCode::InvalidResponse);
+        }
     }
-    ensure_app_compatible(
-        &format!("{}+pack.1", env!("CARGO_PKG_VERSION")),
-        "test pack",
-    )
-    .unwrap();
-    for minimum in ["0.1.0-beta.10", "0.1.0", "99.0.0", "invalid"] {
+    ensure_app_compatible(env!("CARGO_PKG_VERSION"), "test pack").unwrap();
+    let mut current = semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+    current.build = semver::BuildMetadata::EMPTY;
+    ensure_app_compatible(&format!("{current}+pack.1"), "test pack").unwrap();
+    let future = format!("{}.0.0", current.major + 1);
+    for minimum in [future.as_str(), "invalid"] {
         assert_eq!(
             ensure_app_compatible(minimum, "test pack")
                 .unwrap_err()

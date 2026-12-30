@@ -25,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.10'
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -32,6 +35,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:build-args
+      - run: pnpm test:web:sync
+      - run: pnpm test:web:artifacts
       - run: pnpm lint && pnpm typecheck && pnpm build
       - run: pnpm --filter @lexique/desktop exec playwright install --with-deps chromium
       - run: pnpm test:e2e
@@ -45,6 +50,8 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}/lexique-final/backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -75,17 +82,32 @@ jobs:
       - run: cargo clippy --locked --manifest-path tools/mdict-probe/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path tools/mdict-probe/Cargo.toml --no-run
       - run: node scripts/test-rust.mjs --mdict
-      - run: cargo build --locked --release -p lexique-core --target wasm32-unknown-unknown
+      - run: cargo build --locked --profile wasm -p lexique-core --target wasm32-unknown-unknown
+      - name: Resolve compiled WASM
+        id: wasm
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { cargoOutput } from './scripts/cargo-output.mjs';
+          const { directory } = cargoOutput(['--target', 'wasm32-unknown-unknown', '--profile', 'wasm']);
+          appendFileSync(process.env.GITHUB_OUTPUT, `path=${join(directory, 'lexique_core.wasm')}\n`);
+          JS
       - run: node scripts/check-wasm.mjs
       - run: cargo build --locked --release -p lexique-core --example schedule
       - run: node scripts/check-scheduling.mjs
+      - run: cargo build --locked -p lexique-core --example learning
+      - run: node scripts/check-learning.mjs
+      - run: node scripts/check-learning-backups.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: core-wasm
           path: |
-            target/wasm32-unknown-unknown/release/lexique_core.wasm
+            ${{ steps.wasm.outputs.path }}
             target/issue-13/conformance.json
+            target/issue-278/conformance.json
+            target/issue-282/backup-parity.json
             resources/fsrs-6.6.2/
             resources/libm-0.2.16/
             docs/evidence/issue-13/dependencies.txt
@@ -100,6 +122,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14.10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
       - run: python -X utf8 -m unittest discover -s scripts -p test_dictionary_sample.py -v
       - run: python -B -X utf8 -m unittest discover -s scripts -p test_core_pilot.py -v
       - run: python -X utf8 -m unittest discover -s scripts -p test_conjugation_sample.py -v
@@ -130,6 +158,9 @@ jobs:
       RUST_TEST_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Set Rust compiler stack on macOS Intel
+        if: matrix.os == 'macos-15-intel'
+        run: echo "RUST_MIN_STACK=33554432" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14.10'
@@ -155,6 +186,8 @@ jobs:
 
   windows-portable:
     runs-on: windows-latest
+    env:
+      CARGO_TARGET_DIR: ${{ runner.temp }}/lexique-final/windows-x64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
