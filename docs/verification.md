@@ -11,16 +11,16 @@ SQLite 为 21,385,216 字节；批次最大实际输入 281,376 字节，最大�
 
 | 验证 | 结果与本机证据 |
 | --- | --- |
-| 权威源与运行集成 | 当前冻结源 13 项通过，包含全部 4,062 载荷与旧准入输入逐项相等、原 ID、注释排除、预分配行位、完整 CoreSense／出处契约、性别来源对应、字段阈值及非法输入保留旧库；`source-contract-final.log` |
+| 权威源与运行集成 | 当前冻结源 14 项通过，包含全部 4,062 载荷与旧准入输入逐项相等、原 ID、注释排除、预分配行位、完整 CoreSense／出处契约、协议前缀大小写、性别来源对应、字段阈值及非法输入保留旧库；`source-scheme-final.log` |
 | 固定批次及审核依赖 | 11 项通过；135 批次精确覆盖、同词头不拆分、补内容不漂移、预算超限拒绝、全局三轮完成门；`batches-contract-final.log` |
-| 源／派生清单 | 完整源及固定清单校验通过，独立输入成功导出；`source-contract-validation.log`、`manifest-contract-final.log`、`export-final.log` |
+| 源／派生清单 | 完整源及固定清单校验通过，独立输入成功导出；`source-scheme-validation.log`、`manifest-scheme-final.log`、`export-final.log` |
 | 旧核心与首批补充 | 20 项核心及 2 项补充回归通过；`core-suite.log` 中相应模块 |
 | 共享 Rust 后端 | 先执行 `pnpm rust:test:build`，更新后的核心测试单独预编译；`pnpm test:rust` 490 项通过，保留硬 60 秒上限；`rust-tests-build.log`、`rust-core-build.log`、`rust-tests-final.log` |
 | 编译与静态检查 | Rust workspace check、rustfmt、前端 lint／typecheck／生产 build 通过；`rust-check.log`、`rust-fmt.log`、`lint.log`、`typecheck.log`、`frontend-build.log` |
 | 便携打包 | 29 项通过，保留核心补充与独立通知；`packaging-tests.log` |
 | Windows 原生 CEFR | release 测试宿主单独预编译后，2 项通过；保持导入优先、未命中未知、原子替换、重启和移除行为，执行限时 60 秒；`native-build-final.log`、`native-cefr-final.log` |
-| 文档 | 链接与格式检查通过；`docs-contract-final.log` |
-| 历史全量内容回归 | 424 项执行，22 失败、106 错误、4 跳过；部分旧来源原始快照缺失，宽集未通过。当前冻结源另以 13 项集成独立复验通过；`core-suite.log`、`source-contract-final.log` |
+| 文档 | 链接与格式检查通过；`docs-scheme-final.log` |
+| 历史全量内容回归 | 424 项执行，22 失败、106 错误、4 跳过；部分旧来源原始快照缺失，宽集未通过。当前冻结源另以 14 项集成独立复验通过；`core-suite.log`、`source-scheme-final.log` |
 
 187 个候选及旧报告中的 592 扩展组保持待核实，扩展逐项清单／审核证据尚未恢复。
 全量内容建设和三轮语言审核未执行；R1 必须等待全量内容完成门。

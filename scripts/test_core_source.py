@@ -108,6 +108,22 @@ class CoreSourceTests(unittest.TestCase):
                     core["field_sources"]["gender"].pop("span")
                 self.assert_rejected_before_staging(value)
 
+    def test_provenance_scheme_matches_the_rust_reader(self):
+        from core_source import validate_core
+        for field in ("source_url", "license_url"):
+            for scheme in ("http", "https"):
+                value = inputs()
+                core = value["entries"][1]["senses"][0]["core"]
+                source = core["field_sources"]["definition_fr"]
+                source[field] = f"{scheme}://fr.wiktionary.org/wiki/coeur"
+                validate_core(core)
+                validate_source(value)
+                source[field] = f"{scheme.upper()}://fr.wiktionary.org/wiki/coeur"
+                with self.subTest(field=field, scheme=scheme):
+                    with self.assertRaises(ValueError):
+                        validate_core(core)
+                    self.assert_rejected_before_staging(value)
+
     def test_valid_text_limits_match_the_core_reader(self):
         value = inputs()
         core = value["entries"][1]["senses"][0]["core"]

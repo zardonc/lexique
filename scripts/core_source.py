@@ -224,6 +224,8 @@ def validate_core(core):
         for name in source_fields:
             text(source[name], f"core {field} provenance {name}")
         for name in ("source_url", "license_url"):
+            if not source[name].startswith(("http://", "https://")):
+                raise ValueError(f"Core {field} provenance {name} requires a lowercase HTTP/HTTPS prefix")
             web_url(source[name], f"core {field} provenance {name}")
 
 
