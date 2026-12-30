@@ -1,5 +1,69 @@
 # 骨架验证记录
 
+## 外置 Cargo 产物 CI 配置修复（#298、#299）
+
+三份工作流的五处 job 级 `env` 在工作流创建时引用 `runner.temp`。
+该位置允许的上下文中没有 `runner`，本机 actionlint 1.7.12 对五处均报错，
+与 `33489104` 的工作流创建失败和空任务清单一致。
+
+backend、Web/BFF、Windows portable 及手动发行的 Windows／macOS job
+现在从首个运行步骤把独立最终目录写入 `GITHUB_ENV`。Linux／macOS 使用
+`RUNNER_TEMP`，Windows 使用 PowerShell 的 `RUNNER_TEMP` 环境变量；
+macOS 保留架构后缀。后续 Cargo、桌面／Web 装配及打包步骤继承相同目录。
+
+本机 actionlint 对三份修复工作流通过。逐项执行实际环境设置语句，覆盖
+Linux／Windows shell、含空格的临时路径和两种 macOS 架构后缀，
+并以固定 Cargo 的 metadata 核对各最终目录。原始失败和成功日志、环境回执
+保存在本机公共缓存根 `evidence/ci-298-299-20261229-210818/`。
+托管检查、产物和最终关闭状态见 [#298](https://github.com/zardonc/lexique/issues/298)
+与 [#299](https://github.com/zardonc/lexique/issues/299) 的修复交付记录。
+
+Windows portable 的工具回归发现临时目录使用 8.3 短路径时，桌面参数夹具把
+短路径与 Cargo 解析后的同一完整路径作字符串比较。已有路径断言在本机短路径
+临时目录下复现；夹具现在通过原生 realpath 统一实际目录，继续检查参数分隔符、
+含空格的外置目录、profile 和资源拷贝。对应命令和日志保存在上述证据目录。
+
+macOS 的 Cargo 配置夹具使用 `Path.resolve()` 统一临时目录根，保证 `/var`
+与 `/private/var` 指向同一目录时，最终路径断言仍核对完整 target／profile。
+本机普通与目录别名环境的 portable 回归各 28 项通过，macOS 托管结果见
+上述工单的最终提交和运行证据。
+
+## 工单 #297–#302 验收核对（2026-12-29 本机日期）
+
+本次核对 `main` 的源码为 `33489104cde8c49fcd6aacf708a56a4452222561`。
+逐票对照原验收条件、已合并实现和保留收据，向六张票补充了逐项证据。
+
+| 工单 | 核对结果 |
+| --- | --- |
+| [#297](https://github.com/zardonc/lexique/issues/297#issuecomment-8209186790) | 五项条件满足，已关闭；工具链比较和完整 Rust／Windows Release 结果引用原实现头，当前实际 Cargo/rustc 均为 1.101.0 |
+| [#298](https://github.com/zardonc/lexique/issues/298#issuecomment-8209260883) | 保持开放；桌面路径和打包验证通过，当前 native／release CI 的工作流创建失败，尚缺有效构建与产物消费结果 |
+| [#299](https://github.com/zardonc/lexique/issues/299#issuecomment-8209261454) | 保持开放；默认／外置消费者及 PWA 更新重检通过，当前 Web/BFF／backend CI 的工作流创建失败，尚缺构建及上传结果 |
+| [#300](https://github.com/zardonc/lexique/issues/300#issuecomment-8209240449) | 六项条件满足，已关闭；按本票允许记录局限的条件交付工作区隔离，直接共享仍为 `limited` |
+| [#301](https://github.com/zardonc/lexique/issues/301#issuecomment-8209241631) | 六项清理与交付记录条件满足，已关闭；复核原清理、保留、构建、打包及计量收据 |
+| [#302](https://github.com/zardonc/lexique/issues/302#issuecomment-8209188332) | 六项来源核查与政策记录条件满足，已关闭；Anki 未闭合字段及实际混合资源组织继续按报告交由后续内容验收 |
+
+| 当前源码验证 | 结果 |
+| --- | --- |
+| `pnpm test:build-args`、`pnpm test:web:artifacts`、`pnpm test:rust:runner` | 分别 12、8、7 项通过 |
+| Windows／macOS 打包控制流回归 | 分别 28、5 项通过；macOS 使用隔离原生命令夹具 |
+| `cargo fmt --all --check`、`pnpm test:docs` | 通过；首次文档检查覆盖 678 份文档和 5,293 个本地链接 |
+| `pnpm web:build`、`node scripts/check-wasm.mjs` | 通过，当前公共最终目录的 WASM 完成 Web 装配与 ABI 执行 |
+| PWA 等待 worker 更新 | `WEB_PRODUCTION=1 WEB_BFF=1 WEB_PORT=1496`，实际 Chromium／BFF 夹具执行 `pwa.spec.ts` 的 `a real waiting worker` 用例，1 项通过，总用时 10.8 秒；测试服务已退出 |
+
+原 #299 记录中唯一未通过的 PWA 更新用例在当前源码定向重检通过；原始失败记录
+保留其对应的源码和测试范围。完整 197 项 Web、Rust 和原生构建本次未重跑。
+完整 Rust、默认／外置构建、Windows 原生与冷暖样本沿用已标明源码基线的保留证据。
+本次日志、逐票评论副本及回执位于本机公共缓存根的
+`evidence/issue-297-302-closeout-20261229-204857/`。
+
+当前源码的 [scaffold checks](https://github.com/zardonc/lexique/actions/runs/52655312530)、
+[BFF checks](https://github.com/zardonc/lexique/actions/runs/52655310848) 和
+[release workflow](https://github.com/zardonc/lexique/actions/runs/52655314121)
+均为 `completed/failure`，`headSha` 与上述 main 一致，`jobs` 为空。
+GitHub 报告工作流文件问题，构建任务尚未开始。#298／#299 保留该缺口，
+父规格 #296 的后续收口继续依赖有效 CI 结果。Docker、macOS／ARM64 实机、
+真实云服务、完整语音输入与正式发行条件保持各自已记录的验收范围。
+
 ## PR #295 首次 Merge 分类与删除对账
 
 验证源码基于 `b40c6f9542582e190c59f71e90970236e283a0c6`。

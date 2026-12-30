@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, copyFileSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,7 +9,7 @@ import test from 'node:test';
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 function fixture(run) {
-  const directory = mkdtempSync(join(tmpdir(), 'lexique-build-'));
+  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), 'lexique-build-')));
   const inherited = { CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR, CARGO_BUILD_TARGET: process.env.CARGO_BUILD_TARGET };
   delete process.env.CARGO_TARGET_DIR;
   delete process.env.CARGO_BUILD_TARGET;
