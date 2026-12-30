@@ -9,6 +9,7 @@ import { STORES, readStores, commitWrites } from './database';
 import type { StoreName, Write } from './database';
 import { canonicalJson } from './vocabulary';
 import { TEMPORARY_SESSION } from './device-session';
+import { localRecordSchema, localSaveRequestSchema } from './state-metadata';
 
 type CardState = ReviewProgress['card'];
 interface HistoryPayload { readonly op_id: string;
@@ -110,7 +111,7 @@ function snapshotIdentities(snapshot: LearningSnapshot): Identity[] {
       ...snapshot.cards.map((row) => makeIdentity('card', row.id)), ...snapshot.categories.map((row) => makeIdentity('category', row.id))];
 }
 function installRecords(snapshot: LearningSnapshot, put: Put) {
-  for (const record of snapshot.records) put('vocabulary', { ...record, headword: record.headword.normalize('NFC') });
+  for (const record of snapshot.records) put('vocabulary', localRecordSchema.parse(record));
   for (const record of snapshot.grammar_records) put('grammar', record);
   for (const record of snapshot.categories) put('categories', record);
   installMemberships(snapshot, put);
@@ -125,8 +126,8 @@ function installCards(snapshot: LearningSnapshot, put: Put) {
     put('cards', { ...card, revision: progress?.revision ?? 0, card: progress?.card ?? { phase: 'new', memory: null, last_review_at: null, due_at: null } }); }
 }
 function installOperations(snapshot: LearningSnapshot, put: Put) {
-  for (const item of snapshot.save_operations) put('metadata', { key: `save:${item.operation}`, request: { ...item.request, headword: item.request.headword.normalize('NFC'), category_ids: item.request.category_ids ?? [] },
-    result: { outcome: item.outcome, record: snapshot.records.find((row) => row.id === item.record_id)! } });
+  for (const item of snapshot.save_operations) put('metadata', { key: `save:${item.operation}`, request: localSaveRequestSchema.parse(item.request),
+    result: { outcome: item.outcome, record: localRecordSchema.parse(snapshot.records.find((row) => row.id === item.record_id)) } });
   for (const item of snapshot.grammar_save_operations) put('metadata', { key: `grammar-save:${item.operation}`, request: item.request,
     result: { outcome: item.outcome, record: snapshot.grammar_records.find((row) => row.id === item.record_id)! } });
   for (const item of snapshot.grammar_exchange_identities) put('metadata', { key: `grammar-exchange:${item.record_id}`, ...item });

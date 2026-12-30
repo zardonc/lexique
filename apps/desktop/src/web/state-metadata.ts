@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { saveRequestSchema, saveResultSchema } from '../platform/vocabulary';
+import { recordSchema, saveRequestSchema, saveResultSchema } from '../platform/vocabulary';
 import { grammarSaveRequestSchema, grammarCardRequestSchema, grammarSaveResultSchema } from '../platform/notes';
 import { reviewSettingsSchema } from '../platform/review-data';
 import { reviewScopeSchema } from '../platform/review-scope';
@@ -8,10 +8,49 @@ const entrySchema = z.object({ key: z.string() }).passthrough();
 const counter = z.number().int().nonnegative().safe();
 const stateSchema = z.object({ key: z.literal('state'), revision: counter, records: counter, cards: counter, categories: counter,
   cleanup_pending: z.boolean().optional(), rating_order: counter.optional(), undo_blocked: z.boolean().optional() }).strict().readonly();
-const saveSchema = z.object({ key: z.string(), request: saveRequestSchema, result: saveResultSchema }).strict().readonly();
+export const localRecordSchema = z.preprocess(localVocabulary, recordSchema);
+export const localSaveRequestSchema = z.preprocess(localSaveRequest, saveRequestSchema);
+const saveSchema = z.object({ key: z.string(), request: localSaveRequestSchema,
+  result: z.preprocess(localSaveResult, saveResultSchema) }).strict().readonly();
 const grammarSaveSchema = z.object({ key: z.string(), request: z.union([grammarSaveRequestSchema, grammarCardRequestSchema]),
   result: grammarSaveResultSchema }).strict().readonly();
 const exchangeSchema = z.object({ key: z.string(), record_id: z.number().int().positive().safe(), exchange_id: z.string().min(1) }).strict().readonly();
+
+function object(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+function localReference(value: unknown) {
+  if (!object(value)) return value;
+  const reference = { ...value };
+  if (reference.dictionary_id === null) delete reference.dictionary_id;
+  return reference;
+}
+function localExamples(value: unknown) {
+  if (!Array.isArray(value)) return value;
+  return value.map((item: unknown) => {
+    if (!object(item)) return item;
+    const example: Record<string, unknown> = { ...item, source: localReference(item.source) };
+    if (example.sense === null) delete example.sense;
+    return example;
+  });
+}
+function localVocabulary(value: unknown) {
+  if (!object(value)) return value;
+  const result: Record<string, unknown> = { ...value, headword: typeof value.headword === 'string' ? value.headword.normalize('NFC') : value.headword,
+    reference: localReference(value.reference), example_source: localReference(value.example_source), more_examples: localExamples(value.more_examples) };
+  if (result.import_source === null) delete result.import_source;
+  if (Array.isArray(value.digest)) result.digest = value.digest.map((item: unknown) => {
+    if (!object(item)) return item;
+    const entry = { ...item }; if (entry.core === null) delete entry.core; return entry;
+  });
+  return result;
+}
+function localSaveRequest(value: unknown) {
+  return object(value) ? { ...value, example_source: localReference(value.example_source), more_examples: localExamples(value.more_examples) } : value;
+}
+function localSaveResult(value: unknown) {
+  return object(value) ? { ...value, record: localVocabulary(value.record) } : value;
+}
 
 function parse<T>(schema: z.ZodType<T>, value: unknown, key: string): T {
   try { return schema.parse(value); }

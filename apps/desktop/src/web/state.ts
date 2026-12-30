@@ -5,7 +5,7 @@ import type { RateRequest, ReviewSettings, ReviewCard, ReviewProgress } from '..
 import type { ReviewScope } from '../platform/review-scope';
 import type { Write, StoreName } from './database';
 import { readStores } from './database';
-import { readMetadata } from './state-metadata';
+import { readMetadata, localRecordSchema } from './state-metadata';
 import type { LearningCore } from './wasm';
 
 export function wireCard(card: ReviewProgress['card']) {
@@ -62,7 +62,7 @@ export async function readState(db: IDBDatabase, captured?: ReadonlyMap<StoreNam
   const checked = readMetadata(rows.get('metadata') ?? []), metadata = checked.rows;
   return { local: checked.local ?? { key: 'state', revision: 0, records: 0, cards: 0, categories: 0 },
     sync: (rows.get('sync_state') as readonly SyncState[])[0] ?? { key: 'local', dataset_id: randomId(), replica_id: randomId(), epoch: 1, next_seq: '1' },
-    records: rows.get('vocabulary') as readonly VocabularyRecord[], categories: rows.get('categories') as readonly LearningCategory[],
+    records: (rows.get('vocabulary') ?? []).map((row) => localRecordSchema.parse(row)), categories: rows.get('categories') as readonly LearningCategory[],
     cards: rows.get('cards') as readonly StoredCard[], identities: rows.get('sync_identities') as readonly Identity[],
     memberships: rows.get('memberships') as readonly Membership[], saves: checked.saves,
     grammar: rows.get('grammar') as readonly GrammarRecord[], grammarSaves: checked.grammarSaves,

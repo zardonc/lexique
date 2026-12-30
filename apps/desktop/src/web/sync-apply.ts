@@ -7,6 +7,7 @@ import { canonicalJson } from './vocabulary';
 
 interface Decision { readonly blocked: boolean; readonly deactivate_incoming: boolean; readonly conflicts: readonly Conflict[] }
 interface Alias { readonly entity_kind: Entity['entity_kind']; readonly alias_sync_id: string; readonly canonical_sync_id: string; readonly generation: string }
+type SchedulingSetting = { readonly setting: { readonly key: string; readonly value: unknown }; readonly clock: unknown };
 export function contentValue(row: WireRecord): { kind: string; value: unknown } | undefined {
   const item = row.payload as Record<string, unknown>;
   if (['vocabulary', 'grammar', 'category'].includes(row.record_type)) return { kind: row.record_type, value: item.content };
@@ -58,7 +59,7 @@ export class Exchange {
   }
   apply(original: OperationRecord) {
     const op = original.entity ? { ...original, entity: { ...original.entity, sync_id: this.canonical(original.entity) } } : original;
-    if (op.operation.op_type === 'settings.set_scheduling') { this.settings(op); this.operations.set(op.op_id, original); return; }
+    if (op.operation.op_type === 'settings.set_scheduling') { this.mergeSettings(op.operation.payload as SchedulingSetting); this.operations.set(op.op_id, original); return; }
     if (!op.entity) throw new Error('Remote operation needs an entity');
     if (op.operation.op_type === 'conflict.resolve') { this.resolve(op); this.operations.set(op.op_id, original); return; }
     if (this.deleted(op)) { this.operations.set(op.op_id, original); return; }
@@ -85,8 +86,7 @@ export class Exchange {
     }
     return true;
   }
-  private settings(op: OperationRecord) {
-    const incoming = op.operation.payload as { setting: { key: string; value: unknown }; clock: unknown };
+  mergeSettings(incoming: SchedulingSetting) {
     const current = this.rows.find((row) => row.record_type === 'settings' && payload<typeof incoming>(row).setting.key === incoming.setting.key);
     const wins = !current || this.core.call<{ incoming_wins: boolean }>(JsonEntry.syncDecision, { action: 'clock', incoming: incoming.clock,
       current: payload<typeof incoming>(current).clock, now: Date.now() }).incoming_wins;

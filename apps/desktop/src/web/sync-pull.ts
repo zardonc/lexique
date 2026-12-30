@@ -282,6 +282,7 @@ function insertBaseline(exchange: Exchange, row: WireRecord, incoming: Operation
   exchange.rows.push(structuredClone(row)); return true;
 }
 function mergeFact(exchange: Exchange, row: WireRecord) {
+  if (row.record_type === 'settings') { exchange.mergeSettings(payload<{ setting: { key: string; value: unknown }; clock: unknown }>(row)); return; }
   const p = row.payload as Record<string, unknown>, existing = exchange.rows.find((item) => item.record_type === row.record_type && (
     p.op_id ? payload<typeof p>(item).op_id === p.op_id : canonicalJson(item) === canonicalJson(row)));
   if (existing) { if (p.op_id && baselineJson({ ...existing, payload: historyContent(existing) }) !== baselineJson({ ...row, payload: historyContent(row) })) throw new Error('Checkpoint history identity collision'); return; }

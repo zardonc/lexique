@@ -139,3 +139,40 @@ test('canonical pause identities preserve enabled pauses and accept safe integer
     { key: 'pause:9007199254740991', value: true }]);
   assert.deepEqual((await readState(undefined, stores)).paused, [1, Number.MAX_SAFE_INTEGER]);
 });
+
+function restoredVocabulary() {
+  const reference = { dictionary_id: null, dictionary: 'legacy dictionary', version: '1', lookup_key: 'e\u0301cole',
+    attribution: null, license: null, source_url: null, license_url: null, sha256: 'a'.repeat(64) };
+  const record = { id: 1, headword: 'e\u0301cole', reference, digest: [{ pronunciations: [], grammar: [], translation: '学校', core: null }],
+    import_source: null, notes: '', example_fr: '', example_zh: '', example_source: reference, example_sense: null,
+    more_examples: [{ fr: 'une école', zh: '学校', source: reference, sense: null }], revision: 1, created_at: 1, updated_at: 1, category_ids: [] };
+  const request = { operation: 'portable-save', headword: record.headword, notes: '', example_fr: '', example_zh: '',
+    example_source: reference, example_sense: null, more_examples: record.more_examples, id: null, revision: null, category_ids: [] };
+  const stores = new Map(['metadata', 'sync_state', 'vocabulary', 'grammar', 'categories', 'cards', 'ratings', 'retained_usage',
+    'sync_settings_clock', 'sync_conflicts', 'sync_identities', 'memberships'].map((name) => [name, []]));
+  stores.set('vocabulary', [record]);
+  stores.set('metadata', [{ key: 'save:portable-save', request, result: { outcome: 'created', record } }]);
+  return { stores, record, request };
+}
+
+test('previously restored portable vocabulary and save metadata remain readable without rewriting stored requests', async () => {
+  const { stores, record, request } = restoredVocabulary();
+  const state = await readState(undefined, stores);
+  assert.equal(state.records[0].headword, 'école');
+  assert.equal(state.records[0].reference.dictionary_id, undefined);
+  assert.equal(state.records[0].reference.lookup_key, 'e\u0301cole');
+  assert.equal(state.records[0].import_source, undefined);
+  assert.equal(state.records[0].digest[0].core, undefined);
+  assert.equal(state.saves[0].request.headword, request.headword);
+  assert.equal(state.saves[0].request.example_source.dictionary_id, undefined);
+  assert.equal(state.saves[0].result.record.more_examples[0].source.dictionary_id, undefined);
+  assert.equal(state.saves[0].result.record.more_examples[0].sense, undefined);
+  assert.equal(record.reference.dictionary_id, null);
+  assert.equal(record.headword, 'e\u0301cole');
+});
+
+for (const field of ['dictionary_id', 'sha256']) test(`portable adaptation still rejects an invalid saved source ${field}`, async () => {
+  const { stores, request } = restoredVocabulary();
+  request.example_source[field] = 'invalid';
+  await assert.rejects(readState(undefined, stores), /Invalid local metadata: save:portable-save/);
+});

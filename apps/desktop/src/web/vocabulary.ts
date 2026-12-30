@@ -9,10 +9,16 @@ export const canonicalJson = (value: unknown): string => JSON.stringify(value, (
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 export const searchKey = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+function replayRequest(request: SaveRequest) {
+  return canonicalJson({ ...request, headword: request.headword.normalize('NFC'), category_ids: request.category_ids ?? [],
+    example_source: request.example_source ?? null,
+    more_examples: request.more_examples.map((example) => ({ ...example, source: example.source ?? null, sense: example.sense ?? null })) });
+}
+
 function replayResult(state: State, request: SaveRequest): SaveResult | undefined {
   const replay = state.saves.find((row) => row.key === `save:${request.operation}`);
   if (replay) {
-    if (canonicalJson(replay.request) !== canonicalJson(request)) throw new Error('Save operation was already used with different input');
+    if (replayRequest(replay.request) !== replayRequest(request)) throw new Error('Save operation was already used with different input');
     const record = state.records.find((r) => r.id === replay.result.record.id);
     if (!record) throw new Error('Replayed vocabulary record is missing');
     return { outcome: 'replayed', record };

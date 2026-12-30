@@ -4,7 +4,7 @@ import type { Identity, State } from './state';
 import type { LearningCore } from './wasm';
 import type { Binding, Entity, WireRecord, HistoryRecord } from './sync-types';
 import { categoryNameKey } from '../platform/notes';
-import { recordSchema } from '../platform/vocabulary';
+import { localRecordSchema } from './state-metadata';
 import { canonicalJson } from './vocabulary';
 import { wireCard } from './state';
 
@@ -100,20 +100,8 @@ function categoryIds(entity: Entity, projection: Projection) {
 }
 function vocabulary(row: WireRecord, projection: Projection): LearningSnapshot['records'][number] {
   const { entity, content } = payload<LearningRow>(row), id = projection.id(entity), old = projection.prior.records.find((item) => item.id === id);
-  return keepUnchangedRevision(recordSchema.parse({ ...localVocabulary(content), id, revision: (old?.revision ?? 0) + 1, headword: String(content.headword).normalize('NFC'),
+  return keepUnchangedRevision(localRecordSchema.parse({ ...content, id, revision: (old?.revision ?? 0) + 1, headword: String(content.headword).normalize('NFC'),
     category_ids: categoryIds(entity, projection), created_at: Number(content.created_at), updated_at: Number(content.updated_at) }), old);
-}
-function localReference(value: unknown) {
-  if (!value) return value; const row = { ...value as Record<string, unknown> };
-  if (row.dictionary_id === null) delete row.dictionary_id; return row;
-}
-function localVocabulary(content: Record<string, unknown>) {
-  const row = { ...content, reference: localReference(content.reference), example_source: localReference(content.example_source) };
-  const result: Record<string, unknown> = { ...row };
-  if (result.import_source === null) delete result.import_source;
-  result.digest = (content.digest as Record<string, unknown>[]).map((item) => { const entry = { ...item }; if (entry.core === null) delete entry.core; return entry; });
-  result.more_examples = (content.more_examples as Record<string, unknown>[]).map((item) => { const entry = { ...item, source: localReference(item.source) } as Record<string, unknown>; if (entry.sense === null) delete entry.sense; return entry; });
-  return result;
 }
 function grammar(row: WireRecord, projection: Projection): LearningSnapshot['grammar_records'][number] {
   const { entity, content } = payload<LearningRow>(row), id = projection.id(entity), old = projection.prior.grammar_records.find((item) => item.id === id);
