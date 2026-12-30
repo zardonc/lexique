@@ -14,10 +14,10 @@ permissions:
 jobs:
   bff:
     runs-on: ubuntu-latest
-    env:
-      CARGO_TARGET_DIR: ${{ runner.temp }}/lexique-final/bff
     steps:
       - uses: actions/checkout@v4
+      - name: Configure external Cargo output
+        run: echo "CARGO_TARGET_DIR=$RUNNER_TEMP/lexique-final/bff" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14.10'
