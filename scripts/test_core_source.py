@@ -12,9 +12,10 @@ from core_source import SOURCE, compose_source, validate_source, runtime_inputs,
 def inputs():
     source = {"title": "Wiktionnaire", "version": "fixed", "attribution": "Contributors",
               "source_url": "https://fr.wiktionary.org/wiki/coeur", "license": "CC BY-SA 4.0",
-              "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en"}
+              "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+              "span": "Sens 1", "modification": "Selected and translated"}
     core = {"sense_id": "coeur-noun", "frozen_row": 1, "headword": "coeur", "source_headword": "cœur",
-            "pos": "NOM", "usage": None, "definition_fr": "Organe.", "ipa": "kœʁ",
+            "pos": "NOM", "usage": "Courant", "definition_fr": "Organe.", "ipa": "kœʁ",
             "meaning_en": "heart", "meaning_zh": "心脏", "field_sources": {
                 key: dict(source) for key in ("definition_fr", "ipa", "meaning_en", "meaning_zh")}}
     metadata = {"content_version": "fixture", "complete_groups": 1, "remaining_groups": 0,
@@ -29,6 +30,123 @@ def inputs():
 
 
 class CoreSourceTests(unittest.TestCase):
+    def assert_rejected_before_staging(self, value):
+        from core_pilot import prepare
+        with self.assertRaises(ValueError):
+            validate_source(value)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority = root / "source.json"
+            authority.write_text(json.dumps(value), encoding="utf-8")
+            output = root / "prepared"
+            output.mkdir()
+            old = output / "core.sqlite3"
+            old.write_bytes(b"existing core")
+            with self.assertRaises(ValueError):
+                prepare(output, authority_path=authority)
+            self.assertEqual(old.read_bytes(), b"existing core")
+
+    def test_required_core_and_provenance_fields_cannot_be_missing(self):
+        original = inputs()
+        core = original["entries"][1]["senses"][0]["core"]
+        for path, fields in (((), core.keys()), (("field_sources",), core["field_sources"].keys()),
+                             (("field_sources", "definition_fr"), core["field_sources"]["definition_fr"].keys())):
+            for field in fields:
+                with self.subTest(path=path, field=field):
+                    value = copy.deepcopy(original)
+                    target = value["entries"][1]["senses"][0]["core"]
+                    for key in path:
+                        target = target[key]
+                    target.pop(field)
+                    self.assert_rejected_before_staging(value)
+
+    def test_core_and_provenance_reject_unknown_fields_and_invalid_text(self):
+        for path, field, replacement in (
+                ((), "unknown", "extra"), (("field_sources",), "unknown", {}),
+                (("field_sources", "definition_fr"), "unknown", "extra"),
+                ((), "usage", None), ((), "usage", 1), ((), "usage", " "),
+                ((), "usage", "a\n"), ((), "usage", "a" * 20001),
+                ((), "sense_id", "a" * 129), ((), "headword", "a" * 201),
+                ((), "source_headword", "a" * 201), ((), "ipa", "a" * 201),
+                ((), "pos", "INVALID"), ((), "frozen_row", True),
+                ((), "field_sources", []), (("field_sources",), "definition_fr", None),
+                (("field_sources", "definition_fr"), "span", None),
+                (("field_sources", "definition_fr"), "span", "a" * 20001),
+                (("field_sources", "definition_fr"), "modification", "a\n"),
+                (("field_sources", "definition_fr"), "source_url", "file:///source"),
+                (("field_sources", "definition_fr"), "license_url", "https://")):
+            with self.subTest(path=path, field=field, replacement=str(replacement)[:30]):
+                value = inputs()
+                target = value["entries"][1]["senses"][0]["core"]
+                for key in path:
+                    target = target[key]
+                target[field] = replacement
+                self.assert_rejected_before_staging(value)
+
+    def test_gender_requires_a_noun_and_matching_valid_provenance(self):
+        for gender in (None, "m", "f", "mf"):
+            value = inputs()
+            core = value["entries"][1]["senses"][0]["core"]
+            core["gender"] = gender
+            core["field_sources"]["gender"] = copy.deepcopy(core["field_sources"]["definition_fr"]) if gender else None
+            validate_source(value)
+        for change in ("missing_source", "missing_gender", "invalid_gender", "non_noun", "invalid_source"):
+            with self.subTest(change=change):
+                value = inputs()
+                core = value["entries"][1]["senses"][0]["core"]
+                core["gender"] = "m"
+                core["field_sources"]["gender"] = copy.deepcopy(core["field_sources"]["definition_fr"])
+                if change == "missing_source":
+                    core["field_sources"].pop("gender")
+                elif change == "missing_gender":
+                    core.pop("gender")
+                elif change == "invalid_gender":
+                    core["gender"] = "masculine"
+                elif change == "non_noun":
+                    core["pos"] = "VER"
+                else:
+                    core["field_sources"]["gender"].pop("span")
+                self.assert_rejected_before_staging(value)
+
+    def test_valid_text_limits_match_the_core_reader(self):
+        value = inputs()
+        core = value["entries"][1]["senses"][0]["core"]
+        for field, maximum in (("source_headword", 200), ("ipa", 200), ("usage", 20000),
+                               ("definition_fr", 20000), ("meaning_en", 20000), ("meaning_zh", 20000)):
+            core[field] = "a" * maximum
+        core["field_sources"]["definition_fr"]["span"] = "a" * 20000
+        validate_source(value)
+
+    def test_future_completed_rows_require_reader_expansion_before_preparation(self):
+        from core_pilot import prepare
+        from core_source import RUNTIME_GROUP_MAX
+        value = load_source(SOURCE)
+        entry = next(entry for entry in value["entries"]
+                     if any(binding["frozen_row"] == RUNTIME_GROUP_MAX + 1 for binding in entry["planned_bindings"]))
+        binding = next(binding for binding in entry["planned_bindings"] if binding["frozen_row"] == RUNTIME_GROUP_MAX + 1)
+        core = copy.deepcopy(next(entry for entry in value["entries"] if entry["senses"])["senses"][0]["core"])
+        core.pop("gender", None)
+        core["field_sources"].pop("gender", None)
+        core.update(sense_id=f"core-304-{binding['frozen_row']}-sense-1", frozen_row=binding["frozen_row"],
+                    headword=entry["headword"], source_headword=entry["headword"], pos=binding["pos"])
+        entry["senses"].append({"frozen_row": binding["frozen_row"], "sense_index": 1, "core": core, "content": None})
+        entry["pending_pos"].remove(binding["pos"])
+        value["summary"] = source_counts(value)
+        validate_source(value)
+        with self.assertRaisesRegex(ValueError, "reader limit"):
+            runtime_inputs(value)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            authority = root / "source.json"
+            authority.write_text(json.dumps(value), encoding="utf-8")
+            output = root / "prepared"
+            output.mkdir()
+            old = output / "core.sqlite3"
+            old.write_bytes(b"existing core")
+            with self.assertRaisesRegex(ValueError, "reader limit"):
+                prepare(output, authority_path=authority)
+            self.assertEqual(old.read_bytes(), b"existing core")
+
     def test_authority_build_preserves_all_admitted_core_and_pilot_content(self):
         from core_pilot import RESOURCE, load_inputs, prepare, compact
         source = load_source(SOURCE)

@@ -13,6 +13,10 @@ import unicodedata
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "resources/core-source-304/source.json"
 LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
+CORE_POS = {"AUX", "NOM", "VER", "ADV", "ADJ", "ONO", "PRO:per", "PRE", "ART:def", "CON",
+            "ADJ:num", "ADJ:pos", "ADJ:int", "ART:ind", "PRO:ind", "PRO:int", "PRO:rel",
+            "PRO:dem", "PRO:pos", "ADJ:ind", "ADJ:dem"}
+RUNTIME_GROUP_MAX = 4087
 QUALITY = {"query_utf8_bytes": 512, "field_unicode_scalars": 20000,
            "example_fr_unicode_scalars": 200, "example_translation_unicode_scalars": 1000,
            "examples_per_sense": 3, "runtime_resource_bytes": 24 * 1024 * 1024,
@@ -191,6 +195,38 @@ def source_counts(value):
             "extension_statuses": dict(sorted(Counter(row["status"] for row in value["decisions"]["extensions"]).items()))}
 
 
+def validate_core(core):
+    """Validate CoreSense fields and provenance against the Rust schema."""
+    from core_pilot import text, web_url
+    fields = {"sense_id": 128, "headword": 200, "source_headword": 200, "pos": 200,
+              "usage": 20000, "definition_fr": 20000, "ipa": 200, "meaning_en": 20000, "meaning_zh": 20000}
+    required = fields.keys() | {"frozen_row", "field_sources"}
+    if not isinstance(core, dict) or not required <= core.keys() or core.keys() - required - {"gender"}:
+        raise ValueError("CoreSense requires its complete schema without unknown fields")
+    for name, maximum in fields.items():
+        text(core[name], f"core {name}", maximum)
+    if core["pos"] not in CORE_POS or type(core["frozen_row"]) is not int or not 1 <= core["frozen_row"] <= 0xFFFFFFFF:
+        raise ValueError("Invalid core POS or frozen row")
+    sources = core["field_sources"]
+    required_sources = {"definition_fr", "ipa", "meaning_en", "meaning_zh"}
+    if not isinstance(sources, dict) or not required_sources <= sources.keys() or sources.keys() - required_sources - {"gender"}:
+        raise ValueError("Core FieldSources requires its complete schema without unknown fields")
+    gender = core.get("gender")
+    if (gender not in (None, "m", "f", "mf") or (gender is not None and core["pos"] != "NOM")
+            or (gender is not None) != (sources.get("gender") is not None)):
+        raise ValueError("Noun gender requires a NOM sense and matching provenance")
+    source_fields = {"title", "version", "attribution", "source_url", "license", "license_url", "span", "modification"}
+    for field, source in sources.items():
+        if field == "gender" and source is None:
+            continue
+        if not isinstance(source, dict) or source.keys() != source_fields:
+            raise ValueError(f"Core {field} provenance requires its complete schema without unknown fields")
+        for name in source_fields:
+            text(source[name], f"core {field} provenance {name}")
+        for name in ("source_url", "license_url"):
+            web_url(source[name], f"core {field} provenance {name}")
+
+
 def validate_source(value):
     from core_pilot import text, web_url, load_content
     if value.get("format_version") != 1 or not value.get("entries") or value.get("quality") != QUALITY:
@@ -223,6 +259,8 @@ def validate_source(value):
         planned_pos = [binding["pos"] for binding in entry["planned_bindings"]]
         if any((word, pos) in excluded_pos for pos in planned_pos):
             raise ValueError("Excluded legacy annotations cannot re-enter as new planned POS groups")
+        for record in entry["senses"]:
+            validate_core(record["core"])
         known_pos = {record["core"]["pos"] for record in entry["senses"]}
         if len(set(planned_pos)) != len(planned_pos) or set(entry["pending_pos"]) != set(planned_pos) - known_pos:
             raise ValueError("Pending POS must retain its frozen planned binding until completed")
@@ -251,7 +289,7 @@ def validate_source(value):
                 raise ValueError("Headword level requires the admitted FLELex licence")
         for record in entry["senses"]:
             core, row, index = record["core"], record["frozen_row"], record["sense_index"]
-            identity = text(core["sense_id"], "sense identity", 128)
+            identity = core["sense_id"]
             if identity in senses or (row, index) in slots or not isinstance(row, int) or isinstance(row, bool) or not 1 <= row <= len(scope) or not isinstance(index, int) or isinstance(index, bool) or index < 1:
                 raise ValueError("Duplicate or invalid frozen sense identity")
             group = scope[row - 1]
@@ -261,13 +299,6 @@ def validate_source(value):
                 raise ValueError("Existing sense identifiers must retain their frozen original binding")
             if (row, index) not in original_bindings and identity != f"core-304-{row}-sense-{index}":
                 raise ValueError("New senses must use their frozen group and sense index")
-            for field in ("definition_fr", "ipa", "meaning_en", "meaning_zh"):
-                text(core[field], field, QUALITY["field_unicode_scalars"])
-                source = core["field_sources"][field]
-                for name in ("title", "version", "attribution", "license"):
-                    text(source[name], name)
-                for name in ("source_url", "license_url"):
-                    web_url(source[name], name)
             senses.add(identity)
             slots.add((row, index))
             selected.append((row, index, word, core))
@@ -312,6 +343,8 @@ def runtime_inputs(value):
     scope = runtime_scope(value)
     selected = sorted((record["frozen_row"], record["sense_index"], entry["headword"], record["core"])
                       for entry in value["entries"] for record in entry["senses"])
+    if any(row > RUNTIME_GROUP_MAX for row, _, _, _ in selected):
+        raise ValueError(f"Completed core rows exceed the current Rust reader limit of {RUNTIME_GROUP_MAX}; expand the reader before runtime preparation")
     supplemental = [record["content"] for entry in value["entries"] for record in entry["senses"] if record["content"] is not None]
     content = {"format_version": 1, "content_version": value["input_versions"]["supplement"], "senses": supplemental} if supplemental else None
     gaps = {int(row): gap for row, gap in legacy["scope_gaps"].items()}
