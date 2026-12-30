@@ -2,7 +2,7 @@
 
 ## 全量核心范围与唯一源（#304）
 
-Windows x64；权威源 `core-source-304-v1`，本机证据位于 `target/issue-304/`。
+Windows x64；实现提交 `ed0320d0`，权威源 `core-source-304-v1`，本机证据位于 `target/issue-304/`。
 冻结范围为 7,081 词头、4,062 已准入义项及 4,517 待建设词性组，
 135 内容批次及 544 个内容／审核任务与完成门；详见[范围清单](core-scope-304.md)。
 当前运行库保持全部旧 CoreSense 载荷、稳定 ID、25 个等级与 18 条三语例句。
@@ -18,6 +18,7 @@ SQLite 为 21,385,216 字节；批次最大实际输入 281,376 字节，最大�
 | 共享 Rust 后端 | 先执行 `pnpm rust:test:build`，更新后的核心测试单独预编译；`pnpm test:rust` 490 项通过，保留硬 60 秒上限；`rust-tests-build.log`、`rust-core-build.log`、`rust-tests-final.log` |
 | 编译与静态检查 | Rust workspace check、rustfmt、前端 lint／typecheck／生产 build 通过；`rust-check.log`、`rust-fmt.log`、`lint.log`、`typecheck.log`、`frontend-build.log` |
 | 便携打包 | 29 项通过，保留核心补充与独立通知；`packaging-tests.log` |
+| Windows 原生 CEFR | release 测试宿主单独预编译后，2 项通过；保持导入优先、未命中未知、原子替换、重启和移除行为，执行限时 60 秒；`native-build-final.log`、`native-cefr-final.log` |
 | 文档 | 链接与格式检查通过；`docs.log` |
 | 历史全量内容回归 | 424 项执行，22 失败、106 错误、4 跳过；部分旧来源原始快照缺失，宽集未通过。当前冻结源另以 8 项集成独立复验通过；`core-suite.log`、`source-final-tree.log` |
 
