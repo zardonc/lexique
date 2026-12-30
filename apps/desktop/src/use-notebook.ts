@@ -53,6 +53,14 @@ function editMoreExamples(editor: Editor, examples: VocabularyRecord['more_examp
 
 
 
+function initialExcerpt(lookup: DictionaryLookup) {
+  const example = lookup.core_content?.flatMap((content) => content.examples)[0];
+  const reference = snapshotFromLookup(lookup).reference;
+  const source = example ? { ...reference, attribution: example.source.attribution, license: example.source.license,
+    source_url: example.source.source_url, license_url: example.source.license_url } : reference;
+  return { source, fr: example?.fr ?? '', zh: example?.zh ?? '' };
+}
+
 function useExcerpt(editor: Editor | null, setEditor: (editor: Editor) => void, { open, collect, changed }: { readonly open: (record: VocabularyRecord) => void; readonly collect: (lookup: DictionaryLookup) => void; readonly changed: () => void }) {
   const [excerpt, setExcerpt] = useState<{ readonly source: NonNullable<VocabularyRecord['reference']>; readonly fr: string; readonly zh: string } | null>(null);
   const [excerptStatus, setExcerptStatus] = useState<'duplicate' | 'capacity' | 'limit' | ''>('');
@@ -61,7 +69,7 @@ function useExcerpt(editor: Editor | null, setEditor: (editor: Editor) => void, 
     if (editor?.snapshot.headword !== lookup.entries[0]?.key) {
       if (record) open(record); else collect(lookup);
     }
-    setExcerpt({ source: snapshotFromLookup(lookup).reference, fr: '', zh: '' }); setExcerptStatus('');
+    setExcerpt(initialExcerpt(lookup)); setExcerptStatus('');
   }
   function transferExcerpt() {
     if (!editor || !excerpt) return;

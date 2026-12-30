@@ -63,6 +63,22 @@ class CargoOutputTests(unittest.TestCase):
 
 
 class PortableTests(unittest.TestCase):
+    def test_core_content_and_notices_are_included_in_the_portable_archive(self):
+        report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
+        report["content"] = {"version": "core-content-303-v1", "sense_count": 32}
+        for name in ("core-content.json", "CORE-CONTENT-README.md", "CORE-CONTENT-NOTICES.md"):
+            data = f"Core content material: {name}".encode()
+            self.write(f"target/release/dictionary/core-pilot-79/{name}", data)
+            report["inputs"][name] = hashlib.sha256(data).hexdigest()
+        payload = json.dumps(report).encode()
+        self.write("target/desktop-core-pilot/report.json", payload)
+        self.write("target/release/dictionary/core-pilot-79/report.json", payload)
+        result = package(self.root)
+        with zipfile.ZipFile(result["archive"]) as zipped:
+            self.assertEqual(zipped.read(self.name + "/dictionary/core-pilot-79/CORE-CONTENT-NOTICES.md"),
+                             b"Core content material: CORE-CONTENT-NOTICES.md")
+            self.assertIn(self.name + "/dictionary/core-pilot-79/core-content.json", zipped.namelist())
+
     def test_release_variant_requires_matching_resources(self):
         with self.assertRaises(ValueError):
             package(Path('unused'), variant='full')
@@ -105,7 +121,7 @@ class PortableTests(unittest.TestCase):
         self.write("target/desktop-dictionary-sample/report.json", json.dumps({
             "sqlite_sha256": hashlib.sha256(b"verified dictionary").hexdigest(),
         }).encode())
-        core_materials = ("COPYING", "core_pilot.py", "coverage.json", "curated-inputs.json",
+        core_materials = ("COPYING", "core_pilot.py", "coverage.json", "builtin-cefr.json", "curated-inputs.json",
                           "field-review.json", "input-checksums.json", "lexique-provenance.json", "noun-genders.json",
                           "LEXIQUE-UPSTREAM-README.txt", "LICENSE-MIT", "MEMBERSHIP-NOTICES.txt",
                           "NOTICES.md", "README.md", "scope-manifest.csv",

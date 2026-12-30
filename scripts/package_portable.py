@@ -63,6 +63,9 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     core_report = read_json(core_report_path)
     core = release / "dictionary/core-pilot-79"
     core_names = {*MATERIALS, "input-checksums.json", "LICENSE-MIT", "core_pilot.py", "coverage.json"}
+    core_names.add("builtin-cefr.json")
+    if core_report.get("content"):
+        core_names.update({"core-content.json", "CORE-CONTENT-README.md", "CORE-CONTENT-NOTICES.md"})
     if (core_report.get("format_version") != 2 or core_report.get("content_version") != "core-162-v1+gender-2"
             or not isinstance(core_report.get("inputs"), dict) or set(core_report["inputs"]) != core_names):
         raise ValueError("Prepared core report must name all reviewed materials")

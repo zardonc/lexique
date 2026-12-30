@@ -333,9 +333,57 @@ def load_inputs(source_dir):
     return curated, scope, selected, aliases, scope_gaps
 
 
-def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE"):
+def load_content(path, selected):
+    if path is None:
+        return None
+    value = read_json(Path(path))
+    if set(value) != {"format_version", "content_version", "senses"} or value["format_version"] != 1:
+        raise ValueError("Unsupported core content format")
+    text(value["content_version"], "core content version", 200)
+    if not isinstance(value["senses"], list) or not value["senses"]:
+        raise ValueError("Core content requires a non-empty sense list")
+    accepted = {payload["sense_id"] for _, _, _, payload in selected}
+    seen = set()
+    source_fields = {"title", "version", "attribution", "source_url", "license", "license_url", "span", "modification"}
+
+    def source(record):
+        if not isinstance(record, dict) or set(record) != source_fields:
+            raise ValueError("Core content requires complete field provenance")
+        for key, item in record.items():
+            web_url(item, key) if key in {"source_url", "license_url"} else text(item, key)
+
+    for sense in value["senses"]:
+        if not isinstance(sense, dict) or set(sense) != {"sense_id", "level", "examples", "review_status"}:
+            raise ValueError("Invalid core content sense fields")
+        identity = text(sense["sense_id"], "content sense identity", 128)
+        if identity not in accepted or identity in seen:
+            raise ValueError("Core content must bind once to an admitted sense")
+        seen.add(identity)
+        if sense["review_status"] != "checked":
+            raise ValueError("Core content must be checked before building")
+        level = sense["level"]
+        if level is not None:
+            if not isinstance(level, dict) or set(level) != {"value", "source"} or level["value"] not in {"A1", "A2", "B1", "B2", "C1", "C2"}:
+                raise ValueError("Invalid core CEFR level")
+            source(level["source"])
+        examples = sense["examples"]
+        if not isinstance(examples, list) or len(examples) > 3:
+            raise ValueError("Core content permits at most three examples per sense")
+        for example in examples:
+            if not isinstance(example, dict) or set(example) != {"fr", "zh", "en", "source"}:
+                raise ValueError("Invalid core example fields")
+            text(example["fr"], "French example", 200)
+            for key in ("zh", "en"):
+                if example[key] is not None:
+                    text(example[key], f"{key} example", 1000)
+            source(example["source"])
+    return value
+
+
+def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", content_path=None):
     destination, source_dir = Path(destination), Path(source_dir)
     curated, scope, selected, aliases, scope_gaps = load_inputs(source_dir)
+    content = load_content(content_path, selected)
     if source_dir.resolve() == destination.resolve() or source_dir.resolve().is_relative_to(destination.resolve()):
         raise ValueError("Prepared output must not overwrite curated inputs")
     project_license = Path(project_license)
@@ -348,6 +396,9 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE"):
               "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en"}
     metadata = {"format_version": "2", "content_version": version, "source": compact(source),
                 "scope_denominator_groups": "4087", "scope_denominator_headwords": "3773"}
+    if content:
+        metadata["core_content_format"] = "1"
+        metadata["core_content_version"] = content["content_version"]
     selected_rows = {row[0] for row in selected}
     complete_rows = selected_rows - scope_gaps.keys()
     specialist_rows = {row for row, gap in scope_gaps.items() if gap["everyday_sense_status"] == "approved_specialist_exception"}
@@ -382,6 +433,10 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE"):
             connection.executemany("INSERT INTO metadata VALUES(?,?)", sorted(metadata.items()))
             connection.executemany("INSERT INTO senses VALUES(?,?,?,?)", [(row, index, word, compact(payload)) for row, index, word, payload in selected])
             connection.executemany("INSERT INTO aliases VALUES(?,?)", sorted(aliases.items()))
+            if content:
+                connection.execute("CREATE TABLE core_content(sense_id TEXT PRIMARY KEY,payload TEXT NOT NULL) WITHOUT ROWID")
+                connection.executemany("INSERT INTO core_content VALUES(?,?)", sorted(
+                    (sense["sense_id"], compact(sense)) for sense in content["senses"]))
             connection.commit()
             connection.execute("VACUUM")
         finally:
@@ -395,12 +450,26 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE"):
                 raise ValueError("Produced core disagrees with reviewed field bindings")
             if dict(connection.execute("SELECT key,value FROM metadata")) != metadata:
                 raise ValueError("Produced core metadata differs from its actual version/source")
+            if content and list(connection.execute("SELECT sense_id,payload FROM core_content ORDER BY sense_id")) != sorted(
+                    (sense["sense_id"], compact(sense)) for sense in content["senses"]):
+                raise ValueError("Produced core content differs from its authority source")
         finally:
             connection.close()
         for name in (*MATERIALS, "input-checksums.json"):
             shutil.copyfile(source_dir / name, staged / name)
         shutil.copyfile(Path(__file__), staged / "core_pilot.py")
         shutil.copyfile(project_license, staged / "LICENSE-MIT")
+        if content:
+            for name in ("README.md", "NOTICES.md"):
+                shutil.copyfile(Path(content_path).parent / name, staged / f"CORE-CONTENT-{name}")
+            (staged / "core-content.json").write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        by_identity = {payload["sense_id"]: payload for _, _, _, payload in selected}
+        grades = {"format_version": 1, "content_version": content["content_version"] if content else "none", "entries": [
+            {"sense_id": sense["sense_id"], "key": by_identity[sense["sense_id"]]["headword"],
+             "pos": by_identity[sense["sense_id"]]["pos"], "source_headword": by_identity[sense["sense_id"]]["source_headword"],
+             "level": sense["level"]["value"] if sense["level"] else None}
+            for sense in sorted(content["senses"], key=lambda sense: sense["sense_id"])] if content else []}
+        (staged / "builtin-cefr.json").write_text(json.dumps(grades, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         (staged / "coverage.json").write_text(json.dumps(coverage, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         inputs = {file.name: digest(file) for file in staged.iterdir() if file.name != "core.sqlite3"}
         content_batches = []
@@ -444,6 +513,10 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE"):
                                    "read_only_sqlite_bytes": read_only_sqlite_bytes,
                                    "bundled_materials_bytes": bundled_materials_bytes,
                                    "installed_core_bytes_excluding_report": read_only_sqlite_bytes + bundled_materials_bytes}}
+        if content:
+            report["content"] = {"version": content["content_version"], "sense_count": len(content["senses"]),
+                                 "graded_senses": sum(sense["level"] is not None for sense in content["senses"]),
+                                 "example_count": sum(len(sense["examples"]) for sense in content["senses"])}
         (staged / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         destination.mkdir(parents=True, exist_ok=True)
         for file in staged.iterdir():
@@ -459,8 +532,9 @@ def main():
     parser.add_argument("destination", type=Path)
     parser.add_argument("--source-dir", type=Path, default=RESOURCE)
     parser.add_argument("--project-license", type=Path, default=ROOT / "LICENSE")
+    parser.add_argument("--content", type=Path)
     args = parser.parse_args()
-    report = prepare(args.destination, args.source_dir, args.project_license)
+    report = prepare(args.destination, args.source_dir, args.project_license, args.content)
     print(json.dumps({"sqlite_sha256": report["sqlite_sha256"], "sqlite_bytes": report["sqlite_bytes"], "admission": report["admission"]}))
 
 

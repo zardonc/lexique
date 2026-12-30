@@ -9,11 +9,11 @@ import { dictionaryFailure } from './platform/dictionary';
 
 const messages = {
   en: { title: 'Optional CEFR grading (FLELex TT-Beacco)', download: 'Open official download page', import: 'Import .tsv', replace: 'Replace .tsv', remove: 'Remove CEFR resource', missing: 'No CEFR resource imported', installed: 'Imported rows', retry: 'Retry',
-    terms: 'Download FleLex_TT_Beacco.tsv from UCLouvain. CC BY-NC-SA 4.0: personal/non-commercial use. Imported grades stay on this device and are excluded from notes and backups.', preview: 'Import requires the desktop app.', error: 'Could not load CEFR grades' },
+    terms: 'Built-in CEFR grades are used when no file is imported. An imported FLELex file takes priority; removing it restores the built-in source. Download FleLex_TT_Beacco.tsv from UCLouvain. CC BY-NC-SA 4.0: personal/non-commercial use. Grades are excluded from notes and learning backups.', builtin: 'Built-in graded senses', preview: 'Import requires the desktop app.', error: 'Could not load CEFR grades' },
   fr: { title: 'Niveaux CECR facultatifs (FLELex TT-Beacco)', download: 'Ouvrir la page officielle', import: 'Importer un .tsv', replace: 'Remplacer le .tsv', remove: 'Retirer la ressource CECR', missing: 'Aucune ressource CECR importée', installed: 'Lignes importées', retry: 'Réessayer',
-    terms: 'Téléchargez FleLex_TT_Beacco.tsv auprès de l’UCLouvain. CC BY-NC-SA 4.0 : usage personnel/non commercial. Les niveaux restent sur cet appareil et sont exclus des notes et sauvegardes.', preview: 'L’importation nécessite l’application de bureau.', error: 'Impossible de lire les niveaux CECR' },
+    terms: 'Les niveaux intégrés sont utilisés sans fichier importé. Le fichier FLELex importé est prioritaire ; son retrait rétablit la source intégrée. Téléchargez FleLex_TT_Beacco.tsv auprès de l’UCLouvain. CC BY-NC-SA 4.0 : usage personnel/non commercial. Les niveaux sont exclus des notes et sauvegardes d’apprentissage.', builtin: 'Sens avec niveau intégré', preview: 'L’importation nécessite l’application de bureau.', error: 'Impossible de lire les niveaux CECR' },
   zh: { title: '可选 CEFR 分级（FLELex TT-Beacco）', download: '打开官方下载页', import: '导入 .tsv', replace: '替换 .tsv', remove: '移除 CEFR 资源', missing: '尚未导入 CEFR 资源', installed: '已导入行数', retry: '重试',
-    terms: '请从 UCLouvain 下载 FleLex_TT_Beacco.tsv。CC BY-NC-SA 4.0：个人／非商业使用。分级仅保存在本机，不进入笔记或学习备份。', preview: '导入需使用桌面应用。', error: '无法读取 CEFR 分级' },
+    terms: '未导入文件时使用内置 CEFR 等级；已导入的 FLELex 文件优先，移除后恢复内置来源。请从 UCLouvain 下载 FleLex_TT_Beacco.tsv。CC BY-NC-SA 4.0：个人／非商业使用。等级不进入笔记或学习备份。', builtin: '内置分级义项', preview: '导入需使用桌面应用。', error: '无法读取 CEFR 分级' },
 } as const;
 
 export function digestCefrQueries(headword: string, digest: readonly DigestEntry[]): readonly CefrQuery[] {
@@ -45,8 +45,8 @@ export function useCefr(runtime: RuntimeAdapter | undefined, queries: readonly C
   return { lookup, error, retry: () => setAttempt((value) => value + 1) };
 }
 
-export function CefrBadge({ level }: { readonly level?: CefrLookup['entries'][number]['level'] }) {
-  return level && <span className="cefr-badge" title="FLELex TT-Beacco · CEFR">{level}</span>;
+export function CefrBadge({ level, source = 'CEFR' }: { readonly level?: CefrLookup['entries'][number]['level']; readonly source?: string }) {
+  return level && <span className="cefr-badge" title={source}>{level}</span>;
 }
 
 export function cefrRecordLevel(headword: string, lookup: CefrLookup | null) {
@@ -63,6 +63,10 @@ export function CefrRecordBadge({ headword, digest, runtime, text }: {
 
 export function CefrState({ error, retry, text }: { readonly error: string; readonly retry: () => void; readonly text: { readonly cefrError: string; readonly retry: string } }) {
   return error && <p role="alert">{text.cefrError}: {error} <Button onClick={retry}>{text.retry}</Button></p>;
+}
+
+function BuiltinGradeCount({ settings, label, locale }: { readonly settings?: CefrSettings | null; readonly label: string; readonly locale: Locale }) {
+  return settings?.builtin_count ? <p>{label}: {settings.builtin_count.toLocaleString(locale)}</p> : null;
 }
 
 export function CefrSettingsPanel({ runtime, locale }: { readonly runtime: RuntimeAdapter; readonly locale: Locale }) {
@@ -84,6 +88,7 @@ export function CefrSettingsPanel({ runtime, locale }: { readonly runtime: Runti
     finally { setBusy(false); }
   }
   return <section className="cefr-settings" aria-label={text.title}><h3>{text.title}</h3><p>{text.terms}</p>
+    <BuiltinGradeCount settings={settings} label={text.builtin} locale={locale} />
     <Button disabled={busy} onClick={() => void runtime.openDictionaryResource('flelex-tt-beacco').catch((cause: unknown) => setError(dictionaryFailure(cause).message))}>{text.download}</Button>
     <p role="status">{settings === null ? text.preview : settings?.row_count ? `${text.installed}: ${settings.row_count.toLocaleString(locale)}` : text.missing}</p>
     {settings !== null && <label>{settings?.row_count ? text.replace : text.import}<input type="file" accept=".tsv" disabled={busy} onChange={(event) => {

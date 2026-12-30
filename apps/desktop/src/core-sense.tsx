@@ -1,4 +1,4 @@
-import type { CoreSense } from './platform/dictionary';
+import type { CoreContent, CoreSense } from './platform/dictionary';
 import { digestMeaning } from './platform/vocabulary';
 import type { DigestEntry } from './platform/vocabulary';
 import { useMemo } from 'react';
@@ -23,9 +23,9 @@ const baseCoreMessages = {
       'PRO:per': '人称代词', 'PRE': '介词', 'ART:def': '定冠词', 'CON': '连词', 'ADJ:num': '数词形容词', 'ART:ind': '不定冠词', 'PRO:ind': '不定代词', 'PRO:int': '疑问代词', 'PRO:rel': '关系代词', 'PRO:dem': '指示代词', 'ADJ:ind': '不定形容词', 'ADJ:dem': '指示形容词', 'ADJ:pos': '物主形容词', 'ADJ:int': '疑问形容词', 'PRO:pos': '物主代词' } },
 } as const;
 export const coreMessages = {
-  en: { ...baseCoreMessages.en, gender: 'Noun gender', genders: { m: 'Masculine', f: 'Feminine', mf: 'Masculine or feminine' }, cefrError: 'Could not load CEFR grades', retry: 'Retry' },
-  fr: { ...baseCoreMessages.fr, gender: 'Genre du nom', genders: { m: 'Masculin', f: 'Féminin', mf: 'Masculin ou féminin' }, cefrError: 'Impossible de lire les niveaux CECR', retry: 'Réessayer' },
-  zh: { ...baseCoreMessages.zh, gender: '名词性别', genders: { m: '阳性', f: '阴性', mf: '阴阳同形' }, cefrError: '无法读取 CEFR 分级', retry: '重试' },
+  en: { ...baseCoreMessages.en, gender: 'Noun gender', genders: { m: 'Masculine', f: 'Feminine', mf: 'Masculine or feminine' }, cefrError: 'Could not load CEFR grades', retry: 'Retry', examples: 'Examples', noExamples: 'No example available', unknownLevel: 'CEFR level unknown', levelSource: 'CEFR source' },
+  fr: { ...baseCoreMessages.fr, gender: 'Genre du nom', genders: { m: 'Masculin', f: 'Féminin', mf: 'Masculin ou féminin' }, cefrError: 'Impossible de lire les niveaux CECR', retry: 'Réessayer', examples: 'Exemples', noExamples: 'Aucun exemple disponible', unknownLevel: 'Niveau CECR inconnu', levelSource: 'Source CECR' },
+  zh: { ...baseCoreMessages.zh, gender: '名词性别', genders: { m: '阳性', f: '阴性', mf: '阴阳同形' }, cefrError: '无法读取 CEFR 分级', retry: '重试', examples: '例句', noExamples: '暂无例句', unknownLevel: 'CEFR 等级未知', levelSource: 'CEFR 来源' },
 } as const;
 type CoreText = (typeof coreMessages)[keyof typeof coreMessages];
 
@@ -50,15 +50,48 @@ function CoreFieldSource({ source, label, text }: {
   </dl></section>;
 }
 
-export function CoreSenseContent({ sense, text, runtime, compact = false }: {
-  readonly sense: CoreSense; readonly text: CoreText; readonly runtime?: RuntimeAdapter; readonly compact?: boolean;
+function CoreSenseHeading({ sense, content, text, runtime }: {
+  readonly sense: CoreSense; readonly content?: CoreContent; readonly text: CoreText; readonly runtime?: RuntimeAdapter;
 }) {
   const queries = useMemo(() => [{ key: sense.headword, sense: { sense_id: sense.sense_id, pos: sense.pos, source_headword: sense.source_headword } }], [sense]);
   const cefr = useCefr(runtime, queries);
+  const level = resolveLevel(cefr, content);
+  const source = cefr.lookup?.imported ? undefined : content?.level?.source.title;
+  return <><h4>{text.pos[sense.pos]} ({sense.pos}) <CefrBadge level={level} source={source} />
+      {content && !level && !cefr.error && <small>{text.unknownLevel}</small>}</h4>
+    {cefr.error && <p role="alert">{text.cefrError}: {cefr.error} <button onClick={cefr.retry}>{text.retry}</button></p>}</>;
+}
+
+function resolveLevel(cefr: ReturnType<typeof useCefr>, content?: CoreContent) {
+  if (cefr.error) return undefined;
+  if (cefr.lookup?.imported) return cefr.lookup.entries[0]?.level;
+  return cefr.lookup?.entries[0]?.level ?? content?.level?.value;
+}
+
+function CoreExamples({ content, text }: { readonly content?: CoreContent; readonly text: CoreText }) {
+  if (!content) return null;
+  return <section className="core-examples" aria-label={text.examples}><h5>{text.examples}</h5>
+    {content.examples.length ? content.examples.map((example) => <CoreExampleText key={example.fr} example={example} />)
+      : <p>{text.noExamples}</p>}</section>;
+}
+
+function CoreExampleText({ example }: { readonly example: CoreContent['examples'][number] }) {
+  return <div className="core-example"><p lang="fr">{example.fr}</p>
+    {example.zh && <p lang="zh">{example.zh}</p>}{example.en && <p lang="en">{example.en}</p>}</div>;
+}
+
+function CoreContentSources({ content, text }: { readonly content?: CoreContent; readonly text: CoreText }) {
+  if (!content) return null;
+  return <>{content.level && <CoreFieldSource source={content.level.source} label={text.levelSource} text={text} />}
+    {content.examples.map((example) => <CoreFieldSource key={example.fr} source={example.source} label={`${text.examples}: ${example.fr}`} text={text} />)}</>;
+}
+
+export function CoreSenseContent({ sense, content, text, runtime, compact = false }: {
+  readonly sense: CoreSense; readonly content?: CoreContent; readonly text: CoreText; readonly runtime?: RuntimeAdapter; readonly compact?: boolean;
+}) {
   const pos = `${text.pos[sense.pos]} (${sense.pos})`;
   return <section className="core-sense" aria-label={pos} data-sense-id={sense.sense_id} data-pos={sense.pos}>
-    <h4>{pos} <CefrBadge level={cefr.lookup?.entries[0]?.level} /></h4>
-    {cefr.error && <p role="alert">{text.cefrError}: {cefr.error} <button onClick={cefr.retry}>{text.retry}</button></p>}<dl>
+    <CoreSenseHeading sense={sense} content={content} text={text} runtime={runtime} /><dl>
       {sense.gender && <><dt>{text.gender}</dt><dd>{text.genders[sense.gender]} ({sense.gender})</dd></>}
       {compact ? <><dt>{text.meaningZh}</dt><dd lang="zh">{sense.meaning_zh}</dd>
         <dt>{text.definitionFr}</dt><dd lang="fr">{sense.definition_fr}</dd></> : <>
@@ -70,7 +103,9 @@ export function CoreSenseContent({ sense, text, runtime, compact = false }: {
       {sense.source_headword !== sense.headword && <><dt>{text.sourceSpelling}</dt><dd lang="fr">{sense.source_headword}</dd></>}
       </>}
     </dl>
+    {!compact && <CoreExamples content={content} text={text} />}
     {!compact && <details className="core-sources"><summary>{text.sources}</summary>
+      <CoreContentSources content={content} text={text} />
       {([['definition_fr', text.definitionFr], ['ipa', text.ipa], ['meaning_en', text.meaningEn], ['meaning_zh', text.meaningZh]] as const)
         .map(([field, label]) => <CoreFieldSource key={field} source={sense.field_sources[field]} label={label} text={text} />)}
       {sense.field_sources.gender && <CoreFieldSource source={sense.field_sources.gender} label={text.gender} text={text} />}

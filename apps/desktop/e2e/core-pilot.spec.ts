@@ -7,6 +7,66 @@ import defaultOrder from './fixtures/conjugation-order.json' with { type: 'json'
 
 const audio = { bytes: [...readFileSync(new URL('../../../docs/evidence/issue-14/supertonic-opus/female-normal-01-48k.opus', import.meta.url))], voice: 'female' };
 
+test('core content shows built-in grades and sourced examples without changing the saved digest', async ({ page }) => {
+  const field = { ...coreSenses[0].field_sources.definition_fr, title: 'CEFR checked Anki sample', license: 'CC BY-NC-SA 4.0' };
+  const lookup = { ...coreLookup, core_content: [{ sense_id: 'etre-aux',
+    level: { value: 'A1', source: field }, review_status: 'checked',
+    examples: [{ fr: 'Elle est arrivée ce matin.', zh: '她今天早上到了。', en: 'She arrived this morning.',
+      source: coreSenses[0].field_sources.definition_fr }],
+  }, { sense_id: 'etre-noun', level: null, review_status: 'checked', examples: [] }] };
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
+    dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: lookup }],
+    vocabulary_save: [{ value: { outcome: 'created', record: coreRecord } }] });
+  await page.goto('/');
+  await page.getByLabel('French word or phrase', { exact: true }).fill('être');
+  await page.getByLabel('French word or phrase', { exact: true }).press('Enter');
+  const auxiliary = page.locator('.dictionary-entry [data-sense-id="etre-aux"]');
+  await expect(auxiliary.getByText('A1', { exact: true })).toBeVisible();
+  await expect(auxiliary.getByText('Elle est arrivée ce matin.', { exact: true })).toBeVisible();
+  await expect(auxiliary.getByText('她今天早上到了。', { exact: true })).toBeVisible();
+  await expect(auxiliary.getByText('She arrived this morning.', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-sense-id="etre-noun"]').getByText('CEFR level unknown', { exact: true })).toBeVisible();
+  await auxiliary.getByText('Field sources', { exact: true }).click();
+  await expect(auxiliary.getByText('CEFR checked Anki sample', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add to notebook', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+  const saved = await page.evaluate(() => {
+    const calls = (window as Window & { testNative: { calls: { command: string; args?: unknown }[] } }).testNative.calls;
+    return calls.find((call) => call.command === 'vocabulary_save')?.args;
+  });
+  expect(JSON.stringify(saved)).not.toContain('core_content');
+  expect(JSON.stringify(saved)).not.toContain('CEFR checked Anki sample');
+});
+
+test('a built-in example enters the notebook only after explicit excerpt transfer and save', async ({ page }) => {
+  const source = { ...coreSenses[0].field_sources.definition_fr, license: 'CC BY-SA 4.0' };
+  const lookup = { ...coreLookup, core_content: [{ sense_id: 'etre-aux', level: null, review_status: 'checked',
+    examples: [{ fr: 'Elle est arrivée ce matin.', zh: '她今天早上到了。', en: null, source }] }] };
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
+    dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: lookup }],
+    vocabulary_save: [{ value: { outcome: 'created', record: { ...coreRecord, example_sense: 0,
+      example_fr: 'Elle est arrivée ce matin.', example_zh: '她今天早上到了。',
+      example_source: { ...coreRecord.reference!, attribution: source.attribution, license: source.license,
+        source_url: source.source_url, license_url: source.license_url } } } }] });
+  await page.goto('/');
+  await page.getByLabel('French word or phrase', { exact: true }).fill('être');
+  await page.getByLabel('French word or phrase', { exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Excerpt example', exact: true }).click();
+  await expect(page.getByLabel('Excerpt French', { exact: true })).toHaveValue('Elle est arrivée ce matin.');
+  await expect(page.getByLabel('Excerpt Chinese', { exact: true })).toHaveValue('她今天早上到了。');
+  await expect(page.getByLabel('French example', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: 'Add to draft', exact: true }).click();
+  await expect(page.getByLabel('French example', { exact: true })).toHaveValue('Elle est arrivée ce matin.');
+  await page.getByLabel('Meaning for examples', { exact: true }).selectOption('0');
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'vocabulary_save'))).toEqual([]);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+  const request = await page.evaluate(() => window.testNative.calls.find((call) => call.command === 'vocabulary_save')?.args?.request);
+  expect(request).toMatchObject({ example_fr: 'Elle est arrivée ce matin.', example_zh: '她今天早上到了。',
+    example_source: { dictionary_id: 'builtin-core', license: 'CC BY-SA 4.0', source_url: source.source_url } });
+});
+
 for (const labels of [
   { locale: 'en', query: 'French word or phrase', collect: 'Add to notebook', edit: 'View and edit', summary: 'Word summary', auxiliary: 'Auxiliary (AUX)',
     fields: ['French definition', 'IPA', 'English meaning', 'Chinese meaning', 'Usage'], sources: 'Field sources' },

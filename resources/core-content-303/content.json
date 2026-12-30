@@ -1,0 +1,798 @@
+{
+  "format_version": 1,
+  "content_version": "core-content-303-v1",
+  "senses": [
+    {
+      "sense_id": "etre-aux-compound-tense",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 46 (1-based): headword 'être'; original POS/CECR tag 'CECR::A1 n v'; selected admitted core POS AUX.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense etre-aux-compound-tense by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: no same-headword/same-POS row in the fixed TT-Beacco snapshot; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Nous sommes arrivés avant la nuit.",
+          "zh": "我们在天黑前就到了。",
+          "en": "We arrived before nightfall.",
+          "source": {
+            "title": "Wiktionnaire — être",
+            "version": "revision 39860125 (2026-09-05T16:07:45Z)",
+            "attribution": "Wiktionnaire contributors; author history: https://fr.wiktionary.org/w/index.php?title=%C3%AAtre&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=%C3%AAtre&oldid=39860125",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense etre-aux-compound-tense; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "etre-noun-living-being",
+      "level": null,
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "etre-verb-copula",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 46 (1-based): headword 'être'; original POS/CECR tag 'CECR::A1 n v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense etre-verb-copula by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Ma sœur est médecin depuis trois ans.",
+          "zh": "我姐姐当医生已经三年了。",
+          "en": "My sister has been a doctor for three years.",
+          "source": {
+            "title": "Wiktionnaire — être",
+            "version": "revision 39860125 (2026-09-05T16:07:45Z)",
+            "attribution": "Wiktionnaire contributors; author history: https://fr.wiktionary.org/w/index.php?title=%C3%AAtre&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=%C3%AAtre&oldid=39860125",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense etre-verb-copula; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "avoir-aux-compound-tense",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 68 (1-based): headword 'avoir'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS AUX.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense avoir-aux-compound-tense by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: no same-headword/same-POS row in the fixed TT-Beacco snapshot; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "avoir-verb-possession",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 68 (1-based): headword 'avoir'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense avoir-verb-possession by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "J’ai une petite maison près du parc.",
+          "zh": "我在公园附近有一栋小房子。",
+          "en": "I have a small house near the park.",
+          "source": {
+            "title": "Wiktionary — avoir",
+            "version": "revision 93678532 (2026-10-19T09:25:07Z)",
+            "attribution": "Wiktionary contributors; author history: https://en.wiktionary.org/w/index.php?title=avoir&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://en.wiktionary.org/w/index.php?title=avoir&oldid=93678532",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense avoir-verb-possession; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "aller-noun-outbound-journey",
+      "level": null,
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "aller-verb-movement",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 85 (1-based): headword 'aller'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense aller-verb-movement by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Nous allons au marché à pied.",
+          "zh": "我们步行去市场。",
+          "en": "We are going to the market on foot.",
+          "source": {
+            "title": "Wiktionnaire — aller",
+            "version": "revision 39881261 (2026-09-18T08:15:14Z)",
+            "attribution": "Wiktionnaire contributors; author history: https://fr.wiktionary.org/w/index.php?title=aller&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=aller&oldid=39881261",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense aller-verb-movement; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "faire-verb-do",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 40 (1-based): headword 'faire'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense faire-verb-do by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Elle fait ses devoirs après le dîner.",
+          "zh": "她晚饭后做作业。",
+          "en": "She does her homework after dinner.",
+          "source": {
+            "title": "Wiktionary — faire",
+            "version": "revision 92539552 (2026-09-10T11:31:12Z)",
+            "attribution": "Wiktionary contributors; author history: https://en.wiktionary.org/w/index.php?title=faire&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://en.wiktionary.org/w/index.php?title=faire&oldid=92539552",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense faire-verb-do; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "dire-noun-attributed-statement",
+      "level": null,
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "dire-verb-express-by-speech",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 55 (1-based): headword 'dire'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense dire-verb-express-by-speech by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Tu peux me dire ton adresse ?",
+          "zh": "你能告诉我你的地址吗？",
+          "en": "Can you tell me your address?",
+          "source": {
+            "title": "Wiktionnaire — dire",
+            "version": "revision 39792727 (2026-08-10T08:31:18Z)",
+            "attribution": "Wiktionnaire contributors; author history: https://fr.wiktionary.org/w/index.php?title=dire&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=dire&oldid=39792727",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense dire-verb-express-by-speech; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "pouvoir-verb-capability-infinitive",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 204 (1-based): headword 'pouvoir'; original POS/CECR tag 'CECR::A1 n v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense pouvoir-verb-capability-infinitive by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Cet enfant peut déjà lire tout seul.",
+          "zh": "这个孩子已经能自己读书了。",
+          "en": "This child can already read on his own.",
+          "source": {
+            "title": "Wiktionnaire — pouvoir",
+            "version": "revision 39819957 (2026-08-20T18:05:47Z)",
+            "attribution": "Wiktionnaire contributors; Académie française, Dictionnaire de l’Académie française, huitième édition (1932–1935), declared article import source; author history: https://fr.wiktionary.org/w/index.php?title=pouvoir&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=pouvoir&oldid=39819957",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense pouvoir-verb-capability-infinitive; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b85-230-child",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 208 (1-based): headword 'enfant'; original POS/CECR tag 'CECR::A1 n'; selected admitted core POS NOM.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b85-230-child by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Les enfants jouent dans le jardin.",
+          "zh": "孩子们在花园里玩。",
+          "en": "The children are playing in the garden.",
+          "source": {
+            "title": "Wiktionnaire — enfant",
+            "version": "revision 39907712 (2026-09-28T07:45:36Z)",
+            "attribution": "Wiktionnaire contributors; credit the full article history; Académie française, Dictionnaire de l’Académie française, huitième édition (1932–1935), for declared imported text; author history: https://fr.wiktionary.org/w/index.php?title=enfant&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=enfant&oldid=39907712",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b85-230-child; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b85-224-beautiful",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 241 (1-based): headword 'beau'; original POS/CECR tag 'Adj CECR::A1'; selected admitted core POS ADJ.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b85-224-beautiful by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Le jardin est beau au printemps.",
+          "zh": "春天的花园很美。",
+          "en": "The garden is beautiful in spring.",
+          "source": {
+            "title": "Wiktionnaire — beau",
+            "version": "revision 39872918 (2026-09-12T10:18:15Z)",
+            "attribution": "Wiktionnaire contributors; credit the full article history; Académie française, Dictionnaire de l’Académie française, huitième édition (1932–1935), for declared imported text; author history: https://fr.wiktionary.org/w/index.php?title=beau&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=beau&oldid=39872918",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b85-224-beautiful; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b85-226-admirable",
+      "level": null,
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b87-r0310",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 170 (1-based): headword 'nouveau'; original POS/CECR tag 'Adj CECR::A1'; selected admitted core POS ADJ.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b87-r0310 by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Le nouveau café ouvre lundi.",
+          "zh": "新咖啡馆星期一开门。",
+          "en": "The new café opens on Monday.",
+          "source": {
+            "title": "Wiktionnaire — nouveau",
+            "version": "revision 39824311 (2026-08-22T12:44:02Z)",
+            "attribution": "Wiktionnaire contributors; credit the complete article history. Selected adaptations by Lexique contributors.; author history: https://fr.wiktionary.org/w/index.php?title=nouveau&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=nouveau&oldid=39824311",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b87-r0310; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b87-r0311",
+      "level": null,
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b84-169-adv",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 79 (1-based): headword 'toujours'; original POS/CECR tag 'adv CECR::A1'; selected admitted core POS ADV.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b84-169-adv by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Il prend toujours le même bus.",
+          "zh": "他总是坐同一班公交车。",
+          "en": "He always takes the same bus.",
+          "source": {
+            "title": "Wiktionnaire — toujours",
+            "version": "revision 39879817 (2026-09-17T09:48:01Z)",
+            "attribution": "Wiktionnaire contributors; selected adaptations and explanatory translations by Lexique contributors; Académie française, Dictionnaire de l’Académie française, huitième édition (1932–1935), for declared imported text; author history: https://fr.wiktionary.org/w/index.php?title=toujours&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=toujours&oldid=39879817",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b84-169-adv; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b86-287-adv",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 148 (1-based): headword 'vite'; original POS/CECR tag 'adv CECR::A1'; selected admitted core POS ADV.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b86-287-adv by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "On doit marcher vite pour arriver à l’heure.",
+          "zh": "我们得快点走才能准时到。",
+          "en": "We have to walk quickly to arrive on time.",
+          "source": {
+            "title": "Wiktionnaire — vite",
+            "version": "revision 39926530 (2026-10-10T13:37:03Z)",
+            "attribution": "Wiktionnaire contributors; credit the full article history; Académie française, Dictionnaire de l’Académie française, huitième édition (1932–1935), for declared imported text; author history: https://fr.wiktionary.org/w/index.php?title=vite&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=vite&oldid=39926530",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b86-287-adv; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "avec-preposition-company",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 33 (1-based): headword 'avec'; original POS/CECR tag 'CECR::A1 prep'; selected admitted core POS PRE.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense avec-preposition-company by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Elle déjeune avec sa sœur.",
+          "zh": "她和姐姐一起吃午饭。",
+          "en": "She is having lunch with her sister.",
+          "source": {
+            "title": "Wiktionnaire — avec",
+            "version": "revision 39771853 (2026-08-03T10:53:33Z)",
+            "attribution": "Wiktionnaire contributors; author history: https://fr.wiktionary.org/w/index.php?title=avec&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=avec&oldid=39771853",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense avec-preposition-company; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "pour-preposition-purpose-infinitive",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 22 (1-based): headword 'pour'; original POS/CECR tag 'CECR::A1 prep'; selected admitted core POS PRE.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense pour-preposition-purpose-infinitive by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Elle étudie pour réussir son examen.",
+          "zh": "她为通过考试而学习。",
+          "en": "She studies to pass her exam.",
+          "source": {
+            "title": "Wiktionnaire — pour",
+            "version": "revision 39879849 (2026-09-17T09:57:03Z)",
+            "attribution": "Wiktionnaire contributors; author history: https://fr.wiktionary.org/w/index.php?title=pour&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=pour&oldid=39879849",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense pour-preposition-purpose-infinitive; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "et-additive-coordination",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 13 (1-based): headword 'et'; original POS/CECR tag 'CECR::A1 conj'; selected admitted core POS CON.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense et-additive-coordination by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b88-lire-ver-selected",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 503 (1-based): headword 'lire'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b88-lire-ver-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Je lis quelques pages avant de dormir.",
+          "zh": "我睡前读几页书。",
+          "en": "I read a few pages before going to sleep.",
+          "source": {
+            "title": "Wiktionnaire — lire",
+            "version": "revision 39881049 (2026-09-17T23:19:02Z)",
+            "attribution": "Wiktionnaire contributors; credit the full article history; author history: https://fr.wiktionary.org/w/index.php?title=lire&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=lire&oldid=39881049",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b88-lire-ver-selected; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b88-lire-nom-selected",
+      "level": null,
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b88-eau-nom-selected",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 221 (1-based): headword 'eau'; original POS/CECR tag 'CECR::A1 n'; selected admitted core POS NOM.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b88-eau-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Cette eau vient d’une source de montagne.",
+          "zh": "这水来自山间泉水。",
+          "en": "This water comes from a mountain spring.",
+          "source": {
+            "title": "Wiktionnaire — eau",
+            "version": "revision 39863197 (2026-09-06T20:28:32Z)",
+            "attribution": "Wiktionnaire contributors; credit the full article history; Académie française, Dictionnaire de l’Académie française, huitième édition (1932–1935), for declared imported text; author history: https://fr.wiktionary.org/w/index.php?title=eau&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=eau&oldid=39863197",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b88-eau-nom-selected; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b86-295-ver",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 300 (1-based): headword 'travailler'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b86-295-ver by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b90-heureux-adj-selected",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 306 (1-based): headword 'heureux'; original POS/CECR tag 'Adj CECR::A1'; selected admitted core POS ADJ.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b90-heureux-adj-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b97-844-nom-selected",
+      "level": {
+        "value": "B1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 244 (1-based): headword 'propos'; original POS/CECR tag 'CECR::B1 n'; selected admitted core POS NOM.",
+          "modification": "Selected the user-attested B1 grade and bound it to admitted sense b97-844-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: B1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b97-820-nom-selected",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 461 (1-based): headword 'table'; original POS/CECR tag 'CECR::A1 n'; selected admitted core POS NOM.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b97-820-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b91-512-endroit-nom-selected",
+      "level": {
+        "value": "A2",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 198 (1-based): headword 'endroit'; original POS/CECR tag 'CECR::A2 n'; selected admitted core POS NOM.",
+          "modification": "Selected the user-attested A2 grade and bound it to admitted sense b91-512-endroit-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b97-830-nom-selected",
+      "level": {
+        "value": "B1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 161 (1-based): headword 'sens'; original POS/CECR tag 'CECR::B1 n'; selected admitted core POS NOM.",
+          "modification": "Selected the user-attested B1 grade and bound it to admitted sense b97-830-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: no same-headword/same-POS row in the fixed TT-Beacco snapshot; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Cette phrase a un sens différent selon le contexte.",
+          "zh": "这句话会因语境不同而有不同的含义。",
+          "en": "This sentence has a different meaning depending on the context.",
+          "source": {
+            "title": "Wiktionnaire — sens",
+            "version": "revision 40022432 (2026-11-15T10:09:00Z)",
+            "attribution": "Wiktionnaire contributors, fixed revision and linked page history; Lexique contributors for the recorded scoped adaptations and translations; Académie française, Dictionnaire de l’Académie française, eighth edition (1932–1935), original imported/referenced dictionary text; author history: https://fr.wiktionary.org/w/index.php?title=sens&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=sens&oldid=40022432",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b97-830-nom-selected; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b142-3073-troubler-ver-selected",
+      "level": {
+        "value": "B2",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 6681 (1-based): headword 'troubler'; original POS/CECR tag 'CECR::B2 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested B2 grade and bound it to admitted sense b142-3073-troubler-ver-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: B1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [
+        {
+          "fr": "Le bruit trouble les voisins.",
+          "zh": "噪声打扰了邻居们。",
+          "en": "The noise disturbs the neighbours.",
+          "source": {
+            "title": "Wiktionnaire — troubler",
+            "version": "revision 40046043 (2026-11-19T15:33:52Z)",
+            "attribution": "Wiktionnaire contributors, credited through the complete linked article history and retained returned contributor registry; Lexique contributors for scoped French adaptations and new English/Chinese explanations. Original-work and bibliographic credits: Académie française, Dictionnaire de l’Académie française, eighth edition, 1932–1935.; author history: https://fr.wiktionary.org/w/index.php?title=troubler&action=history; recorded adaptations by Lexique contributors",
+            "source_url": "https://fr.wiktionary.org/w/index.php?title=troubler&oldid=40046043",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+            "span": "New example composed from the selected French definition for sense b142-3073-troubler-ver-selected; translation fields composed for this example.",
+            "modification": "New original French usage example composed from the admitted selected definition; Chinese and English translations newly composed. No Anki example text used."
+          }
+        }
+      ],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "parler-verb-speaking",
+      "level": {
+        "value": "A1",
+        "source": {
+          "title": "The Only French Deck — user-attested CECR grade layer",
+          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
+          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
+          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "User-provided TSV row 93 (1-based): headword 'parler'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
+          "modification": "Selected the user-attested A1 grade and bound it to admitted sense parler-verb-speaking by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    }
+  ]
+}

@@ -10,7 +10,7 @@ An independent Web notebook build supports manual vocabulary, examples, categori
 
 ## Learn from what you read
 
-- **Offline dictionaries.** French–English–Chinese core senses, supplementary FreeDict dictionaries and your own MDX files. Keep definitions, examples and their sources together. Lexique 3.83 frequency helps you choose what to learn; import your own CEFR overlay.
+- **Offline dictionaries.** French–English–Chinese core senses, supplementary FreeDict dictionaries and your own MDX files. The first core content batch includes sourced examples and CEFR grades; your imported CEFR resource takes priority. Lexique 3.83 frequency helps you choose what to learn.
 - **Verb conjugations.** Look up recorded inflected forms across 23 mood and tense sections, including ordinary and pronominal expressions. Highlight matches, choose coloring and save your preferred order.
 - **Notes and spaced repetition.** Vocabulary, examples and grammar notes with shared categories and CSV, Markdown and ZIP exchange. FSRS 6 schedules meaning, listening and grammar cards, with rating undo.
 - **Reading and translation.** Capture selected text, recognize screen regions with offline French OCR, and edit the original text. Configure your own DeepL or OpenAI compatible translation service.
@@ -80,7 +80,7 @@ Lite and Full include the same dictionaries, conjugations, frequency and French 
 
 ## Current limits
 
-Topics and Practice are marked `pending`; their sidebar entries are temporarily hidden while the underlying indices and copy remain preserved. OneDrive and browser review remain planned. Custom MDD media, default CEFR data and missing English conjugation meanings have separate coverage limits. macOS device testing, clean-machine acceptance, signing and notarization remain open. See [verification](docs/verification.md).
+Topics and Practice are marked `pending`; their sidebar entries are temporarily hidden while the underlying indices and copy remain preserved. OneDrive and browser review remain planned. Custom MDD media, full CEFR coverage and missing English conjugation meanings have separate coverage limits. macOS device testing, clean-machine acceptance, signing and notarization remain open. See [verification](docs/verification.md).
 
 ## Technology and open source
 

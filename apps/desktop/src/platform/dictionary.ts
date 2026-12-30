@@ -40,6 +40,14 @@ export const coreSenseSchema = z.object({
   && !!sense.gender === !!sense.field_sources.gender).readonly();
 export type CoreSense = z.infer<typeof coreSenseSchema>;
 
+export const coreContentSchema = z.object({ sense_id: coreText(128),
+  level: z.object({ value: z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']), source: fieldSource }).strict().readonly().nullable(),
+  examples: z.array(z.object({ fr: coreText(200), zh: coreText(1000).nullable(), en: coreText(1000).nullable(),
+    source: fieldSource }).strict().readonly()).max(3).readonly(),
+  review_status: z.literal('checked'),
+}).strict().readonly();
+export type CoreContent = z.infer<typeof coreContentSchema>;
+
 export interface DictionarySense {
   readonly translations: readonly string[];
   readonly definitions: readonly string[];
@@ -61,6 +69,7 @@ export const dictionarySchema = z.object({
     license: z.string().min(1).nullable(), source_url: z.url().nullable(), license_url: z.url().nullable(),
   }).strict().readonly(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  core_content: z.array(coreContentSchema).max(200).readonly().optional(),
   entries: z.array(z.object({
     ordinal: z.number().int().positive(), key: z.string().min(1),
     pronunciations: z.array(z.string()).readonly(), grammar: z.array(z.string()).readonly(),

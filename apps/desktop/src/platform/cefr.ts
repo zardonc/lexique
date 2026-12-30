@@ -8,7 +8,8 @@ export const cefrQueries = z.array(z.object({ key: dictionaryQuery, sense: z.obj
   pos: z.string().min(1).max(16), source_headword: dictionaryQuery,
 }).strict().readonly().nullable() }).strict().readonly()).min(1).max(CEFR_QUERY_LIMIT).readonly();
 export type CefrQuery = z.infer<typeof cefrQueries>[number];
-export const cefrSettingsSchema = z.object({ row_count: z.number().int().positive().nullable() }).strict().readonly();
+export const cefrSettingsSchema = z.object({ row_count: z.number().int().positive().nullable(),
+  builtin_count: z.number().int().nonnegative().optional() }).strict().readonly();
 export type CefrSettings = z.infer<typeof cefrSettingsSchema>;
 export const cefrLookupSchema = z.object({ imported: z.boolean(), entries: z.array(z.object({
   key: dictionaryQuery, sense_id: z.string().nullable(), level: z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']).nullable(),

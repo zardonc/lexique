@@ -211,6 +211,7 @@ pub fn lookup_with_options(
         source,
         sha256: expected_sha256.into(),
         entries,
+        core_content: crate::core_content::load(&connection, &identities)?,
         warnings: Vec::new(),
     };
     crate::validate_response(&lookup)

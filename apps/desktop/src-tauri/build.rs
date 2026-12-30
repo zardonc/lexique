@@ -33,6 +33,7 @@ fn main() {
         "resources/freedict-fra-zho-2025.11.23",
         "scripts/core_pilot.py",
         "resources/core-pilot-79",
+        "resources/core-content-303",
         "scripts/frequency_sample.py",
         "resources/lexique-3.83",
         "scripts/conjugation_sample.py",
@@ -79,6 +80,8 @@ fn main() {
             "scripts/core_pilot.py",
             "prepare",
             "target/desktop-core-pilot",
+            "--content",
+            "resources/core-content-303/content.json",
         ])
         .current_dir(&root)
         .status()
@@ -118,6 +121,11 @@ fn main() {
         core_report["sqlite_sha256"]
             .as_str()
             .expect("Missing core hash")
+    );
+    println!(
+        "cargo:rustc-env=LEXIQUE_BUILTIN_CEFR={}",
+        root.join("target/desktop-core-pilot/builtin-cefr.json")
+            .display()
     );
     let prepared = std::process::Command::new("python")
         .args([

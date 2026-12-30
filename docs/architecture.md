@@ -434,6 +434,21 @@ Google 向固定 `translate.googleapis.com/translate_a/single` POST 表单，拒
 
 ## 自选 CEFR 叠层与名词性别
 
+首批内置等级与例句由 `resources/core-content-303/content.json` 唯一维护。
+`core_pilot.py --content` 把补充内容写入格式 2 资源中的独立 `core_content` 表，
+元数据标记 `core_content_format=1`；原 `senses` 载荷、`builtin-core` 身份、固定行号和
+义项 ID 保持。构建要求完整来源、许可与 `checked` 审核状态，绑定已准入义项，
+每义项至多三条例句；查询仍受既有 4 MiB 总响应上限约束。
+
+查询的可选 `core_content` 只读字段供展示与摘录，等级不进入持久学习记录。
+例句须显式摘录、加入草稿并保存，沿用现有例句来源及义项选择字段。
+资源更新不回写旧摘要、独立笔记或评分进度；旧应用忽略新增表并继续读取原义项。
+
+内置 `builtin-cefr.json` 从同一补充内容与已准入的词头、词性、来源拼写及义项 ID 生成。
+已安装 FLELex 是整次查询的优先来源，其未命中项保持未知；移除后恢复内置小批次。
+导入配置保留。补充数据、说明及许可通知随资源和便携包交付，各字段仍显示具体来源。
+详见[首批核心内容](core-content-303.md)。
+
 `CoreSense` 和字段来源新增可选 `gender`，仅允许 `NOM` 的 `m`／`f`／`mf`，值与来源成对。
 资源格式 2 的 `core-162-v1+gender-2` 保留 4,062 个义项与 25 个注记；2,133 个名词带性别。
 LMY 已复核 194 行：Lexique 非空时优先，否则采用 Candidate，两列均空时省略；仅 `gens` 省略。
