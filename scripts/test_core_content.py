@@ -14,16 +14,21 @@ SOURCE = {
     "license": "CC BY-NC-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
     "span": "être / VER / A1", "modification": "Selected grade; Anki export checked against CEFR by the user.",
 }
-EXAMPLE_SOURCE = {**SOURCE, "title": "Lexique selected core definition",
-                  "license": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-                  "modification": "New example illustrating the admitted compound-tense definition."}
+EXAMPLE_SOURCE = {
+    "title": "Wiktionnaire — être", "version": "revision 39860125 (2026-09-05T16:07:45Z)",
+    "attribution": "Wiktionnaire contributors; author history: https://fr.wiktionary.org/w/index.php?title=%C3%AAtre&action=history; recorded adaptations by Lexique contributors",
+    "source_url": "https://fr.wiktionary.org/w/index.php?title=%C3%AAtre&oldid=39860125",
+    "license": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "span": "New example composed from the selected French definition for sense etre-aux-compound-tense; translation fields composed for this example.",
+    "modification": "New original usage example illustrating the admitted compound-tense definition.",
+}
 
 
 def content():
     return {"format_version": 1, "content_version": "core-content-303-v1", "senses": [{
-        "sense_id": "etre-aux-compound-tense", "level": {"value": "A1", "source": SOURCE},
+        "sense_id": "etre-aux-compound-tense", "level": {"value": "A1", "source": SOURCE.copy()},
         "examples": [{"fr": "Elle est arrivée ce matin.", "zh": "她今天早上到了。",
-                      "en": "She arrived this morning.", "source": EXAMPLE_SOURCE}],
+                      "en": "She arrived this morning.", "source": EXAMPLE_SOURCE.copy()}],
         "review_status": "checked",
     }]}
 
@@ -55,7 +60,8 @@ class CoreContentTests(unittest.TestCase):
                              "Core content source and license notice.\n")
 
     def test_invalid_content_preserves_the_existing_resource(self):
-        for change in ("binding", "grade", "provenance", "review"):
+        for change in ("binding", "grade", "provenance", "review", "license", "license_url", "source_url",
+                       "level_license", "level_license_url", "level_source_url"):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 value = content()
@@ -66,10 +72,24 @@ class CoreContentTests(unittest.TestCase):
                     sense["level"]["value"] = "B3"
                 elif change == "provenance":
                     sense["examples"][0]["source"] = {"title": "missing source"}
+                elif change == "license":
+                    sense["examples"][0]["source"]["license"] = "CC BY-NC-SA 4.0"
+                elif change == "license_url":
+                    sense["examples"][0]["source"]["license_url"] = "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en"
+                elif change == "source_url":
+                    sense["examples"][0]["source"]["source_url"] = SOURCE["source_url"]
+                elif change == "level_license":
+                    sense["level"]["source"]["license"] = "CC BY-SA 4.0"
+                elif change == "level_license_url":
+                    sense["level"]["source"]["license_url"] = "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en"
+                elif change == "level_source_url":
+                    sense["level"]["source"]["source_url"] = "https://cental.uclouvain.be/cefrlex/other/"
                 else:
                     sense["review_status"] = "pending"
                 source = root / "content.json"
                 source.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+                for name in ("README.md", "NOTICES.md"):
+                    (root / name).write_text("Core content source and license notice.\n", encoding="utf-8")
                 target = root / "prepared"
                 target.mkdir()
                 old = target / "core.sqlite3"

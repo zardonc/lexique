@@ -342,15 +342,37 @@ def load_content(path, selected):
     text(value["content_version"], "core content version", 200)
     if not isinstance(value["senses"], list) or not value["senses"]:
         raise ValueError("Core content requires a non-empty sense list")
-    accepted = {payload["sense_id"] for _, _, _, payload in selected}
+    accepted = {payload["sense_id"]: payload for _, _, _, payload in selected}
     seen = set()
     source_fields = {"title", "version", "attribution", "source_url", "license", "license_url", "span", "modification"}
+    flelex_sources = {
+        "https://cental.uclouvain.be/cefrlex/flelex",
+        "https://cental.uclouvain.be/cefrlex/flelex/download",
+    }
+    license_urls = {
+        "CC BY-SA 4.0": {
+            "https://creativecommons.org/licenses/by-sa/4.0",
+            "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en",
+        },
+        "CC BY-NC-SA 4.0": {
+            "https://creativecommons.org/licenses/by-nc-sa/4.0",
+            "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+        },
+    }
+
+    def canonical_url(value):
+        return value[:-1] if value.endswith("/") else value
+
+    def admitted_license_url(record):
+        return canonical_url(record["license_url"]) in license_urls.get(record["license"], set())
 
     def source(record):
         if not isinstance(record, dict) or set(record) != source_fields:
             raise ValueError("Core content requires complete field provenance")
         for key, item in record.items():
             web_url(item, key) if key in {"source_url", "license_url"} else text(item, key)
+        if not admitted_license_url(record):
+            raise ValueError("Core content source has an unadmitted licence URL")
 
     for sense in value["senses"]:
         if not isinstance(sense, dict) or set(sense) != {"sense_id", "level", "examples", "review_status"}:
@@ -366,6 +388,11 @@ def load_content(path, selected):
             if not isinstance(level, dict) or set(level) != {"value", "source"} or level["value"] not in {"A1", "A2", "B1", "B2", "C1", "C2"}:
                 raise ValueError("Invalid core CEFR level")
             source(level["source"])
+            level_source = level["source"]
+            if (canonical_url(level_source["source_url"]) not in flelex_sources
+                    or level_source["license"] != "CC BY-NC-SA 4.0"
+                    or canonical_url(level_source["license_url"]) not in license_urls["CC BY-NC-SA 4.0"]):
+                raise ValueError("Core CEFR level requires the admitted FLELex source and licence")
         examples = sense["examples"]
         if not isinstance(examples, list) or len(examples) > 3:
             raise ValueError("Core content permits at most three examples per sense")
@@ -376,7 +403,17 @@ def load_content(path, selected):
             for key in ("zh", "en"):
                 if example[key] is not None:
                     text(example[key], f"{key} example", 1000)
-            source(example["source"])
+            example_source = example["source"]
+            source(example_source)
+            admitted_sources = accepted[identity]["field_sources"].values()
+            if not any(
+                example_source["source_url"] == field_source["source_url"]
+                and example_source["license"] == field_source["license"]
+                and canonical_url(example_source["license_url"]) in license_urls[field_source["license"]]
+                and canonical_url(field_source["license_url"]) in license_urls[field_source["license"]]
+                for field_source in admitted_sources
+            ):
+                raise ValueError("Core example source and licence must match an admitted selected field source")
     return value
 
 
