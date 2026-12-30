@@ -1,5 +1,28 @@
 # 骨架验证记录
 
+## PR #295 首次 Merge 分类与删除对账
+
+验证源码基于 `b40c6f9542582e190c59f71e90970236e283a0c6`。
+首次 Merge 合入检查点后重放未被覆盖的待发分类关联操作，再应用后续远端提交，
+避免旧检查点恢复已移除的关联。检查点实体复用普通操作的 WASM generation 删除屏障；
+成员关系在实体和别名完成对账后安装，已删除 owner 的旧关联不再进入学习投影。
+未知缺失身份继续报错，不降低快照校验。
+
+| 验证 | 结果 |
+| --- | --- |
+| Google Drive／OneDrive 分类移除与分类删除回归 | 修复前 4 项失败，修复后 4 项通过；包含未改动关联、手动同步、新副本读取、分类范围与删除屏障 |
+| 原始两条复审复现 | 2 项通过；空分类列表和移除最后一项关联可正确 Merge |
+| 分类范围、首次 Merge、快照重放、数据集切换及退役重配相关浏览器回归 | 56 项通过，含 4 项新增回归；实际 IndexedDB／WASM 与双网盘协议夹具 |
+| `node --test scripts/test-web-sync.mjs` | 24 项通过 |
+| `pnpm lint`、`pnpm typecheck` | 通过 |
+| `pnpm build`、Web Vite 构建 | 通过；桌面保留既有包体积提示，Web 复用已有 WASM |
+| `pnpm test:docs`、`git diff --check` | 通过 |
+
+命令、源码提交及执行日志见[分类修复验证记录](../target/pr295-classification-fixes/README.md)。
+本次使用 Windows Edge、实际 IndexedDB 和既有 WASM，网盘传输由协议夹具提供。
+持久化结构与协议不变；完整原生往返、真实云账号、物理移动设备和 hosted CI
+仍按各自平台验收，现有 WASM、构建产物与用户学习数据保留。
+
 ## PR #295 快照重放与首次设置合并（2026-12-29）
 
 本地 `feat/spec-276-web-multicloud` 的未提交修复基于

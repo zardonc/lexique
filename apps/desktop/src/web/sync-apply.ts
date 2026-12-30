@@ -74,10 +74,17 @@ export class Exchange {
     return this.core.call<Decision>(JsonEntry.syncDecision, { action: 'conflict', context: this.context(), incoming: op, local: local ?? null,
       candidates: [...this.operations.values()].filter((candidate) => candidate.entity && candidate.entity.entity_kind === op.entity!.entity_kind && this.canonical(candidate.entity) === op.entity!.sync_id) });
   }
+  tombstoneFor(entity: Pick<Entity, 'entity_kind' | 'sync_id'>) {
+    return this.rows.filter((row) => row.record_type === 'sync_tombstone').map((row) => payload<Entity & { deleted_by_op: string }>(row))
+      .find((row) => row.entity_kind === entity.entity_kind && this.canonical(row) === this.canonical(entity));
+  }
+  blockingTombstone(entity: Entity) {
+    const tombstone = this.tombstoneFor(entity);
+    return this.core.call<boolean>(JsonEntry.syncDecision, { action: 'delete', generation: entity.generation, deleted_generation: tombstone?.generation ?? null }) ? tombstone : undefined;
+  }
   private deleted(op: OperationRecord): boolean {
-    const entity = op.entity!, tombstone = this.rows.filter((row) => row.record_type === 'sync_tombstone').map((row) => payload<Entity & { deleted_by_op: string }>(row))
-      .find((row) => row.entity_kind === entity.entity_kind && this.canonical(row) === entity.sync_id);
-    if (!this.core.call<boolean>(JsonEntry.syncDecision, { action: 'delete', generation: entity.generation, deleted_generation: tombstone?.generation ?? null })) return false;
+    const tombstone = this.blockingTombstone(op.entity!);
+    if (!tombstone) return false;
     if (['vocab.upsert', 'grammar.upsert', 'grammar.upsert_card', 'card.rate', 'card.undo'].includes(op.operation.op_type)) {
       this.conflict(this.core.call<Conflict | null>(JsonEntry.syncDecision, { action: 'deleted_conflict', context: this.context(), incoming: op, deletion: tombstone!.deleted_by_op }));
       if (['card.rate', 'card.undo'].includes(op.operation.op_type)) this.history(op, false);

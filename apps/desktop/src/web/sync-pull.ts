@@ -3,7 +3,7 @@ import { readStores, STORES, StalePreparation } from './database';
 import type { Write } from './database';
 import { readState, randomId } from './state';
 import type { State, WebContext } from './state';
-import type { Binding, Directory, OperationRecord, WireRecord, Conflict, HistoryRecord, Manifest } from './sync-types';
+import type { Binding, Directory, OperationRecord, WireRecord, Conflict, HistoryRecord, Manifest, Entity } from './sync-types';
 import { metadata, frontier, pendingOrigins } from './sync-batches';
 import type { Remote } from './sync-remote';
 import { selectCheckpoint } from './sync-remote';
@@ -153,7 +153,10 @@ function buildExchange(context: WebContext, input: ExchangeInput) {
     lastCheckpoint: metadata<Manifest>(captured, 'sync_durable_checkpoint')?.commit_id });
   const operations = first === 'replace_local' ? [] : [...old, ...pending];
   const exchange = new Exchange(context.core, { rows: base, operations });
-  if (first === 'merge' && checkpoint) mergeCheckpoint(exchange, checkpoint.rows, binding);
+  if (first === 'merge' && checkpoint) {
+    mergeCheckpoint(exchange, checkpoint.rows, binding);
+    replayLocal(exchange, pending.filter(op => op.operation.op_type === 'category.set_membership'), covered);
+  }
   if (!first && rebase) replayLocal(exchange, operations, covered);
   return { exchange, covered };
 }
@@ -245,11 +248,12 @@ function checkpointOperation(row: WireRecord, binding: Binding): OperationRecord
     tx_group_id: binding.dataset_id, entity: e, created_at: new Date().toISOString(), operation: { op_type: type, payload: row.record_type === 'card' ? payload<WireCard>(row).record : p.content } };
 }
 function mergeCheckpoint(exchange: Exchange, rows: readonly WireRecord[], binding: Binding) {
-  for (const original of rows) {
+  for (const original of rows.filter(row => row.record_type !== 'membership')) {
     const row = exchange.reference(original);
     if (row.record_type === 'header') continue;
     const entity = entityOf(row);
     if (!entity) { mergeFact(exchange, row); continue; }
+    if (exchange.blockingTombstone(entity)) continue;
     const current = exchange.find(entity);
     const incoming = checkpointOperation(row, binding);
     if (!current && insertBaseline(exchange, row, incoming)) continue;
@@ -257,6 +261,15 @@ function mergeCheckpoint(exchange: Exchange, rows: readonly WireRecord[], bindin
     if (!incoming) continue;
     exchange.apply(incoming); exchange.operations.delete(incoming.op_id);
     if (row.record_type === 'card') mergeBaselineRating(exchange, { row, rows, binding });
+  }
+  mergeCheckpointMemberships(exchange, rows);
+}
+function mergeCheckpointMemberships(exchange: Exchange, rows: readonly WireRecord[]) {
+  for (const original of rows.filter(row => row.record_type === 'membership')) {
+    const row = exchange.reference(original), edge = payload<{ record_kind: Entity['entity_kind']; record_sync_id: string; category_sync_id: string }>(row);
+    const owners = [{ entity_kind: edge.record_kind, sync_id: edge.record_sync_id }, { entity_kind: 'category' as const, sync_id: edge.category_sync_id }];
+    if (owners.some(entity => !exchange.find(entity) && exchange.tombstoneFor(entity))) continue;
+    mergeFact(exchange, row);
   }
 }
 function baselineUnchanged(current: WireRecord | undefined, row: WireRecord) {
