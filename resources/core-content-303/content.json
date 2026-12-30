@@ -1,20 +1,20 @@
 {
   "format_version": 1,
-  "content_version": "core-content-303-v1",
+  "content_version": "core-content-303-v2",
   "senses": [
     {
       "sense_id": "etre-aux-compound-tense",
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 46 (1-based): headword 'être'; original POS/CECR tag 'CECR::A1 n v'; selected admitted core POS AUX.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense etre-aux-compound-tense by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: no same-headword/same-POS row in the fixed TT-Beacco snapshot; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 14233 (header is row 1): word=être; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -47,14 +47,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 46 (1-based): headword 'être'; original POS/CECR tag 'CECR::A1 n v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense etre-verb-copula by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 14233 (header is row 1): word=être; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -81,14 +81,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 68 (1-based): headword 'avoir'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS AUX.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense avoir-aux-compound-tense by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: no same-headword/same-POS row in the fixed TT-Beacco snapshot; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 1158 (header is row 1): word=avoir; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [],
@@ -99,14 +99,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 68 (1-based): headword 'avoir'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense avoir-verb-possession by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 1158 (header is row 1): word=avoir; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -139,14 +139,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 85 (1-based): headword 'aller'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense aller-verb-movement by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 407 (header is row 1): word=aller; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -173,14 +173,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 40 (1-based): headword 'faire'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense faire-verb-do by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 5082 (header is row 1): word=faire; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -213,14 +213,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 55 (1-based): headword 'dire'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense dire-verb-express-by-speech by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 3750 (header is row 1): word=dire; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -247,14 +247,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 204 (1-based): headword 'pouvoir'; original POS/CECR tag 'CECR::A1 n v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense pouvoir-verb-capability-infinitive by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 9977 (header is row 1): word=pouvoir; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -281,14 +281,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 208 (1-based): headword 'enfant'; original POS/CECR tag 'CECR::A1 n'; selected admitted core POS NOM.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b85-230-child by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 4650 (header is row 1): word=enfant; tag=NOM; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -315,14 +315,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 241 (1-based): headword 'beau'; original POS/CECR tag 'Adj CECR::A1'; selected admitted core POS ADJ.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b85-224-beautiful by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 1336 (header is row 1): word=beau; tag=ADJ; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -355,14 +355,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 170 (1-based): headword 'nouveau'; original POS/CECR tag 'Adj CECR::A1'; selected admitted core POS ADJ.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b87-r0310 by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 8741 (header is row 1): word=nouveau; tag=ADJ; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -395,14 +395,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 79 (1-based): headword 'toujours'; original POS/CECR tag 'adv CECR::A1'; selected admitted core POS ADV.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b84-169-adv by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 12945 (header is row 1): word=toujours; tag=ADV; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -429,14 +429,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 148 (1-based): headword 'vite'; original POS/CECR tag 'adv CECR::A1'; selected admitted core POS ADV.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b86-287-adv by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 13611 (header is row 1): word=vite; tag=ADV; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -463,14 +463,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 33 (1-based): headword 'avec'; original POS/CECR tag 'CECR::A1 prep'; selected admitted core POS PRE.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense avec-preposition-company by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 1124 (header is row 1): word=avec; tag=PRP; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -497,14 +497,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 22 (1-based): headword 'pour'; original POS/CECR tag 'CECR::A1 prep'; selected admitted core POS PRE.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense pour-preposition-purpose-infinitive by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 9951 (header is row 1): word=pour; tag=PRP; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -531,14 +531,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 13 (1-based): headword 'et'; original POS/CECR tag 'CECR::A1 conj'; selected admitted core POS CON.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense et-additive-coordination by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 4867 (header is row 1): word=et; tag=KON; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [],
@@ -549,14 +549,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 503 (1-based): headword 'lire'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b88-lire-ver-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 7464 (header is row 1): word=lire; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -589,14 +589,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 221 (1-based): headword 'eau'; original POS/CECR tag 'CECR::A1 n'; selected admitted core POS NOM.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b88-eau-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 4486 (header is row 1): word=eau; tag=NOM; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [
@@ -623,14 +623,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 300 (1-based): headword 'travailler'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b86-295-ver by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 13069 (header is row 1): word=travailler; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [],
@@ -641,14 +641,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 306 (1-based): headword 'heureux'; original POS/CECR tag 'Adj CECR::A1'; selected admitted core POS ADJ.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b90-heureux-adj-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 6149 (header is row 1): word=heureux; tag=ADJ; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [],
@@ -659,14 +659,14 @@
       "level": {
         "value": "B1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 244 (1-based): headword 'propos'; original POS/CECR tag 'CECR::B1 n'; selected admitted core POS NOM.",
-          "modification": "Selected the user-attested B1 grade and bound it to admitted sense b97-844-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: B1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 10180 (header is row 1): word=propos; tag=NOM; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [],
@@ -677,14 +677,14 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 461 (1-based): headword 'table'; original POS/CECR tag 'CECR::A1 n'; selected admitted core POS NOM.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense b97-820-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 12631 (header is row 1): word=table; tag=NOM; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [],
@@ -692,37 +692,13 @@
     },
     {
       "sense_id": "b91-512-endroit-nom-selected",
-      "level": {
-        "value": "A2",
-        "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
-          "license": "CC BY-NC-SA 4.0",
-          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 198 (1-based): headword 'endroit'; original POS/CECR tag 'CECR::A2 n'; selected admitted core POS NOM.",
-          "modification": "Selected the user-attested A2 grade and bound it to admitted sense b91-512-endroit-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
-        }
-      },
+      "level": null,
       "examples": [],
       "review_status": "checked"
     },
     {
       "sense_id": "b97-830-nom-selected",
-      "level": {
-        "value": "B1",
-        "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
-          "license": "CC BY-NC-SA 4.0",
-          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 161 (1-based): headword 'sens'; original POS/CECR tag 'CECR::B1 n'; selected admitted core POS NOM.",
-          "modification": "Selected the user-attested B1 grade and bound it to admitted sense b97-830-nom-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: no same-headword/same-POS row in the fixed TT-Beacco snapshot; FLELex is supporting context only and does not replace the user-confirmed grade."
-        }
-      },
+      "level": null,
       "examples": [
         {
           "fr": "Cette phrase a un sens différent selon le contexte.",
@@ -744,19 +720,7 @@
     },
     {
       "sense_id": "b142-3073-troubler-ver-selected",
-      "level": {
-        "value": "B2",
-        "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
-          "license": "CC BY-NC-SA 4.0",
-          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 6681 (1-based): headword 'troubler'; original POS/CECR tag 'CECR::B2 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested B2 grade and bound it to admitted sense b142-3073-troubler-ver-selected by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: B1; FLELex is supporting context only and does not replace the user-confirmed grade."
-        }
-      },
+      "level": null,
       "examples": [
         {
           "fr": "Le bruit trouble les voisins.",
@@ -781,14 +745,50 @@
       "level": {
         "value": "A1",
         "source": {
-          "title": "The Only French Deck — user-attested CECR grade layer",
-          "version": "Pinned author origin a8b42d9433c7258950bfb00e02b8fe01a9587de2; user-provided UTF-8 export received 2026-12-30; export-to-commit identity not asserted",
-          "attribution": "bonorca (deck author); user-provided export; the user confirmed on 2026-12-30 that all information was checked against official sources and that the grades are CEFR-derived and consistent.",
-          "source_url": "https://github.com/bonorca/the-only-french-deck/blob/a8b42d9433c7258950bfb00e02b8fe01a9587de2/deck-source/notes.txt",
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
           "license": "CC BY-NC-SA 4.0",
           "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
-          "span": "User-provided TSV row 93 (1-based): headword 'parler'; original POS/CECR tag 'CECR::A1 v'; selected admitted core POS VER.",
-          "modification": "Selected the user-attested A1 grade and bound it to admitted sense parler-verb-speaking by headword and POS. Fixed official FLELex TT-Beacco same-POS reference: A1; FLELex is supporting context only and does not replace the user-confirmed grade."
+          "span": "Official TSV physical row 9250 (header is row 1): word=parler; tag=VER; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b89-point-nom-selected",
+      "level": {
+        "value": "A2",
+        "source": {
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "Official TSV physical row 9773 (header is row 1): word=point; tag=NOM; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
+        }
+      },
+      "examples": [],
+      "review_status": "checked"
+    },
+    {
+      "sense_id": "b98-872-gosse-nom-selected",
+      "level": {
+        "value": "B2",
+        "source": {
+          "title": "FLELex TT-Beacco",
+          "version": "Official download snapshot retained 2026-12-29; 14,236 data rows; 718,413 bytes",
+          "attribution": "UCLouvain CENTAL; Thomas François, Núria Gala, Patrick Watrin and Cédrick Fairon (2014); Pintard and François (2020)",
+          "source_url": "https://cental.uclouvain.be/cefrlex/flelex/download/",
+          "license": "CC BY-NC-SA 4.0",
+          "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en",
+          "span": "Official TSV physical row 5825 (header is row 1): word=gosse; tag=NOM; level column.",
+          "modification": "Selected the unchanged official word/POS level and bound it to the admitted core sense. The value also matches the user-confirmed CEFR grade; frequency columns were not converted into a new grade."
         }
       },
       "examples": [],

@@ -182,6 +182,51 @@ fn replacing_core_content_preserves_saved_digest_notes_and_rated_progress_after_
 }
 
 #[test]
+fn generated_builtin_grades_use_the_admitted_source_and_keep_unsupported_values_unknown() {
+    use lexique_dictionary::{
+        cefr::{Level, Query, Sense},
+        core_content::BuiltinGrades,
+    };
+    let grades = BuiltinGrades::parse(
+        &fs::read_to_string(resource().with_file_name("builtin-cefr.json")).unwrap(),
+    )
+    .unwrap();
+    for (word, identity, pos, expected) in [
+        ("point", "b89-point-nom-selected", "NOM", Some(Level::A2)),
+        (
+            "gosse",
+            "b98-872-gosse-nom-selected",
+            "NOM",
+            Some(Level::B2),
+        ),
+        ("troubler", "b142-3073-troubler-ver-selected", "VER", None),
+    ] {
+        let lookup = core::lookup(&resource(), word, &hash(&resource())).unwrap();
+        let content = lookup
+            .core_content
+            .iter()
+            .find(|content| content.sense_id == identity)
+            .unwrap();
+        assert_eq!(content.level.as_ref().map(|grade| grade.value), expected);
+        if let Some(grade) = &content.level {
+            assert_eq!(grade.source.title, "FLELex TT-Beacco");
+            assert!(grade.source.span.starts_with("Official TSV physical row "));
+        }
+        assert_eq!(
+            grades.lookup(&Query {
+                key: word.into(),
+                sense: Some(Sense {
+                    sense_id: identity.into(),
+                    pos: pos.into(),
+                    source_headword: word.into(),
+                })
+            }),
+            expected
+        );
+    }
+}
+
+#[test]
 fn core_content_is_read_only_and_bound_to_the_selected_sense() {
     let fixture = Fixture::new();
     fixture.copy();

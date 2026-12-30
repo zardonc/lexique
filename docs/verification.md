@@ -1,5 +1,33 @@
 # 骨架验证记录
 
+## 首批核心等级、例句与学习流程（#303）
+
+功能实现基线为 `3cf89e97347f245727a4e2b40113294b22989aa0`，平台为 Windows x64。
+最终内容 `core-content-303-v2` 含 34 个已准入义项、25 个官方等级、18 条三语例句，
+含新增官方来源与未知等级回归；本机执行清单记录其最终代码提交。
+具体结构、来源与规模见[首批核心内容](core-content-303.md)。
+本机证据保留在 `target/issue-303/`。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| 前端 | lint、typecheck、生产 build 通过；全套 Playwright 972 项通过，`lint.log`、`typecheck.log`、`build.log`、`e2e-all.log` |
+| 核心构建 | `test_core_pilot` 与 `test_core_content` 22 项通过；最终内容的构建／校验及补充模块 2 项重验通过；非法输入不替换既有资源；`python.log`、`content-v2.log`、`core-prepare-v2.log` |
+| 共享后端全套 | 最终内容先预编译，再运行 `pnpm test:rust`：490 项通过、0 项忽略，V03 按原预算通过，执行硬限仍为 60 秒；`rust-build-v2.log`、`rust-v2.log` |
+| 便携打包 | 29 项通过，包含补充内容与通知进入 ZIP 的实际文件校验；`packaging.log` |
+| Windows SQLite | 最终核心集成 8 项通过，包含官方等级／未知项的生成目录回归，以及真实库收藏、笔记、评分后替换资源并重启，摘要／笔记／进度完整保持；`rust-v2.log` |
+| Windows 原生 CEFR | 预编译原生测试程序后运行 2 项通过，覆盖导入优先、未命中保持未知、错误替换保留文件、重启与移除；`native-cefr-execution.log` |
+| 可移植核心 | rustfmt 检查、WASM 编译通过；`rust-fmt.log`、`wasm.log` |
+| 来源绑定与规模 | 25 个非空等级逐项匹配已准入官方快照原始行、既有词性映射及用户导出值，18 条三语例句核对所选定义；`measurement.json`、`content-author/source-selection.json` |
+| 文档 | 跟踪文件链接检查通过；`docs-final.log` |
+
+历史资源宽检查共 406 项，存在 21 项失败、106 项错误及 4 项跳过。
+其中 124 项失败／错误指向旧工作树中缺失的来源捕获文件；其余三项在起点提交
+`e98d3b01c65825f3a8c678542111477c6b8daee9` 的构建代码下复现相同名词性别绑定错误。
+见 `python.log`、`baseline-historical.log`。这些历史检查不作为已通过结果。
+
+本轮未执行更新后的完整桌面包 GUI、干净机器、macOS 或正式发行验收。
+浏览器夹具与原生 SQLite／CEFR 检查分别证明其对应边界。
+
 ## 外置 Cargo 产物 CI 配置修复（#298、#299）
 
 三份工作流的五处 job 级 `env` 在工作流创建时引用 `runner.temp`。
