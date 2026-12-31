@@ -19,7 +19,7 @@ CORE_POS = {"AUX", "NOM", "VER", "ADV", "ADJ", "ONO", "PRO:per", "PRE", "ART:def
 RUNTIME_GROUP_MAX = 8604
 QUALITY = {"query_utf8_bytes": 512, "field_unicode_scalars": 20000,
            "example_fr_unicode_scalars": 200, "example_translation_unicode_scalars": 1000,
-           "examples_per_sense": 3, "runtime_resource_bytes": 24 * 1024 * 1024,
+           "examples_per_sense": 3, "runtime_resource_bytes": 128 * 1024 * 1024,
            "runtime_response_bytes": 4 * 1024 * 1024}
 FLELEX_URL = "https://cental.uclouvain.be/cefrlex/flelex/download/"
 FLELEX_LICENSE = "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en"
@@ -229,6 +229,36 @@ def validate_core(core):
             web_url(source[name], f"core {field} provenance {name}")
 
 
+def validate_pos_exclusions(value):
+    """Retain explicit source-error decisions against their frozen POS bindings."""
+    from core_pilot import text, web_url
+    entries = {entry["entry_id"]: entry for entry in value["entries"]}
+    exclusions = {}
+    for decision in value["decisions"].get("pos_exclusions", []):
+        if not isinstance(decision, dict) or decision.keys() != {
+                "entry_id", "pos", "frozen_row", "decision", "reason", "evidence_urls"}:
+            raise ValueError("POS exclusion requires its complete source-error decision")
+        row = decision["frozen_row"]
+        entry = entries.get(decision["entry_id"])
+        if (type(row) is not int or row in exclusions or entry is None
+                or {"pos": decision["pos"], "frozen_row": row} not in entry["planned_bindings"]
+                or decision["decision"] != "approved_source_error_exclusion"):
+            raise ValueError("POS exclusion must retain a unique frozen planned binding")
+        text(decision["reason"], "POS exclusion reason")
+        urls = decision["evidence_urls"]
+        if not isinstance(urls, list) or not urls:
+            raise ValueError("POS exclusion requires source evidence URLs")
+        for url in urls:
+            web_url(url, "POS exclusion evidence URL")
+        if not any(source["pos"] == decision["pos"] for source in entry["lexical_sources"]):
+            raise ValueError("POS exclusion requires its original lexical source")
+        if decision["pos"] in entry["pending_pos"] or any(
+                record["core"]["pos"] == decision["pos"] for record in entry["senses"]):
+            raise ValueError("Excluded source POS cannot remain pending or enter admitted content")
+        exclusions[row] = decision
+    return exclusions
+
+
 def validate_source(value):
     from core_pilot import text, web_url, load_content
     if value.get("format_version") != 1 or not value.get("entries") or value.get("quality") != QUALITY:
@@ -245,6 +275,7 @@ def validate_source(value):
     if len(original_bindings) != len(legacy["sense_bindings"]):
         raise ValueError("Duplicate original sense binding")
     scope = runtime_scope(value)
+    pos_exclusions = validate_pos_exclusions(value)
     excluded_pos = {(legacy["scope"][row["row"] - 1]["word"], legacy["scope"][row["row"] - 1]["lexique_cgram"])
                     for row in value["decisions"]["legacy"] if row["status"] == "excluded"}
     for entry in value["entries"]:
@@ -264,7 +295,9 @@ def validate_source(value):
         for record in entry["senses"]:
             validate_core(record["core"])
         known_pos = {record["core"]["pos"] for record in entry["senses"]}
-        if len(set(planned_pos)) != len(planned_pos) or set(entry["pending_pos"]) != set(planned_pos) - known_pos:
+        excluded_entry_pos = {decision["pos"] for decision in pos_exclusions.values() if decision["entry_id"] == word}
+        if (len(set(planned_pos)) != len(planned_pos)
+                or set(entry["pending_pos"]) != set(planned_pos) - known_pos - excluded_entry_pos):
             raise ValueError("Pending POS must retain its frozen planned binding until completed")
         for source in entry["lexical_sources"]:
             text(source["word"], "lexical word", 512)
@@ -354,8 +387,13 @@ def runtime_inputs(value):
     for row in range(len(legacy["scope"]) + 1, len(scope) + 1):
         if row not in selected_rows:
             gaps[row] = {"everyday_sense_status": "content_pending", "reason": "Frozen source-supported POS group awaiting content"}
+    pos_exclusions = validate_pos_exclusions(value)
+    for row, decision in pos_exclusions.items():
+        gaps[row] = {"everyday_sense_status": "source_error_excluded",
+                     "pos_exclusion_decision": decision["decision"], "reason": decision["reason"],
+                     "evidence_urls": decision["evidence_urls"]}
     complete = selected_rows - gaps.keys()
-    accepted = complete | {row for row, gap in gaps.items() if gap["everyday_sense_status"] == "approved_specialist_exception"}
+    accepted = complete | set(pos_exclusions) | {row for row, gap in gaps.items() if gap["everyday_sense_status"] == "approved_specialist_exception"}
     metadata = {**legacy["metadata"], "complete_groups": len(complete), "remaining_groups": len(scope) - len(complete),
                 "accepted_groups": len(accepted), "remaining_unaccepted_groups": len(scope) - len(accepted)}
     return (metadata, scope, selected, legacy["aliases"], gaps), content

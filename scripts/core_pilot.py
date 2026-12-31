@@ -475,7 +475,8 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
     complete_rows = selected_rows - scope_gaps.keys()
     specialist_rows = {row for row, gap in scope_gaps.items() if gap["everyday_sense_status"] == "approved_specialist_exception"}
     annotation_rows = {row for row, gap in scope_gaps.items() if "annotation_exception_decision" in gap}
-    accepted_rows = complete_rows | specialist_rows
+    source_error_rows = {row for row, gap in scope_gaps.items() if gap["everyday_sense_status"] == "source_error_excluded"}
+    accepted_rows = complete_rows | specialist_rows | source_error_rows
     acceptance = {"accepted_groups": len(accepted_rows), "approved_specialist_exception_groups": len(specialist_rows),
                   "remaining_unaccepted_groups": denominator_groups - len(accepted_rows),
                   "annotation_exception_groups": len(annotation_rows)}
@@ -484,6 +485,7 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
     if any(curated.get(key) != value for key, value in acceptance.items()):
         raise ValueError("Curated scope acceptance differs from its reviewed specialist exception")
     coverage = {"denominator_groups": denominator_groups, "denominator_headwords": denominator_headwords, "complete_groups": len(complete_rows),
+                "source_error_excluded_groups": len(source_error_rows),
                 "complete_fields": len(selected) * 4, "remaining_groups": denominator_groups - len(complete_rows), **acceptance,
                 "incomplete_groups": [{"frozen_row": index, **group,
                                        "incomplete_fields": [] if index in selected_rows else list(FIELDS),
@@ -578,6 +580,7 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
                 "complete_groups": len(complete_rows & batch_rows),
                 "accepted_groups": len(accepted_rows & batch_rows),
                 "approved_specialist_exception_groups": len(specialist_rows & batch_rows),
+                "source_error_excluded_groups": len(source_error_rows & batch_rows),
                 "annotation_exception_groups": len(annotation_rows & batch_rows),
                 "scope_acceptance": "passed" if batch_rows <= (accepted_rows | annotation_rows) else "incomplete",
                 "complete_fields": sum(4 for row in selected if row[0] in batch_rows),
@@ -592,6 +595,7 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
         report = {"format_version": 2, "content_version": version, "sqlite_sha256": digest(database),
                   "sqlite_bytes": read_only_sqlite_bytes, "inputs": inputs,
                   "admission": {"independent_field_review": "passed", "produced_resource_self_check": "passed",
+                                "source_error_excluded_groups": len(source_error_rows),
                                 "everyday_sense_review": "incomplete" if scope_gaps else "passed",
                                 "selected_scope_acceptance": "passed" if not ((scope_gaps.keys() & selected_rows) - specialist_rows) else "incomplete",
                                 **acceptance,
@@ -600,7 +604,7 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
                   "learner_acceptance": {"status": "not_run", "accepted": False}, "first_release": "incomplete",
                   "content_batches": content_batches,
                   "limits": {"query_utf8_bytes": 512, "matching_senses": 200, "response_bytes": 4 * 1024 * 1024,
-                             "resource_bytes": 24 * 1024 * 1024, "field_unicode_scalars": 20_000},
+                             "resource_bytes": 128 * 1024 * 1024, "field_unicode_scalars": 20_000},
                   "measurements": {"maximum_sense_json_bytes": max(len(compact(row[3]).encode()) for row in selected),
                                    "maximum_field_unicode_scalars": max(len(row[3][name]) for row in selected for name in ("definition_fr", "meaning_en", "meaning_zh")),
                                    "raw_inputs_bytes": raw_inputs_bytes,

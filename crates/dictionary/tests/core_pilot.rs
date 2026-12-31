@@ -98,6 +98,30 @@ fn interactive_core_lookup_restores_the_standard_headword() {
     }
 }
 
+#[test]
+fn expanded_core_resources_keep_verified_lookup_above_24_mib() {
+    let fixture = Fixture::new();
+    fixture.copy();
+    let path = fixture.database();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE resource_padding(data BLOB); \
+             INSERT INTO resource_padding VALUES(zeroblob(1048576));",
+        )
+        .unwrap();
+    assert!(fs::metadata(&path).unwrap().len() > 24 * 1024 * 1024);
+    let result = core::lookup(&path, "être", &hash(&path)).unwrap();
+    assert_eq!(result.entries[0].key, "être");
+    assert!(!result.entries[0].core_senses.is_empty());
+    assert_eq!(
+        core::lookup(&path, "être", &"a".repeat(64))
+            .unwrap_err()
+            .code,
+        "corrupt"
+    );
+}
+
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
@@ -365,7 +389,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
         .collect();
     for (query, rows, frozen) in [
         ("être", vec![1, 2, 3], "être"),
-        ("avoir", vec![4, 5], "avoir"),
+        ("avoir", vec![4, 5, 4494], "avoir"),
         ("je", vec![6], "je"),
         ("de", vec![7], "de"),
         ("ne", vec![8], "ne"),
@@ -413,7 +437,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
         ("te", vec![79], "te"),
         ("mon", vec![80], "mon"),
         ("au", vec![81], "au"),
-        ("avec", vec![82], "avec"),
+        ("avec", vec![82, 4481], "avec"),
         ("moi", vec![83, 84], "moi"),
         ("si", vec![85, 86], "si"),
         ("quoi", vec![88, 89], "quoi"),
@@ -452,7 +476,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
         ("ou", vec![137], "ou"),
         ("passer", vec![138], "passer"),
         ("penser", vec![139], "penser"),
-        ("aussi", vec![140], "aussi"),
+        ("aussi", vec![140, 4445], "aussi"),
         ("jamais", vec![141], "jamais"),
         ("même", vec![142, 143, 144], "même"),
         ("attendre", vec![145], "attendre"),
@@ -466,14 +490,14 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
         ("oeil", vec![328], "oeil"),
         ("ok", vec![356, 357], "ok"),
         ("côté", vec![418], "côté"),
-        ("aujourd'hui", vec![360], "aujourd'hui"),
+        ("aujourd'hui", vec![360, 4442], "aujourd'hui"),
         ("fort", vec![422, 423, 424], "fort"),
         ("coeur", vec![483], "coeur"),
         ("côte", vec![1911], "côte"),
         ("cœur", vec![483], "coeur"),
         ("œil", vec![328], "oeil"),
         ("OK", vec![356, 357], "ok"),
-        ("aujourd’hui", vec![360], "aujourd'hui"),
+        ("aujourd’hui", vec![360, 4442], "aujourd'hui"),
         ("l’", vec![23, 24], "l'"),
         ("d’", vec![50], "d'"),
         ("t’", vec![74], "t'"),
