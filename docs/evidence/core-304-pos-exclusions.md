@@ -19,6 +19,8 @@
 | content-304-0011 | autre / ADV | 4463 | Lexique 3.83 物理行 11324，包含表头 | FLELex 行 1094 与 Lefff 行 90017–90019 无副词义。[Wiktionnaire 固定版本](https://fr.wiktionary.org/w/index.php?title=autre&oldid=40082197)与 [TLFi](https://www.cnrtl.fr/definition/autre)将 `rien autre` 认定为 `rien d’autre` 省略 `de` 的古旧不定形容词／代词构式。排除 ADV 来源误标，保留真实形容词与名词义及冻结绑定。 |
 | content-304-0011 | autres / ADJ:num | 4466 | Lexique 3.83 物理行 11332，包含表头 | Lefff 行 90024 与 [Wiktionnaire 固定版本](https://fr.wiktionary.org/w/index.php?title=autres&oldid=40112042)仅支持不定形容词复数，TLFi 无数词形容词类别。排除 ADJ:num 来源误标，保留另有依据的副词短语元素及冻结绑定。 |
 
+| content-304-0015 | border / NOM | 4593 | Lexique 3.83 物理行 16006，包含表头 | 原词形 `bordes` 为阴性复数名词 `borde`，被误还原为 `border`。[border 固定版本](https://fr.wiktionary.org/w/index.php?title=border&oldid=39724879)、[borde 固定版本](https://fr.wiktionary.org/w/index.php?title=borde&oldid=39724877)及 [TLFi](https://www.cnrtl.fr/definition/borde)支持来源误标决定；`border collie` 为不同多词词条。保留原词元来源和冻结绑定，不将其改成其他词头。 |
+
 原始 [Lexique 3.83](https://www.lexique.org/databases/Lexique383/Lexique383.tsv) 的许可、
 版本和物理行号继续保存在权威源的 `lexical_sources`，不改写原始数据。
 历史 `auparavant / PRE`、`avenir / VER` 及 `aussi / CON`、`avenue / ADJ` 有独立正文
