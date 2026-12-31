@@ -29,6 +29,16 @@ the contribution and source branch, with the prior commit labelled INPUT BASE.
 Existing-sense examples retain that sense's definition source and licence and
 record Lexique contributor attribution and example-specific modifications.
 
+Content batches `content-304-0004` through `content-304-0006` add 119 CoreSense
+records and 193 French usage examples with English and Chinese translations.
+The 73 existing sense payloads retain their original core fields and provenance,
+including the existing `aller` A1 level and example. New fields and examples
+are original Lexique contributor work under CC BY-SA 4.0. New-field records
+identify their source branch and the prior commit as INPUT BASE; examples for
+existing senses retain the selected definition's source, licence and attribution
+with example-specific modification notices. Frozen bindings and sense identities
+are unchanged.
+
 ## Lexique membership
 
 Lexique 3.83 by Boris New and Christophe Pallier supplies exact `lemme` and
