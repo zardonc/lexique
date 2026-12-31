@@ -94,6 +94,50 @@ GUI、干净机器和 macOS 实机仍由人工验收；浏览器夹具与原生 
 回滚须将应用与内置资源一并还原，并使用升级前备份；保留当前学习快照以免覆盖
 新增学习记录。旧版目录读取器不接受仅核心的目录清单。
 
+## 第七至九批核心内容（#331–#333，2026-12-31）
+
+Windows x64；分支 `feat/304-content-0007-0009`，输入基线
+`163ea8ab794aa0355ef8f6ef540c2a8c8ae956d3`。第七批 `anxiété` 至 `archéologique`
+为 60 词头／64 义项，第八批 `archéologue` 至 `assassinat` 为 51 词头／64 义项，
+第九批 `assassiner` 至 `attrape` 为 58 词头／64 义项，每义项均有一条三语例句。
+合计新增 104 个义项，保留 88 个原义项的核心字段、来源、身份、预分配绑定、
+已有等级和例句，批次外 6,912 个词头保持。权威源包含 4,402 个已准入义项与
+4,177 个待建设词性组。SQLite 为 24,748,032 字节，低于 24 MiB 上限，
+剩余 417,792 字节；后续批次须逐批实测资源边界。
+
+| 验证 | 结果与本机证据 |
+| --- | --- |
+| 逐义项覆盖与保存 | 三批全部 192 个义项、192 条三语例句通过，批次外条目与原核心保持；`batches-0007-0009-validation.json` |
+| 独立内容复核 | 三批均 PASS，零内容阻断；`batch-0007-content-validation.md`、`batch-0008-content-recheck.md`、`batch-0009-content-recheck.md`；第九批两条中文译文按审核明确建议校正，见 `batch-0009-parent-minor-corrections.json` |
+| 源与批次 | `pnpm test:core:scope` 的 15 项源测试、13 项批次测试及 `pnpm core:scope:validate` 通过；`batches-0007-0009-core-scope-tests.log`、`batches-0007-0009-scope-validation.log` |
+| 构建与原生读取器 | `pnpm rust:test:build` 通过；`pnpm test:rust` 的 491 项测试及四个包的 doctest 通过，保留硬 60 秒执行限制；`batches-0007-0009-rust-test-build.log`、`batches-0007-0009-rust-tests.log` |
+| 文档 | `pnpm test:docs` 的 684 份文档、5,314 个本地链接检查通过；`batches-0007-0009-docs.log` |
+
+完整证据位于本工作区 `target/issue-304-execution/`。`arrondissement` 词头的
+FLELex A1 不赋给数学取整义，新义项等级保持 `null`；新字段来源链接保留贡献分支，
+发布与工单验收使用固定提交。第九批四项非阻断措辞建议留待正式审核。
+全量内容、正式 R1／R2／R3 及全局门尚未完成。本轮未运行原生 UI、macOS 实机
+或发行制包；CI 重跑由用户手动处理。应用回退须同时恢复旧核心资源，学习数据库保持。
+
+## 核心内容与审核任务原生关系（#304，2026-12-31）
+
+GitHub 已发布全部 135 张内容票、405 张审核票、四个全局门、十二个聚合门与
+九个入口门，共 565 张任务与门工单，另保留根任务 #304。
+独立回读审计通过：565 条原生层级边、966 条原生阻塞边全部存在，
+每节点最多 45 条入边或出边，错误与缺失边均为零。
+
+截至本次图审计，#325–#330 六张内容票已按固定提交验收关闭；
+#328–#330 对应提交 `163ea8ab794aa0355ef8f6ef540c2a8c8ae956d3` 与
+[PR #878](https://github.com/zardonc/lexique/pull/878)。根任务、全部正式审核票、
+全局门、聚合门及入口门保持开启。#869–#877 分别将前阶段全局门连接至
+每组 45 张审核票，须在前阶段完成且验收确认后关闭。
+
+本机证据位于 `target/issue-304-execution/publication/`：
+`fanout-audit-summary.json`、`fanout-publication-summary.json` 与
+`audit-fanout.mjs`；固定提交闭票证据见
+`target/issue-304-execution/batches-0004-0006-close-receipts.json`。
+构建期内容复核不替代正式 R1／R2／R3。CI 重跑由用户手动处理。
+
 ## 第四至六批核心内容（#328–#330，2026-12-31）
 
 Windows x64；分支 `feat/304-content-0004-0006`，输入基线
