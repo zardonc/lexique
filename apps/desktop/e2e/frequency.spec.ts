@@ -1,6 +1,6 @@
 import { chooseInterface } from './interface-controls';
 import { expect, test } from '@playwright/test';
-import { nativeFixture, record } from './native-fixture';
+import { nativeFixture, record, legacyRecord } from './native-fixture';
 
 const source = { title: 'Lexique 3.83', version: '3.83', attribution: 'Boris New; Christophe Pallier',
   license: 'CC BY-SA 4.0', source_url: 'https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html',
@@ -85,11 +85,12 @@ test('a late frequency failure from the previous page cannot replace the current
   await expect(page.locator('.frequency-badge')).toHaveText('高频');
 });
 
-test('saved details retain a missing POS value and explain the unknown total', async ({ page }) => {
+test('saved details retain a missing POS value and notes when the original dictionary is retired', async ({ page }) => {
   const entry = { key: 'o', lemma: 'o', per_million: null, reason: 'missing_pos', candidates: ['o'],
     parts: [{ part_of_speech: null, per_million: 0.01, reason: 'missing_pos' }, { part_of_speech: 'NOM', per_million: 57.07, reason: null }] };
   const lookup = { source, metric: 'freqlemfilms2', entries: [entry] };
-  await nativeFixture(page, { vocabulary_list: [{ value: [{ ...record, headword: 'o', notes: '原有笔记' }] }],
+  await nativeFixture(page, { vocabulary_list: [{ value: [{ ...legacyRecord, headword: 'o', notes: '原有笔记' }] }],
+    dictionary_lookup: [{ error: { code: 'invalid_query', message: 'The original dictionary is no longer installed' } }],
     frequency_lookup: [{ value: lookup }, { value: lookup }] });
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.locator('.vocabulary-list button').click();
@@ -100,7 +101,8 @@ test('saved details retain a missing POS value and explain the unknown total', a
   await expect(page.locator('.frequency-details')).toContainText('57.07');
   await expect(page.locator('.frequency-details')).toContainText('CC BY-SA 4.0');
   await expect(page.getByLabel('独立笔记', { exact: true })).toHaveValue('原有笔记');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('The original dictionary is no longer installed');
+  await expect(page.getByRole('alert').filter({ hasText: '词频读取失败' })).toHaveCount(0);
 });
 
 test('a missing resource leaves notes editable and retry only reads frequency', async ({ page }) => {

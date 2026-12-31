@@ -102,8 +102,9 @@ test('T02: absolute due wake fires at the boundary without early queries', async
 
 test('T02: 04:00 local learning day wakes a quota-blocked queue', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-02T03:59:58Z') });
+  await page.clock.pauseAt(new Date('2026-11-02T03:59:58Z'));
   await nativeFixture(page, { review_queue: [{ value: { ...empty, queue: { ...empty.queue, reason: 'quota' } } }, { value: ready }] });
-  await open(page); await expect(page.getByText('今日额度已用完')).toBeVisible();
+  await open(page); await page.clock.runFor(1); await expect(page.getByText('今日额度已用完')).toBeVisible();
   await page.clock.runFor(2000); await expect(page.getByRole('heading', { name: 'école' })).toBeVisible();
   expect(await count(page)).toBe(2);
 });

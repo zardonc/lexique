@@ -1453,7 +1453,7 @@ mod tests {
             let staging = OwnedDirectory::create(&directory.0).unwrap();
             let admitted = validate_backup(&file, &staging.0, &AtomicBool::new(false)).unwrap();
             assert_eq!(admitted.snapshot.snapshot_version, version);
-            assert_eq!(admitted.snapshot.dictionary_catalog.entries.len(), 3);
+            assert_eq!(admitted.snapshot.dictionary_catalog.entries.len(), 1);
             assert_eq!(admitted.manifest.counts.grammar, 0);
             assert_eq!(admitted.manifest.counts.categories, 0);
             assert!(admitted.snapshot.grammar_records.is_empty());

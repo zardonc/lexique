@@ -5,12 +5,12 @@ import type { RuntimeAdapter } from './platform/runtime';
 import type { DictionaryView } from './conjugation-navigation';
 
 interface Visit { readonly result?: DictionaryLookup | null; readonly error?: DictionaryFailure }
-const builtin: DictionaryCatalog = [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'missing' }];
+const builtin: DictionaryCatalog = [{ id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'missing' }];
 
 function initialVisits(initial?: DictionaryView): Readonly<Record<string, Visit>> {
   if (!initial) return {};
   return { ...Object.fromEntries((initial.result.warnings ?? []).map((warning) => [warning.dictionary_id, { error: dictionaryFailure({ code: warning.code, message: warning.message }) }])),
-    [initial.result.dictionary_id ?? 'builtin']: { result: initial.result } };
+    [initial.result.dictionary_id ?? 'builtin-core']: { result: initial.result } };
 }
 
 async function read(runtime: RuntimeAdapter, query: string, id: string): Promise<Visit> {
@@ -20,13 +20,13 @@ async function read(runtime: RuntimeAdapter, query: string, id: string): Promise
 
 async function readCandidate(runtime: RuntimeAdapter, key: string, context: DictionaryLookup): Promise<Visit> {
   try {
-    const result = await runtime.lookupDictionary(key, context.dictionary_id ?? 'builtin', 'exact-only');
+    const result = await runtime.lookupDictionary(key, context.dictionary_id ?? 'builtin-core', 'exact-only');
     return { result: result && result.entries.length ? { ...result, match_kind: 'approximate', approximate_candidates: context.approximate_candidates } : result };
   } catch (cause) { return { error: dictionaryFailure(cause) }; }
 }
 
 function startingQuery(initial?: DictionaryView) { return initial?.query ?? initial?.result.entries.find((entry) => entry.ordinal === initial.ordinal)?.key ?? ''; }
-function startingDictionary(initial?: DictionaryView) { return initial?.result.dictionary_id ?? 'builtin'; }
+function startingDictionary(initial?: DictionaryView) { return initial?.result.dictionary_id ?? 'builtin-core'; }
 
 export function useDictionaryTabs(runtime: RuntimeAdapter, initial?: DictionaryView) {
   const [catalog, setCatalog] = useState<DictionaryCatalog | null>();

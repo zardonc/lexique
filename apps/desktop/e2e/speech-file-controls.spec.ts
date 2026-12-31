@@ -48,7 +48,7 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
 
   test(`${theme} dictionary file selectors use theme colors and retain import`, async ({ page }, testInfo) => {
     await nativeFixture(page, { interface_preferences: [{ value: { locale: 'zh', theme } }],
-      dictionary_settings: [{ value: ['builtin', 'builtin-core', 'builtin-fra-eng', 'mdx-1'].map((id) => ({ id, title: id, content_hash: null, availability: id === 'mdx-1' ? 'missing' : 'available' })) }],
+      dictionary_settings: [{ value: ['builtin-core', 'mdx-1'].map((id) => ({ id, title: id === 'builtin-core' ? 'Lexique FR–EN–ZH' : id, content_hash: null, availability: id === 'mdx-1' ? 'missing' : 'available' })) }],
       dictionary_import: [{ error: { code: 'corrupt', message: 'Test import reached' } }],
     });
     await page.goto('/'); await page.getByRole('button', { name: '设置', exact: true }).click();

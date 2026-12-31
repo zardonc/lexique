@@ -68,6 +68,8 @@ test('desktop build copies prepared resources to the external target and selecte
     writeFileSync(join(external, 'x86_64-pc-windows-msvc/debug/lexique-desktop.exe'), 'selected application');
     mkdirSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary/freedict-fra-eng-mdx'), { recursive: true });
     writeFileSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary/freedict-fra-eng-mdx/old.mdx'), 'retired');
+    mkdirSync(join(external, 'x86_64-pc-windows-msvc/debug/conjugation/freedict-fra-eng-0.4.1'), { recursive: true });
+    writeFileSync(join(external, 'x86_64-pc-windows-msvc/debug/conjugation/freedict-fra-eng-0.4.1/old.xml'), 'retired');
     const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--debug', '--target=x86_64-pc-windows-msvc'], {
       cwd: directory, encoding: 'utf8', env: { ...process.env, CARGO_TARGET_DIR: external },
     });
@@ -75,6 +77,7 @@ test('desktop build copies prepared resources to the external target and selecte
     assert.equal(readFileSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary/core-pilot-79/resource.txt'), 'utf8'), 'desktop-core-pilot');
     assert.deepEqual(readdirSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary')), ['core-pilot-79']);
     assert.equal(readFileSync(join(external, 'x86_64-pc-windows-msvc/debug/conjugation/resource.txt'), 'utf8'), 'desktop-conjugation-v6-stats');
+    assert.deepEqual(readdirSync(join(external, 'x86_64-pc-windows-msvc/debug/conjugation')), ['resource.txt']);
     assert.equal(readFileSync(join(directory, 'target/desktop-frequency-v1/resource.txt'), 'utf8'), 'desktop-frequency-v1');
     assert.ok(!existsSync(join(directory, 'target/x86_64-pc-windows-msvc/debug')));
   } finally {

@@ -10,7 +10,7 @@ An independent Web notebook build supports manual vocabulary, examples, categori
 
 ## Learn from what you read
 
-- **Offline dictionaries.** French–English–Chinese core senses, supplementary FreeDict dictionaries and your own MDX files. The first core content batch includes sourced examples and CEFR grades; your imported CEFR resource takes priority. Lexique 3.83 frequency helps you choose what to learn.
+- **Offline dictionaries.** One built-in French–English–Chinese core dictionary and your own MDX files. The first core content batch includes sourced examples and CEFR grades; your imported CEFR resource takes priority. Lexique 3.83 frequency helps you choose what to learn.
 - **Verb conjugations.** Look up recorded inflected forms across 23 mood and tense sections, including ordinary and pronominal expressions. Highlight matches, choose coloring and save your preferred order.
 - **Notes and spaced repetition.** Vocabulary, examples and grammar notes with shared categories and CSV, Markdown and ZIP exchange. FSRS 6 schedules meaning, listening and grammar cards, with rating undo.
 - **Reading and translation.** Capture selected text, recognize screen regions with offline French OCR, and edit the original text. Configure your own DeepL or OpenAI compatible translation service.

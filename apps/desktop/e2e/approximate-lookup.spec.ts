@@ -51,17 +51,20 @@ test('candidate switch preserves the original query and protects an unsaved note
   await expect(page.getByRole('group', { name: '近似词头', exact: true }).getByRole('button', { name: 'pêche', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('region', { name: '最近查询', exact: true }).getByRole('button')).toHaveText(['pêche', 'péché']);
   const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').map((call) => call.args));
-  expect(calls).toEqual([{ key: 'peche', dictionary_id: 'builtin' }, { key: 'pêche', dictionary_id: 'builtin', allow_approximate: false }]);
+  expect(calls).toEqual([{ key: 'peche', dictionary_id: 'builtin-core' }, { key: 'pêche', dictionary_id: 'builtin-core', allow_approximate: false }]);
 });
 
 for (const [locale, theme, width] of [['zh', 'neo_ink', 1366], ['en', 'e_ink', 360], ['fr', 'gray_eink', 1366]] as const) {
   test(`prompt follows displayed result state in ${locale} and ${theme}`, async ({ page }) => {
     const text = messages[locale];
     await page.setViewportSize({ width, height: 768 });
-    await nativeFixture(page, { interface_preferences: [{ value: { locale, theme } }], dictionary_lookup: [
-      { value: approximate }, { value: { ...dictionary, dictionary_id: 'builtin-fra-eng' } }, { value: { ...dictionary, dictionary_id: 'builtin-core', entries: [] } },
+    await nativeFixture(page, { interface_preferences: [{ value: { locale, theme } }], dictionary_settings: [{ value: [
+      { id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'available' },
+      { id: 'mdx-1', title: 'backup.mdx', content_hash: 'b'.repeat(64), availability: 'available' },
+    ] }], dictionary_lookup: [
+      { value: approximate }, { value: { ...dictionary, dictionary_id: 'mdx-1', source: { ...dictionary.source, title: 'backup.mdx' } } },
       { error: { code: 'corrupt', message: 'damaged source' } }, { error: { code: 'corrupt', message: 'damaged source' } },
-      { error: { code: 'corrupt', message: 'damaged source' } }, { value: approximate, gate: 'loading' },
+      { value: approximate, gate: 'loading' },
       { value: dictionary }, { value: approximate },
     ] });
     await page.goto('/');
@@ -71,15 +74,11 @@ for (const [locale, theme, width] of [['zh', 'neo_ink', 1366], ['en', 'e_ink', 3
     await expect(prompt).toHaveText(text.dictionary.approximate);
     await page.locator('#dictionary-key').fill('unsubmitted');
     await expect(prompt).toHaveText(text.dictionary.approximate);
-    await page.getByRole('tab', { name: 'FreeDict fra-eng 0.4.1', exact: true }).click();
+    await page.getByRole('tab', { name: 'backup.mdx', exact: true }).click();
     await expect(prompt).toHaveCount(0);
-    await page.getByRole('tab', { name: 'FreeDict fra-zho', exact: true }).click();
+    await page.getByRole('tab', { name: 'Lexique FR–EN–ZH', exact: true }).click();
     await expect(prompt).toHaveText(text.dictionary.approximate);
     await expect(page.locator('#dictionary-key')).toHaveValue('unsubmitted');
-    await page.getByRole('tab', { name: 'Lexique core pilot', exact: true }).click();
-    await expect(page.locator('.dictionary')).toContainText(text.dictionary.noMatch);
-    await expect(prompt).toHaveCount(0);
-    await page.getByRole('tab', { name: 'FreeDict fra-zho', exact: true }).click();
     await expect(prompt).toHaveText(text.dictionary.approximate);
     await page.locator('#dictionary-key').fill('broken');
     await page.locator('#dictionary-key').press('Enter');

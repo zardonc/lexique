@@ -343,7 +343,7 @@ export const runtime: RuntimeAdapter = {
     if (!isTauri()) return null;
     if (!dictionaryQuery.safeParse(key).success) throw { code: 'invalid_query', message: 'Enter 1–512 UTF-8 bytes without control characters' };
     const result = dictionarySchema.parse(await invoke('dictionary_lookup', { key, dictionary_id: id === undefined ? null : dictionaryId.parse(id), ...(mode === undefined ? {} : { allow_approximate: mode === 'exact-then-approximate' }) }));
-    if (id !== undefined && (result.dictionary_id ?? 'builtin') !== id) throw new Error('Dictionary response source differs from the request');
+    if (id !== undefined && (result.dictionary_id ?? 'builtin-core') !== id) throw new Error('Dictionary response source differs from the request');
     return result;
   },
   async lookupFrequency(keys) {

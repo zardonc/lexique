@@ -1,8 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { dictionary, nativeFixture, record } from './native-fixture';
 
+const currentSource = { ...record.reference, dictionary_id: 'builtin-core', dictionary: dictionary.source.title,
+  attribution: dictionary.source.attribution, license: dictionary.source.license,
+  source_url: dictionary.source.source_url, license_url: dictionary.source.license_url };
+
 test('pending excerpt explains why save-and-leave is unavailable and preserves input', async ({ page }) => {
-  const saved = { ...record, example_fr: 'Une école.', example_source: { ...record.reference, dictionary_id: 'builtin' }, example_sense: 0 };
+  const saved = { ...record, example_fr: 'Une école.', example_source: currentSource, example_sense: 0 };
   await nativeFixture(page, { vocabulary_find: [{ value: record }], vocabulary_save: [{ value: { outcome: 'updated', record: saved } }] });
   await page.goto('/');
   await page.getByLabel('法语词或词组').fill('école');
@@ -52,7 +56,7 @@ for (const main of [{ example_fr: 'Une phrase.', example_zh: '' }, { example_fr:
 }
 
 test('exact duplicate focuses original; translation and source differences survive save failures', async ({ page }) => {
-  const source = { ...record.reference, dictionary_id: 'builtin' };
+  const source = currentSource;
   const saved = { ...record, example_fr: 'Une école.', example_zh: '学校', example_source: source, example_sense: 0 };
   await nativeFixture(page, { vocabulary_find: [{ value: saved }], vocabulary_save: [{ error: 'disk full' }] });
   await page.goto('/'); await page.getByLabel('法语词或词组').fill('école'); await page.getByRole('button', { name: '查词', exact: true }).click();
@@ -67,10 +71,10 @@ test('exact duplicate focuses original; translation and source differences survi
 });
 
 test('switching dictionary retains frozen excerpt source and pasted input', async ({ page }) => {
-  const second = { ...dictionary, dictionary_id: 'builtin-fra-eng', source: { ...dictionary.source, title: 'Second dictionary' } };
-  await nativeFixture(page, { dictionary_settings: [{ value: [{ id: 'builtin', title: 'First', content_hash: null, availability: 'available' },
-    { id: 'builtin-fra-eng', title: 'Second', content_hash: null, availability: 'available' },
-    { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' }] }],
+  const second = { ...dictionary, dictionary_id: 'mdx-1', source: { ...dictionary.source, title: 'Second dictionary' } };
+  await nativeFixture(page, { dictionary_settings: [{ value: [
+    { id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'available' },
+    { id: 'mdx-1', title: 'Second', content_hash: 'b'.repeat(64), availability: 'available' }] }],
     dictionary_lookup: [{ value: dictionary }, { value: second }], vocabulary_find: [{ value: record }] });
   await page.goto('/'); await page.getByLabel('法语词或词组').fill('école'); await page.getByRole('button', { name: '查词', exact: true }).click();
   await page.getByRole('button', { name: '摘录例句', exact: true }).click(); await page.getByLabel('摘录法语').fill('Une école.');
@@ -93,7 +97,7 @@ test('capacity and Unicode length errors retain pasted input and leave guard pro
 });
 
 test('new word excerpt is created only by explicit save with the original collection preference', async ({ page }) => {
-  const source = { ...record.reference, dictionary_id: 'builtin' };
+  const source = currentSource;
   await nativeFixture(page, { vocabulary_save: [{ value: { outcome: 'created', record: { ...record, example_fr: 'Une école.', example_source: source, example_sense: 0 } } }] });
   await page.goto('/'); await page.getByLabel('法语词或词组').fill('école'); await page.getByRole('button', { name: '查词', exact: true }).click();
   await page.getByRole('button', { name: '摘录例句', exact: true }).click(); await page.getByLabel('摘录法语').fill('Une école.');

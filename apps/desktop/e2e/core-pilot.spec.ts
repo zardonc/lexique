@@ -7,6 +7,58 @@ import defaultOrder from './fixtures/conjugation-order.json' with { type: 'json'
 
 const audio = { bytes: [...readFileSync(new URL('../../../docs/evidence/issue-14/supertonic-opus/female-normal-01-48k.opus', import.meta.url))], voice: 'female' };
 
+test('aller displays a built-in CEFR level returned without a user import', async ({ page }) => {
+  const senses = coreSenses.slice(0, 2).map((sense, index) => ({ ...sense, headword: 'aller', source_headword: 'aller',
+    sense_id: index === 0 ? 'aller-verb' : 'aller-noun', pos: index === 0 ? 'VER' as const : 'NOM' as const }));
+  const lookup = { ...coreLookup, entries: senses.map((sense) => ({ ordinal: sense.frozen_row, key: 'aller',
+    pronunciations: [sense.ipa], grammar: [sense.pos], senses: [], core_senses: [sense] })),
+    core_content: senses.map((sense) => ({ sense_id: sense.sense_id, level: null, review_status: 'checked', examples: [] })) };
+  await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
+    dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: lookup }] });
+  await page.addInitScript(() => {
+    const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    const invoke = bridge.invoke;
+    bridge.invoke = async (command, args) => {
+      if (command !== 'cefr_lookup') return invoke(command, args);
+      window.testNative.calls.push({ command, args });
+      const queries = args?.queries as { key: string; sense: { sense_id: string; pos: string } | null }[];
+      return { imported: false, entries: queries.map((query) => ({ key: query.key,
+        sense_id: query.sense?.sense_id ?? null, level: query.sense?.pos === 'VER' ? 'A1' : null })) };
+    };
+  });
+  await page.goto('/');
+  await page.getByLabel('French word or phrase', { exact: true }).fill('aller');
+  await page.getByLabel('French word or phrase', { exact: true }).press('Enter');
+  await expect(page.locator('[data-sense-id="aller-verb"]').getByText('A1', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-sense-id="aller-noun"]').getByText('CEFR level unknown', { exact: true })).toBeVisible();
+  await expect(page.getByText(/CEFR response differs/)).toHaveCount(0);
+});
+
+for (const mismatch of ['key', 'sense', 'count'] as const) {
+  test(`CEFR still rejects a response with a mismatched ${mismatch}`, async ({ page }) => {
+    await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
+      dictionary_settings: [{ value: coreCatalog }], dictionary_lookup: [{ value: coreLookup }] });
+    await page.addInitScript((kind) => {
+      const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown> } }).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      bridge.invoke = async (command, args) => {
+        if (command !== 'cefr_lookup') return invoke(command, args);
+        window.testNative.calls.push({ command, args });
+        const queries = args?.queries as { key: string; sense: { sense_id: string } | null }[];
+        const entries = queries.map((query) => ({ key: query.key, sense_id: query.sense?.sense_id ?? null, level: 'A1' }));
+        if (kind === 'key') entries[0].key = 'aller';
+        if (kind === 'sense') entries[0].sense_id = 'different-sense';
+        if (kind === 'count') entries.pop();
+        return { imported: false, entries };
+      };
+    }, mismatch);
+    await page.goto('/');
+    await page.getByLabel('French word or phrase', { exact: true }).fill('être');
+    await page.getByLabel('French word or phrase', { exact: true }).press('Enter');
+    await expect(page.getByText(/CEFR response differs from the requested resource or senses/).first()).toBeVisible();
+  });
+}
+
 test('core content shows built-in grades and sourced examples without changing the saved digest', async ({ page }) => {
   const field = { ...coreSenses[0].field_sources.definition_fr, title: 'CEFR checked Anki sample', license: 'CC BY-NC-SA 4.0' };
   const lookup = { ...coreLookup, core_content: [{ sense_id: 'etre-aux',
@@ -106,7 +158,7 @@ test('core lookup keeps POS groups, complete fields and field sources readable',
   await page.goto('/');
   await page.getByLabel('French word or phrase').fill('être');
   await page.getByLabel('French word or phrase').press('Enter');
-  await expect(page.getByRole('tab', { name: 'Lexique core pilot' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Lexique FR–EN–ZH' })).toHaveAttribute('aria-selected', 'true');
   const original = page.getByRole('region', { name: 'Dictionary text', exact: true });
   await expect(original.locator('.dictionary-entry')).toHaveCount(3);
   await expect(original.getByRole('heading', { name: 'Auxiliary (AUX)' })).toBeVisible();
@@ -196,17 +248,17 @@ test('core conflicts identify the saved meaning while retaining the current draf
 test('saved core content stays readable when its source fails and another dictionary works', async ({ page }) => {
   const saved = { ...coreRecord, example_sense: 1, example_fr: 'Un être vivant.', example_zh: '一个生物。' };
   const unavailable = { code: 'missing', message: 'Core fixture resource unavailable' };
-  const supplement = { ...coreLookup, dictionary_id: 'builtin-fra-eng', source: { ...coreLookup.source, title: 'FreeDict fra-eng 0.4.1' },
+  const supplement = { ...coreLookup, dictionary_id: 'mdx-1', source: { ...coreLookup.source, title: 'User French dictionary' },
     entries: [{ ordinal: 1, key: 'être', pronunciations: ['ɛtʁ'], grammar: ['v'], senses: [{ translations: ['to be'], definitions: [], senses: [] }] }] };
   await nativeFixture(page, { interface_preferences: [{ value: { locale: 'en', theme: 'neo_ink' } }],
-    dictionary_settings: [{ value: coreCatalog }], vocabulary_list: [{ value: [saved] }] });
+    dictionary_settings: [{ value: [...coreCatalog, { id: 'mdx-1', title: 'User French dictionary', content_hash: 'c'.repeat(64), availability: 'available' }] }], vocabulary_list: [{ value: [saved] }] });
   await page.addInitScript(({ unavailable, supplement }) => {
     const native = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: (command: string, args?: { key: string; dictionary_id?: string }) => Promise<unknown> };
     const invoke = native.invoke;
     native.invoke = async (command, args) => {
       const value = await invoke(command, args);
       if (command === 'dictionary_lookup' && args?.dictionary_id === 'builtin-core') throw unavailable;
-      if (command === 'dictionary_lookup' && args?.dictionary_id === 'builtin-fra-eng') return supplement;
+      if (command === 'dictionary_lookup' && args?.dictionary_id === 'mdx-1') return supplement;
       return value;
     };
   }, { unavailable, supplement });
@@ -224,9 +276,9 @@ test('saved core content stays readable when its source fails and another dictio
   await page.getByLabel('French word or phrase', { exact: true }).fill('être');
   await page.getByLabel('French word or phrase', { exact: true }).press('Enter');
   await expect(page.locator('.dictionary-entry').first()).toBeVisible();
-  await page.getByRole('tab', { name: 'Lexique core pilot', exact: true }).click();
+  await page.getByRole('tab', { name: 'Lexique FR–EN–ZH', exact: true }).click();
   await expect(page.locator('.dictionary').getByRole('alert')).toContainText('Core fixture resource unavailable');
-  const other = page.getByRole('tab', { name: 'FreeDict fra-eng 0.4.1', exact: true });
+  const other = page.getByRole('tab', { name: 'User French dictionary', exact: true });
   await other.focus(); await other.press('Enter');
   await expect(other).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.dictionary-entry').getByText('to be', { exact: true })).toBeVisible();

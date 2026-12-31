@@ -1,5 +1,36 @@
 # 骨架验证记录
 
+## 单内置词典与内置 CEFR（PR #308，2026-12-30）
+
+内置 CEFR 响应允许在未导入用户文件时返回等级；词条、义项与数量仍须匹配请求。
+`aller` 的动词等级为 A1，名词义项保持未知。用户导入优先，错误替换保留旧文件，
+移除导入后恢复内置等级。应用目录、原生查询与 Windows/macOS 打包仅提供
+`builtin-core`（Lexique FR–EN–ZH）；自选 MDX 上限为 17 份。
+FreeDict 法中小样、法英 MDX 及变位英语释义不再随应用交付，完整变位表保持可用。
+历史来源 ID、摘要、笔记、评分和用户 MDX 文件保持；旧目录读取只过滤退役来源，
+历史备份继续按既有导入与恢复路径接收。
+
+本机证据位于 `target/issue-308-followup/`，平台为 Windows x64。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| CEFR 与单核心界面 | 38 项相关回归通过，覆盖内置 A1、未知义项、错误响应、导入优先、来源保存、17 份 MDX 与失败保持；`ui-focused-green.log`、`ui-capacity-green.log` |
+| 完整界面 E2E | 976 项中 975 项在全套通过；三语言／三主题的表达播放用例达到 30 秒测试上限后，单独复验 23.1 秒通过；`e2e-all-final.log`、`conjugation-speech-retry.log` |
+| 前端静态检查 | lint、typecheck、生产 build 通过；`lint-final.log`、`typecheck-final.log`、`frontend-build-final.log` |
+| 构建与打包入口 | 桌面入口 12 项、Windows 便携包 29 项、macOS 打包 6 项通过；包含重建时移除退役资源及单核心包检查；`build-args-green.log`、`portable-tests.log`、`macos-package-tests.log` |
+| 原生 release 构建 | `pnpm desktop:build --no-bundle` 通过；`prepackage-build.log` |
+| 完整变位资源 | 39 项原有回归通过；更新后的英语不可用与资源复用回归分别通过，完整表与多词形匹配保持；`conjugation-tests.log`、`conjugation-green.log`、`conjugation-tables-final.log` |
+| 原生学习与资源 | release 宿主预编译后，CEFR 2 项、词典目录 13 项、备份恢复 7 项、笔记导入 41 项及 Markdown 12 项通过，各组执行硬限为 60 秒；`native-precompile.log`、`native-*.log` |
+| 原生备份 | 23 项通过，包含 v1–v6 快照、退役来源目录和学习数据保持；`native-backup.log` |
+| 共享后端 | 独立预编译后，完整后端 490 项与四个包的 doctest 通过，执行硬限保留 60 秒；`rust-precompile-final.log`、`rust-final.log` |
+| 格式与 diff | workspace、原生 rustfmt 与 `git diff --check` 通过；`fmt-final.log`、`native-fmt-final.log` |
+| 文档 | 684 份文档、5,313 个本地链接检查通过；`docs-delivery.log` |
+
+GUI、干净机器和 macOS 实机仍由人工验收；浏览器夹具与原生 SQLite 检查各自证明
+对应边界。正式发行、全量核心内容及三轮语言审核不属于本轮验收。
+回滚须将应用与内置资源一并还原，并使用升级前备份；保留当前学习快照以免覆盖
+新增学习记录。旧版目录读取器不接受仅核心的目录清单。
+
 ## 全量核心范围与唯一源（#304）
 
 Windows x64；实现提交 `ed0320d0`，权威源 `core-source-304-v1`，本机证据位于 `target/issue-304/`。

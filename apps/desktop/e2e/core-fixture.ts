@@ -23,15 +23,13 @@ export const coreSenses: readonly CoreSense[] = [
 
 export const coreLookup: DictionaryLookup = { dictionary_id: 'builtin-core',
   match_kind: 'exact', approximate_candidates: [],
-  source: { title: 'Lexique core pilot', version: 'pilot-ui-1', attribution: 'Lexique test authors', license: 'MIT',
+  source: { title: 'Lexique FR–EN–ZH', version: 'pilot-ui-1', attribution: 'Lexique test authors', license: 'MIT',
     source_url: 'https://example.com/lexique/core', license_url: 'https://example.com/lexique/license' },
   sha256: 'c'.repeat(64), entries: coreSenses.map((sense) => ({ ordinal: sense.frozen_row,
     key: sense.headword, pronunciations: [sense.ipa], grammar: [sense.pos], senses: [], core_senses: [sense] })) };
 
 export const coreCatalog: DictionaryCatalog = [
-  { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' },
-  { id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
-  { id: 'builtin-fra-eng', title: 'FreeDict fra-eng 0.4.1', content_hash: null, availability: 'available' },
+  { id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'available' },
 ];
 
 export const coreRecord: VocabularyRecord = { id: 1, headword: 'être', revision: 1, created_at: 1000, updated_at: 1000,

@@ -34,8 +34,7 @@ export const cefrRuntime = {
     const valid = cefrQueries.parse(queries);
     const result = cefrLookupSchema.parse(await invoke('cefr_lookup', { queries: valid }));
     if (result.entries.length !== valid.length || result.entries.some((entry, index) =>
-      entry.key !== valid[index].key || entry.sense_id !== (valid[index].sense?.sense_id ?? null))
-      || (!result.imported && result.entries.some((entry) => entry.level !== null)))
+      entry.key !== valid[index].key || entry.sense_id !== (valid[index].sense?.sense_id ?? null)))
       throw new Error('CEFR response differs from the requested resource or senses');
     return result;
   },

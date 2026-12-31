@@ -61,8 +61,7 @@ function Results({ result, selected, onSelect, text, mode, mood, order, runtime,
       <details><summary>{text.source}</summary><pre>{JSON.stringify(table, null, 2)}</pre></details></article>}
     <footer className="dictionary-source"><p>{text.sourceOnly}</p>
       <p>Lefff © Benoît Sagot · LGPL-LR · <a href="https://pauillac.inria.fr/~sagot/index.html#lefff">Lefff 3.4</a></p>
-      <p>Grammalecte © Olivier R. · GPL-3.0 · <a href="https://grammalecte.net/">Grammalecte 2.3.0</a></p>
-      <p>FreeDict © Horst Eyermann, Michael Bunk, John Darrington, FreeDict · GPL-2.0-or-later · <a href="https://freedict.org/">fra-eng 0.4.1</a></p></footer></>;
+      <p>Grammalecte © Olivier R. · GPL-3.0 · <a href="https://grammalecte.net/">Grammalecte 2.3.0</a></p></footer></>;
 }
 
 export function ConjugationPanel({ runtime, locale, initial, request, onChange, onDictionary }: {

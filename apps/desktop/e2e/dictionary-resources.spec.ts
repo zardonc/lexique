@@ -2,28 +2,25 @@ import { chooseInterface, openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 
-const bundled = [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
-  { id: 'builtin-fra-eng', title: 'FreeDict fra-eng 0.4.1', content_hash: null, availability: 'available' },
-  { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' }];
+const bundled = [{ id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'available' }];
 
-test('bundled dictionaries stay registered and fifteen custom MDX slots remain available', async ({ page }) => {
-  const catalog = [...bundled, ...Array.from({ length: 15 }, (_, index) => ({ id: `mdx-${index + 1}`, title: `custom-${index + 1}.mdx`, content_hash: null, availability: 'available' }))];
+test('the bundled core stays registered and seventeen custom MDX slots remain available', async ({ page }) => {
+  const catalog = [...bundled, ...Array.from({ length: 17 }, (_, index) => ({ id: `mdx-${index + 1}`, title: `custom-${index + 1}.mdx`, content_hash: null, availability: 'available' }))];
   await nativeFixture(page, { dictionary_settings: [{ value: catalog }], dictionary_remove: [{ value: catalog.slice(0, -1) }] });
   await page.goto('/');
   await openSettings(page, 'dictionaries');
   const settings = page.getByRole('region', { name: '查询词典', exact: true });
   await expect(settings.locator('li')).toHaveCount(18);
   await expect(settings.getByLabel('添加 MDX 词典', { exact: true })).toBeDisabled();
-  await expect(settings).toContainText('2018-08-11');
   for (const resource of bundled) {
     const row = settings.locator('li').filter({ hasText: resource.title });
     await expect(row.getByRole('button', { name: '移出词典列表', exact: true })).toHaveCount(0);
     await expect(row.getByText('随包', { exact: true })).toBeVisible();
   }
-  await settings.locator('li').filter({ hasText: 'custom-15.mdx' }).getByRole('button', { name: '移出词典列表', exact: true }).click();
+  await settings.locator('li').filter({ hasText: 'custom-17.mdx' }).getByRole('button', { name: '移出词典列表', exact: true }).click();
   await expect(settings.getByLabel('添加 MDX 词典', { exact: true })).toBeEnabled();
   await expect(settings.locator('li')).toHaveCount(17);
-  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_remove').map((call) => call.args))).toEqual([{ id: 'mdx-15' }]);
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_remove').map((call) => call.args))).toEqual([{ id: 'mdx-17' }]);
 });
 
 test('optional links dispatch a known resource ID and leave launcher failures visible', async ({ page }) => {

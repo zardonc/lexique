@@ -643,20 +643,10 @@ fn markdown_new_notes_use_shared_real_dictionary_enrichment_and_error_consent() 
     };
     let path = directory();
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    for (source, destination) in [
-        (
-            "target/desktop-dictionary-sample/dictionary.sqlite3",
-            "dictionary/dictionary.sqlite3",
-        ),
-        (
-            "target/desktop-core-pilot/core.sqlite3",
-            "dictionary/core-pilot-79/core.sqlite3",
-        ),
-        (
-            "resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx",
-            "dictionary/freedict-fra-eng-mdx/freedict-fra-eng-0.4.1.mdx",
-        ),
-    ] {
+    for (source, destination) in [(
+        "target/desktop-core-pilot/core.sqlite3",
+        "dictionary/core-pilot-79/core.sqlite3",
+    )] {
         let destination = path.join(destination);
         std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
         std::fs::copy(repo.join(source), destination).unwrap();
@@ -668,7 +658,7 @@ fn markdown_new_notes_use_shared_real_dictionary_enrichment_and_error_consent() 
     let mut preview =
         super::preview_markdown_file(&connection, &file, "dictionary-markdown").unwrap();
     let registry = crate::dictionaries::Registry::default();
-    let builtin = path.join("dictionary/dictionary.sqlite3");
+    let builtin = path.join("dictionary/core-pilot-79/core.sqlite3");
     enrich_preview(&mut preview, &database, &builtin, &registry);
     assert_eq!(
         preview.groups[0].enrichment.as_ref().unwrap().status,
