@@ -305,6 +305,51 @@ class CoreSourceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_source(broken)
 
+    def test_source_error_exclusion_preserves_binding_and_runtime_coverage(self):
+        value = inputs()
+        entry = next(item for item in value["entries"] if item["entry_id"] == "cote")
+        binding = copy.deepcopy(entry["planned_bindings"][0])
+        frozen_scope = copy.deepcopy(value["batch_plan"])
+        entry["pending_pos"].remove(binding["pos"])
+        value["decisions"]["pos_exclusions"] = [{
+            "entry_id": "cote", "pos": binding["pos"], "frozen_row": binding["frozen_row"],
+            "decision": "approved_source_error_exclusion", "reason": "Source POS is a confirmed annotation error.",
+            "evidence_urls": ["https://www.cnrtl.fr/definition/cote"]}]
+        value["summary"] = source_counts(value)
+        validate_source(value)
+        legacy, _ = runtime_inputs(value)
+        self.assertEqual(entry["planned_bindings"], [binding])
+        self.assertEqual(value["batch_plan"], frozen_scope)
+        self.assertEqual(legacy[1][binding["frozen_row"] - 1], {"word": "cote", "lexique_cgram": binding["pos"]})
+        self.assertFalse(any(record[0] == binding["frozen_row"] for record in legacy[2]))
+        self.assertEqual(legacy[4][binding["frozen_row"]]["everyday_sense_status"], "source_error_excluded")
+        self.assertEqual(legacy[0]["accepted_groups"], 2)
+        for change in ("missing_decision", "wrong_row", "duplicate", "missing_reason", "missing_evidence", "pending", "admitted"):
+            with self.subTest(change=change):
+                broken = copy.deepcopy(value)
+                decision = broken["decisions"]["pos_exclusions"][0]
+                target = next(item for item in broken["entries"] if item["entry_id"] == "cote")
+                if change == "missing_decision":
+                    broken["decisions"].pop("pos_exclusions")
+                elif change == "wrong_row":
+                    decision["frozen_row"] = 1
+                elif change == "duplicate":
+                    broken["decisions"]["pos_exclusions"].append(copy.deepcopy(decision))
+                elif change == "missing_reason":
+                    decision["reason"] = ""
+                elif change == "missing_evidence":
+                    decision["evidence_urls"] = []
+                elif change == "pending":
+                    target["pending_pos"].append(binding["pos"])
+                else:
+                    core = copy.deepcopy(broken["entries"][1]["senses"][0]["core"])
+                    core.update(sense_id=f'core-304-{binding["frozen_row"]}-sense-1',
+                                frozen_row=binding["frozen_row"], headword="cote", source_headword="cote")
+                    target["senses"].append({"frozen_row": binding["frozen_row"], "sense_index": 1, "core": core, "content": None})
+                broken["summary"] = source_counts(broken)
+                with self.assertRaises(ValueError):
+                    validate_source(broken)
+
 
 if __name__ == "__main__":
     unittest.main()

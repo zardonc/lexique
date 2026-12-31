@@ -94,6 +94,36 @@ GUI、干净机器和 macOS 实机仍由人工验收；浏览器夹具与原生 
 回滚须将应用与内置资源一并还原，并使用升级前备份；保留当前学习快照以免覆盖
 新增学习记录。旧版目录读取器不接受仅核心的目录清单。
 
+## 第十至十二批核心内容（#334–#336，2026-12-31）
+
+Windows x64；分支 `feat/304-content-0010-0012`，输入基线
+`d7be6caf52d8ea00962457405917157a699cc01b`。三批分别覆盖 `attraper`–`autoroute`、
+`autour`–`axe`、`aérer`–`barbecue`，共 149 个词头、187 个真实义项、189 条三语例句；
+新增 91 个义项，保留 96 个原义项及原来源、等级、三条既有例句和全部冻结绑定。
+批次外 6,932 个词头保持。权威源为 4,493 已准入义项、4,082 待建设词性组。
+
+`aube/PRE`、`autre/ADV`、`autrefois/PRO:ind`、`autres/ADJ:num` 经独立正文核验确认为
+来源误标，`decisions.pos_exclusions` 保存明确决定与证据；冻结行位、词元来源、
+绑定和真实义项保持。运行报告单列四个排除组，不计为完整义项。
+见[来源排除记录](evidence/core-304-pos-exclusions.md)。
+
+| 检查 | 结果与本机证据 |
+| --- | --- |
+| 逐义项覆盖与保存 | 三批 187 义项、189 条三语例句全部通过；原字段和批次外条目保持；`batches-0010-0012-validation.json` |
+| 独立内容复核 | 三批最终复核均 PASS，零内容阻断；`batch-0010-content-recheck.md`、`batch-0011-content-recheck.md`、`batch-0012-content-recheck.md` |
+| 来源误标与代码 | 两份定点正文报告及小范围代码审核 PASS；保留冻结 8,604 行位；`batches-0010-0011-admission.md`、`batch-0011-pos-admission.md`、`pos-exclusion-code-review.md` |
+| 源与批次 | `pnpm test:core:scope` 的 16 项源测试、13 项批次测试及 `pnpm core:scope:validate` 通过；`batches-0010-0012-core-scope-tests.log`、`batches-0010-0012-scope-validation.log` |
+| 资源与读取器 | `pnpm rust:test:build` 通过；`pnpm test:rust` 的 492 项测试与四包 doctest 通过，保留后端硬 60 秒执行限制；`batches-0010-0012-rust-test-build.log`、`batches-0010-0012-rust-tests.log` |
+| 文档 | 文档及本地链接检查通过，`git diff --check` 通过；`batches-0010-0012-docs.log` |
+
+查询回归预期包含本轮新增的 `avoir/NOM`、`avec/ADV`、`aussi/CON` 与
+`aujourd'hui/NOM` 冻结行位；完整字段、顺序及别名查询断言继续通过。
+
+SQLite 为 25,710,592 字节，低于临时 128 MiB 上限；体积优化后续单独处理。
+本机完整日志在 `target/issue-304-execution/`。构建期复核不替代正式 R1/R2/R3；
+全量完成门、聚合门、入口门及根 #304 保持开启。CI 由用户手动重跑，macOS 实机、
+原生 UI 和发行制包仍按各自门槛验收。
+
 ## 核心资源临时容量扩充（#304，2026-12-31）
 
 内容扩充期间，构建质量契约、生成报告与 Rust 核心读取器统一采用 128 MiB
