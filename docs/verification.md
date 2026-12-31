@@ -94,6 +94,30 @@ GUI、干净机器和 macOS 实机仍由人工验收；浏览器夹具与原生 
 回滚须将应用与内置资源一并还原，并使用升级前备份；保留当前学习快照以免覆盖
 新增学习记录。旧版目录读取器不接受仅核心的目录清单。
 
+## 第四至六批核心内容（#328–#330，2026-12-31）
+
+Windows x64；分支 `feat/304-content-0004-0006`，输入基线
+`5a92345939054fcf4142e023207a7fe44079d783`。第四批 `aide-soignant` 至 `allongé`
+为 50 词头／64 义项／65 三语例句；第五批 `allumer` 至 `aménager` 为
+54 词头／64 义项／64 三语例句；第六批 `américain` 至 `anxieux` 为
+49 词头／64 义项／64 三语例句。合计新增 119 个义项，保留 73 个原义项的
+核心字段、来源、固定身份与预分配绑定，以及批次外 6,928 个词头。
+`aller` 原有 A1 等级与例句保留。权威源包含 4,298 个已准入义项与
+4,281 个待建设词性组；构建 SQLite 为 23,732,224 字节，低于 24 MiB 上限。
+
+| 验证 | 结果与本机证据 |
+| --- | --- |
+| 逐义项覆盖与保存 | 三批全部 192 个义项、193 条三语例句通过，原核心与批次外条目保持；`batches-0004-0006-validation.json` |
+| 独立内容复核 | 三批均 PASS，无未解决内容阻塞；`batch-0004-content-recheck.md`、`batch-0005-content-recheck.md`、`batch-0006-content-final.md` |
+| 源与批次 | `pnpm test:core:scope` 的 15 项源测试、13 项批次测试及 `pnpm core:scope:validate` 通过；`batches-0004-0006-core-scope-tests.log`、`batches-0004-0006-scope-validation.log` |
+| 构建与原生读取器 | `pnpm rust:test:build` 通过；`pnpm test:rust` 的 491 项测试及四个包的 doctest 通过，保留硬 60 秒限时；`batches-0004-0006-rust-test-build.log`、`batches-0004-0006-rust-tests.log` |
+| 文档 | `pnpm test:docs` 的 684 份文档、5,314 个本地链接检查通过；`batches-0004-0006-docs.log` |
+
+完整证据位于本工作区的 `target/issue-304-execution/`。全量内容建设及正式
+R1／R2／R3 尚未完成，构建复核不替代正式审核或全局完成门。本轮未执行
+原生 UI、macOS 实机或发行制包；CI 重跑由用户手动处理。
+应用回退须同时恢复旧核心资源，不改动学习数据库。
+
 ## 第二、三批核心内容（#326、#327，2026-12-31）
 
 Windows x64；分支 `feat/304-content-0002-0003`，输入基线
