@@ -30,10 +30,11 @@ and independent review; they are explicitly outside the approved batch scope.
 
 3,116 headwords have an unchanged official level matching the verified
 candidate value; 3,965 remain unknown. These are construction inputs, not
-newly published sense-level grades. The first content batch adds 39 senses
-and completes all 64 senses across 56 headwords with a trilingual example
-for each sense. The current source has 4,101 admitted senses and 4,478
-pending POS groups. The 303 supplement and its 25 grades are preserved.
+newly published sense-level grades. The first three content batches add 117
+senses and complete all 192 senses across 167 headwords with 194 trilingual
+examples. Every sense has one or two examples. The current source has 4,179
+admitted senses and 4,400 pending POS groups. The 303 supplement and its
+25 grades are preserved.
 Pending content is never compiled as a usable sense.
 
 Every sense in a completed content batch must include one to three natural
@@ -57,7 +58,7 @@ pnpm core:prepare
 pnpm test:core:scope
 ```
 
-Validate the completed first batch without changing runtime resources:
+Validate a completed batch without changing runtime resources:
 
 ```powershell
 python -B -X utf8 scripts/core_batches.py resources/core-source-304/source.json resources/core-source-304 --validate-content-batch content-304-0001

@@ -20,6 +20,15 @@ definitions retain the respective source attribution and adaptation notices.
 Independent lexical membership and official grades keep their separate
 source records and licences.
 
+Content batches `content-304-0002` and `content-304-0003` add 78 CoreSense
+records and 130 French usage examples with English and Chinese translations.
+The 50 existing sense payloads retain their original definitions, IPA,
+translations, noun genders and field provenance. New fields and examples are
+original Lexique contributor work under CC BY-SA 4.0. Their records identify
+the contribution and source branch, with the prior commit labelled INPUT BASE.
+Existing-sense examples retain that sense's definition source and licence and
+record Lexique contributor attribution and example-specific modifications.
+
 ## Lexique membership
 
 Lexique 3.83 by Boris New and Christophe Pallier supplies exact `lemme` and

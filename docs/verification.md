@@ -94,6 +94,29 @@ GUI、干净机器和 macOS 实机仍由人工验收；浏览器夹具与原生 
 回滚须将应用与内置资源一并还原，并使用升级前备份；保留当前学习快照以免覆盖
 新增学习记录。旧版目录读取器不接受仅核心的目录清单。
 
+## 第二、三批核心内容（#326、#327，2026-12-31）
+
+Windows x64；分支 `feat/304-content-0002-0003`，输入基线
+`6ceb5fa9eeb814a97e975f35bd88c5f8a2c4d46f`，本机证据位于
+`target/issue-304-execution/`。第二批覆盖 `accumuler` 至 `adorable`
+的 54 个词头、64 个义项与 66 条三语例句；第三批覆盖 `adorer` 至 `aide`
+的 57 个词头、64 个义项与 64 条三语例句。合计新增 78 个义项，保留
+50 个原义项的核心字段、来源、固定身份与预分配绑定，以及批次外 6,970 个词头。
+权威源包含 4,179 个已准入义项、4,400 个待建设词性组。
+构建 SQLite 为 22,700,032 字节，低于 24 MiB 上限。
+
+| 验证 | 结果与本机证据 |
+| --- | --- |
+| 逐义项覆盖与保存 | 两批全部义项及三语例句通过，原核心与批次外条目保持；`next-batches-validation.json` |
+| 独立内容复核 | 第二批 54 词头／64 义项／66 例句 PASS；第三批 57 词头／64 义项／64 例句 PASS，均无内容阻塞；`batch-0002-content-final.md`、`batch-0003-content-validation.md` |
+| 源与批次 | `pnpm test:core:scope` 的 15 项源测试、13 项批次测试和 `pnpm core:scope:validate` 通过；`next-core-scope-tests.log`、`next-scope-validation.log` |
+| 构建与原生读取器 | `pnpm rust:test:build` 通过；`pnpm test:rust` 的 491 项测试和四个包的 doctest 通过，保留硬 60 秒限时；`next-rust-test-build.log`、`next-rust-tests.log` |
+| 文档 | `pnpm test:docs` 的 684 文档、5,314 个本地链接检查通过；`next-docs.log` |
+
+全量内容与正式 R1／R2／R3 尚未完成，构建复核不能替代正式审核或全局完成门。
+新增出处链接随内容分支推送；本轮未执行原生 UI、macOS 实机或发行制包。
+应用回退须同时恢复旧核心资源，不改动学习数据库。
+
 ## 第一批核心内容（#325，2026-12-31）
 
 Windows x64；分支 `feat/304-content-0001`，权威源 `core-source-304-v1`，
