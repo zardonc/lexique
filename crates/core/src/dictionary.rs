@@ -79,7 +79,7 @@ impl CoreSense {
         {
             return Err("Noun gender requires a NOM sense and matching provenance".into());
         }
-        if !(1..=4_087).contains(&self.frozen_row)
+        if !(1..=8_604).contains(&self.frozen_row)
             || !matches!(
                 self.pos.as_str(),
                 "AUX"

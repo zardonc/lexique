@@ -11,6 +11,15 @@ their selected definition's attribution and CC BY-SA 4.0 provenance, with
 example-specific modification notices. The Anki definitions and examples
 are not included in this source.
 
+Content batch `content-304-0001` adds 39 CoreSense records and 64 French usage
+examples with English and Chinese translations. The new sense fields are
+authored by Lexique contributors under CC BY-SA 4.0; their records identify
+the contribution and the source repository. The 25 existing sense payloads
+retain their original field provenance. New examples based on those admitted
+definitions retain the respective source attribution and adaptation notices.
+Independent lexical membership and official grades keep their separate
+source records and licences.
+
 ## Lexique membership
 
 Lexique 3.83 by Boris New and Christophe Pallier supplies exact `lemme` and

@@ -8,6 +8,7 @@ import unicodedata
 MAX_WORK_UNITS = 64
 MAX_INPUT_BYTES = 512 * 1024
 ESTIMATED_UNIT_BYTES = 6754
+EXAMPLE_ACCEPTANCE = "每个义项至少一条法语例句，附非空英语和中文译文及完整来源与改写说明"
 
 
 def _compact_bytes(value):
@@ -172,9 +173,10 @@ def build_manifest(source):
         content_keys.append(key)
         tasks.append(_task(key, f"C 内容：{batch['batch_id']}", batch["batch_id"],
                            f"inputs/{batch['batch_id']}.json", version, "pending",
-                           ["完成该批全部已知义项及待建设词性", "保留来源与 CoreSense 绑定", "提交后可构建全量核心"]))
+                           ["完成该批全部已知义项及待建设词性", EXAMPLE_ACCEPTANCE,
+                            "保留来源与 CoreSense 绑定", "提交后可构建全量核心"]))
     tasks.append(_task("content-complete", "全量内容完成门", "all", "manifest.json", version, "blocked",
-                       ["所有内容批次完成", "通过结构和来源校验", "全量核心构建成功"], content_keys))
+                       ["所有内容批次完成", EXAMPLE_ACCEPTANCE, "通过结构和来源校验", "全量核心构建成功"], content_keys))
 
     for number, title in ((1, "R1 语法配合"), (2, "R2 语义译文"), (3, "R3 修改交叉复核")):
         keys = []
@@ -188,11 +190,41 @@ def build_manifest(source):
                 3: ["逐项复核修改内容", "确认前两轮问题已处理", "通过交叉复核"],
             }[number]
             tasks.append(_task(key, f"{title}：{batch['batch_id']}", batch["batch_id"],
-                               f"inputs/{batch['batch_id']}.json", version, "blocked", criteria, [predecessor]))
+                               f"inputs/{batch['batch_id']}.json", version, "blocked",
+                               [*criteria, EXAMPLE_ACCEPTANCE], [predecessor]))
         gate = f"round-{number}-complete"
         tasks.append(_task(gate, f"第 {number} 轮复核完成门", "all", "manifest.json", version, "blocked",
-                           [f"所有 R{number} 批次完成"], keys))
+                           [f"所有 R{number} 批次完成", EXAMPLE_ACCEPTANCE], keys))
     return {"source_version": version, "batches": batches, "tasks": tasks}
+
+
+def validate_content_batch(source, batch_id):
+    """Require complete POS coverage and translated examples for every batch sense."""
+    manifest = build_manifest(source)
+    batch = next((item for item in manifest["batches"] if item["batch_id"] == batch_id), None)
+    if batch is None:
+        raise ValueError(f"Unknown content batch: {batch_id}")
+    entries = {item["entry_id"]: item for item in source["entries"]}
+    sense_count = example_count = 0
+    for entry_id in batch["entry_ids"]:
+        item = entries[entry_id]
+        if item["pending_pos"] or item["status"] != "admitted" or not item["senses"]:
+            raise ValueError(f"{entry_id}: pending content or POS groups")
+        for record in item["senses"]:
+            identity = record["core"]["sense_id"]
+            content = record.get("content")
+            examples = content.get("examples") if isinstance(content, dict) else None
+            if not isinstance(examples, list) or not 1 <= len(examples) <= 3:
+                raise ValueError(f"{identity}: each sense requires one to three examples")
+            for example in examples:
+                for language in ("fr", "en", "zh"):
+                    text = example.get(language) if isinstance(example, dict) else None
+                    if not isinstance(text, str) or not text.strip():
+                        raise ValueError(f"{identity}: example requires non-empty {language} text")
+            sense_count += 1
+            example_count += len(examples)
+    return {"batch_id": batch_id, "entries": len(batch["entry_ids"]),
+            "senses": sense_count, "examples": example_count}
 
 
 def export_batches(source, destination):
@@ -219,10 +251,13 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--check", action="store_true", help="Check the two derived manifests without writing batch inputs")
+    parser.add_argument("--validate-content-batch", help="Check complete content and translated examples for one frozen batch")
     args = parser.parse_args()
     from core_source import load_source
     source = load_source(args.source)
-    if args.check:
+    if args.validate_content_batch:
+        print(json.dumps(validate_content_batch(source, args.validate_content_batch), ensure_ascii=False))
+    elif args.check:
         manifest = build_manifest(source)
         for name, value in (("manifest.json", manifest), ("tasks.json", manifest["tasks"])):
             expected = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
