@@ -26,8 +26,7 @@ def package(output, arch, variant, speech, profile='release', target_directory=N
     resources = config['bundle']['resources']
     resources.update({'../../../resources/tesseract-fra/licenses/': 'ocr-notices/licenses/',
                       '../../../resources/tesseract-fra/README.md': 'ocr-notices/README.md',
-                      '../../../resources/mdictlib-0.2.8/': 'mdx-notices/', '../../../LICENSE': 'LICENSE',
-                      '../../../scripts/freedict_mdx.py': 'dictionary/freedict-fra-eng-mdx/freedict_mdx.py'})
+                      '../../../resources/mdictlib-0.2.8/': 'mdx-notices/', '../../../LICENSE': 'LICENSE'})
     if speech:
         inventory = json.loads((speech / 'inventory.json').read_text())
         for name, checksum in inventory.items():
@@ -54,6 +53,11 @@ def package(output, arch, variant, speech, profile='release', target_directory=N
             raise ValueError(f'App is missing required resources: {name}')
     if not (content / 'dictionary/core-pilot-79/core.sqlite3').is_file():
         raise ValueError('App is missing the reviewed core dictionary')
+    dictionary = content / 'dictionary'
+    if {path.name for path in dictionary.iterdir()} != {'core-pilot-79'}:
+        raise ValueError('App dictionary resources must contain only the reviewed core dictionary')
+    if (content / 'conjugation/freedict-fra-eng-0.4.1').exists():
+        raise ValueError('App contains a retired FreeDict resource')
     image = output / 'image'
     image.mkdir()
     shutil.copytree(application, image / 'Lexique.app', symlinks=True)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, copyFileSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, copyFileSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,12 +19,10 @@ function fixture(run) {
     writeFileSync(join(directory, 'Cargo.toml'), '[package]\nname="desktop-build-fixture"\nversion="0.1.0"\nedition="2021"\n');
     mkdirSync(join(directory, 'src'));
     writeFileSync(join(directory, 'src/main.rs'), 'fn main() {}');
-    for (const name of ['desktop-dictionary-sample', 'desktop-core-pilot', 'desktop-conjugation-v6-stats', 'desktop-frequency-v1']) {
+    for (const name of ['desktop-core-pilot', 'desktop-conjugation-v6-stats', 'desktop-frequency-v1']) {
       mkdirSync(join(directory, 'target', name), { recursive: true });
       writeFileSync(join(directory, 'target', name, 'resource.txt'), name);
     }
-    mkdirSync(join(directory, 'resources/freedict-fra-eng-mdx-0.4.1'), { recursive: true });
-    writeFileSync(join(directory, 'resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx'), 'FreeDict MDX fixture');
     copyFileSync(join(root, 'scripts/build-desktop.mjs'), join(directory, 'scripts/build-desktop.mjs'));
     copyFileSync(join(root, 'scripts/cargo-output.mjs'), join(directory, 'scripts/cargo-output.mjs'));
     copyFileSync(join(root, 'scripts/cargo_output.py'), join(directory, 'scripts/cargo_output.py'));
@@ -59,7 +57,7 @@ test('public pnpm build preserves spaced arguments and sends locked to Cargo', (
   assert.equal(readFileSync(join(directory, 'target/debug/conjugation/resource.txt'), 'utf8'), 'desktop-conjugation-v6-stats');
   assert.equal(readFileSync(join(directory, 'target/debug/frequency/resource.txt'), 'utf8'), 'desktop-frequency-v1');
   assert.equal(readFileSync(join(directory, 'target/debug/dictionary/core-pilot-79/resource.txt'), 'utf8'), 'desktop-core-pilot');
-  assert.equal(readFileSync(join(directory, 'target/debug/dictionary/freedict-fra-eng-mdx/freedict-fra-eng-0.4.1.mdx'), 'utf8'), 'FreeDict MDX fixture');
+  assert.deepEqual(readdirSync(join(directory, 'target/debug/dictionary')), ['core-pilot-79']);
 }));
 
 test('desktop build copies prepared resources to the external target and selected architecture', () => fixture((directory, cli) => {
@@ -68,11 +66,14 @@ test('desktop build copies prepared resources to the external target and selecte
   try {
     mkdirSync(join(external, 'x86_64-pc-windows-msvc/debug'), { recursive: true });
     writeFileSync(join(external, 'x86_64-pc-windows-msvc/debug/lexique-desktop.exe'), 'selected application');
+    mkdirSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary/freedict-fra-eng-mdx'), { recursive: true });
+    writeFileSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary/freedict-fra-eng-mdx/old.mdx'), 'retired');
     const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--debug', '--target=x86_64-pc-windows-msvc'], {
       cwd: directory, encoding: 'utf8', env: { ...process.env, CARGO_TARGET_DIR: external },
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(readFileSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary/core-pilot-79/resource.txt'), 'utf8'), 'desktop-core-pilot');
+    assert.deepEqual(readdirSync(join(external, 'x86_64-pc-windows-msvc/debug/dictionary')), ['core-pilot-79']);
     assert.equal(readFileSync(join(external, 'x86_64-pc-windows-msvc/debug/conjugation/resource.txt'), 'utf8'), 'desktop-conjugation-v6-stats');
     assert.equal(readFileSync(join(directory, 'target/desktop-frequency-v1/resource.txt'), 'utf8'), 'desktop-frequency-v1');
     assert.ok(!existsSync(join(directory, 'target/x86_64-pc-windows-msvc/debug')));
@@ -108,7 +109,7 @@ test('Cargo configured output and development profile aliases use the actual fin
   writeFileSync(join(output, 'lexique-desktop' + (process.platform === 'win32' ? '.exe' : '')), 'dev application');
   const result = spawnSync(process.execPath, ['scripts/build-desktop.mjs', '--profile', 'dev'], { cwd: directory, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(readFileSync(join(output, 'dictionary/resource.txt'), 'utf8'), 'desktop-dictionary-sample');
+  assert.equal(readFileSync(join(output, 'dictionary/core-pilot-79/resource.txt'), 'utf8'), 'desktop-core-pilot');
 }));
 
 test('Cargo configured target architecture determines the final desktop directory', () => fixture((directory, cli) => {
@@ -122,7 +123,7 @@ test('Cargo configured target architecture determines the final desktop director
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(directory, 'received.json'), 'utf8')),
     ['build', '--target', 'x86_64-pc-windows-msvc', '--', '--locked']);
-  assert.equal(readFileSync(join(output, 'dictionary/resource.txt'), 'utf8'), 'desktop-dictionary-sample');
+  assert.equal(readFileSync(join(output, 'dictionary/core-pilot-79/resource.txt'), 'utf8'), 'desktop-core-pilot');
 }));
 
 test('unsupported Tauri test and bench profiles fail before building', () => fixture((directory, cli) => {

@@ -81,9 +81,9 @@ if (result.status === 0) {
   const windows = target ? target.includes('windows') : process.platform === 'win32';
   const executable = join(output, `lexique-desktop${windows ? '.exe' : ''}`);
   if (!statSync(executable).isFile()) throw new Error(`Desktop application is not a file: ${executable}`);
-  for (const [prepared, destination] of [['desktop-dictionary-sample', 'dictionary'], ['desktop-core-pilot', 'dictionary/core-pilot-79'], ['desktop-conjugation-v6-stats', 'conjugation'], ['desktop-frequency-v1', 'frequency']]) {
+  rmSync(join(output, 'dictionary'), { recursive: true, force: true });
+  for (const [prepared, destination] of [['desktop-core-pilot', 'dictionary/core-pilot-79'], ['desktop-conjugation-v6-stats', 'conjugation'], ['desktop-frequency-v1', 'frequency']]) {
     cpSync(new URL(`target/${prepared}/`, root), join(output, destination), { recursive: true });
   }
-  cpSync(new URL('resources/freedict-fra-eng-mdx-0.4.1/', root), join(output, 'dictionary/freedict-fra-eng-mdx'), { recursive: true });
 }
 process.exitCode = result.status ?? 1;

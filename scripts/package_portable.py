@@ -13,7 +13,6 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_speech import stage
-from freedict_mdx import verify
 from core_pilot import MATERIALS, read_json
 from cargo_output import cargo_output, configured_target
 
@@ -55,10 +54,6 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     checksum_path = archive.with_suffix(".zip.sha256")
     if output.exists() or archive.exists() or checksum_path.exists():
         raise FileExistsError(f"Preserving existing delivery: {output}; move it before rebuilding")
-    report = json.loads((root / "target/desktop-dictionary-sample/report.json").read_text())
-    dictionary = release / "dictionary/dictionary.sqlite3"
-    if hashlib.sha256(dictionary.read_bytes()).hexdigest() != report["sqlite_sha256"]:
-        raise ValueError("Release dictionary does not match the prepared resource")
     core_report_path = root / "target/desktop-core-pilot/report.json"
     core_report = read_json(core_report_path)
     core = release / "dictionary/core-pilot-79"
@@ -81,6 +76,8 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
             raise ValueError(f"Release core source or notice differs: {filename}")
     conjugation_report = json.loads((root / "target/desktop-conjugation-v6-stats/report.json").read_text())
     conjugation = release / "conjugation"
+    if (conjugation / "freedict-fra-eng-0.4.1").exists():
+        raise ValueError("Release conjugation contains a retired FreeDict resource")
     if hashlib.sha256((conjugation / "conjugation.sqlite3").read_bytes()).hexdigest() != conjugation_report["sqlite_sha256"]:
         raise ValueError("Release conjugation does not match the prepared resource")
     frequency_report = json.loads((root / "target/desktop-frequency-v1/report.json").read_text())
@@ -90,8 +87,7 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     for filename, expected in frequency_report["inputs"].items():
         if hashlib.sha256((frequency / filename).read_bytes()).hexdigest() != expected:
             raise ValueError(f"Release frequency source or notice differs: {filename}")
-    verify(root, conjugation / "freedict-fra-eng-0.4.1")
-    for resource_name, resource_report in (("dictionary", report), ("core dictionary", core_report),
+    for resource_name, resource_report in (("core dictionary", core_report),
                                   ("conjugation", conjugation_report), ("frequency", frequency_report)):
         if resource_report["sqlite_sha256"].encode("ascii") not in binary:
             raise ValueError(f"Executable {resource_name} checksum differs from the prepared resource; rebuild before packaging")
@@ -100,7 +96,7 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
         f"Lexique FR–EN–ZH is a reviewed development core: {core_admission['accepted_groups']:,} of 4,087 frozen POS groups.\n"
         "Its four fields and English usage notes, selected source excerpts, attribution,\n"
         "CC BY-SA 4.0 license (COPYING) and FranceTerme Licence Ouverte 1.0 (LICENSE-FranceTerme.pdf)\n"
-        "are in dictionary/core-pilot-79/. The converter has a separate MIT license.\n"
+        "are in dictionary/core-pilot-79/.\n"
         f"Settings opens these bundled source materials offline. {core_admission['remaining_unaccepted_groups']:,} groups remain unaccepted,\n"
         f"including {core_admission['annotation_exception_groups']} approved zero-field annotations; "
         f"{core_admission['approved_specialist_exception_groups']} specialist senses are counted separately.\n"
@@ -114,23 +110,18 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     else:
         output.mkdir(parents=True)
     shutil.copy2(executable, output / "Lexique.exe")
-    shutil.copytree(root / "resources/freedict-fra-zho-2025.11.23", output / "dictionary")
-    shutil.copy2(dictionary, output / "dictionary/dictionary.sqlite3")
     core_output = output / "dictionary/core-pilot-79"
-    core_output.mkdir()
+    core_output.mkdir(parents=True)
     for filename in ("core.sqlite3", "report.json", *sorted(core_names)):
         shutil.copy2(core / filename, core_output / filename)
-    shutil.copytree(root / "resources/freedict-fra-eng-mdx-0.4.1",
-                    output / "dictionary/freedict-fra-eng-mdx")
-    shutil.copy2(root / "scripts/freedict_mdx.py",
-                 output / "dictionary/freedict-fra-eng-mdx/freedict_mdx.py")
-    shutil.copy2(root / "LICENSE", output / "dictionary/freedict-fra-eng-mdx/LICENSE-MIT")
     shutil.copytree(conjugation, output / "conjugation")
     shutil.copytree(frequency, output / "frequency")
     shutil.copytree(root / "resources/tesseract-fra/licenses", output / "ocr-notices/licenses")
     shutil.copy2(root / "resources/tesseract-fra/README.md", output / "ocr-notices/README.md")
     shutil.copytree(root / "resources/mdictlib-0.2.8", output / "mdx-notices")
     shutil.copytree(root / "resources/backup-dependencies", output / "backup-notices")
+    if {path.name for path in (output / "dictionary").iterdir()} != {"core-pilot-79"}:
+        raise ValueError("Portable dictionary resources must contain only the reviewed core dictionary")
     shutil.copy2(root / "LICENSE", output / "LICENSE")
     (output / "README.txt").write_text(
         f"Lexique {config['version']} - Windows 11 {architecture.upper()} portable development sample\n\n"
@@ -148,7 +139,7 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
         "Close the app before moving or backing up the whole folder. Preserve Lexique-data/\n"
         "when updating. Existing AppData files are neither imported nor removed.\n"
         "A read-only location fails; there is no fallback to AppData.\n\n"
-        "This sample provides FreeDict fra-zho lookup and M1 vocabulary notes with explicit save,\n"
+        "This development package includes the reviewed Lexique dictionary core and M1 vocabulary notes with explicit save,\n"
         "search, sorting and restart recovery. Saved words can be added to two review cards;\n"
         "review scoring and card progress survive restart. A full dictionary is not included.\n"
         f"{core_description}"
@@ -160,9 +151,6 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
         "Add MDX dictionaries in Settings. Imported copies stay in Lexique-data/.\n"
         "Dictionary order is saved; other tab bodies load on selection. Parser licenses: mdx-notices/.\n"
         "Manual backup uses a native file picker. ZIP/dialog dependency notices: backup-notices/.\n"
-        "One supplemental French-English MDX is bundled: FreeDict 0.4.1 (original content 2018-08-11).\n"
-        "Its GPL-2.0-or-later notices, provenance and MIT converter are in dictionary/freedict-fra-eng-mdx/.\n"
-        "Complete corresponding FreeDict source is in conjugation/freedict-fra-eng-0.4.1/; see the MDX README.md to rebuild.\n"
         "Settings includes optional source/download links. Other dictionaries are not bundled or downloaded automatically.\n"
         "MDX imports are limited to 128 MiB each and 15 custom entries; MDD media are unavailable.\n"
         "Conjugation uses the compact format-6 resource with 23 ordinary/pronominal reference blocks.\n"
@@ -173,13 +161,11 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
            "The voice is machine-generated; model use restrictions apply.\n"
            if all(speech_inputs) else "TTS is not included.\n") +
         "Try: école, œil, aujourd’hui, or, vacances.\n"
-        "Project code: MIT (LICENSE). Dictionary: CC BY-SA 3.0 (dictionary/COPYING).\n"
+        "Project code: MIT (LICENSE). Core dictionary: CC BY-SA 4.0 (dictionary/core-pilot-79/COPYING).\n"
         "Conjugation: Lefff forms LGPL-LR (conjugation/LICENSE-LGPLLR), Grammalecte forms/metadata\n"
         "GPL-3.0-only (conjugation/grammalecte-2.3.0/LICENSE-GPL3).\n"
         "Lefff syntax (LGPL-LR) and RosaeNLG elision data (CC BY-SA 3.0) are in\n"
         "conjugation/lefff-syntax/ with attribution and separate reference-code licenses.\n"
-        "English verb meanings: FreeDict fra-eng 0.4.1, GPL-2.0-or-later; complete source and\n"
-        "notices in conjugation/freedict-fra-eng-0.4.1/. Missing meanings leave tables usable.\n"
         "Raw sources, provenance, corrections, decoder, LGPL-LR ending rules and eight MIT converters\n"
         "accompany the resource.\n\n"
         "Notebook frequency labels use Lexique 3.83 subtitle lemma/POS statistics.\n"
@@ -194,7 +180,6 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
         "LICENSE into the workspace root,\n"
         "and conjugation/grammalecte-2.3.0/ into resources/grammalecte-2.3.0/. Copy\n"
         "conjugation/lefff-syntax/ into resources/lefff-syntax/. Copy\n"
-        "conjugation/freedict-fra-eng-0.4.1/ into resources/freedict-fra-eng-0.4.1/. Copy\n"
         "conjugation/lefff-3.4.mlex.gz, provenance.json, README.md and LICENSE-LGPLLR into\n"
         "resources/lefff-3.4/. Run python -X utf8 scripts/conjugation_sample.py build target/rebuilt.\n",
         encoding="utf-8",

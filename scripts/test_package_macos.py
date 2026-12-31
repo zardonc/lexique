@@ -31,6 +31,7 @@ class MacPackageTests(unittest.TestCase):
         self.calls = []
         self.application = None
         self.omit_executable = False
+        self.include_retired_freedict = False
         self.failed_command = None
         self.run = subprocess.run
         self.enterContext(patch.object(package_macos.subprocess, 'run', side_effect=self.native_command))
@@ -56,6 +57,10 @@ class MacPackageTests(unittest.TestCase):
             core = content / 'Resources/dictionary/core-pilot-79/core.sqlite3'
             core.parent.mkdir()
             core.write_bytes(b'reviewed core')
+            if self.include_retired_freedict:
+                retired = content / 'Resources/conjugation/freedict-fra-eng-0.4.1'
+                retired.mkdir(parents=True)
+                (retired / 'README.md').write_text('retired source')
             override = Path(command[command.index('--config') + 1])
             resources = json.loads(override.read_text())['bundle']['resources']
             for source, destination in resources.items():
@@ -85,6 +90,13 @@ class MacPackageTests(unittest.TestCase):
         self.omit_executable = True
         with self.assertRaises(FileNotFoundError):
             package_macos.package(self.root / 'missing', 'x64', 'lite', None)
+        self.assertFalse(any(command[0] == 'hdiutil' for command in self.calls))
+
+    def test_retired_freedict_resource_prevents_dmg_creation(self):
+        self.application = self.root / 'target/x86_64-apple-darwin/release/bundle/macos/Lexique.app'
+        self.include_retired_freedict = True
+        with self.assertRaisesRegex(ValueError, 'retired FreeDict'):
+            package_macos.package(self.root / 'retired', 'x64', 'lite', None)
         self.assertFalse(any(command[0] == 'hdiutil' for command in self.calls))
 
     def test_default_x64_full_package_preserves_verified_speech(self):
