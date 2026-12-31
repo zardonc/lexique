@@ -1,10 +1,13 @@
 """Check reviewed #138 evidence; --admitted separately requires canonical admission."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import sys
 import unittest
 from urllib.parse import parse_qs, urlparse
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-138"
@@ -156,8 +159,7 @@ class Batch138Tests(unittest.TestCase):
         self.assertEqual([g["frozen_row"] for g in groups], list(range(2851, 2901)))
 
     def test_review_preserves_frozen_frequencies_four_fields_and_honest_gates(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-                encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         self.assertEqual(len(scope), 4087)
         for group in read("groups.json"):

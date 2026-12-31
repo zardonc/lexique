@@ -1,8 +1,11 @@
 """Check #123 accepted evidence at the approved resource/admission boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / 'docs/evidence/issue-123'
@@ -31,7 +34,7 @@ class Batch123Tests(unittest.TestCase):
                 self.assertEqual(sense['fields'][name]['text'], text)
 
     def test_exact_frozen_groups_have_four_reviewed_fields_before_parent_admission(self):
-        with (ROOT / 'resources/core-pilot-79/scope-manifest.csv').open(encoding='utf-8-sig') as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / 'resources/core-pilot-79/scope-manifest.csv').decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))[2100:2150]
         groups = read('groups.json')
         self.assertEqual(len(groups), 50)

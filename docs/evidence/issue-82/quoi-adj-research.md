@@ -38,7 +38,7 @@ carry the source lemma value 923.03, while their subtitle form values differ.
 The accepted selection sums each distinct lemma/POS value once:
 `1558.22 + 0.73 + 923.03 + 923.03 = 3405.01`.
 
-The [frozen manifest](../../../resources/core-pilot-79/scope-manifest.csv), CSV
+The [frozen manifest](../../../resources/core-pilot-79/source-evidence.zip), CSV
 lines 88–90, preserves rows 87–89 as follows:
 
 | Frozen row | Exact group | `subtitle_lemma_per_million` | `subtitle_pos_per_million` |
@@ -93,7 +93,7 @@ entry sections are the version/span locators. The current CNRTL portal separates
 | Same TLFi article, §I.C.7 and §III.D | *Quoi de + adj.* occurs under the interrogative/exclamative pronoun; §III.D labels *n'importe quoi* **“loc. pronom. indéf.”** | An adjacent adjective or an indefinite compound does not satisfy `quoi/ADJ`. |
 | French Wiktionnaire, [revision 39880332][wiki], timestamp 2026-09-17T16:44:24Z, French headings at lines 6, 91, 99 and 160 | Interrogative pronoun, noun, relative pronoun and interjection; no French adjective heading. Lines 8, 101 and 162 give `kwa` for those uses. Line 277 links the homophone `coi`. | This reproduces the existing batch's fixed-source gap. A homophone's spelling or a pronunciation from another class cannot complete this adjective group. |
 
-The current [curation](../../../resources/core-pilot-79/curated-inputs.json)
+The current [curation](../../../resources/core-pilot-79/source-evidence.zip)
 contains only `quoi-interrogative-pronoun-object-thing` and
 `quoi-relative-pronoun-prepositional-thing`, bound to rows 88 and 89. It reports
 row 87 separately in #82's `unresolved_groups`; it supplies no adjective sense.

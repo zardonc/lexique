@@ -38,8 +38,8 @@ parent’s Testing Decisions authorize the existing resource/admission seam.
 
 `côte/NOM` retains `cote-noun-rib`, source `fr_cote` and all four accepted
 field objects exactly as recorded in the existing
-[curated input](../../../resources/core-pilot-79/curated-inputs.json).
-The [existing review](../../../resources/core-pilot-79/field-review.json)
+[curated input](../../../resources/core-pilot-79/source-evidence.zip).
+The [existing review](../../../resources/core-pilot-79/source-evidence.zip)
 continues to supply its quality evidence. It contributes no new pending fields.
 
 ## Author verification

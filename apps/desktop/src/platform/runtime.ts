@@ -312,10 +312,10 @@ export const runtime: RuntimeAdapter = {
     return result;
   },
   async openDictionaryResource(id) {
-    const resource = dictionaryResources.find((item) => item.id === id);
+    const resource = dictionaryResources.find((item) => item.id === (id === 'builtin-core-source' ? 'builtin-core' : id));
     if (!resource) throw { code: 'invalid_query', message: 'Unknown dictionary resource' };
     if (isTauri()) await invoke('dictionary_resource_open', { id });
-    else window.open(resource.url, '_blank', 'noopener,noreferrer');
+    else window.open(id === 'builtin-core-source' ? `${resource.url.replace('/tree/', '/blob/')}/source-evidence.zip` : resource.url, '_blank', 'noopener,noreferrer');
   },
   async importDictionary(file) {
     if (!isTauri()) return null;

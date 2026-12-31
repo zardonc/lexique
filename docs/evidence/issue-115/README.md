@@ -9,7 +9,7 @@ the denominator remains 4,087 groups.
 
 Scope: [#115](https://github.com/zardonc/lexique/issues/115),
 [parent #78](https://github.com/zardonc/lexique/issues/78) and the unchanged
-[scope manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+[scope manifest](../../../resources/core-pilot-79/source-evidence.zip).
 
 ## Records
 

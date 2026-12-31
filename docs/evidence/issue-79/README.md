@@ -18,9 +18,9 @@ The production database is `dictionary/core-pilot-79/core.sqlite3`, format 1,
 content version `pilot-79-v1`: **77,824 bytes**, SHA-256
 `2d4c2c7bd982146832f353f9ad4353d936c8ebf39dd4b0f718a0c863e6c34db3`.
 
-[Curated inputs](../../../resources/core-pilot-79/curated-inputs.json),
-[independent field review](../../../resources/core-pilot-79/field-review.json),
-[selected source excerpts](../../../resources/core-pilot-79/selected-source-excerpts.json)
+[Curated inputs](../../../resources/core-pilot-79/source-evidence.zip),
+[independent field review](../../../resources/core-pilot-79/source-evidence.zip),
+[selected source excerpts](../../../resources/core-pilot-79/source-evidence.zip)
 and [notices](../../../resources/core-pilot-79/NOTICES.md) bind every field to
 its source revision, contributor history, selected span, licence and recorded
 adaptation. Selected content and membership use CC BY-SA 4.0; application and

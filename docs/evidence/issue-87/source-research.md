@@ -15,7 +15,7 @@ their owning API or fixed-revision registry/wikitext paths are recorded as
 paths remain explicit. Recovered captures are not reported as fresh downloads.
 
 Full responses and raw wikitext are retained in `target/issue-87/sources/`.
-The tracked [source context](../../../resources/core-pilot-79/selected-source-context.json)
+The tracked [source context](../../../resources/core-pilot-79/source-evidence.zip)
 retains the 44 new source records, 124 selected context lines, bibliography/import
 markers and actual capture provenance. The source attribution method is the
 complete article-history link permitted by Wikimedia Terms section 7(b).
@@ -98,7 +98,7 @@ Unicode scalars**.
 
 The selected source-container and adaptation licence candidate is **CC BY-SA
 4.0**, with the existing [legal text](../../../resources/core-pilot-79/COPYING),
-[rights authorities and credits](../../../resources/core-pilot-79/curated-inputs.json)
+[rights authorities and credits](../../../resources/core-pilot-79/source-evidence.zip)
 and [notices](../../../resources/core-pilot-79/NOTICES.md). Fixed article/history
 links, selected source excerpts, Lexique contributor modification credits and
 share-alike terms must accompany admitted adaptations. The converter/code

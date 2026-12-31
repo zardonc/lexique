@@ -1,9 +1,13 @@
 """Check #121 independently reviewed content at the approved admission boundary."""
+
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
 from urllib.parse import parse_qs, urlparse
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-121"
@@ -44,13 +48,11 @@ class Batch121Tests(unittest.TestCase):
                 self.assertEqual(fields[name]['text'], text)
 
     def test_exact_frozen_membership_and_content_allow_identical_canonical_overlap(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("groups.json")
         originals = {g['frozen_row']: g for g in read('review-candidates.json')}
-        canonical = json.loads((ROOT / 'resources/core-pilot-79/curated-inputs.json').read_text(encoding='utf-8'))
+        canonical = json.loads(core_pilot.read_material(ROOT / 'resources/core-pilot-79/curated-inputs.json').decode('utf-8'))
         existing = {g['frozen_row']: g for g in canonical['groups']}
         accepted = {(f['sense_id'], f['field']): f for f in read('field-review.json')['fields']}
         self.assertEqual([g["frozen_row"] for g in groups], list(range(2001, 2051)))

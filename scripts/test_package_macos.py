@@ -32,6 +32,7 @@ class MacPackageTests(unittest.TestCase):
         self.application = None
         self.omit_executable = False
         self.include_retired_freedict = False
+        self.include_source_evidence = False
         self.failed_command = None
         self.run = subprocess.run
         self.enterContext(patch.object(package_macos.subprocess, 'run', side_effect=self.native_command))
@@ -57,6 +58,10 @@ class MacPackageTests(unittest.TestCase):
             core = content / 'Resources/dictionary/core-pilot-79/core.sqlite3'
             core.parent.mkdir()
             core.write_bytes(b'reviewed core')
+            for name in package_macos.RUNTIME_INPUTS:
+                core.with_name(name).write_text('runtime material')
+            if self.include_source_evidence:
+                core.with_name('field-review.json').write_text('build evidence')
             if self.include_retired_freedict:
                 retired = content / 'Resources/conjugation/freedict-fra-eng-0.4.1'
                 retired.mkdir(parents=True)
@@ -84,6 +89,13 @@ class MacPackageTests(unittest.TestCase):
             self.assertEqual((copied / 'Resources/dictionary/core-pilot-79/core.sqlite3').read_bytes(), b'reviewed core')
             self.assertTrue(any(command[:3] == ['lipo', '-verify_arch', 'arm64'] for command in self.calls))
             self.assertFalse((self.root / 'target').exists())
+
+    def test_source_evidence_prevents_dmg_creation(self):
+        self.application = self.root / 'target/x86_64-apple-darwin/release/bundle/macos/Lexique.app'
+        self.include_source_evidence = True
+        with self.assertRaisesRegex(ValueError, 'source or review evidence'):
+            package_macos.package(self.root / 'evidence', 'x64', 'lite', None)
+        self.assertFalse(any(command[0] == 'hdiutil' for command in self.calls))
 
     def test_missing_app_executable_prevents_dmg_creation(self):
         self.application = self.root / 'target/x86_64-apple-darwin/release/bundle/macos/Lexique.app'

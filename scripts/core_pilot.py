@@ -4,12 +4,15 @@ import argparse
 import csv
 import hashlib
 import json
+import io
 import re
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import tempfile
 import unicodedata
+import zipfile
 from urllib.parse import urlsplit
 
 
@@ -40,6 +43,21 @@ MATERIALS = (
     "LEXIQUE-UPSTREAM-README.txt", "lexique-provenance.json", "README.md", "NOTICES.md",
     "LICENSE-FranceTerme.pdf", "noun-genders.json",
 )
+ARCHIVED_MATERIALS = (
+    "curated-inputs.json", "field-review.json", "selected-source-context.json",
+    "selected-source-excerpts.json", "noun-genders.json", "scope-manifest.csv",
+    "lexique-provenance.json", "input-checksums.json",
+)
+RUNTIME_MATERIALS = tuple(name for name in MATERIALS if name not in ARCHIVED_MATERIALS)
+RUNTIME_INPUTS = {*RUNTIME_MATERIALS, "LICENSE-MIT", "SOURCE-ARCHIVE.json", "builtin-cefr.json"}
+
+
+def read_material(path):
+    path = Path(path)
+    if path.is_file() or path.name not in ARCHIVED_MATERIALS:
+        return path.read_bytes()
+    with zipfile.ZipFile(path.parent / "source-evidence.zip") as archive:
+        return archive.read(path.name)
 
 
 def apply_human_review(rows, review):
@@ -79,9 +97,9 @@ def unique_object(pairs):
 
 def read_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object,
+        return json.loads(read_material(path).decode("utf-8"), object_pairs_hook=unique_object,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError(f"Invalid JSON number: {value}")))
-    except (OSError, json.JSONDecodeError) as error:
+    except (OSError, KeyError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError(f"Invalid or missing curated material {path.name}: {error}") from error
 
 
@@ -104,16 +122,16 @@ def compact(value):
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashlib.sha256(read_material(path)).hexdigest()
 
 
 def load_inputs(source_dir):
     for name in (*MATERIALS, "input-checksums.json"):
-        if not (source_dir / name).is_file():
+        if not (source_dir / name).is_file() and not (name in ARCHIVED_MATERIALS and (source_dir / "source-evidence.zip").is_file()):
             raise ValueError(f"Missing curated material: {name}")
     curated = read_json(source_dir / "curated-inputs.json")
     reviewed = read_json(source_dir / "field-review.json")
-    with (source_dir / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+    with io.StringIO(read_material(source_dir / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames != ["word", "lexique_cgram", "subtitle_lemma_per_million", "subtitle_pos_per_million"]:
             raise ValueError("Invalid frozen scope columns")
@@ -425,6 +443,7 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
             raise ValueError("Authoritative source and separate supplemental content are mutually exclusive")
         from core_source import load_source, runtime_inputs
         authority = load_source(authority_path)
+        load_inputs(source_dir)
         (curated, scope, selected, aliases, scope_gaps), content = runtime_inputs(authority)
         content_path = authority_path
     else:
@@ -508,13 +527,36 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
                 raise ValueError("Produced core content differs from its authority source")
         finally:
             connection.close()
-        for name in (*MATERIALS, "input-checksums.json"):
-            shutil.copyfile(source_dir / name, staged / name)
-        shutil.copyfile(Path(__file__), staged / "core_pilot.py")
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        repository_url = f"https://github.com/zardonc/lexique/blob/{revision}/"
+        archive_url = repository_url + "resources/core-pilot-79/source-evidence.zip"
+
+        def copy_notice(path, target):
+            def link(match):
+                relative = match.group(1)
+                if relative.startswith(("https://", "http://", "#")):
+                    return match.group(0)
+                source_path = (path.parent / relative.split("#", 1)[0]).resolve()
+                if source_path.parent == source_dir.resolve() and source_path.name in RUNTIME_MATERIALS:
+                    return f"]({source_path.name})"
+                if source_path.is_relative_to(ROOT):
+                    return f"]({repository_url}{source_path.relative_to(ROOT).as_posix()})"
+                return match.group(0)
+            value = re.sub(r"\]\(([^\s()]+)\)", link, path.read_text(encoding="utf-8"))
+            target.write_text(value, encoding="utf-8", newline="\n")
+
+        for name in RUNTIME_MATERIALS:
+            if name.endswith(".md"):
+                copy_notice(source_dir / name, staged / name)
+            else:
+                shutil.copyfile(source_dir / name, staged / name)
         shutil.copyfile(project_license, staged / "LICENSE-MIT")
+        (staged / "SOURCE-ARCHIVE.json").write_text(json.dumps({
+            "url": archive_url,
+        }, indent=2) + "\n", encoding="utf-8", newline="\n")
         if content:
             for name in ("README.md", "NOTICES.md"):
-                shutil.copyfile(Path(content_path).parent / name, staged / f"CORE-CONTENT-{name}")
+                copy_notice(Path(content_path).parent / name, staged / f"CORE-CONTENT-{name}")
             (staged / "core-content.json").write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         by_identity = {payload["sense_id"]: payload for _, _, _, payload in selected}
         grades = {"format_version": 1, "content_version": content["content_version"] if content else "none", "entries": [
@@ -523,7 +565,6 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
              "level": sense["level"]["value"] if sense["level"] else None}
             for sense in sorted(content["senses"], key=lambda sense: sense["sense_id"])] if content else []}
         (staged / "builtin-cefr.json").write_text(json.dumps(grades, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-        (staged / "coverage.json").write_text(json.dumps(coverage, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         inputs = {file.name: digest(file) for file in staged.iterdir() if file.name != "core.sqlite3"}
         content_batches = []
         for batch in curated["content_batches"]:
@@ -545,7 +586,7 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
                             **scope_gaps.get(row, {})}
                            for row in range(first, last + 1)],
             })
-        raw_inputs_bytes = sum((source_dir / name).stat().st_size for name in (*MATERIALS, "input-checksums.json"))
+        raw_inputs_bytes = sum(len(read_material(source_dir / name)) for name in (*MATERIALS, "input-checksums.json"))
         bundled_materials_bytes = sum(file.stat().st_size for file in staged.iterdir() if file.name != "core.sqlite3")
         read_only_sqlite_bytes = database.stat().st_size
         report = {"format_version": 2, "content_version": version, "sqlite_sha256": digest(database),
@@ -574,8 +615,14 @@ def prepare(destination, source_dir=RESOURCE, project_license=ROOT / "LICENSE", 
             report["authoritative_scope"] = {"source_version": authority["source_version"], **authority["summary"],
                                              "runtime_headwords": len({word for _, _, word, _ in selected}),
                                              "full_content_construction": "pending", "language_review_rounds": "not_started"}
-        (staged / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        runtime_report = {key: report[key] for key in ("format_version", "content_version", "sqlite_sha256", "sqlite_bytes", "inputs", "admission")}
+        if content:
+            runtime_report["content"] = report["content"]
+        (staged / "report.json").write_text(json.dumps(runtime_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        (destination.parent / f"{destination.name}-report.json").write_text(json.dumps({**report, "coverage": coverage}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         destination.mkdir(parents=True, exist_ok=True)
+        for name in (*ARCHIVED_MATERIALS, "coverage.json", "core_pilot.py", "source-evidence.zip"):
+            (destination / name).unlink(missing_ok=True)
         for file in staged.iterdir():
             existing = destination / file.name
             if not existing.is_file() or digest(file) != digest(existing):

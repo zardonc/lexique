@@ -1,10 +1,13 @@
 """Check the independently accepted #133 shard at the resource/admission seam."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import re
 from urllib.parse import parse_qs, urlparse
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-133"
@@ -127,8 +130,7 @@ class Batch133Tests(unittest.TestCase):
         groups = read("groups.json")
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(2601, 2651)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-                encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         self.assertEqual(len(frozen), 4087)
         for group in groups:

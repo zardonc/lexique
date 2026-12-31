@@ -121,9 +121,9 @@ credit to Wiktionnaire contributors. Lexique contributors receive credit for
 selection, scoped adaptation and explanatory translations. Each proposed
 field records its own fixed source/version/span, language, content-licence
 route, modification information and pending review status in
-[curated-inputs.json](../../../resources/core-pilot-79/curated-inputs.json).
+[curated-inputs.json](../../../resources/core-pilot-79/source-evidence.zip).
 Exact selected source prose is retained in
-[selected-source-excerpts.json](../../../resources/core-pilot-79/selected-source-excerpts.json).
+[selected-source-excerpts.json](../../../resources/core-pilot-79/source-evidence.zip).
 The shared [COPYING](../../../resources/core-pilot-79/COPYING) and
 [NOTICES.md](../../../resources/core-pilot-79/NOTICES.md) retain the legal
 text, attribution and share-alike route; project MIT does not relicense text.
@@ -137,7 +137,7 @@ ownership solely from a page reference or container licence.
 Twenty of the 41 source pages declare **Import:DAF8**. Their actual declared
 credit, **Académie française, Dictionnaire de l’Académie française, eighth
 edition (1932–1935)**, is retained with marker and line locations in
-[selected-source-context.json](../../../resources/core-pilot-79/selected-source-context.json).
+[selected-source-context.json](../../../resources/core-pilot-79/source-evidence.zip).
 The selected-span/import authorship boundary remains for the final rights
 audit; no claim is made that every marked page is entirely a DAF8 import or
 entirely new contributor text. All 192 new field rights reviews remain pending.

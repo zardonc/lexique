@@ -13,7 +13,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_speech import stage
-from core_pilot import MATERIALS, read_json
+from core_pilot import ARCHIVED_MATERIALS, RUNTIME_INPUTS, read_json
 from cargo_output import cargo_output, configured_target
 
 
@@ -57,14 +57,15 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     core_report_path = root / "target/desktop-core-pilot/report.json"
     core_report = read_json(core_report_path)
     core = release / "dictionary/core-pilot-79"
-    core_names = {*MATERIALS, "input-checksums.json", "LICENSE-MIT", "core_pilot.py", "coverage.json"}
-    core_names.add("builtin-cefr.json")
+    core_names = set(RUNTIME_INPUTS)
     if core_report.get("content"):
         core_names.update({"core-content.json", "CORE-CONTENT-README.md", "CORE-CONTENT-NOTICES.md"})
     if (core_report.get("format_version") != 2
             or core_report.get("content_version") not in ("core-162-v1+gender-2", "core-source-304-v1")
             or not isinstance(core_report.get("inputs"), dict) or set(core_report["inputs"]) != core_names):
-        raise ValueError("Prepared core report must name all reviewed materials")
+        raise ValueError("Prepared core report must name all runtime materials and notices")
+    if any((core / name).exists() for name in (*ARCHIVED_MATERIALS, "coverage.json", "core_pilot.py", "source-evidence.zip")):
+        raise ValueError("Release core contains source or review evidence")
     if (core / "report.json").read_bytes() != core_report_path.read_bytes():
         raise ValueError("Release core report does not match the prepared resource")
     core_bytes = (core / "core.sqlite3").read_bytes()
@@ -94,7 +95,7 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     core_admission = core_report["admission"]
     core_description = (
         f"Lexique FR–EN–ZH is a reviewed development core: {core_admission['accepted_groups']:,} of 4,087 frozen POS groups.\n"
-        "Its four fields and English usage notes, selected source excerpts, attribution,\n"
+        "Its four fields, English usage notes, field provenance, attribution,\n"
         "CC BY-SA 4.0 license (COPYING) and FranceTerme Licence Ouverte 1.0 (LICENSE-FranceTerme.pdf)\n"
         "are in dictionary/core-pilot-79/.\n"
         f"Settings opens these bundled source materials offline. {core_admission['remaining_unaccepted_groups']:,} groups remain unaccepted,\n"

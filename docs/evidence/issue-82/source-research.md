@@ -14,8 +14,8 @@ The source base is `39e79a1`. Its prior resource contains 57 groups, including
 47 new groups give 104 accepted groups, 103 ordinary groups and 416
 fields, with 3,983 of the fixed 4,087 groups unaccepted. The admitted content retains
 the original membership, the prior exception and the original `bien` records.
-The [curation](../../../resources/core-pilot-79/curated-inputs.json) and
-[field review](../../../resources/core-pilot-79/field-review.json) own those
+The [curation](../../../resources/core-pilot-79/source-evidence.zip) and
+[field review](../../../resources/core-pilot-79/source-evidence.zip) own those
 existing records.
 
 ## Fixed evidence

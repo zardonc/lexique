@@ -50,7 +50,7 @@ bibliographic/import markers. Le Robert captures supply grammatical facts for
 ## Author validation
 
 The parent-approved resource boundary compares membership and frequencies with
-the frozen [manifest](../../../resources/core-pilot-79/scope-manifest.csv), then
+the frozen [manifest](../../../resources/core-pilot-79/source-evidence.zip), then
 reconciles candidate fields, proposed review records, context, excerpts and
 original revision bodies. It checks exact French/POS/spelling frames and the
 separate `e/NOM` bridge and `téléphoner` IPA frame. It detects missing content,

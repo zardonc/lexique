@@ -1,8 +1,10 @@
 """Resource-boundary membership check; candidate presence is not admission."""
 
+
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCE = ROOT / "resources/core-pilot-79"
@@ -29,7 +31,7 @@ EXPECTED = (
 
 class Batch92Tests(unittest.TestCase):
     def test_exact_frozen_groups_have_sourced_four_field_selected_uses(self):
-        curated = json.loads((RESOURCE / "curated-inputs.json").read_text(encoding="utf-8"))
+        curated = json.loads(core_pilot.read_material(RESOURCE / "curated-inputs.json").decode("utf-8"))
         candidate_path = ROOT / "docs/evidence/issue-92/review-candidates.json"
         candidate = json.loads(candidate_path.read_text(encoding="utf-8")) if candidate_path.exists() else {}
         if candidate_path.exists():
@@ -40,7 +42,7 @@ class Batch92Tests(unittest.TestCase):
             groups.setdefault(group["frozen_row"], group)
         sources = {source["id"]: source for source in curated["sources"]}
         sources.update({source["id"]: source for source in candidate.get("sources", [])})
-        excerpts = json.loads((RESOURCE / "selected-source-excerpts.json").read_text(encoding="utf-8"))
+        excerpts = json.loads(core_pilot.read_material(RESOURCE / "selected-source-excerpts.json").decode("utf-8"))
         excerpts = {(item["sense_id"], item["field"]): item for item in excerpts["fields"]}
         if candidate_path.exists():
             draft_excerpts = json.loads((candidate_path.parent / "source-excerpts.json").read_text(encoding="utf-8"))

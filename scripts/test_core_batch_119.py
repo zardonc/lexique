@@ -1,8 +1,12 @@
 """Check #119 at the parent-approved resource/admission boundary."""
+
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-119"
@@ -91,9 +95,7 @@ class Batch119Tests(unittest.TestCase):
                             self.assertEqual(admission[key], value, key)
         self.assertEqual(sum(item["canonical_newly_admitted_groups"] for item in admissions), 499)
         self.assertEqual(sum(item["canonical_newly_admitted_fields"] for item in admissions), 1996)
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("groups.json")
         self.assertEqual([group["frozen_row"] for group in groups], list(range(1901, 1951)))
@@ -105,7 +107,7 @@ class Batch119Tests(unittest.TestCase):
                 self.assertEqual(group[frequency], frozen[frequency])
             self.assertEqual(len(group["senses"]), 1)
             self.assertEqual(set(group["senses"][0]["fields"]), set(LANGUAGES))
-        curated = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        curated = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         accepted = next(group for group in curated["groups"] if group["frozen_row"] == 1911)
         self.assertEqual(groups[10], accepted)
         reuse = read("reuse.json")
@@ -122,7 +124,7 @@ class Batch119Tests(unittest.TestCase):
         self.assertEqual(admission["independently_accepted_new_fields"], 196)
         self.assertEqual(admission["independently_accepted_new_groups"], 49)
         self.assertTrue(admission["independent_reviewer"])
-        prior = json.loads((ROOT / "resources/core-pilot-79/field-review.json").read_text(encoding="utf-8"))
+        prior = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/field-review.json").decode("utf-8"))
         for name, field in accepted["senses"][0]["fields"].items():
             previous = next(item for item in prior["fields"]
                             if item["sense_id"] == "cote-noun-rib" and item["field"] == name)

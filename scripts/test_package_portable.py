@@ -63,6 +63,15 @@ class CargoOutputTests(unittest.TestCase):
 
 
 class PortableTests(unittest.TestCase):
+    def test_source_and_review_evidence_is_rejected_before_packaging(self):
+        for name in ("field-review.json", "source-evidence.zip", "coverage.json", "core_pilot.py"):
+            with self.subTest(name=name):
+                path = self.write(f"target/release/dictionary/core-pilot-79/{name}", b"build evidence")
+                with self.assertRaisesRegex(ValueError, "source or review evidence"):
+                    package(self.root)
+                (self.root / f"target/release/dictionary/core-pilot-79/{name}").unlink()
+                self.assertFalse(self.output.exists())
+
     def test_authoritative_core_version_is_included_in_the_portable_archive(self):
         report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
         report["content_version"] = "core-source-304-v1"
@@ -140,11 +149,9 @@ class PortableTests(unittest.TestCase):
         self.write("target/desktop-conjugation-v6-stats/report.json", json.dumps({
             "sqlite_sha256": hashlib.sha256(b"verified conjugation").hexdigest(),
         }).encode())
-        core_materials = ("COPYING", "core_pilot.py", "coverage.json", "builtin-cefr.json", "curated-inputs.json",
-                          "field-review.json", "input-checksums.json", "lexique-provenance.json", "noun-genders.json",
+        core_materials = ("COPYING", "builtin-cefr.json", "SOURCE-ARCHIVE.json",
                           "LEXIQUE-UPSTREAM-README.txt", "LICENSE-MIT", "MEMBERSHIP-NOTICES.txt",
-                          "NOTICES.md", "README.md", "scope-manifest.csv",
-                          "selected-source-context.json", "selected-source-excerpts.json", "LICENSE-FranceTerme.pdf")
+                          "NOTICES.md", "README.md", "LICENSE-FranceTerme.pdf")
         self.write("target/release/dictionary/core-pilot-79/core.sqlite3", b"reviewed core dictionary")
         core_inputs = {}
         for filename in core_materials:
@@ -291,7 +298,7 @@ class PortableTests(unittest.TestCase):
 
     def test_missing_or_changed_core_resource_and_notices_prevent_delivery(self):
         core = self.root / "target/release/dictionary/core-pilot-79"
-        for filename in ("core.sqlite3", "COPYING", "LICENSE-FranceTerme.pdf", "curated-inputs.json", "NOTICES.md", "report.json"):
+        for filename in ("core.sqlite3", "COPYING", "LICENSE-FranceTerme.pdf", "SOURCE-ARCHIVE.json", "NOTICES.md", "report.json"):
             path = core / filename
             original = path.read_bytes()
             for replacement in (None, b"unexpected core material"):

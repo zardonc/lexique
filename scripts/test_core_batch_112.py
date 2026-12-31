@@ -1,9 +1,12 @@
 """Resource-boundary check of #112 content, independent decisions and bindings."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-112"
@@ -25,9 +28,7 @@ def content(value):
 
 class Batch112Tests(unittest.TestCase):
     def test_exact_frozen_groups_have_four_bound_candidate_fields(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("groups.json")
         self.assertEqual([group["frozen_row"] for group in groups], list(range(1551, 1601)))

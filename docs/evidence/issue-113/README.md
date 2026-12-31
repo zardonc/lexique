@@ -7,7 +7,7 @@ reviewed replacements. No runtime alias or owner exception is added.
 
 Scope: [#113](https://github.com/zardonc/lexique/issues/113),
 [parent #78](https://github.com/zardonc/lexique/issues/78), and the
-[scope manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+[scope manifest](../../../resources/core-pilot-79/source-evidence.zip).
 
 ## Records
 

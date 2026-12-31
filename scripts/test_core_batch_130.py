@@ -1,11 +1,14 @@
 """Check independently reviewed #130 at the approved resource/admission boundary."""
+
 import csv
+import io
 import gzip
 import json
 from pathlib import Path
 import sys
 from urllib.parse import parse_qs, urlparse
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 ROWS = set(range(2451, 2501))
@@ -93,7 +96,7 @@ class ReviewedPackage130Tests(unittest.TestCase):
         groups = read("groups.json")
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(2451, 2501)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         for group in groups:
             row = frozen[group["frozen_row"] - 1]
@@ -122,7 +125,7 @@ class ReviewedPackage130Tests(unittest.TestCase):
         self.assertEqual(admission['review_base'], 'd3725aa325ed9ac7222c2be80527efb798508485')
         self.assertEqual(admission['reviewed_author_commit'], 'd77da5c3b6b4c98b741dd449961bbf1d84dc0729')
         self.assertEqual(admission['independent_reviewer'], read('field-review.json')['reviewer'])
-        canonical = json.loads((ROOT / 'resources/core-pilot-79/curated-inputs.json').read_text(encoding='utf-8'))
+        canonical = json.loads(core_pilot.read_material(ROOT / 'resources/core-pilot-79/curated-inputs.json').decode('utf-8'))
         accepted = {g['frozen_row']: g for g in groups}
         for group in canonical['groups']:
             if group['frozen_row'] in ROWS:
@@ -258,7 +261,7 @@ class ReviewedPackage130Tests(unittest.TestCase):
 
 class Batch130Tests(unittest.TestCase):
     def test_frozen_groups_have_admitted_content(self):
-        resource = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        resource = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         admitted = {g["frozen_row"] for g in resource["groups"]}
         self.assertEqual(ROWS - admitted, set(), "#130 frozen groups lack admitted batch content")
 

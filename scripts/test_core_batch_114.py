@@ -1,8 +1,11 @@
 """Check #114's independently reviewed content at the resource/admission seam."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-114"
@@ -25,9 +28,7 @@ class Batch114Tests(unittest.TestCase):
         self.assertIn('public-order', police['english']['text'])
 
     def test_exact_frozen_groups_match_separate_accepted_field_and_source_decisions(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("groups.json")
         self.assertEqual([item["frozen_row"] for item in groups], list(range(1651, 1701)))

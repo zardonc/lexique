@@ -11,18 +11,18 @@ the separate MIT licence (`LICENSE-MIT` in the prepared resource).
 
 Credit Wiktionnaire and Wiktionary contributors, and Lexique contributors for the
 recorded selection/adaptations. Every field's fixed article/version and author
-history are recorded in [curated-inputs.json](curated-inputs.json), with exact
-selected lines in [selected-source-excerpts.json](selected-source-excerpts.json).
+history are recorded in [curated-inputs.json](source-evidence.zip), with exact
+selected lines in [selected-source-excerpts.json](source-evidence.zip).
 Credit Boris New and Christophe Pallier for Lexique 3.83 membership/frequencies and noun gender,
 retaining the actual corpus contributors and source statements in
 [LEXIQUE-UPSTREAM-README.txt](LEXIQUE-UPSTREAM-README.txt),
-[lexique-provenance.json](lexique-provenance.json), and
+[lexique-provenance.json](source-evidence.zip), and
 [MEMBERSHIP-NOTICES.txt](MEMBERSHIP-NOTICES.txt).
 
 Optional noun gender retains its selected field source. LMY's 2026-11-27 review
 selects Lexique 3.83 `NOM`/`genre` when nonnull, otherwise the fixed-header
 Candidate within the selected usage; both null values omit the field.
-[noun-genders.json](noun-genders.json) records all 194 reviewed column decisions,
+[noun-genders.json](source-evidence.zip) records all 194 reviewed column decisions,
 including 37 disagreements where Lexique takes precedence. Values derived from
 Lexique retain its attribution and CC BY-SA 4.0 licence; Candidate adaptations
 retain the fixed Wiktionnaire source and the review modification notice.
@@ -40,7 +40,7 @@ records its own actual modification. The membership projects four accepted
 columns and preserves NFC spelling, original POS, frequency values and row order.
 
 Article-level `Import:DAF8` and other supplied source/reference notices are retained
-in [selected-source-context.json](selected-source-context.json). They do not
+in [selected-source-context.json](source-evidence.zip). They do not
 admit unselected DAF8/TLFi bodies. The cœur/coeur contributor merger at revision
 1507043 has distinct fixed article/history and older merger-context records;
 credit is not reduced to the one early editor. Historical evidence identifies
@@ -62,7 +62,7 @@ The adjective distinction for tout is corroborated by the
 with the frozen grammatical subclasses defined by the
 [Lexique 3 manual](https://www.lexique.org/databases/Lexique382/Manuel_Lexique3.html).
 OQLF and Canadian Translation Bureau prose is excluded. Exact accepted texts,
-usages and grammar-fact evidence are in [field-review.json](field-review.json).
+usages and grammar-fact evidence are in [field-review.json](source-evidence.zip).
 The project owner's approved #81 scope includes `ça/NOM` as that batch's specialist
 exception, retaining its psychoanalytic, masculine, singular and uncountability
 restrictions. It is counted separately from everyday coverage. Learner acceptance
@@ -82,7 +82,7 @@ Also credit **Académie française, Dictionnaire de l’Académie française,
 `moi`, `devoir`, `oui`, `comme`, `venir` and `sur`. The independent batch review
 distinguishes surviving selected wording from article-level import credit and
 separately records historical revisions and the combined redistribution
-obligations in [selected-source-context.json](selected-source-context.json).
+obligations in [selected-source-context.json](source-evidence.zip).
 Older authorship evidence does not replace the selected fixed content revision.
 
 Frozen `où/PRO:int` corresponds to the selected source's interrogative adverb;
@@ -109,8 +109,8 @@ one use per frozen row 0101–0150. Fixed Wiktionnaire revisions before
 each field records its actual English/Chinese translation or explanatory
 adaptation, selected-use restriction and original contributor history.
 The selected/adapted fields and excerpts retain CC BY-SA 4.0. The
-[source context](selected-source-context.json) and
-[independent field review](field-review.json)
+[source context](source-evidence.zip) and
+[independent field review](source-evidence.zip)
 document the selected spans, authorship boundaries and redistribution route.
 
 Also credit **Académie française, Dictionnaire de l’Académie française,
@@ -156,7 +156,7 @@ Wiktionnaire and English Wiktionary contributor spans, scoped Lexique translatio
 and grammatical explanations retain **CC BY-SA 4.0**, full contributor histories,
 individual modification notices, applicable source/import credits and the warranty
 disclaimer in [COPYING](COPYING). The actual import and bibliography markers and
-their version/line boundaries are retained in [selected-source-context.json](selected-source-context.json).
+their version/line boundaries are retained in [selected-source-context.json](source-evidence.zip).
 Credit **Académie française, Dictionnaire de l’Académie française, huitième édition
 (1932–1935)** wherever the supplied DAF8 import is declared. A bibliography marker
 does not grant rights to an unselected publisher's prose. Protected dictionary

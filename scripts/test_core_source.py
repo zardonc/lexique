@@ -1,6 +1,7 @@
 import copy
 from contextlib import closing
 import json
+import shutil
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -30,6 +31,25 @@ def inputs():
 
 
 class CoreSourceTests(unittest.TestCase):
+    def test_authority_build_requires_valid_archived_evidence_and_preserves_output_on_failure(self):
+        from core_pilot import RESOURCE, prepare
+        for change in ("corrupt_archive", "changed_notice"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                source = root / "inputs"
+                shutil.copytree(RESOURCE, source)
+                if change == "corrupt_archive":
+                    (source / "source-evidence.zip").write_bytes(b"invalid archive")
+                else:
+                    (source / "README.md").write_text("changed notice", encoding="utf-8")
+                output = root / "prepared"
+                output.mkdir()
+                old = output / "core.sqlite3"
+                old.write_bytes(b"existing resource")
+                with self.assertRaisesRegex(ValueError, "curated material|changed after review"):
+                    prepare(output, source_dir=source, authority_path=SOURCE)
+                self.assertEqual(old.read_bytes(), b"existing resource")
+
     def assert_rejected_before_staging(self, value):
         from core_pilot import prepare
         with self.assertRaises(ValueError):

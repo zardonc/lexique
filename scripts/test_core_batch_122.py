@@ -1,8 +1,12 @@
 """Check #122 accepted content at the spec-approved resource/admission seam."""
+
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-122"
@@ -27,7 +31,7 @@ class Batch122Tests(unittest.TestCase):
         proofs = {(item["sense_id"], item["field"]): item for item in rights["fields"]}
         uses = {item["sense_id"]: item for item in review["usage"]}
         original = {group["frozen_row"]: group for group in read("review-candidates.json")["groups"]}
-        canonical = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        canonical = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         assembled = {group["frozen_row"]: group for group in canonical["groups"]}
         changed = 0
         for group in read("groups.json"):
@@ -83,9 +87,7 @@ class Batch122Tests(unittest.TestCase):
                          "Darn! A euphemistic exclamation used instead of merde! (shit!).")
 
     def test_exact_ticket_membership_has_complete_independently_accepted_fields(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("groups.json")
         self.assertEqual([group["frozen_row"] for group in groups], list(range(2051, 2101)))

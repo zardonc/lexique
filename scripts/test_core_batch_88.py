@@ -1,6 +1,8 @@
 """Resource-boundary checks for the exact issue #88 content handoff."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import re
@@ -9,7 +11,9 @@ import subprocess
 import tempfile
 import unittest
 
+import core_pilot
 from core_pilot import prepare
+from core_batch_test_helpers import copy_core_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCE = ROOT / "resources/core-pilot-79"
@@ -17,9 +21,9 @@ RESOURCE = ROOT / "resources/core-pilot-79"
 
 class Batch88Tests(unittest.TestCase):
     def test_every_frozen_group_has_its_own_selected_use(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
-        curated = json.loads((RESOURCE / "curated-inputs.json").read_text(encoding="utf-8"))
+        curated = json.loads(core_pilot.read_material(RESOURCE / "curated-inputs.json").decode("utf-8"))
         self.assertEqual(sum(351 <= group["frozen_row"] <= 400 for group in curated["groups"]), 50)
         groups = {group["frozen_row"]: group for group in curated["groups"]}
         for row in range(351, 401):
@@ -36,7 +40,7 @@ class Batch88Tests(unittest.TestCase):
     def test_pending_fields_cannot_be_prepared_as_admitted_content(self):
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary) / "inputs"
-            shutil.copytree(RESOURCE, fixture)
+            copy_core_inputs(RESOURCE, fixture)
             path = fixture / "curated-inputs.json"
             curated = json.loads(path.read_text(encoding="utf-8"))
             source = next(source for source in curated["sources"] if source["id"].startswith("b88_"))
@@ -59,7 +63,7 @@ class Batch88Tests(unittest.TestCase):
                         self.assertEqual(retained, value, f"Prior {name}/{key} records changed")
         original_text = subprocess.check_output(
             ["git", "show", f"{base}:resources/core-pilot-79/curated-inputs.json"], cwd=ROOT).decode("utf-8")
-        current_text = (RESOURCE / "curated-inputs.json").read_text(encoding="utf-8")
+        current_text = core_pilot.read_material(RESOURCE / "curated-inputs.json").decode("utf-8")
         for row in (360,):
             records = []
             for document in (original_text, current_text):

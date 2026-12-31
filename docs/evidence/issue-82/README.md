@@ -30,9 +30,9 @@ IPA, English and Chinese meanings to their exact POS/use and source spans.
 The [independent review](quality-review.md) accepts all 188 new fields, 47 usage
 records and three spelling relationships. It separately reviews the eight
 declared Académie imports and preserves their original edition credit.
-The [curation](../../../resources/core-pilot-79/curated-inputs.json),
-[field review](../../../resources/core-pilot-79/field-review.json) and
-[source context](../../../resources/core-pilot-79/selected-source-context.json)
+The [curation](../../../resources/core-pilot-79/source-evidence.zip),
+[field review](../../../resources/core-pilot-79/source-evidence.zip) and
+[source context](../../../resources/core-pilot-79/source-evidence.zip)
 retain these bindings and actual modifications.
 
 `où` keeps both exact frozen pronoun subclasses with explicit source adverb

@@ -32,7 +32,7 @@ frequencies under CC BY-SA 4.0. These records retain the exact selected
 headwords, POS subclasses, frequencies and frozen order. Retain the existing
 [membership notices](../../../resources/core-pilot-79/MEMBERSHIP-NOTICES.txt),
 [upstream description](../../../resources/core-pilot-79/LEXIQUE-UPSTREAM-README.txt)
-and [provenance](../../../resources/core-pilot-79/lexique-provenance.json)
+and [provenance](../../../resources/core-pilot-79/source-evidence.zip)
 with the combined resource.
 
 Modifications: selected one everyday use per frozen group; adapted French

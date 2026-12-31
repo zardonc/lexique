@@ -1,9 +1,12 @@
 """Resource-boundary check for the issue #100 reviewed handoff."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-100"
@@ -20,7 +23,7 @@ class Batch100Tests(unittest.TestCase):
                          {"french_definition", "ipa", "english", "chinese"})
 
     def test_exact_frozen_membership_and_reviewed_content_preserve_candidates(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         candidates = json.loads((EVIDENCE / "review-candidates.json").read_text(encoding="utf-8"))
         groups = json.loads((EVIDENCE / "groups.json").read_text(encoding="utf-8"))

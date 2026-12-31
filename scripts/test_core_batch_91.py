@@ -1,9 +1,12 @@
 """Frozen membership check for the issue #91 content handoff, before admission."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCE = ROOT / "resources/core-pilot-79"
@@ -12,7 +15,7 @@ EVIDENCE = ROOT / "docs/evidence/issue-91"
 
 class Batch91Tests(unittest.TestCase):
     def test_every_frozen_group_has_its_own_four_field_selected_use(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         self.assertEqual(len(scope), 4087)
         def additions(name):

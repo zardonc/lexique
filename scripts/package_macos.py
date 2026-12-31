@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from package_speech_pack import digest
 from cargo_output import cargo_output
+from core_pilot import ARCHIVED_MATERIALS, RUNTIME_INPUTS
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -53,6 +54,12 @@ def package(output, arch, variant, speech, profile='release', target_directory=N
             raise ValueError(f'App is missing required resources: {name}')
     if not (content / 'dictionary/core-pilot-79/core.sqlite3').is_file():
         raise ValueError('App is missing the reviewed core dictionary')
+    core = content / 'dictionary/core-pilot-79'
+    for name in RUNTIME_INPUTS:
+        if not (core / name).is_file():
+            raise ValueError(f'App is missing core material: {name}')
+    if any((core / name).exists() for name in (*ARCHIVED_MATERIALS, 'coverage.json', 'core_pilot.py', 'source-evidence.zip')):
+        raise ValueError('App contains source or review evidence')
     dictionary = content / 'dictionary'
     if {path.name for path in dictionary.iterdir()} != {'core-pilot-79'}:
         raise ValueError('App dictionary resources must contain only the reviewed core dictionary')

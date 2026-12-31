@@ -1,9 +1,12 @@
 """Check #162 reviewed content and preserved author proposals at the resource boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
 
+import core_pilot
 from core_batch_test_helpers import (
     assert_french_pos_frame,
     assert_core_load_inputs_rejected,
@@ -301,9 +304,7 @@ class Batch162Tests(unittest.TestCase):
         groups = read_authored("groups.json")
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(4051, 4088)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         self.assertEqual(len(frozen), 4087)
         for group, row in zip(groups, frozen[4050:4087], strict=True):

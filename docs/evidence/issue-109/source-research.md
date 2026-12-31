@@ -34,7 +34,7 @@ rather than purported upstream bilingual quotations.
 The proposed Wiktionnaire contribution and Lexique adaptation licence is
 **CC BY-SA 4.0**. Its full [legal text](../../../resources/core-pilot-79/COPYING)
 and the established Wikimedia rights authorities in
-[curated inputs](../../../resources/core-pilot-79/curated-inputs.json) remain
+[curated inputs](../../../resources/core-pilot-79/source-evidence.zip) remain
 integration-owned. The handoff records source URLs, revision/history links,
 attribution, modifications and explicit original-work layers.
 

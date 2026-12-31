@@ -1,9 +1,12 @@
 """Content-boundary membership check for ticket #94's frozen groups."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 RESOURCE = Path(__file__).resolve().parents[1] / "resources/core-pilot-79"
 BATCH_GROUPS = RESOURCE.parents[1] / "docs/evidence/issue-94/groups.json"
@@ -11,9 +14,9 @@ BATCH_GROUPS = RESOURCE.parents[1] / "docs/evidence/issue-94/groups.json"
 
 class Batch94Tests(unittest.TestCase):
     def test_every_frozen_group_has_its_own_complete_selected_use(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
-        curated = json.loads((RESOURCE / "curated-inputs.json").read_text(encoding="utf-8"))
+        curated = json.loads(core_pilot.read_material(RESOURCE / "curated-inputs.json").decode("utf-8"))
         additions = json.loads(BATCH_GROUPS.read_text(encoding="utf-8")) if BATCH_GROUPS.exists() else []
         self.assertEqual(len({group["frozen_row"] for group in additions}), len(additions),
                          "Duplicate frozen groups in the batch evidence")

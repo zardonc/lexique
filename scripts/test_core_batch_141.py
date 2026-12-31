@@ -1,9 +1,12 @@
 """Check ticket #141 at the approved resource/admission seam."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import subprocess
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-141"
@@ -42,7 +45,7 @@ class Batch141Tests(unittest.TestCase):
         self.assertIn('某些行业', fields['chinese']['text'])
 
     def test_exact_frozen_groups_have_complete_bound_candidate_content(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))[3000:3050]
         self.assertEqual([(r["word"], r["lexique_cgram"]) for r in frozen], MEMBERSHIP)
         groups = read("groups.json")

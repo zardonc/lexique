@@ -1,5 +1,34 @@
 # 骨架验证记录
 
+## 来源与审核证据仓库归档（PR #308，2026-12-30）
+
+完整来源快照、审核记录及冻结清单保存于
+`resources/core-pilot-79/source-evidence.zip`，八个成员共 187,728,817 字节，
+压缩后 13,095,668 字节。七份原始材料与归档前的 Git 内容逐字节一致；
+输入校验清单同步更新许可通知的摘要。构建直接读取并验证归档，运行时不解压。
+
+应用仅携带运行数据库、等级、例句和必要许可／署名／修改说明。
+完整 coverage 与构建审核报告保存于资源目录之外；重复 prepare 清除旧来源材料，
+Windows/macOS 打包拒绝残留证据。设置提供本地“许可与署名”及在线“来源与审核”；
+原生来源入口使用固定提交的仓库归档链接。查词、等级、例句及学习数据保持。
+
+本机证据位于 `target/issue-308-source-split/`，平台为 Windows x64。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| 归档与资源构建 | 当前权威源 14 项、补充内容 2 项通过；归档损坏／通知变更拒绝与 4,062 载荷保持 2 项通过；资源剥离、固定版本链接、重复 prepare 和包外 coverage 的 3 项回归通过；`source-tests.log`、`content-tests.log`、`authority-regressions-final.log`、`core-regressions-v2.log` |
+| 打包 | Windows 30 项、macOS 7 项通过，检查运行材料完整及来源证据排除；macOS 为命令夹具验证；`portable-tests-v2.log`、`macos-tests-v2.log` |
+| 界面 | 32 项相关回归通过，覆盖设置入口、三语窄窗、CEFR、核心契约及已有保存行为；`ui-focused-v2.log` |
+| 原生入口 | 桌面测试单独预编译后，来源目录与固定链接 2 项通过；`native-links-compile.log`、`native-links-tests.log` |
+| 共享后端 | 已预编译资源测试后，完整 490 项及四个包 doctest 通过，执行硬限保留 60 秒；`core-native-compile.log`、`rust-tests-resumed.log`、`rust-tests-resumed.exit.txt` |
+| 静态检查 | lint、typecheck、前端生产 build、Rust workspace 格式与 diff 检查通过；保留既有 chunk 体积提示；`lint-v2.log`、`typecheck-v2.log`、`frontend-build.log`、`fmt-resumed.log` |
+| 文档 | 5,313 个本地链接检查通过；`docs-v2.log` |
+
+Windows release 测试包的源码提交、文件核对及实测体积以包内
+`BUILD-INFO.json` 和对应测试目录的 `DELIVERY-VERIFIED.json` 为准。
+Windows GUI 人工验收、干净机器及 macOS 实机验收待执行。
+历史来源缺失导致的宽集回归问题仍按下方记录保留，本次未重跑历史全量内容检查。
+
 ## 单内置词典与内置 CEFR（PR #308，2026-12-30）
 
 内置 CEFR 响应允许在未导入用户文件时返回等级；词条、义项与数量仍须匹配请求。
@@ -85,6 +114,12 @@ SQLite 为 21,385,216 字节；批次最大实际输入 281,376 字节，最大�
 | 可移植核心 | rustfmt 检查、WASM 编译通过；`rust-fmt.log`、`wasm.log` |
 | 来源绑定与规模 | 25 个非空等级逐项匹配已准入官方快照原始行、既有词性映射及用户导出值，18 条三语例句核对所选定义；`measurement.json`、`content-author/source-selection.json` |
 | 文档 | 跟踪文件链接检查通过；`docs-final.log` |
+
+本次文档更新确定资源交付政策：完整来源快照与审核证据归档至仓库路径
+`resources/core-pilot-79/source-evidence.zip`；应用包仅保留 `core.sqlite3`、等级与例句资源及最小许可／署名通知，
+设置本地入口为“许可与署名”，来源和审核链接指向对应版本的仓库记录。
+归档内容、构建校验读取归档及运行时不自动解压的验证单独记录。上表历史打包验收记录保持原样，
+不作为本次政策或实现的验证结果。
 
 历史资源宽检查共 406 项，存在 21 项失败、106 项错误及 4 项跳过。
 其中 124 项失败／错误指向旧工作树中缺失的来源捕获文件；其余三项在起点提交

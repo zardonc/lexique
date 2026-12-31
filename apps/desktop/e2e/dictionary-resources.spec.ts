@@ -45,18 +45,22 @@ test('optional links dispatch a known resource ID and leave launcher failures vi
 });
 
 test('the directory shows nine categories, bundled notices, format limits and three languages at narrow width', async ({ page }, testInfo) => {
-  await nativeFixture(page, { dictionary_settings: [{ value: bundled }], dictionary_resource_open: [{ value: null }] });
+  await nativeFixture(page, { dictionary_settings: [{ value: bundled }], dictionary_resource_open: [{ value: null }, { value: null }] });
   await page.goto('/');
   await openSettings(page, 'dictionaries');
   const directory = page.locator('.dictionary-resources');
   await page.getByRole('tab', { name: '词典资源', exact: true }).click();
   await expect(directory.locator('details')).toHaveCount(9);
-  await expect(directory.locator('a')).toHaveCount(13);
-  const core = directory.getByRole('link', { name: '查看随包来源／许可: Lexique FR–EN–ZH', exact: true });
+  await expect(directory.locator('a')).toHaveCount(14);
+  const core = directory.getByRole('link', { name: '许可与署名: Lexique FR–EN–ZH', exact: true });
   await expect(core).toBeVisible();
   await expect(core).toHaveAttribute('href', 'https://github.com/zardonc/lexique/tree/main/resources/core-pilot-79');
   await core.click();
   expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_resource_open').map((call) => call.args))).toEqual([{ id: 'builtin-core' }]);
+  const archive = directory.getByRole('link', { name: '来源与审核: Lexique FR–EN–ZH', exact: true });
+  await expect(archive).toHaveAttribute('href', 'https://github.com/zardonc/lexique/blob/main/resources/core-pilot-79/source-evidence.zip');
+  await archive.click();
+  expect(await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_resource_open').map((call) => call.args))).toEqual([{ id: 'builtin-core' }, { id: 'builtin-core-source' }]);
   await expect(directory).toContainText('4,062 个已审核');
   await expect(directory).toContainText('25 个注记词性组');
   await directory.getByText('法语—中文', { exact: true }).click();
@@ -70,11 +74,11 @@ test('the directory shows nine categories, bundled notices, format limits and th
   await chooseInterface(page, 'locale', 'en');
   await expect(directory.getByRole('heading', { name: 'Additional dictionaries and examples', exact: true })).toBeVisible();
   await expect(directory).toContainText('MDD media are unavailable');
-  await expect(directory.getByRole('link', { name: 'Open bundled sources / licenses: Lexique FR–EN–ZH', exact: true })).toBeVisible();
+  await expect(directory.getByRole('link', { name: 'Licenses and attribution: Lexique FR–EN–ZH', exact: true })).toBeVisible();
   await chooseInterface(page, 'locale', 'fr');
   await expect(directory.getByRole('heading', { name: 'Dictionnaires et exemples supplémentaires', exact: true })).toBeVisible();
   await expect(directory).toContainText('médias MDD indisponibles');
-  await expect(directory.getByRole('link', { name: 'Ouvrir les sources / licences intégrées: Lexique FR–EN–ZH', exact: true })).toBeVisible();
+  await expect(directory.getByRole('link', { name: 'Licences et crédits: Lexique FR–EN–ZH', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 640, height: 900 });
   await expect(directory).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);

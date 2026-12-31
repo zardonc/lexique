@@ -60,8 +60,8 @@ relations have `alias_admission=not_admitted`.
 ## Reuse and rights
 
 [Reuse identifiers](reuse.json) were compared with the current
-[curated input](../../../resources/core-pilot-79/curated-inputs.json) and
-[existing accepted field review](../../../resources/core-pilot-79/field-review.json).
+[curated input](../../../resources/core-pilot-79/source-evidence.zip) and
+[existing accepted field review](../../../resources/core-pilot-79/source-evidence.zip).
 The complete row-1911 group is equal: `cote-noun-rib`, source `fr_cote`, and
 the four identifiers `french_definition`, `ipa`, `english`, `chinese` match.
 Each prior accepted text and its passed quality/rights verdict also match.

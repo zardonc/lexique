@@ -3,7 +3,15 @@
 `source.json` (`core-source-304-v1`) is the single maintained core source.
 It contains the admitted CoreSense records, the 303 supplement, exact lexical
 membership, fixed planned POS rows, input decisions and a frozen batch plan.
-Historical files in `core-pilot-79` remain immutable source and review evidence.
+The delivery policy archives the frozen historical source snapshot and review evidence at
+`../core-pilot-79/source-evidence.zip`. This archive is immutable evidence, not
+an editable source; `source.json` remains the only authority. The delivery
+policy requires build validation to read the archive and runtime not to extract
+it. The application package
+contains `core.sqlite3`, grade and example resources, and minimal notices for
+license, attribution, original work links and adaptations. The local Settings
+entry is “许可与署名”; source and review links point to the corresponding
+versioned repository records.
 `manifest.json` and `tasks.json` are derived delivery lists, not editable sources.
 
 The approved construction scope contains 7,081 exact NFC headwords, 4,062

@@ -8,7 +8,7 @@ fields remain in [rejected proposals](rejected-proposals.json).
 
 Exact rows 3951–4000 and both unchanged frequency strings derive from Boris New
 and Christophe Pallier's [Lexique 3.83](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html),
-CC BY-SA 4.0, through the [frozen manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+CC BY-SA 4.0, through the [frozen manifest](../../../resources/core-pilot-79/source-evidence.zip).
 CEFR remains unknown. Audio, images, etymological prose and literary/news examples
 are not learner fields. French definitions are scoped adaptations; EN/ZH are new
 explanatory translations of those exact selected uses. One captured IPA variant

@@ -40,7 +40,7 @@ Row 1911 reuses the accepted `côte/NOM` record `cote-noun-rib` and source
 `fr_cote` with its existing four field objects, attribution, modifications
 and quality decisions unchanged. Its notices and legal text remain in the
 existing [core notices](../../../resources/core-pilot-79/NOTICES.md) and
-[curated input](../../../resources/core-pilot-79/curated-inputs.json).
+[curated input](../../../resources/core-pilot-79/source-evidence.zip).
 
 [sources.json](sources.json), [source-context.json](source-context.json) and
 [rights.json](rights.json) identify exact versions, selected spans,

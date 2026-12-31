@@ -8,7 +8,7 @@ contributor records and modifications accompany the independently reviewed propo
 
 Exact word/POS membership and unchanged frequency strings derive from Boris New
 and Christophe Pallier’s [Lexique 3.83](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html),
-CC BY-SA 4.0, via the [frozen manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+CC BY-SA 4.0, via the [frozen manifest](../../../resources/core-pilot-79/source-evidence.zip).
 Rows 3051–3100 retain their order and subclasses; CEFR remains unknown.
 
 ## Modifications

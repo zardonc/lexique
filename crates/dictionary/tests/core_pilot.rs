@@ -303,14 +303,21 @@ fn core_content_rejects_unchecked_payloads_and_unsupported_versions() {
 fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_query_bindings() {
     let path = resource();
     let expected = hash(&path);
-    let curated: Value = serde_json::from_slice(
+    let source: Value = serde_json::from_slice(
         &fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../resources/core-pilot-79/curated-inputs.json"),
+                .join("../../resources/core-source-304/source.json"),
         )
         .unwrap(),
     )
     .unwrap();
+    let admitted: Vec<_> = source["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|entry| entry["senses"].as_array().unwrap())
+        .map(|sense| &sense["core"])
+        .collect();
     for (query, rows, frozen) in [
         ("être", vec![1, 2, 3], "être"),
         ("avoir", vec![4, 5], "avoir"),
@@ -444,23 +451,11 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
             assert!(entry.html.is_none());
             for sense in entry.core_senses {
                 sense.validate().unwrap();
-                let group = curated["groups"]
-                    .as_array()
-                    .unwrap()
+                let selected = admitted
                     .iter()
-                    .find(|group| group["frozen_row"] == sense.frozen_row)
+                    .find(|original| original["sense_id"] == sense.sense_id)
                     .unwrap();
-                let selected = &group["senses"][0];
-                assert_eq!(json!(sense.pos), group["lexique_cgram"]);
-                assert_eq!(json!(sense.usage), selected["use"]);
-                for (name, value) in [
-                    ("french_definition", sense.definition_fr),
-                    ("ipa", sense.ipa),
-                    ("english", sense.meaning_en),
-                    ("chinese", sense.meaning_zh),
-                ] {
-                    assert_eq!(json!(value), selected["fields"][name]["text"]);
-                }
+                assert_eq!(serde_json::to_value(sense).unwrap(), **selected);
             }
         }
     }

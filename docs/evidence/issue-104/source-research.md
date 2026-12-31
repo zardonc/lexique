@@ -46,7 +46,7 @@ candidate records are therefore not source bindings for this handoff.
 Each other group has its selected sense and exclusions in [groups](groups.json).
 All source spellings equal the frozen headword. [Spelling records](field-review.json)
 retain exact source bindings with no runtime aliases. Frequency strings and
-original row order remain those in the accepted [scope manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+original row order remain those in the accepted [scope manifest](../../../resources/core-pilot-79/source-evidence.zip).
 
 ## Rights and modifications
 

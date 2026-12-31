@@ -42,7 +42,7 @@ adaptation and translation credit is recorded separately from Wiki contributors.
 
 The accepted container route is CC BY-SA 4.0, under the existing
 [COPYING](../../../resources/core-pilot-79/COPYING) and
-[rights authorities](../../../resources/core-pilot-79/curated-inputs.json).
+[rights authorities](../../../resources/core-pilot-79/source-evidence.zip).
 [source-context.json](source-context.json) retains actual `Import:DAF8` markers
 and their original Académie eighth-edition credit. Independent review accepted
 the exact selected-text rights and imported-prose boundaries recorded in the

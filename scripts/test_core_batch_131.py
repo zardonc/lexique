@@ -1,10 +1,13 @@
 """Check #131's independently reviewed resource/admission evidence."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import sys
 from urllib.parse import parse_qs, urlparse
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-131"
@@ -53,7 +56,7 @@ class ReviewedPackage131Tests(unittest.TestCase):
         groups = read("groups.json")
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(2501, 2551)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         sources = {s["id"]: s for s in read("sources.json")["sources"]}
         excerpts = {(f["sense_id"], f["field"]): f for f in read("source-excerpts.json")["fields"]}
@@ -288,7 +291,7 @@ class IndependentReview131Tests(unittest.TestCase):
 
 class AdmittedCore131Tests(unittest.TestCase):
     def test_exact_frozen_groups_have_admitted_four_field_content(self):
-        curated = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        curated = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         actual = {g["frozen_row"]: g for g in curated["groups"]}
         accepted = {g["frozen_row"]: g for g in read("groups.json")}
         sources = {s["id"]: s for s in curated["sources"]}

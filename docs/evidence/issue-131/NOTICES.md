@@ -1,6 +1,6 @@
 # Source and modification notices for #131
 
-Frozen rows 2501–2550 retain their exact word/POS and frequency values from Boris New and Christophe Pallier’s [Lexique 3.83](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode.en), through the unchanged [scope manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+Frozen rows 2501–2550 retain their exact word/POS and frequency values from Boris New and Christophe Pallier’s [Lexique 3.83](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode.en), through the unchanged [scope manifest](../../../resources/core-pilot-79/source-evidence.zip).
 
 French-entry selections/adaptations and new English/Chinese explanations are by Lexique contributors under CC BY-SA 4.0. Project code remains MIT. The [complete legal text](COPYING), [exact excerpts](source-excerpts.json), [source context and contributors](source-context.json), [reviewed rights](rights.json) and complete linked article histories identify the selected contribution layers. Media, etymologies and neighbouring literary/news examples are unselected research context.
 
