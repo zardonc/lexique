@@ -98,6 +98,30 @@ fn interactive_core_lookup_restores_the_standard_headword() {
     }
 }
 
+#[test]
+fn expanded_core_resources_keep_verified_lookup_above_24_mib() {
+    let fixture = Fixture::new();
+    fixture.copy();
+    let path = fixture.database();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE resource_padding(data BLOB); \
+             INSERT INTO resource_padding VALUES(zeroblob(1048576));",
+        )
+        .unwrap();
+    assert!(fs::metadata(&path).unwrap().len() > 24 * 1024 * 1024);
+    let result = core::lookup(&path, "être", &hash(&path)).unwrap();
+    assert_eq!(result.entries[0].key, "être");
+    assert!(!result.entries[0].core_senses.is_empty());
+    assert_eq!(
+        core::lookup(&path, "être", &"a".repeat(64))
+            .unwrap_err()
+            .code,
+        "corrupt"
+    );
+}
+
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {

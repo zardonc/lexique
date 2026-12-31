@@ -19,7 +19,7 @@ CORE_POS = {"AUX", "NOM", "VER", "ADV", "ADJ", "ONO", "PRO:per", "PRE", "ART:def
 RUNTIME_GROUP_MAX = 8604
 QUALITY = {"query_utf8_bytes": 512, "field_unicode_scalars": 20000,
            "example_fr_unicode_scalars": 200, "example_translation_unicode_scalars": 1000,
-           "examples_per_sense": 3, "runtime_resource_bytes": 24 * 1024 * 1024,
+           "examples_per_sense": 3, "runtime_resource_bytes": 128 * 1024 * 1024,
            "runtime_response_bytes": 4 * 1024 * 1024}
 FLELEX_URL = "https://cental.uclouvain.be/cefrlex/flelex/download/"
 FLELEX_LICENSE = "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.en"
