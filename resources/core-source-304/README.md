@@ -30,10 +30,10 @@ and independent review; they are explicitly outside the approved batch scope.
 
 3,116 headwords have an unchanged official level matching the verified
 candidate value; 3,965 remain unknown. These are construction inputs, not
-newly published sense-level grades. The first six content batches add 236
-senses and complete all 384 senses across 320 headwords with 387 trilingual
-examples. Every sense has at least one example. The current source has 4,298
-admitted senses and 4,281 pending POS groups. The 303 supplement and its
+newly published sense-level grades. The first nine content batches add 340
+senses and complete all 576 senses across 489 headwords with 579 trilingual
+examples. Every sense has at least one example. The current source has 4,402
+admitted senses and 4,177 pending POS groups. The 303 supplement and its
 25 grades are preserved.
 Pending content is never compiled as a usable sense.
 
@@ -76,8 +76,10 @@ gates of 45 batches for each stage before its global gate. Nine stage entry
 gates distribute the prior global gate to three groups of 45 review tasks,
 within GitHub's limit of 100 downstream dependencies per blocker. Entry gates
 stay open until the prior global gate closes and its acceptance evidence is
-confirmed. The publication plan contains 565 issues, including twelve
-aggregation gates and nine entry gates. No formal
-language review round has started.
+confirmed. The published graph contains 565 task and gate issues, including
+twelve aggregation gates and nine entry gates, plus parent issue #304.
+Independent GitHub readback confirmed all 565 hierarchy edges and 966 blocking
+edges, with at most 45 incoming or outgoing blocking edges per node.
+No formal language review round has started.
 See [scope and delivery contract](../../docs/core-scope-304.md) and
 [source notices](NOTICES.md).
