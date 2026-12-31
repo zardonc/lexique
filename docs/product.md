@@ -10,6 +10,7 @@
 - Windows 交付采用免安装 portable：解压后直接运行 `.exe`，运行数据、WebView 缓存、临时文件、配置和日志全部放在 `.exe` 同级的 `Lexique-data/`；移动时携带整个目录，不自动迁移或删除既有 AppData 数据。
 - 默认词典和完整约定变位仍须随分发包提供。桌面发行分完整版和 Lite 版，两版均使用 Supertonic 3：完整版内嵌模型，Lite 版不内嵌模型，由用户在应用的“额外资源”中主动下载后使用离线 TTS；未经下载时须明确提示语音不可用。
 - 应用仅维护一份内置核心 FR–EN–ZH 词典。用户仍可自行下载并导入 MDX，设置保留自选来源链接。FreeDict 法中小样和法英 0.4.1 不再内置，变位中的 FreeDict 英语释义也移除；缺少英语释义不影响完整变位表。MDD 配套、全量核心内容及正式发行仍分别验收；词频、OCR 和 TTS 按各自范围交付。
+- 义项有 CEFR 等级时显示等级；缺失时省略等级展示和未知提示。
 - 生词与语法笔记支持分类、导入导出、FSRS；学习数据在应用内查看与修改，跨云文件同步面向 Google Drive、OneDrive 等存储，按阶段分别验收。
 - 浏览器自部署为第二阶段（M6），实际调用纯 Rust WASM 排程与同步核心，聚焦闪卡复习、轻量生词／语法笔记与多网盘同步；2026-12-19 已确定采用 IndexedDB 严格事务宿主 + 同源零数据库控制面 BFF（Cloudflare Workers / Docker）+ 浏览器 CORS 直连网盘数据面及默认拒绝（Fail-Closed）OIDC 白名单方案，详见 [WASM 在线端架构设计](wasm-web-learning-design.md)、[ADR 0016](adr/0016-wasm-web-client-indexeddb-and-stateless-bff.md) 与 [ADR 0017](adr/0017-multi-cloud-single-target-and-onedrive-appfolder.md)。
 

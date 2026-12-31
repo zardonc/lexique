@@ -23,9 +23,9 @@ const baseCoreMessages = {
       'PRO:per': '人称代词', 'PRE': '介词', 'ART:def': '定冠词', 'CON': '连词', 'ADJ:num': '数词形容词', 'ART:ind': '不定冠词', 'PRO:ind': '不定代词', 'PRO:int': '疑问代词', 'PRO:rel': '关系代词', 'PRO:dem': '指示代词', 'ADJ:ind': '不定形容词', 'ADJ:dem': '指示形容词', 'ADJ:pos': '物主形容词', 'ADJ:int': '疑问形容词', 'PRO:pos': '物主代词' } },
 } as const;
 export const coreMessages = {
-  en: { ...baseCoreMessages.en, gender: 'Noun gender', genders: { m: 'Masculine', f: 'Feminine', mf: 'Masculine or feminine' }, cefrError: 'Could not load CEFR grades', retry: 'Retry', examples: 'Examples', noExamples: 'No example available', unknownLevel: 'CEFR level unknown', levelSource: 'CEFR source' },
-  fr: { ...baseCoreMessages.fr, gender: 'Genre du nom', genders: { m: 'Masculin', f: 'Féminin', mf: 'Masculin ou féminin' }, cefrError: 'Impossible de lire les niveaux CECR', retry: 'Réessayer', examples: 'Exemples', noExamples: 'Aucun exemple disponible', unknownLevel: 'Niveau CECR inconnu', levelSource: 'Source CECR' },
-  zh: { ...baseCoreMessages.zh, gender: '名词性别', genders: { m: '阳性', f: '阴性', mf: '阴阳同形' }, cefrError: '无法读取 CEFR 分级', retry: '重试', examples: '例句', noExamples: '暂无例句', unknownLevel: 'CEFR 等级未知', levelSource: 'CEFR 来源' },
+  en: { ...baseCoreMessages.en, gender: 'Noun gender', genders: { m: 'Masculine', f: 'Feminine', mf: 'Masculine or feminine' }, cefrError: 'Could not load CEFR grades', retry: 'Retry', examples: 'Examples', noExamples: 'No example available', levelSource: 'CEFR source' },
+  fr: { ...baseCoreMessages.fr, gender: 'Genre du nom', genders: { m: 'Masculin', f: 'Féminin', mf: 'Masculin ou féminin' }, cefrError: 'Impossible de lire les niveaux CECR', retry: 'Réessayer', examples: 'Exemples', noExamples: 'Aucun exemple disponible', levelSource: 'Source CECR' },
+  zh: { ...baseCoreMessages.zh, gender: '名词性别', genders: { m: '阳性', f: '阴性', mf: '阴阳同形' }, cefrError: '无法读取 CEFR 分级', retry: '重试', examples: '例句', noExamples: '暂无例句', levelSource: 'CEFR 来源' },
 } as const;
 type CoreText = (typeof coreMessages)[keyof typeof coreMessages];
 
@@ -57,8 +57,7 @@ function CoreSenseHeading({ sense, content, text, runtime }: {
   const cefr = useCefr(runtime, queries);
   const level = resolveLevel(cefr, content);
   const source = cefr.lookup?.imported ? undefined : content?.level?.source.title;
-  return <><h4>{text.pos[sense.pos]} ({sense.pos}) <CefrBadge level={level} source={source} />
-      {content && !level && !cefr.error && <small>{text.unknownLevel}</small>}</h4>
+  return <><h4>{text.pos[sense.pos]} ({sense.pos}) <CefrBadge level={level} source={source} /></h4>
     {cefr.error && <p role="alert">{text.cefrError}: {cefr.error} <button onClick={cefr.retry}>{text.retry}</button></p>}</>;
 }
 

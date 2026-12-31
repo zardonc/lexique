@@ -177,7 +177,7 @@ jobs:
       - run: pnpm build
       - run: rustup target add ${{ matrix.target }}
       - run: cargo check --locked --workspace --target ${{ matrix.target }}
-      - run: cargo test --locked -p lexique-core -p lexique-storage -p lexique-dictionary -p lexique-sync --no-run
+      - run: pnpm rust:test:build
       - run: pnpm test:rust
         env:
           RUST_TEST_NOCAPTURE: '1'

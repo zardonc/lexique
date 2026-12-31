@@ -3,7 +3,7 @@
 ## 单内置词典与内置 CEFR（PR #308，2026-12-30）
 
 内置 CEFR 响应允许在未导入用户文件时返回等级；词条、义项与数量仍须匹配请求。
-`aller` 的动词等级为 A1，名词义项保持未知。用户导入优先，错误替换保留旧文件，
+`aller` 的动词等级为 A1，名词义项省略等级展示；缺失等级的义项不显示未知提示。用户导入优先，错误替换保留旧文件，
 移除导入后恢复内置等级。应用目录、原生查询与 Windows/macOS 打包仅提供
 `builtin-core`（Lexique FR–EN–ZH）；自选 MDX 上限为 17 份。
 FreeDict 法中小样、法英 MDX 及变位英语释义不再随应用交付，完整变位表保持可用。
@@ -15,7 +15,9 @@ FreeDict 法中小样、法英 MDX 及变位英语释义不再随应用交付，
 | 验证 | 结果与证据 |
 | --- | --- |
 | CEFR 与单核心界面 | 38 项相关回归通过，覆盖内置 A1、未知义项、错误响应、导入优先、来源保存、17 份 MDX 与失败保持；`ui-focused-green.log`、`ui-capacity-green.log` |
-| 完整界面 E2E | 976 项中 975 项在全套通过；三语言／三主题的表达播放用例达到 30 秒测试上限后，单独复验 23.1 秒通过；`e2e-all-final.log`、`conjugation-speech-retry.log` |
+| 缺失等级的义项标题 | 核心词典与 CEFR 界面 24 项回归通过，缺失等级时标题仅显示词性，已知 A1、例句、来源与读取失败提示保持；lint、typecheck、生产 build 通过；`target/issue-308-cefr-display/ui-green.log`、`lint.log`、`typecheck.log`、`build.log` |
+| 原生 CI 测试资源 | 原生 CI 使用 `pnpm rust:test:build` 显式准备测试夹具后预编译，完整后端 490 项与四个包 doctest 通过，保留 60 秒执行硬限；`target/issue-308-cefr-display/rust-precompile.log`、`rust-tests.log`。FreeDict 测试夹具不进入应用包 |
+| 完整界面 E2E | 提交 `c37407da`：976 项中 975 项在全套通过；三语言／三主题的表达播放用例达到 30 秒测试上限后，单独复验 23.1 秒通过；`e2e-all-final.log`、`conjugation-speech-retry.log` |
 | 前端静态检查 | lint、typecheck、生产 build 通过；`lint-final.log`、`typecheck-final.log`、`frontend-build-final.log` |
 | 构建与打包入口 | 桌面入口 12 项、Windows 便携包 29 项、macOS 打包 6 项通过；包含重建时移除退役资源及单核心包检查；`build-args-green.log`、`portable-tests.log`、`macos-package-tests.log` |
 | 原生 release 构建 | `pnpm desktop:build --no-bundle` 通过；`prepackage-build.log` |

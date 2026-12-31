@@ -30,7 +30,7 @@ test('aller displays a built-in CEFR level returned without a user import', asyn
   await page.getByLabel('French word or phrase', { exact: true }).fill('aller');
   await page.getByLabel('French word or phrase', { exact: true }).press('Enter');
   await expect(page.locator('[data-sense-id="aller-verb"]').getByText('A1', { exact: true })).toBeVisible();
-  await expect(page.locator('[data-sense-id="aller-noun"]').getByText('CEFR level unknown', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-sense-id="aller-noun"] h4')).toHaveText('Noun (NOM)');
   await expect(page.getByText(/CEFR response differs/)).toHaveCount(0);
 });
 
@@ -77,7 +77,7 @@ test('core content shows built-in grades and sourced examples without changing t
   await expect(auxiliary.getByText('Elle est arrivée ce matin.', { exact: true })).toBeVisible();
   await expect(auxiliary.getByText('她今天早上到了。', { exact: true })).toBeVisible();
   await expect(auxiliary.getByText('She arrived this morning.', { exact: true })).toBeVisible();
-  await expect(page.locator('[data-sense-id="etre-noun"]').getByText('CEFR level unknown', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-sense-id="etre-noun"] h4')).toHaveText('Noun (NOM)');
   await auxiliary.getByText('Field sources', { exact: true }).click();
   await expect(auxiliary.getByText('CEFR checked Anki sample', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add to notebook', exact: true }).click();
