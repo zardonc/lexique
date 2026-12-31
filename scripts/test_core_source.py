@@ -153,13 +153,11 @@ class CoreSourceTests(unittest.TestCase):
         core["field_sources"]["definition_fr"]["span"] = "a" * 20000
         validate_source(value)
 
-    def test_future_completed_rows_require_reader_expansion_before_preparation(self):
-        from core_pilot import prepare
-        from core_source import RUNTIME_GROUP_MAX
+    def test_planned_completed_rows_are_accepted_by_the_expanded_reader(self):
         value = load_source(SOURCE)
         entry = next(entry for entry in value["entries"]
-                     if any(binding["frozen_row"] == RUNTIME_GROUP_MAX + 1 for binding in entry["planned_bindings"]))
-        binding = next(binding for binding in entry["planned_bindings"] if binding["frozen_row"] == RUNTIME_GROUP_MAX + 1)
+                     if entry["pending_pos"])
+        binding = next(binding for binding in entry["planned_bindings"] if binding["pos"] in entry["pending_pos"])
         core = copy.deepcopy(next(entry for entry in value["entries"] if entry["senses"])["senses"][0]["core"])
         core.pop("gender", None)
         core["field_sources"].pop("gender", None)
@@ -169,41 +167,33 @@ class CoreSourceTests(unittest.TestCase):
         entry["pending_pos"].remove(binding["pos"])
         value["summary"] = source_counts(value)
         validate_source(value)
-        with self.assertRaisesRegex(ValueError, "reader limit"):
-            runtime_inputs(value)
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            authority = root / "source.json"
-            authority.write_text(json.dumps(value), encoding="utf-8")
-            output = root / "prepared"
-            output.mkdir()
-            old = output / "core.sqlite3"
-            old.write_bytes(b"existing core")
-            with self.assertRaisesRegex(ValueError, "reader limit"):
-                prepare(output, authority_path=authority)
-            self.assertEqual(old.read_bytes(), b"existing core")
+        runtime, _ = runtime_inputs(value)
+        self.assertTrue(any(row == binding["frozen_row"] and payload["sense_id"] == core["sense_id"]
+                            for row, _, _, payload in runtime[2]))
 
     def test_authority_build_preserves_all_admitted_core_and_pilot_content(self):
         from core_pilot import RESOURCE, load_inputs, prepare, compact
         source = load_source(SOURCE)
         baseline = load_inputs(RESOURCE)
         runtime, content = runtime_inputs(source)
-        self.assertEqual(runtime[2], baseline[2])
+        by_identity = {(row, index): (row, index, word, core) for row, index, word, core in runtime[2]}
+        self.assertEqual([by_identity[(row, index)] for row, index, _, _ in baseline[2]], baseline[2])
         self.assertEqual(runtime[3], baseline[3])
-        self.assertEqual(len(runtime[2]), 4062)
-        self.assertEqual(len(content["senses"]), 34)
+        self.assertEqual(len(runtime[2]), source["summary"]["admitted_senses"])
+        self.assertEqual(len(content["senses"]), sum(record["content"] is not None
+                         for entry in source["entries"] for record in entry["senses"]))
         self.assertEqual(sum(sense["level"] is not None for sense in content["senses"]), 25)
-        self.assertEqual(sum(len(sense["examples"]) for sense in content["senses"]), 18)
+        self.assertGreaterEqual(sum(len(sense["examples"]) for sense in content["senses"]), 18)
         self.assertEqual(source["summary"]["target_entries"], 7081)
-        self.assertEqual(source["summary"]["pending_pos"], 4517)
+        self.assertEqual(source["summary"]["pending_pos"], sum(len(entry["pending_pos"]) for entry in source["entries"]))
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "prepared"
             report = prepare(output, authority_path=SOURCE)
-            self.assertEqual(report["authoritative_scope"]["runtime_headwords"], 3760)
+            self.assertEqual(report["authoritative_scope"]["runtime_headwords"], len({word for _, _, word, _ in runtime[2]}))
             self.assertEqual(report["authoritative_scope"]["full_content_construction"], "pending")
             with closing(sqlite3.connect(output / "core.sqlite3")) as database:
                 self.assertEqual(list(database.execute("SELECT frozen_row,sense_index,headword,payload FROM senses ORDER BY frozen_row,sense_index")),
-                                 [(row, index, word, compact(core)) for row, index, word, core in baseline[2]])
+                                 [(row, index, word, compact(core)) for row, index, word, core in runtime[2]])
                 self.assertEqual(dict(database.execute("SELECT key,value FROM metadata"))["scope_denominator_groups"], "8604")
             self.assertEqual(sum(item["level"] is not None for item in json.loads((output / "builtin-cefr.json").read_text(encoding="utf-8"))["entries"]), 25)
 

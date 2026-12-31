@@ -94,6 +94,28 @@ GUI、干净机器和 macOS 实机仍由人工验收；浏览器夹具与原生 
 回滚须将应用与内置资源一并还原，并使用升级前备份；保留当前学习快照以免覆盖
 新增学习记录。旧版目录读取器不接受仅核心的目录清单。
 
+## 第一批核心内容（#325，2026-12-31）
+
+Windows x64；分支 `feat/304-content-0001`，权威源 `core-source-304-v1`，
+本机证据位于 `target/issue-304-execution/`。第一批 `content-304-0001` 覆盖
+`a` 至 `accueillir` 的 56 个词头、64 个义项与 64 条三语例句，新增 39 个义项。
+当前源包含 4,101 个已准入义项、4,478 个待建设词性组。
+原有 25 个义项的核心字段与出处、固定身份、预分配绑定及批次外 7,025 个词头保持。
+构建 SQLite 为 21,872,640 字节，低于 24 MiB 运行资源上限。
+
+| 验证 | 结果与本机证据 |
+| --- | --- |
+| 逐义项内容与保存 | 56 词头、64 义项、64 条例句均通过；每条例句的法语、英语和中文非空，原 25 义项及批次外条目保持；`batch-0001-validation.json` |
+| 独立内容复核 | 全部 64 义项与三语例句逐项通过，零未解决内容阻塞；核验 39 新义项的词性、名词性别、释义、来源与未知等级；`batch-0001-content-recheck.md`、`batch-0001-content-recheck.json` |
+| 权威源与批次 | `pnpm test:core:scope` 的 15 项源测试、13 项批次测试通过；`pnpm core:scope:validate` 通过；包含第二义项缺例句、缺译文、未完成词性拒绝；`core-scope-tests-final.log`、`scope-validation-final.log` |
+| 资源与原生读取器 | `pnpm rust:test:build` 通过；读取器接受已预分配行位至 8,604，拒绝越界；新行位的真实 SQLite 查询返回三语例句；`rust-test-build-final.log`、`rust-tests-final.log` |
+| 后端与编译 | 独立预编译后 `pnpm test:rust` 的 491 项测试及四个包的 doctest 通过，保留硬 60 秒执行限时；Rust 格式与 `pnpm wasm:build` 通过；`rust-tests-final.log`、`rust-fmt-final.log`、`wasm-build.log` |
+| 文档 | `pnpm test:docs` 链接与格式检查通过；`docs-final.log` |
+
+本轮为第一批内容建设与独立构建验证。全量内容及正式 R1／R2／R3 尚未完成，
+不能以本轮复核关闭任何正式审核或全局门。新增来源链接随内容分支发布。
+未执行原生 UI、macOS 实机或发行制包；应用回退须同时恢复旧核心资源。
+
 ## 全量核心范围与唯一源（#304）
 
 Windows x64；实现提交 `ed0320d0`，权威源 `core-source-304-v1`，本机证据位于 `target/issue-304/`。

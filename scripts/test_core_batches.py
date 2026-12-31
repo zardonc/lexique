@@ -5,6 +5,8 @@ import tempfile
 import unittest
 import unicodedata
 
+import core_batches
+
 from core_batches import build_manifest, export_batches
 
 
@@ -37,6 +39,37 @@ def source(entries, version="v1"):
 
 
 class CoreBatchManifestTests(unittest.TestCase):
+    def test_content_completion_requires_an_example_for_every_sense(self):
+        item = entry("abeille")
+        second = sense("abeille-second", 1)
+        second["sense_index"] = 2
+        item["senses"].append(second)
+        item["senses"][0]["content"] = {"examples": [
+            {"fr": "Une abeille butine une fleur.", "en": "A bee visits a flower.", "zh": "蜜蜂正在采花。"}
+        ]}
+        with self.assertRaisesRegex(ValueError, "abeille-second.*example"):
+            core_batches.validate_content_batch(source([item]), "content-304-0001")
+        second["content"] = {"examples": [
+            {"fr": "Les abeilles vivent dans une ruche.", "en": "Bees live in a hive.", "zh": "蜜蜂生活在蜂巢里。"}
+        ]}
+        result = core_batches.validate_content_batch(source([item]), "content-304-0001")
+        self.assertEqual((result["senses"], result["examples"]), (2, 2))
+
+    def test_content_completion_rejects_missing_translation_and_pending_pos(self):
+        item = entry("abeille")
+        example = {"fr": "Une abeille vole.", "en": "A bee is flying.", "zh": "蜜蜂正在飞。"}
+        item["senses"][0]["content"] = {"examples": [example]}
+        for language in ("fr", "en", "zh"):
+            with self.subTest(language=language):
+                original = example[language]
+                example[language] = " "
+                with self.assertRaisesRegex(ValueError, language):
+                    core_batches.validate_content_batch(source([item]), "content-304-0001")
+                example[language] = original
+        item["pending_pos"] = ["VER"]
+        with self.assertRaisesRegex(ValueError, "pending"):
+            core_batches.validate_content_batch(source([item]), "content-304-0001")
+
     def test_nfc_equivalent_duplicate_is_rejected(self):
         composed = "côte"
         decomposed = unicodedata.normalize("NFD", composed)

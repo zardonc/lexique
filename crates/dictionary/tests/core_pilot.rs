@@ -17,6 +17,51 @@ fn hash(path: &Path) -> String {
 }
 
 #[test]
+fn first_content_batch_reads_planned_rows_with_examples_for_every_sense() {
+    let path = resource();
+    let expected = hash(&path);
+    let result = core::lookup(&path, "abaisser", &expected).unwrap();
+    assert!(!result.entries.is_empty());
+    assert!(
+        result
+            .entries
+            .iter()
+            .any(|entry| !entry.core_senses.is_empty())
+    );
+    for sense in result.entries.iter().flat_map(|entry| &entry.core_senses) {
+        assert!((4_088..=8_604).contains(&sense.frozen_row));
+        let mut boundary = sense.clone();
+        boundary.frozen_row = 8_604;
+        assert!(boundary.validate().is_ok());
+        for row in [0, 8_605] {
+            boundary.frozen_row = row;
+            assert!(boundary.validate().is_err());
+        }
+        let content = result
+            .core_content
+            .iter()
+            .find(|content| content.sense_id == sense.sense_id)
+            .expect("Each constructed sense has content");
+        assert!(!content.examples.is_empty());
+        for example in &content.examples {
+            assert!(!example.fr.trim().is_empty());
+            assert!(
+                example
+                    .en
+                    .as_ref()
+                    .is_some_and(|text| !text.trim().is_empty())
+            );
+            assert!(
+                example
+                    .zh
+                    .as_ref()
+                    .is_some_and(|text| !text.trim().is_empty())
+            );
+        }
+    }
+}
+
+#[test]
 fn interactive_core_lookup_restores_the_standard_headword() {
     let path = resource();
     let expected = hash(&path);

@@ -14,8 +14,8 @@ entry is “许可与署名”; source and review links point to the correspondi
 versioned repository records.
 `manifest.json` and `tasks.json` are derived delivery lists, not editable sources.
 
-The approved construction scope contains 7,081 exact NFC headwords, 4,062
-admitted senses and 4,517 planned POS groups. All senses of a headword remain
+The approved construction scope contains 7,081 exact NFC headwords, with an
+initial baseline of 4,062 admitted senses and 4,517 planned POS groups. All senses of a headword remain
 in one batch. Existing sense IDs are retained; new senses use
 `core-304-{frozen_row}-sense-{sense_index}` at their planned row. Only the
 eleven recorded spelling aliases are applied; case and accents remain part
@@ -30,9 +30,16 @@ and independent review; they are explicitly outside the approved batch scope.
 
 3,116 headwords have an unchanged official level matching the verified
 candidate value; 3,965 remain unknown. These are construction inputs, not
-newly published sense-level grades. The current runtime keeps the 4,062
-admitted senses and the 303 supplement: 34 senses, 25 grades, 18 examples.
+newly published sense-level grades. The first content batch adds 39 senses
+and completes all 64 senses across 56 headwords with a trilingual example
+for each sense. The current source has 4,101 admitted senses and 4,478
+pending POS groups. The 303 supplement and its 25 grades are preserved.
 Pending content is never compiled as a usable sense.
+
+Every sense in a completed content batch must include one to three natural
+French examples, each with non-empty English and Chinese translations and
+complete source and modification notices. Construction validation is separate
+from the three formal review rounds, which retain their global completion gates.
 
 The 135 content batches have limits of 64 work units and 512 KiB estimated
 UTF-8 input. Each known sense or planned POS group is a unit. The estimate
@@ -50,6 +57,12 @@ pnpm core:prepare
 pnpm test:core:scope
 ```
 
+Validate the completed first batch without changing runtime resources:
+
+```powershell
+python -B -X utf8 scripts/core_batches.py resources/core-source-304/source.json resources/core-source-304 --validate-content-batch content-304-0001
+```
+
 Export writes complete per-batch inputs to `target/core-content-304/inputs`.
 To refresh the tracked derived lists, export to an ignored temporary directory
 and copy only its `manifest.json` and `tasks.json` here. Their check command
@@ -57,7 +70,9 @@ detects changes relative to the authoritative source.
 
 Every content task blocks `content-complete`. Every R1 task depends on that
 global gate; R2 depends on completion of all R1 tasks, and R3 on all R2 tasks.
-The lists can be expanded into issues with the same dependency keys. No
-language review round has started and no downstream issue is published here.
+GitHub publication uses the same dependency keys, with three aggregation
+gates of 45 batches for each stage before its global gate. The publication
+plan contains 556 issues, including twelve aggregation gates. No formal
+language review round has started.
 See [scope and delivery contract](../../docs/core-scope-304.md) and
 [source notices](NOTICES.md).
