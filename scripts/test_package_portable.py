@@ -63,6 +63,29 @@ class CargoOutputTests(unittest.TestCase):
 
 
 class PortableTests(unittest.TestCase):
+    def test_authoritative_core_version_is_included_in_the_portable_archive(self):
+        report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
+        report["content_version"] = "core-source-304-v1"
+        report["authoritative_scope"] = {"source_version": "core-source-304-v1"}
+        payload = json.dumps(report).encode()
+        self.write("target/desktop-core-pilot/report.json", payload)
+        self.write("target/release/dictionary/core-pilot-79/report.json", payload)
+        result = package(self.root)
+        with zipfile.ZipFile(result["archive"]) as zipped:
+            bundled = json.loads(zipped.read(self.name + "/dictionary/core-pilot-79/report.json"))
+            self.assertEqual(bundled["content_version"], "core-source-304-v1")
+            self.assertIn(self.name + "/dictionary/core-pilot-79/builtin-cefr.json", zipped.namelist())
+
+    def test_unsupported_core_version_is_rejected_before_packaging(self):
+        report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
+        report["content_version"] = "unsupported-core"
+        payload = json.dumps(report).encode()
+        self.write("target/desktop-core-pilot/report.json", payload)
+        self.write("target/release/dictionary/core-pilot-79/report.json", payload)
+        with self.assertRaisesRegex(ValueError, "Prepared core report"):
+            package(self.root)
+        self.assertFalse(self.output.exists())
+
     def test_core_content_and_notices_are_included_in_the_portable_archive(self):
         report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
         report["content"] = {"version": "core-content-303-v1", "sense_count": 32}

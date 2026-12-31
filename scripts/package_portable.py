@@ -66,7 +66,8 @@ def package(root: Path, output_directory: Path | None = None, architecture: str 
     core_names.add("builtin-cefr.json")
     if core_report.get("content"):
         core_names.update({"core-content.json", "CORE-CONTENT-README.md", "CORE-CONTENT-NOTICES.md"})
-    if (core_report.get("format_version") != 2 or core_report.get("content_version") != "core-162-v1+gender-2"
+    if (core_report.get("format_version") != 2
+            or core_report.get("content_version") not in ("core-162-v1+gender-2", "core-source-304-v1")
             or not isinstance(core_report.get("inputs"), dict) or set(core_report["inputs"]) != core_names):
         raise ValueError("Prepared core report must name all reviewed materials")
     if (core / "report.json").read_bytes() != core_report_path.read_bytes():

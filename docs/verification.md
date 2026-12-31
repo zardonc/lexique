@@ -19,6 +19,7 @@ SQLite 为 21,385,216 字节；批次最大实际输入 281,376 字节，最大�
 | 共享 Rust 后端 | 先执行 `pnpm rust:test:build`，更新后的核心测试单独预编译；`pnpm test:rust` 490 项通过，保留硬 60 秒上限；`rust-tests-build.log`、`rust-core-build.log`、`rust-tests-final.log` |
 | 编译与静态检查 | Rust workspace check、rustfmt、前端 lint／typecheck／生产 build 通过；`rust-check.log`、`rust-fmt.log`、`lint.log`、`typecheck.log`、`frontend-build.log` |
 | 便携打包 | 29 项通过，保留核心补充与独立通知；`packaging-tests.log` |
+| Windows 人工验证包入口 | 接受当前权威资源 `core-source-304-v1`，保留原有文件清单、资源摘要及二进制匹配校验；31 项便携打包测试通过，含权威版本进入 ZIP 与未知版本拒绝；`manual-packaging-tests.log` |
 | Windows 原生 CEFR | release 测试宿主单独预编译后，2 项通过；保持导入优先、未命中未知、原子替换、重启和移除行为，执行限时 60 秒；`native-build-final.log`、`native-cefr-final.log` |
 | 文档 | 链接与格式检查通过；`docs-scheme-final.log` |
 | 历史全量内容回归 | 424 项执行，22 失败、106 错误、4 跳过；部分旧来源原始快照缺失，宽集未通过。当前冻结源另以 14 项集成独立复验通过；`core-suite.log`、`source-scheme-final.log` |
