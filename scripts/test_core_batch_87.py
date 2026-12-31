@@ -1,6 +1,8 @@
 """Check batch #87 at the frozen-input and converter admission boundaries."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import shutil
@@ -8,13 +10,14 @@ import tempfile
 import unittest
 
 import core_pilot
+from core_batch_test_helpers import copy_core_inputs
 
 
 class CoreBatch87Tests(unittest.TestCase):
     def test_pending_source_review_cannot_publish_a_dictionary_resource(self):
         with tempfile.TemporaryDirectory() as temporary:
             inputs = Path(temporary) / "inputs"
-            shutil.copytree(core_pilot.RESOURCE, inputs)
+            copy_core_inputs(core_pilot.RESOURCE, inputs)
             curated = core_pilot.read_json(inputs / "curated-inputs.json")
             next(source for source in curated["sources"] if source["id"].startswith("b87_"))["selected_text_review"] = "pending"
             (inputs / "curated-inputs.json").write_text(json.dumps(curated, ensure_ascii=False), encoding="utf-8")
@@ -55,7 +58,7 @@ class CoreBatch87Tests(unittest.TestCase):
         self.assertEqual(fields["chinese"]["text"], "听、倾听；集中注意力，用耳朵去听。")
 
     def test_batch_retains_every_frozen_word_and_pos_without_substitution(self):
-        with (core_pilot.RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(core_pilot.RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             expected = list(csv.DictReader(handle))[300:350]
         curated = core_pilot.read_json(core_pilot.RESOURCE / "curated-inputs.json")
         batch = [group for group in curated["groups"] if 301 <= group["frozen_row"] <= 350]

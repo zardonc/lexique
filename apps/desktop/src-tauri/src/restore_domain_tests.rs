@@ -2184,17 +2184,9 @@ fn ordinary_restore_binds_exact_device_mdx_keeps_shortcuts_and_frozen_sources() 
         },
     ]);
     storage::write_dictionary_catalog(&source_connection, &catalog_a).unwrap();
-    let order: Vec<String> = [
-        "mdx-4",
-        "builtin-fra-eng",
-        "mdx-2",
-        "mdx-1",
-        "mdx-3",
-        "builtin",
-        "builtin-core",
-    ]
-    .map(String::from)
-    .into();
+    let order: Vec<String> = ["mdx-4", "mdx-2", "mdx-1", "mdx-3", "builtin-core"]
+        .map(String::from)
+        .into();
     super::settings(&source.database, Some(order.clone())).unwrap();
     catalog_a = storage::read_dictionary_catalog(&source_connection).unwrap();
     let mut frozen_reference = reference("être");

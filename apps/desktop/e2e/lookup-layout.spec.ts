@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { nativeFixture } from './native-fixture';
+import { dictionary, nativeFixture } from './native-fixture';
 import conjugation from './fixtures/conjugation.json' with { type: 'json' };
 import order from './fixtures/conjugation-order.json' with { type: 'json' };
 
@@ -52,7 +52,10 @@ for (const theme of ['neo_ink', 'e_ink', 'gray_eink']) {
 
 test('source dialog traps focus and tab indicator follows keyboard selection with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await nativeFixture(page);
+  await nativeFixture(page, { dictionary_settings: [{ value: [
+    { id: 'builtin-core', title: dictionary.source.title, content_hash: null, availability: 'available' },
+    { id: 'mdx-1', title: 'user.mdx', content_hash: null, availability: 'available' },
+  ] }], dictionary_lookup: [{ value: dictionary }, { value: { ...dictionary, dictionary_id: 'mdx-1' } }] });
   await page.goto('/');
   await page.getByLabel('法语词或词组').fill('école');
   await page.getByRole('button', { name: '查词', exact: true }).click();

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from package_speech_pack import digest
 from cargo_output import cargo_output
+from core_pilot import ARCHIVED_MATERIALS, RUNTIME_INPUTS
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,8 +27,7 @@ def package(output, arch, variant, speech, profile='release', target_directory=N
     resources = config['bundle']['resources']
     resources.update({'../../../resources/tesseract-fra/licenses/': 'ocr-notices/licenses/',
                       '../../../resources/tesseract-fra/README.md': 'ocr-notices/README.md',
-                      '../../../resources/mdictlib-0.2.8/': 'mdx-notices/', '../../../LICENSE': 'LICENSE',
-                      '../../../scripts/freedict_mdx.py': 'dictionary/freedict-fra-eng-mdx/freedict_mdx.py'})
+                      '../../../resources/mdictlib-0.2.8/': 'mdx-notices/', '../../../LICENSE': 'LICENSE'})
     if speech:
         inventory = json.loads((speech / 'inventory.json').read_text())
         for name, checksum in inventory.items():
@@ -54,6 +54,17 @@ def package(output, arch, variant, speech, profile='release', target_directory=N
             raise ValueError(f'App is missing required resources: {name}')
     if not (content / 'dictionary/core-pilot-79/core.sqlite3').is_file():
         raise ValueError('App is missing the reviewed core dictionary')
+    core = content / 'dictionary/core-pilot-79'
+    for name in RUNTIME_INPUTS:
+        if not (core / name).is_file():
+            raise ValueError(f'App is missing core material: {name}')
+    if any((core / name).exists() for name in (*ARCHIVED_MATERIALS, 'coverage.json', 'core_pilot.py', 'source-evidence.zip')):
+        raise ValueError('App contains source or review evidence')
+    dictionary = content / 'dictionary'
+    if {path.name for path in dictionary.iterdir()} != {'core-pilot-79'}:
+        raise ValueError('App dictionary resources must contain only the reviewed core dictionary')
+    if (content / 'conjugation/freedict-fra-eng-0.4.1').exists():
+        raise ValueError('App contains a retired FreeDict resource')
     image = output / 'image'
     image.mkdir()
     shutil.copytree(application, image / 'Lexique.app', symlinks=True)

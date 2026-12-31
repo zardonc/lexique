@@ -1,11 +1,14 @@
 """Check #153 at the approved resource/admission boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
 
+import core_pilot
 from core_pilot import MATERIALS, load_inputs
 from core_batch_test_helpers import verify_archived_source_captures, verify_archived_contributor_captures
 
@@ -41,12 +44,12 @@ class Batch153Tests(unittest.TestCase):
         if (EVIDENCE / "groups.json").exists():
             groups = read("groups.json")
         else:
-            canonical = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+            canonical = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
             groups = [g for g in canonical["groups"] if 3601 <= g["frozen_row"] <= 3650]
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP,
                          "The frozen #153 resource slice lacks complete batch content")
         self.assertEqual([g["frozen_row"] for g in groups], list(range(3601, 3651)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         self.assertEqual(len(frozen), 4087)
         for group in groups:
@@ -262,7 +265,7 @@ class Batch153Tests(unittest.TestCase):
 
     def test_ipa_modification_votres_clause_applies_only_to_row_3613(self):
         standard_ipa = "One recorded isolated-headword IPA variant selected; slashes added; no liaison, audio or media copied."
-        canonical = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        canonical = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         slices = [
             ("docs/evidence/issue-153/groups.json", read("groups.json")),
             ("resources/core-pilot-79/curated-inputs.json",

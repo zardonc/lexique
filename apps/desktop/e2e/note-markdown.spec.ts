@@ -53,7 +53,7 @@ test('invalid Markdown shows filename and reason before reselecting and stale up
 
 test('Markdown reuses dictionary error consent and resets it on re-preview', async ({ page }) => {
   const external = { ...record, reference: null, digest: [], example_sense: null, import_source: source };
-  const enrichment = { status: 'error', snapshot: null, warnings: [{ dictionary_id: 'builtin', code: 'missing', message: 'Dictionary file missing' }] };
+  const enrichment = { status: 'error', snapshot: null, warnings: [{ dictionary_id: 'builtin-core', code: 'missing', message: 'Core dictionary file missing' }] };
   const unlinked = { ...preview, groups: [{ ...group, existing: null, status: 'create', enrichment }] };
   await nativeFixture(page, { note_import_preview: [{ value: unlinked }], note_import_remap: [{ value: unlinked }],
     note_import_commit: [{ gate: 'commit', value: { created: 1, updated: 0, skipped: 0, records: [external] } }] });

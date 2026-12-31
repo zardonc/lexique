@@ -33,7 +33,7 @@ third-party bilingual quotations and CFC cartographic wording are excluded.
 
 The frozen membership and frequencies derive from **Boris New and Christophe
 Pallier, Lexique 3.83**, under CC BY-SA 4.0. Rows 1551–1600 are copied from the
-accepted [scope manifest](../../../resources/core-pilot-79/scope-manifest.csv),
+accepted [scope manifest](../../../resources/core-pilot-79/source-evidence.zip),
 without changing word/POS pairs, frequencies or order. The original
 [membership notices](../../../resources/core-pilot-79/MEMBERSHIP-NOTICES.txt)
 and [upstream explanation](../../../resources/core-pilot-79/LEXIQUE-UPSTREAM-README.txt)

@@ -1,9 +1,12 @@
 """Check #158 at the approved resource/admission boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
 
+import core_pilot
 from core_batch_test_helpers import (
     assert_core_load_inputs_rejected,
     verify_archived_contributor_captures,
@@ -263,9 +266,7 @@ class Batch158Tests(unittest.TestCase):
         groups = read("groups.json") if (EVIDENCE / "groups.json").exists() else []
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(3851, 3901)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         self.assertEqual(len(frozen), 4087)
         frozen = frozen[3850:3900]

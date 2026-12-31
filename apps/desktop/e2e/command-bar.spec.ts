@@ -6,16 +6,19 @@ import { defaultConjugationOrder } from '../src/platform/conjugation';
 const conjugation = conjugations.sommes;
 
 test('global dictionary lookup preserves catalog order and visible source failures', async ({ page }) => {
-  await nativeFixture(page, { dictionary_lookup: [{ error: { code: 'missing', message: 'First dictionary missing' } }, { value: { ...dictionary, dictionary_id: 'builtin-fra-eng' } }] });
+  await nativeFixture(page, { dictionary_settings: [{ value: [
+    { id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'available' },
+    { id: 'mdx-1', title: 'backup.mdx', content_hash: 'b'.repeat(64), availability: 'available' },
+  ] }], dictionary_lookup: [{ error: { code: 'missing', message: 'Core dictionary missing' } }, { value: { ...dictionary, dictionary_id: 'mdx-1', source: { ...dictionary.source, title: 'backup.mdx' } } }] });
   await page.goto('/');
   await page.getByRole('button', { name: '闪卡复习', exact: true }).click();
   await page.locator('.command-bar input').fill('école');
   await page.getByRole('button', { name: '查词', exact: true }).click();
   await expect(page.locator('#dictionary-key')).toHaveValue('école');
-  await expect(page.locator('.dictionary [role="tab"][aria-selected="true"]')).toContainText('fra-eng');
+  await expect(page.locator('.dictionary [role="tab"][aria-selected="true"]')).toContainText('backup.mdx');
   await expect(page.locator('.dictionary')).toContainText('部分词典读取失败');
   const calls = await page.evaluate(() => window.testNative.calls.filter((call) => call.command === 'dictionary_lookup').map((call) => call.args));
-  expect(calls).toEqual([{ key: 'école', dictionary_id: 'builtin' }, { key: 'école', dictionary_id: 'builtin-fra-eng' }]);
+  expect(calls).toEqual([{ key: 'école', dictionary_id: 'builtin-core' }, { key: 'école', dictionary_id: 'mdx-1' }]);
 });
 
 test('a newer global query ignores a late dictionary response', async ({ page }) => {

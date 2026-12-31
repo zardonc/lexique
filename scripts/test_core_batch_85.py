@@ -1,6 +1,8 @@
 """Frozen #85 content and selected-source evidence at the resource boundary."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import shutil
@@ -8,6 +10,7 @@ import tempfile
 import unittest
 
 import core_pilot
+from core_batch_test_helpers import copy_core_inputs
 
 RESOURCE = Path(__file__).resolve().parents[1] / "resources/core-pilot-79"
 
@@ -18,7 +21,7 @@ def material(name):
 
 class Batch85ContentTests(unittest.TestCase):
     def test_all_fifty_frozen_groups_remain_present_with_exact_membership(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = [g for g in material("curated-inputs.json")["groups"] if 201 <= g["frozen_row"] <= 250]
         self.assertEqual([g["frozen_row"] for g in groups], list(range(201, 251)))
@@ -55,7 +58,7 @@ class Batch85ContentTests(unittest.TestCase):
     def test_pending_source_review_cannot_produce_an_admitted_resource(self):
         with tempfile.TemporaryDirectory(prefix="lexique-batch85-") as temporary:
             inputs = Path(temporary) / "inputs"
-            shutil.copytree(RESOURCE, inputs)
+            copy_core_inputs(RESOURCE, inputs)
             curated = material("curated-inputs.json")
             next(source for source in curated["sources"] if source["id"].startswith("b85_"))["selected_text_review"] = "pending"
             (inputs / "curated-inputs.json").write_text(json.dumps(curated, ensure_ascii=False), encoding="utf-8")

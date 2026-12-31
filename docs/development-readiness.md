@@ -1,5 +1,22 @@
 # 开发链路与外部资源准入清单
 
+## 全量核心范围冻结（#304，2026-12-30）
+
+[固定范围](core-scope-304.md)及唯一源已建立：7,081 词头、4,062 已准入义项、
+4,517 待建设词性组和 135 内容批次。187 候选与旧 592 扩展保持待核实。
+正常构建只发布已完成的原义项及 #303 补充，全量建设和三轮语言审核仍未执行；
+R1 明确等待全部内容完成。来源许可分别保留，运行资源与响应预算继续独立验收。
+
+## 首批内置核心等级与例句（#303，2026-12-30）
+
+[首批核心内容](core-content-303.md) 在既有已准入的 34 个义项上提供 25 个等级及
+18 条三语例句，保留独立 BY-SA 例句层和 NC-SA 等级层的来源与通知。
+等级直接采用已准入官方 FLELex 快照中与用户已核对导出值一致的记录，
+绑定不明确或未获官方快照支持的义项保持未知。
+构建、查询、显式摘录与学习保存沿用既有接口；已导入 FLELex 保留并优先，
+资源更新不回写学习数据。此批次只证明已选内容的运行链路，全量覆盖和各平台发行
+继续按相应验收范围执行，验证记录见[verification](verification.md)。
+
 ## Google 自部署与实际资源门槛（#287，2026-12-20）
 
 [部署恢复指南](google-web-self-deployment.md)与[逐项预期／实际矩阵](evidence/issue-287/README.md)
@@ -38,7 +55,7 @@ Web 已统一具名 ABI 入口与提供商无关的远端对象接口；原生�
 2026-12-28，[#302 准入报告](resource-admission-302.md)按 [#296](https://github.com/zardonc/lexique/issues/296)
 更新资源政策：源码 MIT，项目自身非商用，新核心可以采用有明确来源权利的 NC-SA，
 第三方内容分别许可；旧默认 NC 禁令及仅用户导入 CEFR 政策不再适用。现有 BY-SA
-核心和 FreeDict 固定准入范围保持，官方 FLELex 直接数据可单独按 NC-SA 准入；
+核心固定准入范围保持，官方 FLELex 直接数据可单独按 NC-SA 准入；
 Anki 词条集合、作者等级、释义和例句按上游链分别待核实。首批可采用现有核心小样
 及明确未知等级，实际混合构建、内置分级和新例句由后续任务验证。
 
@@ -71,7 +88,7 @@ LMY 已批准 194 行名词复核的 Lexique 优先／Candidate 回退规则，�
 6. Windows 11 主包优先使用已有 WebView2；为缺少运行时的机器提供微软官方离线依赖包与检测提示。分别报告主包、依赖包和缺依赖机器的完整离线下载总量。
 7. 首期 M3 纳入其他应用选词、屏幕区域 OCR、词频颜色和 WPM；词频采用 Lexique 3.83 字幕词元频率及产品 100／10 分档。WPM 为朗读速度，范围 80–240、步长 20、默认 180。四项已完成 Windows x64 检查，见[新增交付计划](lookup-notes-speech-plan.md)；其他平台测试按用户要求暂缓。
 8. #9 D1／D3 已完成 Windows x64 产品接入：多 MDX 按序标签与按需隔离正文、已有动词的显式原形选择及当前词典目标核对。用户文件保留于便携数据目录，解析器通知随包；完整默认词典／CEFR、MDD 媒体与新增屈折来源继续按各自门槛准入，见 [#9 证据](evidence/issue-9/README.md)。
-9. MDX 仅选择 1–2 份已准入的法语相关词典随完整版和 Lite 提供，其余候选只内置来源／下载页链接供用户自选。原内容日期、制包日期、获取格式和应用兼容性分别标注；链接不代表已获得文件再分发权。当前 FreeDict 法英 0.4.1 已完成 GPL 来源及完整通知、逐字节重建、CLI 全量读取、Windows x64 随包查询／来源保存及重启保持；设置已接入八类、12 项链接，见[证据](evidence/d2-mdx/README.md)。WikDict 未准入；MDD、其他平台、整机断网首装及正式发行门槛保留。
+9. 应用仅内置核心 FR–EN–ZH 词典。自选 MDX 来源链接和用户导入继续保留；链接不代表获得文件再分发权。FreeDict 法中和法英资源不进入应用镜像。MDD、其他平台、整机断网首装及正式发行门槛保留。
 
 相关决策见 [资源与学习数据分离](adr/0001-separate-bundled-resources-from-learning-data.md)、[源码与资源许可](adr/0002-source-and-resource-licensing.md)。
 
@@ -124,7 +141,7 @@ FSRS 使用固定版本默认参数，不提供优化与额外间隔随机扰动
 | A1–B2 分级词表 | 官方 FLELex TT-Beacco 直接数据可按 CC BY-NC-SA 4.0 独立准入；Anki 作者合并等级仍待核实 | 固定来源快照、署名／修改、词元／义项关联、推断等级语义与实际 BY-SA／NC-SA 组织，见[#302](resource-admission-302.md) | 当前本机导入保持；内置分级、完整覆盖与正式分发由后续任务验收，不因旧 NC 禁令阻塞 |
 | 生词词频颜色 | [Lexique 3.83 原作者版本](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html)，数据 CC BY-SA 4.0；选择 `freqlemfilms2` | 完整源、词元／词性去重合计、100／10 及未知、通知、覆盖、体积和原生恢复见 [#57](evidence/issue-57/README.md) | Windows x64 转换／界面／开发包已验收；不代替分级词表，其他平台与 M5 另验 |
 | 屏幕／图片 OCR | 随包固定 Tesseract.js／core 7.0.0、`tessdata_fast` `fra` + `eng`、XCap 0.9.9（[资源目录](../resources/tesseract-fra/README.md)）；可选按需 `onnxruntime` v1.23.2（MIT）与 RapidOCR v3.10.0／PaddleOCR `latin`／`ch` 模型包（Apache-2.0，[ONNX 准入](../resources/ocr-onnx/README.md)） | 完整随包运行库与法英数据、输入上限、125%／175% 双屏（[#59](evidence/issue-59/README.md)）、ONNX 锁文件／法语重音词典核验／打包与管理器回归通过（[#271](evidence/issue-271/README.md)） | 随包 `fra + eng` 与 ONNX 准入锁文件已完成；真实 ONNX 权重推理、云端／AI 实网烟测、macOS Apple Vision 实机与 M5 正式发行另验 |
-| 自定义与随包 MDX/MDD | `mdictlib` 0.2.8 + LZO，MIT；Windows x64 有界导入／多标签／HTML 隔离及一份 FreeDict 法英 0.4.1 随包补充 MDX 已接入 | [#3 格式矩阵](evidence/issue-3/README.md)、[#9 产品证据](evidence/issue-9/README.md)及[法英随包证据](evidence/d2-mdx/README.md)；MDD 媒体、四架构和整机断网首装分别验收 | 当前一份法语 MDX 随开发包；其余八类、12 项仅提供链接，用户导入文件分别管理；正式发行按 M5 |
+| 自定义与随包 MDX/MDD | `mdictlib` 0.2.8 + LZO，MIT；Windows x64 用户 MDX 有界导入／多标签／HTML 隔离已接入 | [#3 格式矩阵](evidence/issue-3/README.md)、[#9 产品证据](evidence/issue-9/README.md)及[法英随包证据](evidence/d2-mdx/README.md)；MDD 媒体、四架构和整机断网首装分别验收 | 当前仅内置核心词典；自选 MDX 链接和用户导入文件分别管理；正式发行按 M5 |
 | 离线 TTS | 继续使用已接入的 Supertonic 3，不再测试替代模型；范围及上游证据缺口见[准入决定](evidence/issue-14/README.md) | 现有单词／变位证据保留；例句接入、正式发行许可、四架构实机、干净机器、体积和启动成本 | Windows M2 单词与 M3 变位已验收；例句按剩余 M3 范围、成品按 M5 验收 |
 | FSRS | 官方 `fsrs-rs v6.6.2` 已选为首选验证候选，BSD-3-Clause；有同一 Rust 核心的浏览器 WASM 方案 | 固定核心版本、模式、参数、时间规则与固定向量；算法升级边界；优化器依赖的实际体积 | M2 开发前完成候选验证并锁定调度规则；现有版本 ABI 不代表学习逻辑验收 |
 | Google OAuth / Drive 文件同步 | 官方桌面 OAuth + PKCE；优先验证 `drive.file` 是否足够 | 项目归属、测试 / 生产配置、Desktop 客户端、测试账户 / 文件目录、API、回调与刷新；发行品牌 / 域名 / 隐私页；对象 ID / 重试 / changes 及恢复 | M4 对应适配器接入前；不阻塞 M1–M3 |

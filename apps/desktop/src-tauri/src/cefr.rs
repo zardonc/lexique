@@ -2,12 +2,13 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{LazyLock, Mutex},
 };
 
 use lexique_dictionary::{
     DictionaryError,
     cefr::{Dataset, Entry, MAX_BYTES, Query, validate_queries},
+    core_content::BuiltinGrades,
 };
 use serde::Serialize;
 use tauri::State;
@@ -17,9 +18,31 @@ use crate::vocabulary::DatabasePath;
 #[derive(Default)]
 pub struct CefrResource(Mutex<Option<Dataset>>);
 
+static BUILTIN: LazyLock<Result<BuiltinGrades, DictionaryError>> =
+    LazyLock::new(|| BuiltinGrades::parse(include_str!(env!("LEXIQUE_BUILTIN_CEFR"))));
+
+fn builtin() -> Result<&'static BuiltinGrades, DictionaryError> {
+    BUILTIN.as_ref().map_err(|error| DictionaryError {
+        code: error.code,
+        message: error.message.clone(),
+    })
+}
+
+fn level(
+    imported: Option<&Dataset>,
+    grades: &BuiltinGrades,
+    query: &Query,
+) -> Option<lexique_dictionary::cefr::Level> {
+    match imported {
+        Some(data) => data.lookup(query),
+        None => grades.lookup(query),
+    }
+}
+
 #[derive(Serialize)]
 pub struct Settings {
     row_count: Option<usize>,
+    builtin_count: usize,
 }
 
 #[derive(Serialize)]
@@ -94,6 +117,7 @@ pub async fn cefr_settings(
     }
     Ok(Settings {
         row_count: data.as_ref().map(Dataset::row_count),
+        builtin_count: builtin()?.graded_senses(),
     })
 }
 
@@ -111,6 +135,7 @@ pub async fn cefr_import(
     *data = Some(replace(&path, bytes)?);
     Ok(Settings {
         row_count: data.as_ref().map(Dataset::row_count),
+        builtin_count: builtin()?.graded_senses(),
     })
 }
 
@@ -127,7 +152,10 @@ pub async fn cefr_remove(
         Err(error) => return Err(failure(format!("Could not remove CEFR file: {error}"))),
     }
     *data = None;
-    Ok(Settings { row_count: None })
+    Ok(Settings {
+        row_count: None,
+        builtin_count: builtin()?.graded_senses(),
+    })
 }
 
 #[tauri::command]
@@ -142,12 +170,13 @@ pub async fn cefr_lookup(
     if data.is_none() {
         *data = read(&path)?;
     }
+    let grades = builtin()?;
     Ok(Lookup {
         imported: data.is_some(),
         entries: queries
             .into_iter()
             .map(|query| Entry {
-                level: data.as_ref().and_then(|data| data.lookup(&query)),
+                level: level(data.as_ref(), grades, &query),
                 key: query.key,
                 sense_id: query.sense.map(|sense| sense.sense_id),
             })
@@ -158,6 +187,31 @@ pub async fn cefr_lookup(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imported_grades_take_priority_even_when_the_selected_import_has_no_match() {
+        let grades = BuiltinGrades::parse(r#"{"format_version":1,"content_version":"test-v1","entries":[
+            {"sense_id":"exemple-noun","key":"exemple","source_headword":"exemple","pos":"NOM","level":"A1"}] }"#).unwrap();
+        let imported = Dataset::parse(b"word\ttag\tfreq_A1\tfreq_A2\tfreq_B1\tfreq_B2\tfreq_C1\tfreq_C2\tfreq_total\tlevel\nexemple\tNOM\t0\t0\t0\t0\t0\t0\t0\tB1\n").unwrap();
+        let query = Query {
+            key: "exemple".into(),
+            sense: Some(lexique_dictionary::cefr::Sense {
+                sense_id: "exemple-noun".into(),
+                pos: "NOM".into(),
+                source_headword: "exemple".into(),
+            }),
+        };
+        assert_eq!(
+            level(None, &grades, &query),
+            Some(lexique_dictionary::cefr::Level::A1)
+        );
+        assert_eq!(
+            level(Some(&imported), &grades, &query),
+            Some(lexique_dictionary::cefr::Level::B1)
+        );
+        let unmatched = Dataset::parse(b"word\ttag\tfreq_A1\tfreq_A2\tfreq_B1\tfreq_B2\tfreq_C1\tfreq_C2\tfreq_total\tlevel\nautre\tADJ\t0\t0\t0\t0\t0\t0\t0\tB2\n").unwrap();
+        assert_eq!(level(Some(&unmatched), &grades, &query), None);
+    }
     #[test]
     fn imports_replace_atomically_and_read_after_restart() {
         let directory = std::env::temp_dir().join(format!("lexique-cefr-{}", std::process::id()));

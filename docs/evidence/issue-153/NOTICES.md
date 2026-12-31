@@ -7,7 +7,7 @@ Project source code is MIT; content licences remain separate.
 
 Exact frozen rows 3601–3650 and both unchanged frequency strings derive from
 Boris New and Christophe Pallier, Lexique 3.83, CC BY-SA 4.0, through the
-[frozen manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+[frozen manifest](../../../resources/core-pilot-79/source-evidence.zip).
 Source: https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html
 
 French definitions adapt one selected use. IPA selects a recorded isolated form

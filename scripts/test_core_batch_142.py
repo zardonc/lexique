@@ -1,11 +1,14 @@
 """Check ticket #142 at the approved resource/admission boundary."""
+
 import json
 import csv
+import io
 from pathlib import Path
 import sys
 from urllib.parse import parse_qs, urlparse
 import unittest
 
+import core_pilot
 from core_batch_test_helpers import verify_archived_source_captures
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -196,7 +199,7 @@ class Batch142AdmissionTests(unittest.TestCase):
 
     @unittest.skipUnless(ADMITTED, "Canonical admission is owned by integration; use --admitted")
     def test_all_frozen_groups_have_admitted_four_field_content(self):
-        resource = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        resource = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         groups = [group for group in resource["groups"] if group["frozen_row"] in ROWS]
         self.assertEqual({group["frozen_row"] for group in groups}, ROWS - {3098},
                          "Ticket #142 lacks admitted content at the resource boundary")
@@ -225,7 +228,7 @@ class Batch142AdmissionTests(unittest.TestCase):
         self.assertIsNone(review["reviewer"])
         self.assertEqual(len(review["fields"]), 200)
         self.assertEqual(proposal("admission.json")["scope_denominator_groups"], 4087)
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         self.assertEqual(len(scope), 4087)
         for group in groups:

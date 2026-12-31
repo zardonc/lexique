@@ -1,9 +1,12 @@
 """Frozen membership, original-source and meaningful-content checks for #103."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-103"
@@ -20,7 +23,7 @@ class Batch103Tests(unittest.TestCase):
         self.assertEqual(selected[start_column:start_column + len(excerpt)], excerpt)
 
     def test_exact_frozen_groups_have_four_fields_bound_to_original_sources(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         candidates = json.loads((EVIDENCE / "review-candidates.json").read_text(encoding="utf-8"))
         groups = candidates["groups"]

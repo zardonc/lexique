@@ -5,14 +5,21 @@ in 4,062 frozen headword/POS groups, content version `core-162-v1+gender-2`.
 Optional noun gender covers 2,133 of 2,134 noun senses. LMY reviewed the 194
 residual decisions on 2026-11-27: use Lexique when nonnull, otherwise Candidate;
 omit when both are null (`gens`). Exact column decisions, fixed headers and
-source identities are retained in [noun-genders.json](noun-genders.json).
+source identities are retained in [noun-genders.json](source-evidence.zip).
 The ordinary `épée/NOM` weapon meaning has independently reviewed French,
 English and Chinese fields without mandatory blade geometry or carrying
 equipment; its fixed source, IPA, attribution and CC BY-SA 4.0 adaptation
-remain recorded in the [field review](field-review.json).
+remain recorded in the [field review](source-evidence.zip).
 Deliver this core with its matching rebuilt executable; the native reader
 rejects a resource whose hash differs from its build. Existing saved digests
-keep their original content.
+keep their original content. The complete frozen source snapshot and review
+evidence belong in the repository archive
+`resources/core-pilot-79/source-evidence.zip`. The delivery policy requires
+build validation to read that archive and runtime not to extract it. The application package retains
+`core.sqlite3`, grade and example resources, and minimal license, attribution,
+original work link and adaptation notices. The local Settings entry is
+“许可与署名”, with source and review links to the corresponding versioned
+repository records.
 Its permanent target is **4,087 groups / 3,773 headwords**; **4,062 groups are accepted
 and 25 remain unaccepted**. Everyday coverage is **4,059 complete groups
 and 28 incomplete groups**. All **16,248 fields** have exact independent reviews.
@@ -111,12 +118,12 @@ The 25 owner-approved annotations retain 100 missing fields in the fixed denomin
 Existing annotation and specialist approvals remain intact. New approvals are recorded with their matching issue and date in field-review.json.
 No new runtime alias is admitted; existing apostrophized records and relative `dont` at row 306 remain intact.
 
-[curated-inputs.json](curated-inputs.json) contains the complete FR/IPA/EN/ZH fields,
-use restrictions, fixed versions and actual adaptations. [field-review.json](field-review.json)
+[curated-inputs.json](source-evidence.zip) contains the complete FR/IPA/EN/ZH fields,
+use restrictions, fixed versions and actual adaptations. [field-review.json](source-evidence.zip)
 records independent exact-text, rights, usage and owner decisions. Selected excerpts
-are in [selected-source-excerpts.json](selected-source-excerpts.json), and applicable
+are in [selected-source-excerpts.json](source-evidence.zip), and applicable
 import/bibliography notices, full histories and original author/version boundaries
-are retained in [selected-source-context.json](selected-source-context.json).
+are retained in [selected-source-context.json](source-evidence.zip).
 Whole-page captures, unselected quotations and media are excluded.
 
 Selected and adapted contributions use **CC BY-SA 4.0**; see [NOTICES.md](NOTICES.md)
@@ -130,12 +137,14 @@ Wikisource transcription and Lexique adaptations retain their own CC BY-SA 4.0
 credit and obligations. Original Soulice prose is not relabelled as CC-licensed.
 Lexique membership credit is retained in [MEMBERSHIP-NOTICES.txt](MEMBERSHIP-NOTICES.txt),
 [LEXIQUE-UPSTREAM-README.txt](LEXIQUE-UPSTREAM-README.txt) and
-[lexique-provenance.json](lexique-provenance.json). Converter/application code is MIT.
+[lexique-provenance.json](source-evidence.zip). Converter/application code is MIT.
 
 Run `pnpm core:prepare` and `pnpm test:core` from the checkout. From a prepared
 standalone directory, run `python core_pilot.py prepare rebuilt --source-dir .
---project-license LICENSE-MIT`. The prepared materials include complete source
-inputs, selected excerpts, notices, licences, converter, checksums and coverage.
+--project-license LICENSE-MIT`. Complete source inputs, selected excerpts,
+notices, licences, converter, checksums and coverage are retained as frozen
+repository evidence, not application payload. Build-time archive validation
+and runtime non-extraction remain subject to the current delivery verification.
 `coverage.json` reports missing content and annotations separately; `report.json`
 reports each batch's actual content and scope acceptance.
 

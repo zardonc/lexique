@@ -8,6 +8,7 @@ use unicode_normalization::UnicodeNormalization;
 
 pub mod conjugation;
 pub mod core;
+pub mod core_content;
 mod entry;
 pub mod frequency;
 pub mod matching;
@@ -38,6 +39,8 @@ pub struct Lookup {
     pub source: Source,
     pub sha256: String,
     pub entries: Vec<Entry>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub core_content: Vec<core_content::Content>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<LookupWarning>,
 }
@@ -134,6 +137,7 @@ pub fn lookup_with_options(
             .map_err(|error| failure("corrupt", "Invalid source attribution", error))?,
         sha256: expected_sha256.to_owned(),
         entries,
+        core_content: Vec::new(),
         warnings: Vec::new(),
     };
     validate_response(&lookup)?;

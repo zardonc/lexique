@@ -1,5 +1,166 @@
 # 骨架验证记录
 
+## OCR 资源与桌面 Release 体积优化（PR #308，2026-12-30）
+
+桌面固定使用 `OEM.LSTM_ONLY`，准备脚本仅复制普通、SIMD 和 Relaxed SIMD
+三份 LSTM 引擎，并清除输出目录中的三份旧非 LSTM 引擎。
+两份语言模型、worker 和全部适用许可继续保留，资源说明见
+[OCR 资源](../resources/tesseract-fra/README.md)。
+Release 使用 `opt-level = "s"`、Thin LTO 和单个 codegen unit，保留 panic 展开。
+WASM 继续采用已有独立 profile。
+
+Windows x64 首次优化构建成功，程序为 33,184,256 字节；旧 `50d9aa6f` 验证包
+程序为 50,631,168 字节，减少 17,446,912 字节（34.46%）。
+原生 WebView2 运行该优化程序，验证唯一内置词典、`aller` 的 A1、学习保存、
+正常退出重启后的记录保持及禁用外部请求后的内嵌 OCR worker 法语识别。
+二十次交替查词与 OCR 用时保存在烟测结果中，不作为系统性能基准。
+
+本机证据位于 `target/issue-308-executable-optimization/`；原生运行目录为
+`target/issue-59/executable-optimization/`。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| OCR 准备 | 4 项通过，覆盖材料复制、旧引擎清除、重复准备及非法版本／模型；`ocr-prepare-tests.log` |
+| OCR 集成 | 52 项通过，三种 LSTM 引擎分别识别真实法语图像，并覆盖缺失模型重试、取消、空白识别和设置；`ocr-focused.log` |
+| 前端与格式 | lint、typecheck 和 workspace rustfmt 通过；`lint.log`、`typecheck.log`、`rust-fmt.log` |
+| Release 构建 | `pnpm desktop:build --no-bundle` 通过；包含生产前端构建和原生 Release 编译；`build-s.log` |
+| 共享后端 | `pnpm rust:test:build` 独立预编译后，`pnpm test:rust` 490 项及四个包 doctest 通过，保留执行硬限 60 秒；workspace check 通过；`rust-test-build.log`、`test-rust.log`、`rust-check.log` |
+| 便携打包 | 30 项通过；`portable-tests.log` |
+| Release 备份 | `cargo test --locked -p lexique-desktop --release --lib --no-run` 独立预编译后，`node scripts/test-rust.mjs --desktop-lib backup_operations::tests` 10 项通过，含 panic、取消及恢复失败后的状态释放，保留执行硬限 60 秒；`native-backup-precompile.log`、`native-backup.log` |
+| 原生烟测 | 优化程序查词、学习、重启和本地 OCR 通过；`native-optimized-s.log` 与原生运行目录中的 `results.json` |
+
+本轮验证 Windows x64 开发环境与已有 WebView2；干净机器、其他硬件、macOS
+实机及最终测试包的人工验收仍需分别进行。
+
+## 来源与审核证据仓库归档（PR #308，2026-12-30）
+
+完整来源快照、审核记录及冻结清单保存于
+`resources/core-pilot-79/source-evidence.zip`，八个成员共 187,728,817 字节，
+压缩后 13,095,668 字节。七份原始材料与归档前的 Git 内容逐字节一致；
+输入校验清单同步更新许可通知的摘要。构建直接读取并验证归档，运行时不解压。
+
+应用仅携带运行数据库、等级、例句和必要许可／署名／修改说明。
+完整 coverage 与构建审核报告保存于资源目录之外；重复 prepare 清除旧来源材料，
+Windows/macOS 打包拒绝残留证据。设置提供本地“许可与署名”及在线“来源与审核”；
+原生来源入口使用固定提交的仓库归档链接。查词、等级、例句及学习数据保持。
+
+本机证据位于 `target/issue-308-source-split/`，平台为 Windows x64。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| 归档与资源构建 | 当前权威源 14 项、补充内容 2 项通过；归档损坏／通知变更拒绝与 4,062 载荷保持 2 项通过；资源剥离、固定版本链接、重复 prepare 和包外 coverage 的 3 项回归通过；`source-tests.log`、`content-tests.log`、`authority-regressions-final.log`、`core-regressions-v2.log` |
+| 打包 | Windows 30 项、macOS 7 项通过，检查运行材料完整及来源证据排除；macOS 为命令夹具验证；`portable-tests-v2.log`、`macos-tests-v2.log` |
+| 界面 | 32 项相关回归通过，覆盖设置入口、三语窄窗、CEFR、核心契约及已有保存行为；`ui-focused-v2.log` |
+| 原生入口 | 桌面测试单独预编译后，来源目录与固定链接 2 项通过；`native-links-compile.log`、`native-links-tests.log` |
+| 共享后端 | 已预编译资源测试后，完整 490 项及四个包 doctest 通过，执行硬限保留 60 秒；`core-native-compile.log`、`rust-tests-resumed.log`、`rust-tests-resumed.exit.txt` |
+| 静态检查 | lint、typecheck、前端生产 build、Rust workspace 格式与 diff 检查通过；保留既有 chunk 体积提示；`lint-v2.log`、`typecheck-v2.log`、`frontend-build.log`、`fmt-resumed.log` |
+| 文档 | 5,313 个本地链接检查通过；`docs-v2.log` |
+
+Windows release 测试包的源码提交、文件核对及实测体积以包内
+`BUILD-INFO.json` 和对应测试目录的 `DELIVERY-VERIFIED.json` 为准。
+Windows GUI 人工验收、干净机器及 macOS 实机验收待执行。
+历史来源缺失导致的宽集回归问题仍按下方记录保留，本次未重跑历史全量内容检查。
+
+## 单内置词典与内置 CEFR（PR #308，2026-12-30）
+
+内置 CEFR 响应允许在未导入用户文件时返回等级；词条、义项与数量仍须匹配请求。
+`aller` 的动词等级为 A1，名词义项省略等级展示；缺失等级的义项不显示未知提示。用户导入优先，错误替换保留旧文件，
+移除导入后恢复内置等级。应用目录、原生查询与 Windows/macOS 打包仅提供
+`builtin-core`（Lexique FR–EN–ZH）；自选 MDX 上限为 17 份。
+FreeDict 法中小样、法英 MDX 及变位英语释义不再随应用交付，完整变位表保持可用。
+历史来源 ID、摘要、笔记、评分和用户 MDX 文件保持；旧目录读取只过滤退役来源，
+历史备份继续按既有导入与恢复路径接收。
+
+本机证据位于 `target/issue-308-followup/`，平台为 Windows x64。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| CEFR 与单核心界面 | 38 项相关回归通过，覆盖内置 A1、未知义项、错误响应、导入优先、来源保存、17 份 MDX 与失败保持；`ui-focused-green.log`、`ui-capacity-green.log` |
+| 缺失等级的义项标题 | 核心词典与 CEFR 界面 24 项回归通过，缺失等级时标题仅显示词性，已知 A1、例句、来源与读取失败提示保持；lint、typecheck、生产 build 通过；`target/issue-308-cefr-display/ui-green.log`、`lint.log`、`typecheck.log`、`build.log` |
+| 原生 CI 测试资源 | 原生 CI 使用 `pnpm rust:test:build` 显式准备测试夹具后预编译，完整后端 490 项与四个包 doctest 通过，保留 60 秒执行硬限；`target/issue-308-cefr-display/rust-precompile.log`、`rust-tests.log`。FreeDict 测试夹具不进入应用包 |
+| 完整界面 E2E | 提交 `c37407da`：976 项中 975 项在全套通过；三语言／三主题的表达播放用例达到 30 秒测试上限后，单独复验 23.1 秒通过；`e2e-all-final.log`、`conjugation-speech-retry.log` |
+| 前端静态检查 | lint、typecheck、生产 build 通过；`lint-final.log`、`typecheck-final.log`、`frontend-build-final.log` |
+| 构建与打包入口 | 桌面入口 12 项、Windows 便携包 29 项、macOS 打包 6 项通过；包含重建时移除退役资源及单核心包检查；`build-args-green.log`、`portable-tests.log`、`macos-package-tests.log` |
+| 原生 release 构建 | `pnpm desktop:build --no-bundle` 通过；`prepackage-build.log` |
+| 完整变位资源 | 39 项原有回归通过；更新后的英语不可用与资源复用回归分别通过，完整表与多词形匹配保持；`conjugation-tests.log`、`conjugation-green.log`、`conjugation-tables-final.log` |
+| 原生学习与资源 | release 宿主预编译后，CEFR 2 项、词典目录 13 项、备份恢复 7 项、笔记导入 41 项及 Markdown 12 项通过，各组执行硬限为 60 秒；`native-precompile.log`、`native-*.log` |
+| 原生备份 | 23 项通过，包含 v1–v6 快照、退役来源目录和学习数据保持；`native-backup.log` |
+| 共享后端 | 独立预编译后，完整后端 490 项与四个包的 doctest 通过，执行硬限保留 60 秒；`rust-precompile-final.log`、`rust-final.log` |
+| 格式与 diff | workspace、原生 rustfmt 与 `git diff --check` 通过；`fmt-final.log`、`native-fmt-final.log` |
+| 文档 | 684 份文档、5,313 个本地链接检查通过；`docs-delivery.log` |
+
+GUI、干净机器和 macOS 实机仍由人工验收；浏览器夹具与原生 SQLite 检查各自证明
+对应边界。正式发行、全量核心内容及三轮语言审核不属于本轮验收。
+回滚须将应用与内置资源一并还原，并使用升级前备份；保留当前学习快照以免覆盖
+新增学习记录。旧版目录读取器不接受仅核心的目录清单。
+
+## 全量核心范围与唯一源（#304）
+
+Windows x64；实现提交 `ed0320d0`，权威源 `core-source-304-v1`，本机证据位于 `target/issue-304/`。
+冻结范围为 7,081 词头、4,062 已准入义项及 4,517 待建设词性组，
+135 内容批次及 544 个内容／审核任务与完成门；详见[范围清单](core-scope-304.md)。
+当前运行库保持全部旧 CoreSense 载荷、稳定 ID、25 个等级与 18 条三语例句。
+SQLite 为 21,385,216 字节；批次最大实际输入 281,376 字节，最大预计输入
+503,233 字节，均低于 512 KiB。范围等级 3,116 词头只属于后续内容输入。
+
+| 验证 | 结果与本机证据 |
+| --- | --- |
+| 权威源与运行集成 | 当前冻结源 14 项通过，包含全部 4,062 载荷与旧准入输入逐项相等、原 ID、注释排除、预分配行位、完整 CoreSense／出处契约、协议前缀大小写、性别来源对应、字段阈值及非法输入保留旧库；`source-scheme-final.log` |
+| 固定批次及审核依赖 | 11 项通过；135 批次精确覆盖、同词头不拆分、补内容不漂移、预算超限拒绝、全局三轮完成门；`batches-contract-final.log` |
+| 源／派生清单 | 完整源及固定清单校验通过，独立输入成功导出；`source-scheme-validation.log`、`manifest-scheme-final.log`、`export-final.log` |
+| CI 核心资源入口 | CI 与桌面构建使用同一权威源；核心集成测试独立预编译后 8 项通过，执行硬限 60 秒；`manual-source-prepare.log`、`manual-core-test-build.log`、`manual-core-tests.log` |
+| 旧核心与首批补充 | 20 项核心及 2 项补充回归通过；`core-suite.log` 中相应模块 |
+| 共享 Rust 后端 | 先执行 `pnpm rust:test:build`，更新后的核心测试单独预编译；`pnpm test:rust` 490 项通过，保留硬 60 秒上限；`rust-tests-build.log`、`rust-core-build.log`、`rust-tests-final.log` |
+| 编译与静态检查 | Rust workspace check、rustfmt、前端 lint／typecheck／生产 build 通过；`rust-check.log`、`rust-fmt.log`、`lint.log`、`typecheck.log`、`frontend-build.log` |
+| 便携打包 | 29 项通过，保留核心补充与独立通知；`packaging-tests.log` |
+| Windows 人工验证包入口 | 接受当前权威资源 `core-source-304-v1`，保留原有文件清单、资源摘要及二进制匹配校验；31 项便携打包测试通过，含权威版本进入 ZIP 与未知版本拒绝；`manual-packaging-tests.log` |
+| Windows 原生 CEFR | release 测试宿主单独预编译后，2 项通过；保持导入优先、未命中未知、原子替换、重启和移除行为，执行限时 60 秒；`native-build-final.log`、`native-cefr-final.log` |
+| 文档 | 链接与格式检查通过；`docs-scheme-final.log` |
+| 历史全量内容回归 | 424 项执行，22 失败、106 错误、4 跳过；部分旧来源原始快照缺失，宽集未通过。当前冻结源另以 14 项集成独立复验通过；`core-suite.log`、`source-scheme-final.log` |
+
+187 个候选及旧报告中的 592 扩展组保持待核实，扩展逐项清单／审核证据尚未恢复。
+全量内容建设和三轮语言审核未执行；R1 必须等待全量内容完成门。
+冻结的未来行位保持；当前 Rust 读取器只接受前 4,087 行的已完成义项，
+超出该范围的内容在运行构建前明确拒绝并保留原库，须随全量内容建设扩展读取器。
+本票不修改学习数据库或接口，资源更新沿用既有摘要、笔记和评分保持路径。
+界面交互未变化，浏览器全套未重复执行；GUI、干净机器、macOS 和正式发行未验收。
+
+## 首批核心等级、例句与学习流程（#303）
+
+功能实现基线为 `3cf89e97347f245727a4e2b40113294b22989aa0`，平台为 Windows x64。
+最终内容 `core-content-303-v2` 含 34 个已准入义项、25 个官方等级、18 条三语例句，
+含新增官方来源与未知等级回归；本机执行清单记录其最终代码提交。
+具体结构、来源与规模见[首批核心内容](core-content-303.md)。
+本机证据保留在 `target/issue-303/`。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| 前端 | lint、typecheck、生产 build 通过；全套 Playwright 972 项通过，`lint.log`、`typecheck.log`、`build.log`、`e2e-all.log` |
+| CEFR 随包设置 | 官方许可允许非商业再分发；等级已编入应用并随资源提供，设置移除重复下载按钮。最新 lint、typecheck、build 通过，CEFR 设置／显示 5 项和核心查询／摘录／学习保存 29 项通过；`flelex-permission.html`、`lint-final.log`、`typecheck-final.log`、`build-final.log`、`cefr-settings-green.log`、`core-ui-final.log` |
+| 核心构建 | `test_core_pilot` 与 `test_core_content` 22 项通过；最终内容的构建／校验及补充模块 2 项重验通过；非法输入不替换既有资源；`python.log`、`content-v2.log`、`core-prepare-v2.log` |
+| 来源／许可校验 | 等级限定官方 FLELex 来源及 NC-SA 许可，例句绑定已准入义项来源及许可；接受同一 CC 许可的官方等价链接。最终 22 项 Python 回归与实际内容构建通过，错误许可、许可 URL 或来源 URL 均保留旧资源；`license-validation-content.log`、`license-validation-core-pilot.log`、`license-validation-resource.log` |
+| 共享后端全套 | 最终内容先预编译，再运行 `pnpm test:rust`：490 项通过、0 项忽略，V03 按原预算通过，执行硬限仍为 60 秒；`rust-build-v2.log`、`rust-v2.log` |
+| 便携打包 | 29 项通过，包含补充内容与通知进入 ZIP 的实际文件校验；`packaging.log` |
+| Windows SQLite | 最终核心集成 8 项通过，包含官方等级／未知项的生成目录回归，以及真实库收藏、笔记、评分后替换资源并重启，摘要／笔记／进度完整保持；`rust-v2.log` |
+| Windows 原生 CEFR | 预编译原生测试程序后运行 2 项通过，覆盖导入优先、未命中保持未知、错误替换保留文件、重启与移除；`native-cefr-execution.log` |
+| 可移植核心 | rustfmt 检查、WASM 编译通过；`rust-fmt.log`、`wasm.log` |
+| 来源绑定与规模 | 25 个非空等级逐项匹配已准入官方快照原始行、既有词性映射及用户导出值，18 条三语例句核对所选定义；`measurement.json`、`content-author/source-selection.json` |
+| 文档 | 跟踪文件链接检查通过；`docs-final.log` |
+
+本次文档更新确定资源交付政策：完整来源快照与审核证据归档至仓库路径
+`resources/core-pilot-79/source-evidence.zip`；应用包仅保留 `core.sqlite3`、等级与例句资源及最小许可／署名通知，
+设置本地入口为“许可与署名”，来源和审核链接指向对应版本的仓库记录。
+归档内容、构建校验读取归档及运行时不自动解压的验证单独记录。上表历史打包验收记录保持原样，
+不作为本次政策或实现的验证结果。
+
+历史资源宽检查共 406 项，存在 21 项失败、106 项错误及 4 项跳过。
+其中 124 项失败／错误指向旧工作树中缺失的来源捕获文件；其余三项在起点提交
+`e98d3b01c65825f3a8c678542111477c6b8daee9` 的构建代码下复现相同名词性别绑定错误。
+见 `python.log`、`baseline-historical.log`。这些历史检查不作为已通过结果。
+
+本轮未执行更新后的完整桌面包 GUI、干净机器、macOS 或正式发行验收。
+浏览器夹具与原生 SQLite／CEFR 检查分别证明其对应边界。
+
 ## 外置 Cargo 产物 CI 配置修复（#298、#299）
 
 三份工作流的五处 job 级 `env` 在工作流创建时引用 `runner.temp`。

@@ -1,5 +1,6 @@
 import csv
 import json
+import io
 import os
 from contextlib import closing
 from pathlib import Path
@@ -9,16 +10,47 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 import re
-from core_pilot import ANNOTATIONS, ANNOTATION_ROWS, MATERIALS, prepare
+from core_pilot import ANNOTATIONS, ANNOTATION_ROWS, MATERIALS, prepare, read_json, read_material
 
 
 RESOURCE = Path(__file__).resolve().parents[1] / "resources/core-pilot-79"
 FIELD_NAMES = {"french_definition": "definition_fr", "ipa": "ipa", "english": "meaning_en", "chinese": "meaning_zh"}
 
 
+def copy_inputs(source, destination):
+    shutil.copytree(source, destination)
+    with zipfile.ZipFile(destination / "source-evidence.zip") as archive:
+        archive.extractall(destination)
+    (destination / "source-evidence.zip").unlink()
+    return destination
+
+
 class CorePilotPreparationTests(unittest.TestCase):
+    def test_runtime_materials_exclude_source_and_review_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "prepared"
+            output.mkdir()
+            (output / "field-review.json").write_text("obsolete evidence", encoding="utf-8")
+            report = prepare(output)
+            for name in ("curated-inputs.json", "field-review.json", "selected-source-context.json",
+                         "selected-source-excerpts.json", "noun-genders.json", "scope-manifest.csv",
+                         "lexique-provenance.json", "input-checksums.json", "coverage.json", "core_pilot.py",
+                         "source-evidence.zip"):
+                self.assertFalse((output / name).exists(), name)
+            self.assertIn("NOTICES.md", report["inputs"])
+            self.assertIn("COPYING", report["inputs"])
+            archive = json.loads((output / "SOURCE-ARCHIVE.json").read_text(encoding="utf-8"))
+            self.assertRegex(archive["url"], r"/blob/[a-f0-9]{40}/resources/core-pilot-79/source-evidence.zip$")
+            notices = (output / "NOTICES.md").read_text(encoding="utf-8")
+            self.assertIn(archive["url"], notices)
+            self.assertNotIn("](source-evidence.zip)", notices)
+            runtime_report = read_json(output / "report.json")
+            self.assertNotIn("content_batches", runtime_report)
+            self.assertNotIn("coverage", runtime_report)
+
     def test_gender_evidence_applies_lmy_policy_with_correct_sources_and_omission(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "prepared"
@@ -34,11 +66,11 @@ class CorePilotPreparationTests(unittest.TestCase):
             self.assertEqual(child["field_sources"]["gender"]["title"], "Lexique 3.83")
             self.assertIn("LMY", child["field_sources"]["gender"]["modification"])
             self.assertNotIn("gender", next(sense for sense in senses if sense["headword"] == "gens"))
-            evidence = json.loads((output / "noun-genders.json").read_text(encoding="utf-8"))
+            evidence = read_json(RESOURCE / "noun-genders.json")
             self.assertEqual(len(evidence["rows"]), 2134)
             self.assertEqual(sum(row["queue"] != "auto_accepted" for row in evidence["rows"]), 187)
             self.assertEqual(sum(row["review_status"] == "human_reviewed" for row in evidence["rows"]), 194)
-            subprocess.run([sys.executable, "-I", "-B", str(output / "core_pilot.py"), "--help"], check=True, capture_output=True)
+            subprocess.run([sys.executable, "-I", "-B", str(RESOURCE.parents[1] / "scripts/core_pilot.py"), "--help"], check=True, capture_output=True)
             fallback = next(row for row in evidence["rows"] if row["lexique_gender"] is None and row["gender"] == "mf")
             sense = next(sense for sense in senses if sense["sense_id"] == fallback["sense_id"])
             self.assertEqual(sense["gender"], "mf")
@@ -49,7 +81,7 @@ class CorePilotPreparationTests(unittest.TestCase):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 source = root / "inputs"
-                shutil.copytree(RESOURCE, source)
+                copy_inputs(RESOURCE, source)
                 path = source / "noun-genders.json"
                 evidence = json.loads(path.read_text(encoding="utf-8"))
                 row = next(row for row in evidence["rows"] if row["headword"] == "enfant")
@@ -61,14 +93,14 @@ class CorePilotPreparationTests(unittest.TestCase):
                     row["lexique_gender"] = "f"
                 path.write_text(json.dumps(evidence, ensure_ascii=False), encoding="utf-8")
                 import hashlib
-                checksums = json.loads((source / "input-checksums.json").read_text(encoding="utf-8"))
+                checksums = read_json(source / "input-checksums.json")
                 checksums["noun-genders.json"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 (source / "input-checksums.json").write_text(json.dumps(checksums), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "human review|reviewed columns"):
                     prepare(root / "output", source_dir=source)
 
     def test_batches_120_through_162_match_the_frozen_membership_in_the_produced_core(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "prepared"
@@ -122,8 +154,8 @@ class CorePilotPreparationTests(unittest.TestCase):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 inputs = root / "inputs"
-                shutil.copytree(RESOURCE, inputs)
-                curated = json.loads((inputs / "curated-inputs.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, inputs)
+                curated = read_json(inputs / "curated-inputs.json")
                 source = next(item for item in curated["sources"] if item["id"] == "b115_daf8_tien")
                 if change == "unreviewed_publication":
                     source["selected_rights_review"]["selected_text_rights_status"] = "pending"
@@ -153,8 +185,8 @@ class CorePilotPreparationTests(unittest.TestCase):
                            ("entry_language", "en")):
             with self.subTest(key=key, value=value), tempfile.TemporaryDirectory() as temporary:
                 inputs = Path(temporary) / "inputs"
-                shutil.copytree(RESOURCE, inputs)
-                curated = json.loads((inputs / "curated-inputs.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, inputs)
+                curated = read_json(inputs / "curated-inputs.json")
                 source = next(item for item in curated["sources"] if item["id"] == "b130_lexique383_phrase")
                 source[key] = value
                 (inputs / "curated-inputs.json").write_text(json.dumps(curated, ensure_ascii=False), encoding="utf-8")
@@ -163,7 +195,7 @@ class CorePilotPreparationTests(unittest.TestCase):
                 self.assertFalse((Path(temporary) / "output/core.sqlite3").exists())
 
     def test_batches_90_to_119_retain_exact_frozen_membership_and_complete_fields(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         with tempfile.TemporaryDirectory() as temporary:
             report = prepare(Path(temporary) / "prepared")
@@ -195,7 +227,7 @@ class CorePilotPreparationTests(unittest.TestCase):
             self.assertEqual((batch["target_groups"], batch["accepted_groups"], batch["complete_fields"],
                               batch["annotation_exception_groups"], batch["scope_acceptance"]),
                              (50, 49, 196, 1, "passed"))
-            coverage = json.loads((output / "coverage.json").read_text(encoding="utf-8"))
+            coverage = read_json(output.parent / f"{output.name}-report.json")["coverage"]
             annotations = [row for row in coverage["incomplete_groups"]
                            if row.get("annotation_exception_decision")]
             self.assertEqual([(row["frozen_row"], row["word"], row["lexique_cgram"])
@@ -211,8 +243,8 @@ class CorePilotPreparationTests(unittest.TestCase):
         for change in ("missing", "duplicate", "row", "headword", "pos", "owner", "issue", "fields"):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 source = Path(temporary) / "inputs"
-                shutil.copytree(RESOURCE, source)
-                review = json.loads((source / "field-review.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, source)
+                review = read_json(source / "field-review.json")
                 annotations = review["annotation_exceptions"]
                 annotation = annotations[1]
                 if change == "missing":
@@ -244,8 +276,8 @@ class CorePilotPreparationTests(unittest.TestCase):
                                   (23, "2026-11-23"), (24, "2026-11-23")):
             with self.subTest(index=index), tempfile.TemporaryDirectory() as temporary:
                 source = Path(temporary) / "inputs"
-                shutil.copytree(RESOURCE, source)
-                review = json.loads((source / "field-review.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, source)
+                review = read_json(source / "field-review.json")
                 review["annotation_exceptions"][index]["decision"]["approved_on"] = wrong_date
                 (source / "field-review.json").write_text(json.dumps(review, ensure_ascii=False), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "(?i)annotation"):
@@ -373,8 +405,8 @@ class CorePilotPreparationTests(unittest.TestCase):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 source = root / "inputs"
-                shutil.copytree(RESOURCE, source)
-                review = json.loads((source / "field-review.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, source)
+                review = read_json(source / "field-review.json")
                 unresolved = review["unresolved_fields"]
                 if change == "missing":
                     unresolved.pop()
@@ -392,7 +424,7 @@ class CorePilotPreparationTests(unittest.TestCase):
                 self.assertFalse((root / "output/core.sqlite3").exists())
 
     def test_approved_ca_noun_exception_completes_acceptance_without_everyday_coverage(self):
-        inputs = json.loads((RESOURCE / "curated-inputs.json").read_text(encoding="utf-8"))
+        inputs = read_json(RESOURCE / "curated-inputs.json")
         noun = next(group for group in inputs["groups"]
                     if (group["headword"], group["lexique_cgram"]) == ("ça", "NOM"))
         self.assertEqual(noun["senses"][0]["sense_id"], "ca-noun-psychoanalytic-id")
@@ -411,7 +443,7 @@ class CorePilotPreparationTests(unittest.TestCase):
             self.assertEqual(batch_noun["specialist_exception_decision"]["issue"],
                              "https://github.com/zardonc/lexique/issues/81")
             self.assertEqual(batch_noun["incomplete_requirements"], ["modern_everyday_sense"])
-            coverage = json.loads((Path(temporary) / "prepared/coverage.json").read_text(encoding="utf-8"))
+            coverage = read_json(Path(temporary) / "prepared-report.json")["coverage"]
             gap = next(group for group in coverage["incomplete_groups"] if group["frozen_row"] == 34)
             self.assertEqual((gap["word"], gap["lexique_cgram"]), ("ça", "NOM"))
             self.assertEqual(gap["incomplete_fields"], [])
@@ -430,8 +462,8 @@ class CorePilotPreparationTests(unittest.TestCase):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 source = root / "inputs"
-                shutil.copytree(RESOURCE, source)
-                review = json.loads((source / "field-review.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, source)
+                review = read_json(source / "field-review.json")
                 usage = next(row for row in review["usage"] if row["sense_id"] == "ca-noun-psychoanalytic-id")
                 if change == "missing":
                     del usage["specialist_exception_decision"]
@@ -461,8 +493,8 @@ class CorePilotPreparationTests(unittest.TestCase):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 source = root / "inputs"
-                shutil.copytree(RESOURCE, source)
-                review = json.loads((source / "field-review.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, source)
+                review = read_json(source / "field-review.json")
                 usage = next(row for row in review["usage"] if row["sense_id"] == "ca-noun-psychoanalytic-id")
                 if change == "missing":
                     del usage["everyday_sense_status"]
@@ -499,7 +531,7 @@ class CorePilotPreparationTests(unittest.TestCase):
             self.assertEqual(report["admission"]["complete_groups"], 4059)
             self.assertEqual(report["admission"]["complete_fields"], 16248)
             self.assertEqual(report["admission"]["remaining_groups"], 28)
-            curated = json.loads((root / "first/curated-inputs.json").read_text(encoding="utf-8"))
+            curated = read_json(RESOURCE / "curated-inputs.json")
             material_limits = " ".join(curated["material_limits"])
             admission = report["admission"]
             self.assertIn(f"{admission['complete_senses']} selected senses in {admission['accepted_groups']} frozen groups;",
@@ -523,7 +555,7 @@ class CorePilotPreparationTests(unittest.TestCase):
                                  {"cœur": "coeur", "aujourd’hui": "aujourd'hui", "l’": "l'", "d’": "d'",
                                   "t’": "t'", "s’": "s'", "œil": "oeil", "OK": "ok", "d’autres": "d'autres",
                                   "d’abord": "d'abord", "l’un": "l'un"})
-                reviewed = json.loads((RESOURCE / "field-review.json").read_text(encoding="utf-8"))
+                reviewed = read_json(RESOURCE / "field-review.json")
                 by_id = {sense["sense_id"]: sense for sense in senses}
                 for field in reviewed["fields"]:
                     sense = by_id[field["sense_id"]]
@@ -552,7 +584,7 @@ class CorePilotPreparationTests(unittest.TestCase):
                         )
             measurements = report["measurements"]
             self.assertLessEqual(report["sqlite_bytes"], report["limits"]["resource_bytes"])
-            expected_raw = sum((RESOURCE / name).stat().st_size for name in (*MATERIALS, "input-checksums.json"))
+            expected_raw = sum(len(read_material(RESOURCE / name)) for name in (*MATERIALS, "input-checksums.json"))
             expected_bundled = sum(
                 path.stat().st_size for path in (root / "first").iterdir()
                 if path.name not in ("core.sqlite3", "report.json")
@@ -563,13 +595,13 @@ class CorePilotPreparationTests(unittest.TestCase):
                 measurements["installed_core_bytes_excluding_report"],
                 measurements["read_only_sqlite_bytes"] + expected_bundled,
             )
-            coverage = json.loads((root / "first/coverage.json").read_text(encoding="utf-8"))
+            coverage = read_json(root / "first-report.json")["coverage"]
             self.assertEqual(len(coverage["incomplete_groups"]), 28)
             self.assertTrue(all(set(group["incomplete_fields"]) == set(FIELD_NAMES)
                                 for group in coverage["incomplete_groups"] if group["frozen_row"] not in {34, 128, 3128}))
             self.assertIn("COPYING", report["inputs"])
             self.assertIn("LICENSE-FranceTerme.pdf", report["inputs"])
-            self.assertIn("core_pilot.py", report["inputs"])
+            self.assertNotIn("core_pilot.py", report["inputs"])
             self.assertIn("LEXIQUE-UPSTREAM-README.txt", report["inputs"])
 
     def test_incomplete_unreviewed_or_wrongly_bound_fields_never_produce_a_resource(self):
@@ -577,8 +609,8 @@ class CorePilotPreparationTests(unittest.TestCase):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 source = root / "inputs"
-                shutil.copytree(RESOURCE, source)
-                value = json.loads((source / "curated-inputs.json").read_text(encoding="utf-8"))
+                copy_inputs(RESOURCE, source)
+                value = read_json(source / "curated-inputs.json")
                 if change == "missing":
                     del value["groups"][0]["senses"][0]["fields"]["chinese"]
                 elif change == "unreviewed":
@@ -595,13 +627,13 @@ class CorePilotPreparationTests(unittest.TestCase):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 source = root / "inputs"
-                shutil.copytree(RESOURCE, source)
+                copy_inputs(RESOURCE, source)
                 if change == "license":
                     (source / "COPYING").unlink()
                 elif change == "franceterme_license":
                     (source / "LICENSE-FranceTerme.pdf").unlink()
                 else:
-                    value = json.loads((source / "curated-inputs.json").read_text(encoding="utf-8"))
+                    value = read_json(source / "curated-inputs.json")
                     value["spelling_relations"][1]["source_span"]["raw_source_excerpt"] = "#"
                     (source / "curated-inputs.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
                 with self.assertRaises(ValueError):

@@ -40,7 +40,7 @@ export function useLookupNavigation(beforeLeave: (action: () => void) => void) {
     beforeSearch: (action: () => void) => beforeLeave(() => { setDictionary(undefined); setDictionaryRequest(undefined); action(); }),
     openConjugation: (view: ConjugationView) => open(1, () => setConjugation(view)),
     openDictionary: (view: DictionaryView) => open(0, () => {
-      const context = { ...conjugation, dictionaryId: view.result.dictionary_id ?? 'builtin', dictionaryKey: view.result.entries.find((entry) => entry.ordinal === view.ordinal)?.key };
+      const context = { ...conjugation, dictionaryId: view.result.dictionary_id ?? 'builtin-core', dictionaryKey: view.result.entries.find((entry) => entry.ordinal === view.ordinal)?.key };
       setConjugation(context); setDictionary({ ...view, conjugation: context });
     }),
     openDictionaryResult: (view: DictionaryView) => open(0, () => setDictionary(view)),
@@ -50,7 +50,7 @@ export function useLookupNavigation(beforeLeave: (action: () => void) => void) {
 
 function correspondingConjugation(previous: ConjugationView | undefined, dictionaryKey: string, dictionaryId?: string) {
   return previous?.result && expressionMatches(previous.selected, { query: dictionaryKey, match_kind: 'exact' })
-    && (previous.dictionaryId ?? 'builtin') === (dictionaryId ?? 'builtin') ? previous : undefined;
+    && (previous.dictionaryId ?? 'builtin-core') === (dictionaryId ?? 'builtin-core') ? previous : undefined;
 }
 
 export function DictionaryConjugation({ runtime, locale, dictionaryKey, dictionaryId, previous, posUnknown, onOpen }: {

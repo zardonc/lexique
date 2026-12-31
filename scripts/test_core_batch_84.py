@@ -1,6 +1,8 @@
 """Batch #84 at the frozen content and produced-resource boundaries."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import shutil
@@ -8,6 +10,7 @@ import tempfile
 import unittest
 
 import core_pilot
+from core_batch_test_helpers import copy_core_inputs
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,8 +19,8 @@ RESOURCE = ROOT / "resources/core-pilot-79"
 
 class CoreBatch84Tests(unittest.TestCase):
     def test_all_fifty_frozen_groups_have_four_scoped_candidate_fields(self):
-        curated = json.loads((RESOURCE / "curated-inputs.json").read_text(encoding="utf-8"))
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        curated = json.loads(core_pilot.read_material(RESOURCE / "curated-inputs.json").decode("utf-8"))
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = [group for group in curated["groups"] if 151 <= group["frozen_row"] <= 200]
         self.assertEqual([group["frozen_row"] for group in groups], list(range(151, 201)))
@@ -37,7 +40,7 @@ class CoreBatch84Tests(unittest.TestCase):
     def test_pending_author_draft_cannot_become_an_admitted_resource(self):
         with tempfile.TemporaryDirectory() as directory:
             inputs = Path(directory) / "inputs"
-            shutil.copytree(RESOURCE, inputs)
+            copy_core_inputs(RESOURCE, inputs)
             curated = json.loads((inputs / "curated-inputs.json").read_text(encoding="utf-8"))
             source = next(source for source in curated["sources"] if source["id"] == "b84_fr_2244")
             source["selected_text_review"] = "pending_independent_review"
@@ -48,7 +51,7 @@ class CoreBatch84Tests(unittest.TestCase):
             self.assertFalse(destination.exists())
 
     def test_difficult_uses_retain_their_selected_constructions(self):
-        curated = json.loads((RESOURCE / "curated-inputs.json").read_text(encoding="utf-8"))
+        curated = json.loads(core_pilot.read_material(RESOURCE / "curated-inputs.json").decode("utf-8"))
         senses = {group["frozen_row"]: group["senses"][0] for group in curated["groups"]
                   if 151 <= group["frozen_row"] <= 200}
         for row, word in [(151, "un merci"), (155, "l’un et l’autre"), (163, "sujet avant le verbe"),

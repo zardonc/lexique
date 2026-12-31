@@ -1,5 +1,7 @@
 """Check #152 at the approved resource/admission boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import shutil
@@ -150,9 +152,7 @@ class Batch152Tests(unittest.TestCase):
         groups = read("groups.json")
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(3551, 3601)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))[3550:3600]
         for group, row in zip(groups, frozen, strict=True):
             for key in ("subtitle_lemma_per_million", "subtitle_pos_per_million"):

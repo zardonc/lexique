@@ -57,7 +57,7 @@ export function DictionaryResults({ result, text, runtime, navigation, metadata 
     {result.entries.map((entry) => <article className="dictionary-entry" key={entry.ordinal} data-ordinal={entry.ordinal}>
       <h3 lang="fr" tabIndex={-1}>{entry.key}</h3>
       <DictionaryGrammar entry={entry} compact={compact} />
-      {entry.core_senses?.length ? entry.core_senses.map((sense) => <CoreSenseContent key={sense.sense_id} sense={sense} text={text.core} runtime={runtime ?? navigation?.runtime} compact={compact} />)
+      {entry.core_senses?.length ? entry.core_senses.map((sense) => <CoreSenseContent key={sense.sense_id} sense={sense} content={result.core_content?.find((content) => content.sense_id === sense.sense_id)} text={text.core} runtime={runtime ?? navigation?.runtime} compact={compact} />)
         : entry.html === undefined ? <Senses senses={entry.senses} /> : <DictionaryHtml html={entry.html} title={result.source.title} />}
     </article>)}
     {title && <h3>{title}</h3>}

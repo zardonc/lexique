@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 
 export const dictionary = {
+  dictionary_id: 'builtin-core',
   match_kind: 'exact' as const, approximate_candidates: [],
-  source: { title: 'FreeDict+WikDict français-中文', version: '2025.11.23',
-    attribution: 'Karl Bartel; Wiktionary contributors', license: 'CC-BY-SA-3.0',
-    source_url: 'https://download.freedict.org/dictionaries/fra-zho/2025.11.23/',
-    license_url: 'https://creativecommons.org/licenses/by-sa/3.0/' },
+  source: { title: 'Lexique FR–EN–ZH', version: '2025.11.23',
+    attribution: 'Lexique test authors', license: 'MIT',
+    source_url: 'https://example.com/lexique/core',
+    license_url: 'https://example.com/lexique/license' },
   sha256: 'a'.repeat(64),
   entries: [{ ordinal: 1, key: 'école', pronunciations: ['e.kɔl'], grammar: ['n', 'fem'],
     senses: [{ translations: ['学校', '学派'], definitions: [], senses: [] }] },
@@ -15,12 +16,17 @@ export const dictionary = {
 
 export const record = {
   id: 1, headword: 'école', notes: '', example_fr: '', example_zh: '', example_sense: null, more_examples: [], revision: 1, created_at: 1000, updated_at: 1000,
-  reference: { dictionary: dictionary.source.title, lookup_key: 'école', version: dictionary.source.version,
+  reference: { dictionary_id: 'builtin-core', dictionary: dictionary.source.title, lookup_key: 'école', version: dictionary.source.version,
     attribution: dictionary.source.attribution, license: dictionary.source.license,
     source_url: dictionary.source.source_url, license_url: dictionary.source.license_url, sha256: dictionary.sha256 },
   digest: [{ pronunciations: ['e.kɔl'], grammar: ['n', 'fem'], translation: '学校' },
     { pronunciations: [], grammar: [], translation: '流派' }],
 };
+
+export const legacyRecord = { ...record, reference: { dictionary: 'FreeDict+WikDict français-中文', lookup_key: 'école', version: '2025.11.23',
+  attribution: 'Karl Bartel; Wiktionary contributors', license: 'CC-BY-SA-3.0',
+  source_url: 'https://download.freedict.org/dictionaries/fra-zho/2025.11.23/',
+  license_url: 'https://creativecommons.org/licenses/by-sa/3.0/', sha256: dictionary.sha256 } };
 
 interface Reply { readonly value?: unknown; readonly error?: unknown; readonly delay?: number; readonly gate?: string }
 interface Call { readonly command: string; readonly args?: Record<string, unknown>; readonly options?: { readonly headers?: Readonly<Record<string, string>> } }
@@ -46,9 +52,7 @@ class NativeFixture {
       startup_retry: { state: 'ready', operation: null, restored: null, retained_copies: [], error: null },
       sync_status: { state: 'disconnected', pending: 0, conflicts: 0, interval_minutes: 5, dataset_id: '1'.repeat(32), replica_id: '2'.repeat(32),
         folder_id: null, folder_name: null, account_email: null, last_sync_at: null, replica_rotated: false, cleanup_pending: false, client_mode: 'external', default_client_available: true, datasets: [], created_folder_id: null, report: null, error: null },
-      dictionary_lookup: lookup, dictionary_recent_lookups: [], dictionary_settings: [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
-        { id: 'builtin-fra-eng', title: 'FreeDict fra-eng 0.4.1', content_hash: null, availability: 'available' },
-        { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' }],
+      dictionary_lookup: lookup, dictionary_recent_lookups: [], dictionary_settings: [{ id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'available' }],
       vocabulary_find: null, vocabulary_list: [], vocabulary_sort: 'updated-desc', finish_close: null,
       grammar_list: [], grammar_get: null, grammar_sort: 'updated-desc', grammar_delete: null,
       learning_categories: [], category_delete: null, review_scope: { kind: 'all' },

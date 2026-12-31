@@ -69,7 +69,7 @@ export function snapshotFromLookup(lookup: DictionaryLookup): VocabularySnapshot
   if (!first) throw new Error('Dictionary has no matching headword');
   return {
     headword: first.key,
-    reference: { dictionary_id: lookup.dictionary_id ?? 'builtin', dictionary: lookup.source.title, lookup_key: first.key, version: lookup.source.version,
+    reference: { dictionary_id: lookup.dictionary_id ?? 'builtin-core', dictionary: lookup.source.title, lookup_key: first.key, version: lookup.source.version,
       attribution: lookup.source.attribution, license: lookup.source.license,
       source_url: lookup.source.source_url, license_url: lookup.source.license_url, sha256: lookup.sha256 },
     digest: lookup.entries.flatMap((entry) => entry.core_senses?.length

@@ -5,7 +5,7 @@ const external = { ...record, id: 2, headword: 'mot externe', reference: null, d
   import_source: { format: 'csv', filename: 'notes.csv' } };
 const group = { rows: [2], status: 'create', error: null, existing: null,
   content: { headword: external.headword, notes: external.notes, examples: [] },
-  enrichment: { status: 'error', snapshot: null, warnings: [{ dictionary_id: 'builtin', code: 'missing', message: 'FreeDict: dictionary.sqlite3 is missing' }] } };
+  enrichment: { status: 'error', snapshot: null, warnings: [{ dictionary_id: 'builtin-core', code: 'missing', message: 'Core dictionary file is missing' }] } };
 const preview = { operation: 'dictionary-preview', source: external.import_source, columns: ['headword', 'notes'],
   mapping: { headword: 0, notes: 1, example_fr: null, example_zh: null }, groups: [group], error: null };
 
@@ -15,7 +15,7 @@ test('dictionary failure requires explicit continuation before unlinked import',
     note_import_commit: [{ value: { created: 1, updated: 0, skipped: 0, records: [external] } }] });
   await page.goto('/'); await page.getByRole('button', { name: '笔记', exact: true }).click();
   await page.getByRole('button', { name: '导入 CSV', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('dictionary.sqlite3 is missing');
+  await expect(page.getByRole('alert')).toContainText('Core dictionary file is missing');
   const confirm = page.getByRole('button', { name: '确认导入', exact: true });
   await expect(confirm).toBeDisabled();
   await page.getByRole('checkbox', { name: '继续保存这条未关联词典的笔记' }).check();

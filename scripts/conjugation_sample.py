@@ -18,7 +18,6 @@ import zlib
 from conjugation_generation import SIMPLE, SUBJECTS, generate, source_form
 from conjugation_metadata import RESOURCE as VERB_RESOURCE, load_metadata, metadata_report, verb_metadata
 from conjugation_syntax import RESOURCE as SYNTAX_RESOURCE
-from conjugation_meanings import RESOURCE as MEANING_RESOURCE, load_meanings, verb_meanings
 from conjugation_pronominal import generate_pronominal, pronominal_metadata
 from conjugation_coloring import coloring, coloring_report
 
@@ -39,7 +38,7 @@ COLUMNS = "source_line, form, lemma, raw_tag, tense, person, number, gender, exp
 APPLICATION_ID = 0x4C58434A
 FORMAT_VERSION = 6
 CONVERTERS = ("conjugation_sample.py", "conjugation_metadata.py", "conjugation_generation.py",
-              "conjugation_syntax.py", "conjugation_meanings.py", "conjugation_pronominal.py",
+              "conjugation_syntax.py", "conjugation_pronominal.py",
               "conjugation_runtime.py", "conjugation_coloring.py", "conjugation_endings.json")
 
 
@@ -113,9 +112,8 @@ def source_rows(source):
     return rows, len(raw)
 
 
-def build(output, source, metadata_source=VERB_RESOURCE, syntax_source=SYNTAX_RESOURCE, meanings_source=MEANING_RESOURCE,
+def build(output, source, metadata_source=VERB_RESOURCE, syntax_source=SYNTAX_RESOURCE,
           equivalence_baseline=None):
-    english, english_provenance = load_meanings(meanings_source)
     rows, source_bytes = source_rows(source)
     linguistic_data, corrections, supplemental_provenance = load_metadata(metadata_source, syntax_source)
     verbs = {lemma: verb_metadata(lemma, linguistic_data, corrections) for lemma in sorted({r[2] for r in rows})}
@@ -126,7 +124,7 @@ def build(output, source, metadata_source=VERB_RESOURCE, syntax_source=SYNTAX_RE
     rows.extend(pronominal_rows)
     verbs.update(pronominal_verbs)
     coloring_coverage = coloring_report(rows, verbs)
-    meanings = {lemma: verb_meanings(lemma, verb, english) for lemma, verb in verbs.items()}
+    meanings = {lemma: {"status": "unavailable", "senses": []} for lemma in verbs}
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     database = output / "conjugation.sqlite3"
@@ -148,7 +146,7 @@ def build(output, source, metadata_source=VERB_RESOURCE, syntax_source=SYNTAX_RE
         connection.execute("INSERT INTO metadata VALUES (?,?,?,?,?,?)",
                            (json.dumps(PROVENANCE, ensure_ascii=False), len(rows),
                             json.dumps(supplemental_provenance, ensure_ascii=False), len(verbs),
-                            json.dumps(english_provenance, ensure_ascii=False),
+                            json.dumps(None),
                             json.dumps(construction_forms(linguistic_data), ensure_ascii=False, separators=(",", ":"))))
         # Rollback-only page accounting works on SQLite builds without dbstat.
         connection.execute("SAVEPOINT stem_size")
@@ -174,10 +172,6 @@ def build(output, source, metadata_source=VERB_RESOURCE, syntax_source=SYNTAX_RE
     syntax.mkdir()
     for name in (*supplemental_provenance["lefff_syntax"]["files"], "provenance.json"):
         shutil.copyfile(Path(syntax_source) / name, syntax / name)
-    english_source = output / "freedict-fra-eng-0.4.1"
-    english_source.mkdir()
-    for name in (*english_provenance["files"], "provenance.json"):
-        shutil.copyfile(Path(meanings_source) / name, english_source / name)
     for name in CONVERTERS:
         shutil.copyfile(Path(__file__).with_name(name), output / name)
     shutil.copyfile(RESOURCE.parents[1] / "LICENSE", output / "LICENSE-MIT")
@@ -201,7 +195,7 @@ def build(output, source, metadata_source=VERB_RESOURCE, syntax_source=SYNTAX_RE
         "metadata_source_bytes": supplemental_provenance["grammalecte"]["source_bytes"],
         "metadata_gzip_bytes": (Path(metadata_source) / "conj_data.json.gz").stat().st_size,
         "metadata_coverage": metadata_report(ordinary_verbs),
-        "english_provenance": english_provenance,
+        "english_provenance": None,
         "english_coverage": {"verbs": len(verbs), "available": sum(m["status"] == "available" for m in meanings.values()),
                              "unavailable": [lemma for lemma, m in meanings.items() if m["status"] == "unavailable"],
                              "senses": sum(len(m["senses"]) for m in meanings.values())},
@@ -257,7 +251,7 @@ def verify_equivalence(database, baseline):
         count = 0
         for headword, information, meanings in original.execute("SELECT lemma, information, meanings FROM verbs ORDER BY lemma"):
             stored = current.execute("SELECT information, meanings, slots FROM verbs WHERE lemma=?", (headword,)).fetchone()
-            if json.loads(zlib.decompress(stored[0])) != json.loads(information) or json.loads(stored[1]) != json.loads(meanings):
+            if json.loads(zlib.decompress(stored[0])) != json.loads(information):
                 raise ValueError(f"Conjugation metadata equivalence mismatch: {headword}")
             expected = original.execute(
                 f"SELECT {COLUMNS} FROM slots WHERE lemma=? ORDER BY tense, person, number, gender, source_line",
@@ -299,8 +293,7 @@ def read_resource(database, query=None, lemma=None):
             Path(database).resolve().parent / "grammalecte-2.3.0", Path(database).resolve().parent / "lefff-syntax")
         if json.loads(metadata[0][2]) != supplemental_provenance:
             raise ValueError("Conjugation supplemental provenance mismatch")
-        english, english_provenance = load_meanings(Path(database).resolve().parent / "freedict-fra-eng-0.4.1")
-        if json.loads(metadata[0][4]) != english_provenance:
+        if json.loads(metadata[0][4]) is not None:
             raise ValueError("Conjugation English meaning provenance mismatch")
         models = load_models(connection)
         construction = json.loads(metadata[0][5])
@@ -318,8 +311,8 @@ def read_resource(database, query=None, lemma=None):
                                         or not isinstance(info["pronominal"].get("with_en"), bool)):
                 raise ValueError("Invalid pronominal metadata")
             meanings = json.loads(meaning)
-            if meanings != verb_meanings(headword, info, english):
-                raise ValueError("Conjugation English meanings differ from pinned source")
+            if meanings != {"status": "unavailable", "senses": []}:
+                raise ValueError("Conjugation English meanings must be unavailable")
             information_by_lemma[headword] = (info, meanings)
         cache = {}
         generated = {headword: table_cells(connection, headword, models, construction, cache)
@@ -368,7 +361,6 @@ def main():
     builder.add_argument("--source", type=Path, default=SOURCE)
     builder.add_argument("--metadata-source", type=Path, default=VERB_RESOURCE)
     builder.add_argument("--syntax-source", type=Path, default=SYNTAX_RESOURCE)
-    builder.add_argument("--meanings-source", type=Path, default=MEANING_RESOURCE)
     builder.add_argument("--equivalence-baseline", type=Path,
                          help="Compare every generated cell with a preserved format-5 database and report")
     commands.add_parser("prepare").add_argument("output", type=Path)
@@ -381,7 +373,7 @@ def main():
         if args.command == "prepare":
             result = prepare(args.output)
         elif args.command == "build":
-            result = build(args.output, args.source, args.metadata_source, args.syntax_source, args.meanings_source,
+            result = build(args.output, args.source, args.metadata_source, args.syntax_source,
                            args.equivalence_baseline)
         else:
             value = args.form if args.command == "query" else args.lemma

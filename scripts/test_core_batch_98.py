@@ -1,9 +1,12 @@
 """Resource-boundary membership check for the owner's amended issue-98 scope."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCE = ROOT / "resources/core-pilot-79"
@@ -12,7 +15,7 @@ EVIDENCE = ROOT / "docs/evidence/issue-98"
 
 class Batch98Tests(unittest.TestCase):
     def test_exact_frozen_membership_has_sourced_content_or_approved_annotations(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         self.assertEqual(len(scope), 4087)
 

@@ -261,6 +261,7 @@ impl Dictionary {
                 license_url: None,
             },
             entries,
+            core_content: Vec::new(),
             warnings: Vec::new(),
         })
     }

@@ -1,9 +1,12 @@
 """Verify #143 independent field, source and rights decisions at admission."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
 from urllib.parse import parse_qs, urlparse
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / 'docs/evidence/issue-143'
@@ -280,12 +283,12 @@ class Batch143(unittest.TestCase):
         if (EVIDENCE / 'groups.json').exists():
             groups = read('groups.json')
         else:
-            canonical = json.loads((ROOT / 'resources/core-pilot-79/curated-inputs.json').read_text(encoding='utf-8'))
+            canonical = json.loads(core_pilot.read_material(ROOT / 'resources/core-pilot-79/curated-inputs.json').decode('utf-8'))
             groups = [g for g in canonical['groups'] if 3101 <= g['frozen_row'] <= 3150]
         self.assertEqual([(g['headword'], g['lexique_cgram']) for g in groups], MEMBERSHIP,
                          'The exact #143 resource slice lacks admitted content or an explicit author handoff')
         self.assertEqual([g['frozen_row'] for g in groups], list(range(3101, 3151)))
-        with (ROOT / 'resources/core-pilot-79/scope-manifest.csv').open(encoding='utf-8-sig', newline='') as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / 'resources/core-pilot-79/scope-manifest.csv').decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         self.assertEqual(len(frozen), 4087)
         for group in groups:

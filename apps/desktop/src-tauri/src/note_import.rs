@@ -195,7 +195,7 @@ pub(crate) fn enrich_preview_from_app(
         .path()
         .resource_dir()
         .map_err(|e| e.to_string())?
-        .join("dictionary/dictionary.sqlite3");
+        .join("dictionary/core-pilot-79/core.sqlite3");
     enrich_preview(
         preview,
         &app.state::<crate::vocabulary::DatabasePath>(),

@@ -6,7 +6,7 @@ Current result: [final admission and native verification](README-admission.md). 
 by independent quality and selected-rights review.** There are **198 unchanged
 fields, two Chinese replacements and zero unresolved fields**. Rows **2801–2850**
 retain exact headwords, POS subclasses, frequencies and order from the
-[scope manifest](../../../resources/core-pilot-79/scope-manifest.csv) and
+[scope manifest](../../../resources/core-pilot-79/source-evidence.zip) and
 [ticket #137](https://github.com/zardonc/lexique/issues/137). The denominator remains
 **4,087 groups / 3,773 headwords**. Reuse, annotations, specialist exceptions and
 new runtime aliases: **0**.

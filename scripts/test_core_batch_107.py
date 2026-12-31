@@ -1,9 +1,12 @@
 """Check issue #107 candidates at the approved resource admission boundary."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-107"
@@ -24,8 +27,7 @@ def content(value):
 
 class Batch107Tests(unittest.TestCase):
     def test_exact_frozen_groups_have_four_traceable_candidate_fields(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-                encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         candidates = read("review-candidates.json")
         self.assertEqual(candidates["scope_denominator_groups"], 4087)

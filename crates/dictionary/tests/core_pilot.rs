@@ -83,17 +83,241 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn replacing_core_content_preserves_saved_digest_notes_and_rated_progress_after_reopen() {
+    use lexique_storage::{DigestEntry, RatingRequest, Reference, SaveRequest, Snapshot};
+    let fixture = Fixture::new();
+    fixture.copy();
+    let original = core::lookup(&fixture.database(), "être", &hash(&fixture.database())).unwrap();
+    let snapshot = Snapshot {
+        reference: Reference {
+            dictionary_id: Some("builtin-core".into()),
+            dictionary: original.source.title.clone(),
+            version: original.source.version.clone(),
+            lookup_key: "être".into(),
+            sha256: original.sha256.clone(),
+            attribution: original.source.attribution.clone(),
+            license: original.source.license.clone(),
+            source_url: original.source.source_url.clone(),
+            license_url: original.source.license_url.clone(),
+        },
+        digest: original
+            .entries
+            .into_iter()
+            .flat_map(|entry| entry.core_senses)
+            .map(|sense| DigestEntry {
+                pronunciations: vec![sense.ipa.clone()],
+                grammar: vec![sense.pos.clone()],
+                translation: None,
+                core: Some(sense),
+            })
+            .collect(),
+    };
+    let learning = fixture.0.join("learning.sqlite3");
+    let (before_record, before_progress) = {
+        let mut connection = Connection::open(&learning).unwrap();
+        lexique_storage::initialize(&connection).unwrap();
+        let request = SaveRequest {
+            operation: "core-content-save".into(),
+            headword: "être".into(),
+            notes: "独立学习笔记".into(),
+            example_fr: String::new(),
+            example_zh: String::new(),
+            example_source: None,
+            example_sense: None,
+            more_examples: vec![],
+            category_ids: vec![],
+            id: None,
+            revision: None,
+        };
+        let saved = lexique_storage::save(&mut connection, &request, Some(snapshot))
+            .unwrap()
+            .record;
+        let cards = lexique_storage::add_review(&mut connection, saved.id).unwrap();
+        lexique_storage::rate_card(
+            &mut connection,
+            &RatingRequest {
+                operation: "core-content-rate".into(),
+                card_id: cards[0].id,
+                expected_revision: 0,
+                rating: lexique_core::scheduling::Rating::Good,
+                now: 1_700_000_000,
+                timezone: "UTC".into(),
+            },
+        )
+        .unwrap();
+        (
+            serde_json::to_value(saved).unwrap(),
+            serde_json::to_value(
+                lexique_storage::review_progress(&connection, cards[0].id).unwrap(),
+            )
+            .unwrap(),
+        )
+    };
+    {
+        let resource = Connection::open(fixture.database()).unwrap();
+        resource.execute("CREATE TABLE IF NOT EXISTS core_content(sense_id TEXT PRIMARY KEY,payload TEXT NOT NULL)", []).unwrap();
+        resource.execute("DELETE FROM core_content", []).unwrap();
+        resource
+            .execute(
+                "INSERT OR REPLACE INTO metadata VALUES('core_content_format','1')",
+                [],
+            )
+            .unwrap();
+        resource.execute("INSERT INTO core_content VALUES(?1,?2)", params!["etre-aux-compound-tense",
+            json!({"sense_id":"etre-aux-compound-tense","level":null,"examples":[],"review_status":"checked"}).to_string()]).unwrap();
+    }
+    let updated = core::lookup(&fixture.database(), "être", &hash(&fixture.database())).unwrap();
+    assert_eq!(updated.core_content.len(), 1);
+    let connection = Connection::open(&learning).unwrap();
+    lexique_storage::initialize(&connection).unwrap();
+    let saved = lexique_storage::find(&connection, "être").unwrap().unwrap();
+    assert_eq!(serde_json::to_value(saved).unwrap(), before_record);
+    let card = lexique_storage::review_cards(&connection, before_record["id"].as_i64().unwrap())
+        .unwrap()[0]
+        .id;
+    assert_eq!(
+        serde_json::to_value(lexique_storage::review_progress(&connection, card).unwrap()).unwrap(),
+        before_progress
+    );
+}
+
+#[test]
+fn generated_builtin_grades_use_the_admitted_source_and_keep_unsupported_values_unknown() {
+    use lexique_dictionary::{
+        cefr::{Level, Query, Sense},
+        core_content::BuiltinGrades,
+    };
+    let grades = BuiltinGrades::parse(
+        &fs::read_to_string(resource().with_file_name("builtin-cefr.json")).unwrap(),
+    )
+    .unwrap();
+    for (word, identity, pos, expected) in [
+        ("point", "b89-point-nom-selected", "NOM", Some(Level::A2)),
+        (
+            "gosse",
+            "b98-872-gosse-nom-selected",
+            "NOM",
+            Some(Level::B2),
+        ),
+        ("troubler", "b142-3073-troubler-ver-selected", "VER", None),
+    ] {
+        let lookup = core::lookup(&resource(), word, &hash(&resource())).unwrap();
+        let content = lookup
+            .core_content
+            .iter()
+            .find(|content| content.sense_id == identity)
+            .unwrap();
+        assert_eq!(content.level.as_ref().map(|grade| grade.value), expected);
+        if let Some(grade) = &content.level {
+            assert_eq!(grade.source.title, "FLELex TT-Beacco");
+            assert!(grade.source.span.starts_with("Official TSV physical row "));
+        }
+        assert_eq!(
+            grades.lookup(&Query {
+                key: word.into(),
+                sense: Some(Sense {
+                    sense_id: identity.into(),
+                    pos: pos.into(),
+                    source_headword: word.into(),
+                })
+            }),
+            expected
+        );
+    }
+}
+
+#[test]
+fn core_content_is_read_only_and_bound_to_the_selected_sense() {
+    let fixture = Fixture::new();
+    fixture.copy();
+    let source = json!({
+        "title": "FLELex / CEFR", "version": "2026-12-29", "attribution": "UCLouvain CENTAL",
+        "source_url": "https://cental.uclouvain.be/cefrlex/flelex/", "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/", "span": "être / VER / A1",
+        "modification": "Selected grade; user checked the Anki export against CEFR."
+    });
+    let content = json!({"sense_id":"etre-aux-compound-tense", "level":{"value":"A1","source":source},
+        "examples":[{"fr":"Elle est arrivée ce matin.", "zh":"她今天早上到了。", "en":null,"source":source}],
+        "review_status":"checked"});
+    {
+        let connection = Connection::open(fixture.database()).unwrap();
+        connection.execute_batch("INSERT OR REPLACE INTO metadata VALUES('core_content_format','1');
+            CREATE TABLE IF NOT EXISTS core_content(sense_id TEXT PRIMARY KEY,payload TEXT NOT NULL) WITHOUT ROWID;
+            DELETE FROM core_content;").unwrap();
+        connection
+            .execute(
+                "INSERT INTO core_content VALUES(?1,?2)",
+                params!["etre-aux-compound-tense", content.to_string()],
+            )
+            .unwrap();
+    }
+    let result = core::lookup(&fixture.database(), "être", &hash(&fixture.database())).unwrap();
+    let value = serde_json::to_value(&result).unwrap();
+    assert_eq!(value["core_content"][0]["level"]["value"], "A1");
+    assert_eq!(
+        value["core_content"][0]["examples"][0]["fr"],
+        "Elle est arrivée ce matin."
+    );
+    assert_eq!(value["core_content"].as_array().unwrap().len(), 1);
+    assert!(value["entries"][0]["core_senses"][0].get("level").is_none());
+    assert!(
+        value["entries"][0]["core_senses"][0]
+            .get("examples")
+            .is_none()
+    );
+}
+
+#[test]
+fn core_content_rejects_unchecked_payloads_and_unsupported_versions() {
+    for (format, status, code) in [
+        ("1", "pending", "corrupt"),
+        ("99", "checked", "unsupported"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.copy();
+        {
+            let connection = Connection::open(fixture.database()).unwrap();
+            connection
+                .execute(
+                    "INSERT OR REPLACE INTO metadata VALUES('core_content_format',?1)",
+                    [format],
+                )
+                .unwrap();
+            connection.execute_batch("CREATE TABLE IF NOT EXISTS core_content(sense_id TEXT PRIMARY KEY,payload TEXT NOT NULL) WITHOUT ROWID;
+                DELETE FROM core_content;").unwrap();
+            let payload = json!({"sense_id":"etre-aux-compound-tense","level":null,"examples":[],"review_status":status});
+            connection
+                .execute(
+                    "INSERT INTO core_content VALUES(?1,?2)",
+                    params!["etre-aux-compound-tense", payload.to_string()],
+                )
+                .unwrap();
+        }
+        let error =
+            core::lookup(&fixture.database(), "être", &hash(&fixture.database())).unwrap_err();
+        assert_eq!(error.code, code);
+    }
+}
+
+#[test]
 fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_query_bindings() {
     let path = resource();
     let expected = hash(&path);
-    let curated: Value = serde_json::from_slice(
+    let source: Value = serde_json::from_slice(
         &fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../resources/core-pilot-79/curated-inputs.json"),
+                .join("../../resources/core-source-304/source.json"),
         )
         .unwrap(),
     )
     .unwrap();
+    let admitted: Vec<_> = source["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|entry| entry["senses"].as_array().unwrap())
+        .map(|sense| &sense["core"])
+        .collect();
     for (query, rows, frozen) in [
         ("être", vec![1, 2, 3], "être"),
         ("avoir", vec![4, 5], "avoir"),
@@ -213,10 +437,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
     ] {
         let lookup = core::lookup(&path, query, &expected).unwrap();
         assert_eq!(lookup.dictionary_id.as_deref(), Some("builtin-core"));
-        assert_eq!(
-            lookup.source.version,
-            format!("{}+gender-2", curated["content_version"].as_str().unwrap())
-        );
+        assert_eq!(lookup.source.version, "core-source-304-v1");
         assert_eq!(
             lookup
                 .entries
@@ -230,23 +451,11 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
             assert!(entry.html.is_none());
             for sense in entry.core_senses {
                 sense.validate().unwrap();
-                let group = curated["groups"]
-                    .as_array()
-                    .unwrap()
+                let selected = admitted
                     .iter()
-                    .find(|group| group["frozen_row"] == sense.frozen_row)
+                    .find(|original| original["sense_id"] == sense.sense_id)
                     .unwrap();
-                let selected = &group["senses"][0];
-                assert_eq!(json!(sense.pos), group["lexique_cgram"]);
-                assert_eq!(json!(sense.usage), selected["use"]);
-                for (name, value) in [
-                    ("french_definition", sense.definition_fr),
-                    ("ipa", sense.ipa),
-                    ("english", sense.meaning_en),
-                    ("chinese", sense.meaning_zh),
-                ] {
-                    assert_eq!(json!(value), selected["fields"][name]["text"]);
-                }
+                assert_eq!(serde_json::to_value(sense).unwrap(), **selected);
             }
         }
     }

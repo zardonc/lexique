@@ -1,9 +1,12 @@
 """Resource-boundary check for the issue #101 reviewed handoff."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-101"
@@ -12,7 +15,7 @@ RESOURCE = ROOT / "resources/core-pilot-79"
 
 class Batch101Tests(unittest.TestCase):
     def test_exact_frozen_groups_have_sourced_fields_or_explicit_gaps(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         candidates = json.loads((EVIDENCE / "review-candidates.json").read_text(encoding="utf-8"))
         groups = json.loads((EVIDENCE / "groups.json").read_text(encoding="utf-8"))

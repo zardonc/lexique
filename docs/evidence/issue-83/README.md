@@ -34,9 +34,9 @@ French and Chinese. No runtime dependency or command is added. The development
 resource is `core-83-v1`, resource format 1, with **154 groups / 616 fields**.
 The three-language preview reports those 154 accepted groups.
 
-The [curation](../../../resources/core-pilot-79/curated-inputs.json),
-[independent field and usage review](../../../resources/core-pilot-79/field-review.json)
-and [selected source context](../../../resources/core-pilot-79/selected-source-context.json)
+The [curation](../../../resources/core-pilot-79/source-evidence.zip),
+[independent field and usage review](../../../resources/core-pilot-79/source-evidence.zip)
+and [selected source context](../../../resources/core-pilot-79/source-evidence.zip)
 retain the fixed versions, spans, contributors, rights and actual modifications.
 All 200 new fields and 50 usages passed independent review. The 37 fixed captures
 include the supplemented `lui` source and the specific `son` consonant boundary.

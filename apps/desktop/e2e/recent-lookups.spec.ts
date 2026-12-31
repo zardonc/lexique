@@ -73,7 +73,6 @@ test('history clicks wait for the unsaved draft decision', async ({ page }) => {
 test('empty, failed and cancelled dictionary queries leave history unchanged', async ({ page }) => {
   await nativeFixture(page, { dictionary_lookup: [
     { value: { ...dictionary, entries: [] } }, { error: { code: 'query_failed', message: 'read failed' } },
-    { error: { code: 'query_failed', message: 'read failed' } }, { error: { code: 'query_failed', message: 'read failed' } },
     { value: dictionary, gate: 'cancelled-lookup' },
   ] });
   await page.goto('/');

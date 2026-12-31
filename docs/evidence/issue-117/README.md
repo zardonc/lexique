@@ -8,7 +8,7 @@ fields**, with all **200** batch fields pending parent conversion and notices.
 
 Scope: [#117](https://github.com/zardonc/lexique/issues/117),
 [parent #78](https://github.com/zardonc/lexique/issues/78), and the
-[fixed manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+[fixed manifest](../../../resources/core-pilot-79/source-evidence.zip).
 
 [Accepted groups](groups.json) retain all 200 texts unchanged.
 [Original candidates](review-candidates.json) retain the full author proposals

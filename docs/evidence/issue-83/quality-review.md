@@ -17,8 +17,8 @@ coverage. The earlier `ça/NOM` and zero-field `quoi/ADJ` decisions remain separ
 
 The acceptance payload is `target/issue-83/accepted-field-review.json`; its
 `fields` and `usage` arrays use the existing accepted-review format. The durable
-projection belongs in [field-review.json](../../../resources/core-pilot-79/field-review.json),
-with source records in [curated-inputs.json](../../../resources/core-pilot-79/curated-inputs.json).
+projection belongs in [field-review.json](../../../resources/core-pilot-79/source-evidence.zip),
+with source records in [curated-inputs.json](../../../resources/core-pilot-79/source-evidence.zip).
 Every field records its accepted text, source ID, fixed revision, line, reviewed
 excerpt, contributor-history URL and attribution. Every usage records its
 accepted construction and exclusions. No additional spelling alias is admitted.

@@ -251,12 +251,8 @@ fn compact_models_preserve_ambiguity_variants_nullable_agreement_and_order() {
     );
     let result = query("aimer");
     assert_eq!(
-        table(&result, "aimer").meanings["senses"][0]["glosses"],
-        serde_json::json!(["love"])
-    );
-    assert_eq!(
-        table(&result, "aimer").meanings["senses"][1]["glosses"],
-        serde_json::json!(["appreciate", "like"])
+        table(&result, "aimer").meanings,
+        serde_json::json!({"status": "unavailable", "senses": []})
     );
     let result = query("voilà");
     let source_only = table(&result, "voilà");

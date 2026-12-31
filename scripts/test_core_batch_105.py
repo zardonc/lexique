@@ -1,9 +1,12 @@
 """Resource-boundary check for the issue #105 candidate handoff."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-105"
@@ -36,9 +39,7 @@ class Batch105Tests(unittest.TestCase):
             self.assertEqual(annotation["decision"]["approved_on"], "2026-11-19")
 
     def test_exact_frozen_groups_have_sourced_candidates_or_explicit_gaps(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         candidates = json.loads((EVIDENCE / "review-candidates.json").read_text(encoding="utf-8"))
         self.assertEqual(candidates["scope_denominator_groups"], 4087)

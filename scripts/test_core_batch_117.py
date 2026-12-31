@@ -1,9 +1,12 @@
 """Check #117's independently accepted content and fixed source bindings."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-117"
@@ -16,9 +19,7 @@ def read(name):
 
 class Batch117Tests(unittest.TestCase):
     def test_exact_frozen_groups_have_four_independently_accepted_bound_fields(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("groups.json")
         self.assertEqual([group["frozen_row"] for group in groups], list(range(1801, 1851)))

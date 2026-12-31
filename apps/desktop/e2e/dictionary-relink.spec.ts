@@ -3,9 +3,7 @@ import { expect, test } from '@playwright/test';
 import { nativeFixture } from './native-fixture';
 
 const missing = { id: 'mdx-7', title: 'original.mdx', content_hash: 'a'.repeat(64), availability: 'missing' };
-const bundled = [{ id: 'builtin', title: 'FreeDict fra-zho', content_hash: null, availability: 'available' },
-  { id: 'builtin-fra-eng', title: 'FreeDict fra-eng 0.4.1', content_hash: null, availability: 'available' },
-  { id: 'builtin-core', title: 'Lexique core pilot', content_hash: null, availability: 'available' }];
+const bundled = [{ id: 'builtin-core', title: 'Lexique FR–EN–ZH', content_hash: null, availability: 'available' }];
 const catalog = [missing, ...bundled];
 const restored = [{ ...missing, availability: 'available' }, ...bundled];
 const file = { name: 'same-file.mdx', mimeType: 'application/octet-stream', buffer: Buffer.from([77, 68, 88]) };
@@ -66,7 +64,7 @@ test('different content waits for explicit confirmation and cancellation keeps t
 
 test('unknown content can be supplied at capacity and a failed confirmation keeps the old dictionary', async ({ page }) => {
   const fullCatalog = [{ ...missing, content_hash: null }, ...bundled,
-    ...Array.from({ length: 14 }, (_, index) => ({ id: `mdx-${index + 20}`, title: `other-${index}.mdx`, content_hash: null, availability: 'available' }))];
+    ...Array.from({ length: 16 }, (_, index) => ({ id: `mdx-${index + 20}`, title: `other-${index}.mdx`, content_hash: null, availability: 'available' }))];
   await nativeFixture(page, { dictionary_settings: [{ value: fullCatalog }], dictionary_relink: [
     { value: { status: 'confirmation_required', dictionary_id: 'mdx-7', expected_hash: null, content_hash: 'b'.repeat(64) } },
     { error: { code: 'query_failed', message: 'synthetic registration failure' } },

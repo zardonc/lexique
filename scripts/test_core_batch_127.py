@@ -1,8 +1,11 @@
 """Check #127 reviewed content/rights at the approved admission boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-127"
@@ -20,7 +23,7 @@ class Batch127Tests(unittest.TestCase):
                          "An honorific used when addressing certain people of high birth or dignity, especially bishops.")
 
     def test_exact_frozen_groups_have_four_independently_reviewed_fields(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         self.assertEqual(len(scope), 4087)
         groups = read("groups.json")
@@ -126,7 +129,7 @@ class Batch127Tests(unittest.TestCase):
         self.assertFalse(read("authored-review-proposals.json")["field-review.json"]["independent_acceptance"])
 
     def test_existing_canonical_overlap_preserves_identical_reviewed_content(self):
-        canonical = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        canonical = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         indexed = {(g["headword"], g["lexique_cgram"]): g for g in canonical["groups"]}
         for group in read("groups.json"):
             existing = indexed.get((group["headword"], group["lexique_cgram"]))

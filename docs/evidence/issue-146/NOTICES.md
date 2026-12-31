@@ -7,7 +7,7 @@ Project-owned code remains MIT. No endorsement by a source is implied.
 
 Exact word/POS values, order and unchanged frequency strings derive from
 Boris New and Christophe Pallier’s [Lexique 3.83](https://chrplr.github.io/openlexicon/datasets-info/Lexique383/README-Lexique.html),
-CC BY-SA 4.0, through the [frozen manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+CC BY-SA 4.0, through the [frozen manifest](../../../resources/core-pilot-79/source-evidence.zip).
 All 50 rows 3251–3300 remain, including both `divers` subclasses. CEFR is unknown.
 
 ## Modifications and attribution

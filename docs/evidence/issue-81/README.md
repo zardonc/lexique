@@ -23,16 +23,16 @@ closeout; learner acceptance and full-release gates remain open.
 
 ## Content and redistribution
 
-The [curation](../../../resources/core-pilot-79/curated-inputs.json) binds every
+The [curation](../../../resources/core-pilot-79/source-evidence.zip) binds every
 French definition, IPA, English and Chinese meaning to its selected POS/use,
 fixed source revision/span, contributor history, licence and actual modifications.
-The [independent field review](../../../resources/core-pilot-79/field-review.json)
+The [independent field review](../../../resources/core-pilot-79/source-evidence.zip)
 retains exact accepted text and per-field quality/rights evidence. All twelve
 original pilot groups retain their content. The distinct article/pronoun,
 indefinite/numeral adjective, locative/nonlocative `en`, and five `tout` groups
 remain separate; psychoanalytic `ça` retains its explicit domain restriction.
 
-The [source context](../../../resources/core-pilot-79/selected-source-context.json)
+The [source context](../../../resources/core-pilot-79/source-evidence.zip)
 retains the separate selected-source rights review, import notices and grammar
 corroboration. Selected data and membership use CC BY-SA 4.0; code retains MIT.
 The produced resource includes the actual licence, notices, curated inputs,

@@ -1,8 +1,11 @@
 """Check #106 reviewed content and the exact-spelling blocker at the resource seam."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-106"
@@ -32,8 +35,7 @@ def meaningful_group(group):
 
 class Batch106Tests(unittest.TestCase):
     def test_frozen_groups_have_traceable_fields_or_an_explicit_source_blocker(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-                encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         candidates = read("review-candidates.json")
         self.assertEqual(candidates["scope_denominator_groups"], 4087)

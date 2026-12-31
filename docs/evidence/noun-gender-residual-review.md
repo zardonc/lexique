@@ -4,7 +4,7 @@ Reviewer: LMY; reviewed on 2026-11-27. Policy: use Lexique when nonnull, otherwi
 
 The 187 original residuals and 7 additional exceptions are retained below. 2133 of 2134 noun senses have admitted gender.
 
-Evidence: [noun-genders.json](../../resources/core-pilot-79/noun-genders.json), CC BY-SA 4.0. Each header link pins its revision and wikitext line. Reviewed Lexique decisions cite [Lexique 3.83](../../resources/core-pilot-79/lexique-provenance.json); Candidate decisions retain the fixed-source header and selected usage. Full captures remain in `target/core-gender-completion/fixed-revisions/`.
+Evidence: [noun-genders.json](../../resources/core-pilot-79/source-evidence.zip), CC BY-SA 4.0. Each header link pins its revision and wikitext line. Reviewed Lexique decisions cite [Lexique 3.83](../../resources/core-pilot-79/source-evidence.zip); Candidate decisions retain the fixed-source header and selected usage. Full captures remain in `target/core-gender-completion/fixed-revisions/`.
 
 ## Original 187 residuals
 

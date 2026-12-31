@@ -4,7 +4,7 @@ The [ticket](https://github.com/zardonc/lexique/issues/96) retains the exact
 50 word/POS pairs at frozen rows 751–800 under
 [spec #78](https://github.com/zardonc/lexique/issues/78). Its membership and
 frequency strings are copied unchanged from the
-[frozen manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+[frozen manifest](../../../resources/core-pilot-79/source-evidence.zip).
 Credit Boris New and Christophe Pallier, Lexique 3.83, under CC BY-SA 4.0;
 the existing [membership notice](../../../resources/core-pilot-79/MEMBERSHIP-NOTICES.txt)
 remains applicable.

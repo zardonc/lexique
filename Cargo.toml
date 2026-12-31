@@ -26,6 +26,11 @@ opt-level = 1
 [profile.test.package.sha2]
 opt-level = 3
 
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+
 [profile.wasm]
 inherits = "release"
 opt-level = "z"

@@ -1,8 +1,10 @@
 """Content-handoff membership check for issue #90; independent admission is separate."""
 
+
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 
 RESOURCE = Path(__file__).resolve().parents[1] / "resources/core-pilot-79"
@@ -38,7 +40,7 @@ EXPECTED = (
 
 class Batch90Tests(unittest.TestCase):
     def test_frozen_membership_has_complete_selected_content(self):
-        artifact = json.loads((RESOURCE / "curated-inputs.json").read_text(encoding="utf-8"))
+        artifact = json.loads(core_pilot.read_material(RESOURCE / "curated-inputs.json").decode("utf-8"))
         groups = json.loads((EVIDENCE / "groups.json").read_text(encoding="utf-8"))
         groups += [group for group in artifact["groups"] if group["frozen_row"] == 483]
         groups.sort(key=lambda group: group["frozen_row"])

@@ -10,19 +10,10 @@ const CORE_MATERIALS: &[&str] = &[
     "LICENSE-FranceTerme.pdf",
     "NOTICES.md",
     "README.md",
-    "curated-inputs.json",
-    "field-review.json",
-    "noun-genders.json",
-    "scope-manifest.csv",
-    "selected-source-context.json",
-    "selected-source-excerpts.json",
     "MEMBERSHIP-NOTICES.txt",
     "LEXIQUE-UPSTREAM-README.txt",
-    "lexique-provenance.json",
-    "input-checksums.json",
-    "coverage.json",
-    "core_pilot.py",
     "LICENSE-MIT",
+    "SOURCE-ARCHIVE.json",
 ];
 
 #[derive(Deserialize)]
@@ -66,6 +57,28 @@ fn bundled_materials(resource_dir: &Path) -> Result<PathBuf, DictionaryError> {
         }
     }
     Ok(folder)
+}
+
+fn source_archive(folder: &Path) -> Result<String, DictionaryError> {
+    #[derive(Deserialize)]
+    struct Archive {
+        url: String,
+    }
+    let bytes = std::fs::read(folder.join("SOURCE-ARCHIVE.json"))
+        .map_err(|error| failure("missing", error))?;
+    let archive: Archive =
+        serde_json::from_slice(&bytes).map_err(|error| failure("corrupt", error))?;
+    let revision = archive
+        .url
+        .strip_prefix("https://github.com/zardonc/lexique/blob/")
+        .and_then(|path| path.strip_suffix("/resources/core-pilot-79/source-evidence.zip"))
+        .filter(|revision| {
+            revision.len() == 40 && revision.bytes().all(|byte| byte.is_ascii_hexdigit())
+        });
+    if revision.is_none() {
+        return Err(failure("corrupt", "Invalid bundled source archive URL"));
+    }
+    Ok(archive.url)
 }
 
 #[cfg(target_os = "windows")]
@@ -124,17 +137,22 @@ pub async fn dictionary_resource_open(
     app: tauri::AppHandle,
     id: String,
 ) -> Result<(), DictionaryError> {
-    let target = if id == CORE_DICTIONARY_ID {
+    let target = if id == CORE_DICTIONARY_ID || id == "builtin-core-source" {
         let resource_dir = app.path().resource_dir().map_err(|error| {
             failure(
                 "missing",
                 format!("Could not resolve bundled sources: {error}"),
             )
         })?;
-        bundled_materials(&resource_dir)?
-            .to_str()
-            .ok_or_else(|| failure("query_failed", "Bundled source path is not valid UTF-8"))?
-            .to_owned()
+        let folder = bundled_materials(&resource_dir)?;
+        if id == "builtin-core-source" {
+            source_archive(&folder)?
+        } else {
+            folder
+                .to_str()
+                .ok_or_else(|| failure("query_failed", "Bundled source path is not valid UTF-8"))?
+                .to_owned()
+        }
     } else {
         page(&id)?
     };
@@ -191,6 +209,25 @@ mod tests {
             std::fs::write(folder.join(name), b"bundled test material").unwrap();
         }
         assert_eq!(bundled_materials(&root).unwrap(), folder);
+        assert!(!folder.join("field-review.json").exists());
+        let url = "https://github.com/zardonc/lexique/blob/0123456789abcdef0123456789abcdef01234567/resources/core-pilot-79/source-evidence.zip";
+        std::fs::write(
+            folder.join("SOURCE-ARCHIVE.json"),
+            serde_json::json!({"url": url}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(source_archive(&folder).unwrap(), url);
+        for invalid in [
+            "https://example.org/source.zip",
+            "https://github.com/zardonc/lexique/blob/main/resources/core-pilot-79/source-evidence.zip",
+        ] {
+            std::fs::write(
+                folder.join("SOURCE-ARCHIVE.json"),
+                serde_json::json!({"url": invalid}).to_string(),
+            )
+            .unwrap();
+            assert_eq!(source_archive(&folder).unwrap_err().code, "corrupt");
+        }
         std::fs::remove_file(folder.join("COPYING")).unwrap();
         let error = bundled_materials(&root).unwrap_err();
         assert_eq!(error.code, "missing");

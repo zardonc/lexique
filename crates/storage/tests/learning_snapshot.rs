@@ -330,7 +330,7 @@ fn empty_snapshot_contains_the_complete_portable_contract() {
             .as_array()
             .unwrap()
             .len(),
-        3
+        1
     );
     assert_eq!(
         value["sync_learning"],

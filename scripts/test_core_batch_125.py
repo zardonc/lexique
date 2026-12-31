@@ -1,8 +1,11 @@
 """Check #125 reviewed content at the approved resource/admission seam."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-125"
@@ -63,7 +66,7 @@ class Batch125Tests(unittest.TestCase):
         self.assertEqual(admission['unresolved_field_blockers'], [])
 
     def test_exact_frozen_groups_have_four_bound_reviewed_fields_and_allow_identical_canonical_overlap(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         self.assertEqual(len(scope), 4087)
         groups = read("groups.json")
@@ -87,7 +90,7 @@ class Batch125Tests(unittest.TestCase):
                         self.assertTrue(field["text"].strip())
                         self.assertTrue(field["source_id"])
                         self.assertTrue(field["source_span"]["raw_source_excerpt"])
-        canonical = json.loads((ROOT / 'resources/core-pilot-79/curated-inputs.json').read_text(encoding='utf-8'))
+        canonical = json.loads(core_pilot.read_material(ROOT / 'resources/core-pilot-79/curated-inputs.json').decode('utf-8'))
         canonical = {g['frozen_row']: g for g in canonical['groups']}
         for group in groups:
             if group['frozen_row'] in canonical:

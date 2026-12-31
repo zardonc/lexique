@@ -1,10 +1,13 @@
 """Check #137 at the approved resource/admission boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import sys
 from urllib.parse import parse_qs, urlparse
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 ROWS = set(range(2801, 2851))
@@ -91,7 +94,7 @@ class ReviewedShard137Tests(unittest.TestCase):
         groups = read("groups.json")
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(2801, 2851)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         for group in groups:
             row = frozen[group["frozen_row"] - 1]
@@ -306,7 +309,7 @@ class ReviewedShard137Tests(unittest.TestCase):
 
 class Batch137Tests(unittest.TestCase):
     def test_frozen_groups_have_admitted_content(self):
-        resource = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        resource = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         admitted = {g["frozen_row"]: g for g in resource["groups"] if g["frozen_row"] in ROWS}
         self.assertEqual(ROWS - set(admitted), set(), "#137 frozen groups lack coordinator canonical admission")
         for group in read("groups.json"):

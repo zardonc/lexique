@@ -63,6 +63,54 @@ class CargoOutputTests(unittest.TestCase):
 
 
 class PortableTests(unittest.TestCase):
+    def test_source_and_review_evidence_is_rejected_before_packaging(self):
+        for name in ("field-review.json", "source-evidence.zip", "coverage.json", "core_pilot.py"):
+            with self.subTest(name=name):
+                path = self.write(f"target/release/dictionary/core-pilot-79/{name}", b"build evidence")
+                with self.assertRaisesRegex(ValueError, "source or review evidence"):
+                    package(self.root)
+                (self.root / f"target/release/dictionary/core-pilot-79/{name}").unlink()
+                self.assertFalse(self.output.exists())
+
+    def test_authoritative_core_version_is_included_in_the_portable_archive(self):
+        report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
+        report["content_version"] = "core-source-304-v1"
+        report["authoritative_scope"] = {"source_version": "core-source-304-v1"}
+        payload = json.dumps(report).encode()
+        self.write("target/desktop-core-pilot/report.json", payload)
+        self.write("target/release/dictionary/core-pilot-79/report.json", payload)
+        result = package(self.root)
+        with zipfile.ZipFile(result["archive"]) as zipped:
+            bundled = json.loads(zipped.read(self.name + "/dictionary/core-pilot-79/report.json"))
+            self.assertEqual(bundled["content_version"], "core-source-304-v1")
+            self.assertIn(self.name + "/dictionary/core-pilot-79/builtin-cefr.json", zipped.namelist())
+
+    def test_unsupported_core_version_is_rejected_before_packaging(self):
+        report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
+        report["content_version"] = "unsupported-core"
+        payload = json.dumps(report).encode()
+        self.write("target/desktop-core-pilot/report.json", payload)
+        self.write("target/release/dictionary/core-pilot-79/report.json", payload)
+        with self.assertRaisesRegex(ValueError, "Prepared core report"):
+            package(self.root)
+        self.assertFalse(self.output.exists())
+
+    def test_core_content_and_notices_are_included_in_the_portable_archive(self):
+        report = json.loads((self.root / "target/desktop-core-pilot/report.json").read_bytes())
+        report["content"] = {"version": "core-content-303-v1", "sense_count": 32}
+        for name in ("core-content.json", "CORE-CONTENT-README.md", "CORE-CONTENT-NOTICES.md"):
+            data = f"Core content material: {name}".encode()
+            self.write(f"target/release/dictionary/core-pilot-79/{name}", data)
+            report["inputs"][name] = hashlib.sha256(data).hexdigest()
+        payload = json.dumps(report).encode()
+        self.write("target/desktop-core-pilot/report.json", payload)
+        self.write("target/release/dictionary/core-pilot-79/report.json", payload)
+        result = package(self.root)
+        with zipfile.ZipFile(result["archive"]) as zipped:
+            self.assertEqual(zipped.read(self.name + "/dictionary/core-pilot-79/CORE-CONTENT-NOTICES.md"),
+                             b"Core content material: CORE-CONTENT-NOTICES.md")
+            self.assertIn(self.name + "/dictionary/core-pilot-79/core-content.json", zipped.namelist())
+
     def test_release_variant_requires_matching_resources(self):
         with self.assertRaises(ValueError):
             package(Path('unused'), variant='full')
@@ -87,7 +135,6 @@ class PortableTests(unittest.TestCase):
         binary[0x80:0x84] = b"PE\0\0"
         struct.pack_into("<H", binary, 0x84, 0x8664)
         self.write("target/release/lexique-desktop.exe", binary)
-        self.write("target/release/dictionary/dictionary.sqlite3", b"verified dictionary")
         self.write("target/release/conjugation/conjugation.sqlite3", b"verified conjugation")
         self.write("target/release/conjugation/LICENSE-LGPLLR", b"source forms license")
         self.write("target/release/conjugation/grammalecte-2.3.0/LICENSE-GPL3", b"metadata license")
@@ -102,14 +149,9 @@ class PortableTests(unittest.TestCase):
         self.write("target/desktop-conjugation-v6-stats/report.json", json.dumps({
             "sqlite_sha256": hashlib.sha256(b"verified conjugation").hexdigest(),
         }).encode())
-        self.write("target/desktop-dictionary-sample/report.json", json.dumps({
-            "sqlite_sha256": hashlib.sha256(b"verified dictionary").hexdigest(),
-        }).encode())
-        core_materials = ("COPYING", "core_pilot.py", "coverage.json", "curated-inputs.json",
-                          "field-review.json", "input-checksums.json", "lexique-provenance.json", "noun-genders.json",
+        core_materials = ("COPYING", "builtin-cefr.json", "SOURCE-ARCHIVE.json",
                           "LEXIQUE-UPSTREAM-README.txt", "LICENSE-MIT", "MEMBERSHIP-NOTICES.txt",
-                          "NOTICES.md", "README.md", "scope-manifest.csv",
-                          "selected-source-context.json", "selected-source-excerpts.json", "LICENSE-FranceTerme.pdf")
+                          "NOTICES.md", "README.md", "LICENSE-FranceTerme.pdf")
         self.write("target/release/dictionary/core-pilot-79/core.sqlite3", b"reviewed core dictionary")
         core_inputs = {}
         for filename in core_materials:
@@ -126,7 +168,6 @@ class PortableTests(unittest.TestCase):
         self.write("target/desktop-core-pilot/report.json", core_report)
         self.write("target/release/dictionary/core-pilot-79/report.json", core_report)
         self.write("apps/desktop/src-tauri/tauri.conf.json", b'{"version":"0.1.0"}')
-        self.write("resources/freedict-fra-zho-2025.11.23/COPYING", b"original resource license")
         self.write("resources/tesseract-fra/README.md", b"fixed offline OCR sources")
         self.write("resources/tesseract-fra/licenses/tessdata-fast.txt", b"French OCR model license")
         self.write("resources/tesseract-fra/licenses/native/image.txt", b"native image license")
@@ -136,14 +177,8 @@ class PortableTests(unittest.TestCase):
         self.write("resources/backup-dependencies/README.md", b"Pinned backup dependency provenance")
         self.write("resources/backup-dependencies/zip-9.5.1/LICENSE", b"Original ZIP license")
         self.write("resources/backup-dependencies/cfg_aliases-0.2.2/NOTICES.md", b"Original transitive notices")
-        repository = Path(__file__).resolve().parents[1]
-        for name in ("freedict-fra-eng-mdx-0.4.1", "freedict-fra-eng-0.4.1"):
-            shutil.copytree(repository / "resources" / name, self.root / "resources" / name)
-        shutil.copytree(repository / "resources/freedict-fra-eng-0.4.1",
-                        self.root / "target/release/conjugation/freedict-fra-eng-0.4.1")
-        self.write("scripts/freedict_mdx.py", (repository / "scripts/freedict_mdx.py").read_bytes())
         self.write("LICENSE", b"project license")
-        for data in (b"verified dictionary", b"reviewed core dictionary", b"verified conjugation", b"verified frequency"):
+        for data in (b"reviewed core dictionary", b"verified conjugation", b"verified frequency"):
             binary.extend(hashlib.sha256(data).hexdigest().encode("ascii"))
         self.write("target/release/lexique-desktop.exe", binary)
 
@@ -165,7 +200,7 @@ class PortableTests(unittest.TestCase):
             with zipfile.ZipFile(result['archive']) as zipped:
                 self.assertEqual(zipped.read(self.name + '/Lexique.exe'),
                                  (external / 'x86_64-pc-windows-msvc/debug/lexique-desktop.exe').read_bytes())
-                self.assertEqual(zipped.read(self.name + '/dictionary/dictionary.sqlite3'), b'verified dictionary')
+                self.assertEqual(zipped.read(self.name + '/dictionary/core-pilot-79/core.sqlite3'), b'reviewed core dictionary')
                 self.assertEqual(zipped.read(self.name + '/frequency/frequency.sqlite3'), b'verified frequency')
             self.assertTrue((self.root / 'target/desktop-core-pilot/report.json').is_file())
 
@@ -220,7 +255,7 @@ class PortableTests(unittest.TestCase):
     def test_stale_executable_checksums_prevent_delivery(self):
         executable = self.root / "target/release/lexique-desktop.exe"
         binary = executable.read_bytes()
-        for index, data in enumerate((b"verified dictionary", b"reviewed core dictionary", b"verified conjugation", b"verified frequency")):
+        for index, data in enumerate((b"reviewed core dictionary", b"verified conjugation", b"verified frequency")):
             with self.subTest(resource=data):
                 output = self.root / f"target/stale-{index}"
                 checksum = hashlib.sha256(data).hexdigest().encode("ascii")
@@ -239,6 +274,11 @@ class PortableTests(unittest.TestCase):
             expected = {"core.sqlite3", "report.json", *report["inputs"]}
             self.assertEqual({path.removeprefix(prefix) for path in zipped.namelist()
                               if path.startswith(prefix)}, expected)
+            dictionary_entries = {path.removeprefix(self.name + "/dictionary/") for path in zipped.namelist()
+                                  if path.startswith(self.name + "/dictionary/")}
+            self.assertTrue(dictionary_entries)
+            self.assertTrue(all(path.startswith("core-pilot-79/") for path in dictionary_entries))
+            self.assertFalse(any("freedict" in path.lower() for path in zipped.namelist()))
             self.assertEqual(zipped.read(prefix + "core.sqlite3"), b"reviewed core dictionary")
             for filename, digest in report["inputs"].items():
                 self.assertEqual(hashlib.sha256(zipped.read(prefix + filename)).hexdigest(), digest)
@@ -258,7 +298,7 @@ class PortableTests(unittest.TestCase):
 
     def test_missing_or_changed_core_resource_and_notices_prevent_delivery(self):
         core = self.root / "target/release/dictionary/core-pilot-79"
-        for filename in ("core.sqlite3", "COPYING", "LICENSE-FranceTerme.pdf", "curated-inputs.json", "NOTICES.md", "report.json"):
+        for filename in ("core.sqlite3", "COPYING", "LICENSE-FranceTerme.pdf", "SOURCE-ARCHIVE.json", "NOTICES.md", "report.json"):
             path = core / filename
             original = path.read_bytes()
             for replacement in (None, b"unexpected core material"):
@@ -315,7 +355,7 @@ class PortableTests(unittest.TestCase):
             self.assertEqual(set(zipped.namelist()), {prefix + p for p in checksums} | {prefix + "SHA256SUMS.json"})
             for path, digest in checksums.items():
                 self.assertEqual(hashlib.sha256(zipped.read(prefix + path)).hexdigest(), digest)
-            self.assertEqual(zipped.read(prefix + "dictionary/COPYING"), b"original resource license")
+            self.assertEqual(zipped.read(prefix + "dictionary/core-pilot-79/COPYING"), b"Reviewed core material: COPYING")
             self.assertEqual(zipped.read(prefix + "conjugation/conjugation.sqlite3"), b"verified conjugation")
             self.assertEqual(zipped.read(prefix + "conjugation/grammalecte-2.3.0/LICENSE-GPL3"), b"metadata license")
             self.assertEqual(zipped.read(prefix + "frequency/frequency.sqlite3"), b"verified frequency")
@@ -326,15 +366,7 @@ class PortableTests(unittest.TestCase):
             self.assertEqual(zipped.read(prefix + "ocr-notices/licenses/native/image.txt"), b"native image license")
             self.assertEqual(zipped.read(prefix + "mdx-notices/README.md"), b"fixed MDX parser sources")
             self.assertEqual(zipped.read(prefix + "mdx-notices/licenses/mdictlib-0.2.8.txt"), b"MDX parser license")
-            bundled = "dictionary/freedict-fra-eng-mdx/"
-            metadata = json.loads(zipped.read(prefix + bundled + "manifest.json"))
-            self.assertEqual(hashlib.sha256(zipped.read(prefix + bundled + metadata["file"])).hexdigest(), metadata["sha256"])
-            self.assertEqual([name for name in zipped.namelist() if name.endswith(".mdx")], [prefix + bundled + metadata["file"]])
-            self.assertEqual(zipped.read(prefix + bundled + "COPYING"), zipped.read(prefix + "conjugation/freedict-fra-eng-0.4.1/COPYING"))
-            self.assertEqual(zipped.read(prefix + bundled + "AUTHORS"), zipped.read(prefix + "conjugation/freedict-fra-eng-0.4.1/AUTHORS"))
-            self.assertIn(prefix + bundled + "README.md", zipped.namelist())
-            self.assertIn(prefix + bundled + "freedict_mdx.py", zipped.namelist())
-            self.assertEqual(zipped.read(prefix + bundled + "LICENSE-MIT"), b"project license")
+            self.assertFalse(any(path.endswith(".mdx") for path in zipped.namelist()))
             self.assertFalse(any(path.endswith("fra.traineddata") for path in zipped.namelist()))
             self.assertEqual(zipped.read(prefix + "LICENSE"), b"project license")
             self.assertFalse(any("Lexique-data" in path for path in zipped.namelist()))
@@ -374,12 +406,13 @@ class PortableTests(unittest.TestCase):
                 if suffix.startswith("/"):
                     (self.output / self.name).rmdir()
 
-    def test_mismatched_dictionary_fails_before_creating_delivery(self):
-        self.write("target/release/dictionary/dictionary.sqlite3", b"changed resource")
+    def test_retired_freedict_conjugation_source_is_rejected_before_creating_delivery(self):
+        self.write("target/release/conjugation/freedict-fra-eng-0.4.1/COPYING", b"retired source")
         before = self.files()
-        with self.assertRaisesRegex(ValueError, "dictionary"):
+        with self.assertRaisesRegex(ValueError, "retired FreeDict"):
             package(self.root)
         self.assertEqual(self.files(), before)
+        self.assertFalse(self.output.exists())
 
     def test_mismatched_conjugation_fails_before_creating_delivery(self):
         self.write("target/release/conjugation/conjugation.sqlite3", b"changed conjugation")
@@ -388,28 +421,6 @@ class PortableTests(unittest.TestCase):
             package(self.root)
         self.assertEqual(self.files(), before)
         self.assertFalse(self.output.exists())
-
-    def test_mismatched_bundled_mdx_fails_before_creating_delivery(self):
-        self.write("resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx", b"changed MDX")
-        before = self.files()
-        with self.assertRaisesRegex(ValueError, "FreeDict MDX"):
-            package(self.root)
-        self.assertEqual(self.files(), before)
-        self.assertFalse(self.output.exists())
-
-    def test_mismatched_bundled_notice_or_corresponding_source_preserves_inputs(self):
-        for name in ("resources/freedict-fra-eng-mdx-0.4.1/COPYING",
-                     "target/release/conjugation/freedict-fra-eng-0.4.1/AUTHORS"):
-            with self.subTest(name=name):
-                path = self.root / name
-                original = path.read_bytes()
-                path.write_bytes(b"changed notice")
-                before = self.files()
-                with self.assertRaises(ValueError):
-                    package(self.root)
-                self.assertEqual(self.files(), before)
-                self.assertFalse(self.output.exists())
-                path.write_bytes(original)
 
     def test_invalid_executable_and_wrong_architecture_preserve_inputs(self):
         executable = self.root / "target/release/lexique-desktop.exe"
@@ -444,26 +455,23 @@ class PortableTests(unittest.TestCase):
         self.assertTrue(Path(result["archive"]).is_file())
         self.assertEqual((self.output / (self.name + ".zip")).read_bytes(), b"old delivery")
 
-    def test_arm64_package_checks_architecture_and_preserves_dictionary(self):
+    def test_arm64_package_checks_architecture_and_includes_only_reviewed_dictionary(self):
         binary = bytearray((self.root / "target/release/lexique-desktop.exe").read_bytes())
         struct.pack_into("<H", binary, 0x84, 0xAA64)
         self.write("target/aarch64-pc-windows-msvc/release/lexique-desktop.exe", binary)
-        self.write("target/aarch64-pc-windows-msvc/release/dictionary/dictionary.sqlite3", b"verified dictionary")
         shutil.copytree(self.root / "target/release/dictionary/core-pilot-79",
                         self.root / "target/aarch64-pc-windows-msvc/release/dictionary/core-pilot-79")
         self.write("target/aarch64-pc-windows-msvc/release/conjugation/conjugation.sqlite3", b"verified conjugation")
         self.write("target/aarch64-pc-windows-msvc/release/conjugation/LICENSE-LGPLLR", b"source forms license")
         self.write("target/aarch64-pc-windows-msvc/release/conjugation/grammalecte-2.3.0/LICENSE-GPL3", b"metadata license")
-        shutil.copytree(self.root / "resources/freedict-fra-eng-0.4.1",
-                        self.root / "target/aarch64-pc-windows-msvc/release/conjugation/freedict-fra-eng-0.4.1")
         self.write("target/aarch64-pc-windows-msvc/release/frequency/frequency.sqlite3", b"verified frequency")
         self.write("target/aarch64-pc-windows-msvc/release/frequency/COPYING", b"frequency data license")
         self.write("target/aarch64-pc-windows-msvc/release/frequency/frequency_sample.py", b"frequency converter source")
         result = package(self.root, architecture="arm64")
         with zipfile.ZipFile(result["archive"]) as zipped:
             prefix = "Lexique-0.1.0-windows-arm64-portable/"
-            self.assertEqual(zipped.read(prefix + "dictionary/dictionary.sqlite3"), b"verified dictionary")
             self.assertEqual(zipped.read(prefix + "dictionary/core-pilot-79/core.sqlite3"), b"reviewed core dictionary")
+            self.assertFalse(any("freedict" in name.lower() for name in zipped.namelist()))
             self.assertIn("Windows 11 ARM64", zipped.read(prefix + "README.txt").decode("utf-8"))
             self.assertFalse(any("Lexique-data/" in name for name in zipped.namelist()))
 

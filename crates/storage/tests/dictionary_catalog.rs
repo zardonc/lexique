@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use serde_json::json;
 
 #[test]
-fn adding_the_core_preserves_existing_order_and_all_fifteen_custom_slots() {
+fn retiring_old_builtins_preserves_custom_order_and_identity() {
     let connection = Connection::open_in_memory().unwrap();
     initialize(&connection).unwrap();
     let fresh = read_dictionary_catalog(&connection).unwrap();
@@ -13,7 +13,7 @@ fn adding_the_core_preserves_existing_order_and_all_fifteen_custom_slots() {
             .iter()
             .map(|entry| entry.id.as_str())
             .collect::<Vec<_>>(),
-        ["builtin-core", "builtin", "builtin-fra-eng"]
+        ["builtin-core"]
     );
     let mut old = vec![json!({"id": "builtin-fra-eng", "title": "English", "content_hash": null})];
     old.extend((1..=15).rev().map(|id| {
@@ -29,10 +29,21 @@ fn adding_the_core_preserves_existing_order_and_all_fifteen_custom_slots() {
         .unwrap();
     let upgraded = read_dictionary_catalog(&connection).unwrap();
     assert_eq!(upgraded.next_id, 16);
-    assert_eq!(upgraded.entries.len(), 18);
+    assert_eq!(upgraded.entries.len(), 16);
     assert_eq!(
-        serde_json::to_value(&upgraded.entries[..17]).unwrap(),
+        serde_json::to_value(&upgraded.entries[..15]).unwrap(),
+        json!(&old[1..16])
+    );
+    assert_eq!(upgraded.entries[15].id, "builtin-core");
+    let retained: String = connection
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key='dictionary-settings'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&retained).unwrap()["entries"],
         json!(old)
     );
-    assert_eq!(upgraded.entries[17].id, "builtin-core");
 }

@@ -62,20 +62,10 @@ impl Fixture {
         ));
         std::fs::create_dir_all(&root).unwrap();
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        for (source, target) in [
-            (
-                "target/desktop-dictionary-sample/dictionary.sqlite3",
-                "dictionary/dictionary.sqlite3",
-            ),
-            (
-                "target/desktop-core-pilot/core.sqlite3",
-                "dictionary/core-pilot-79/core.sqlite3",
-            ),
-            (
-                "resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx",
-                "dictionary/freedict-fra-eng-mdx/freedict-fra-eng-0.4.1.mdx",
-            ),
-        ] {
+        for (source, target) in [(
+            "target/desktop-core-pilot/core.sqlite3",
+            "dictionary/core-pilot-79/core.sqlite3",
+        )] {
             let target = root.join(target);
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
             std::fs::copy(repo.join(source), target).unwrap();
@@ -114,7 +104,7 @@ impl Fixture {
             &self.csv(headword),
             operation,
             &self.database(),
-            &self.0.join("dictionary/dictionary.sqlite3"),
+            &self.0.join("dictionary/core-pilot-79/core.sqlite3"),
             &crate::dictionaries::Registry::default(),
         )
         .unwrap()
@@ -151,10 +141,10 @@ fn exact_installed_dictionary_import_persists_genuine_reference_and_digest() {
     let mut connection = fixture.open();
     let preview = preview_csv_file_with_dictionaries(
         &connection,
-        &fixture.csv("œil"),
+        &fixture.csv("être"),
         "enrich-exact",
         &crate::vocabulary::DatabasePath(fixture.0.join("lexique.sqlite3")),
-        &fixture.0.join("dictionary/dictionary.sqlite3"),
+        &fixture.0.join("dictionary/core-pilot-79/core.sqlite3"),
         &crate::dictionaries::Registry::default(),
     )
     .unwrap();
@@ -172,16 +162,11 @@ fn exact_installed_dictionary_import_persists_genuine_reference_and_digest() {
 }
 
 #[test]
-fn installed_core_builtin_bundled_and_custom_sources_keep_real_snapshots_and_order() {
+fn installed_core_and_custom_sources_keep_real_snapshots_and_order() {
     let fixture = Fixture::new();
     let mut connection = fixture.open();
     fixture.install_custom();
-    for (index, id, headword) in [
-        (1, "builtin-core", "être"),
-        (2, "builtin", "œil"),
-        (3, "builtin-fra-eng", "école"),
-        (4, "mdx-1", "double"),
-    ] {
+    for (index, id, headword) in [(1, "builtin-core", "être"), (2, "mdx-1", "double")] {
         fixture.first_source(&connection, id);
         let preview = fixture.preview(&connection, headword, &format!("source-{index}"));
         let enrichment = preview.groups[0].enrichment.as_ref().unwrap();
@@ -242,17 +227,16 @@ fn nfc_matches_but_case_accents_wordforms_and_aliases_do_not_change_import_ident
 fn missing_corrupt_and_read_failures_require_consent_and_preserve_actual_file_context() {
     let fixture = Fixture::new();
     let mut connection = fixture.open();
-    std::fs::remove_file(fixture.0.join("dictionary/dictionary.sqlite3")).unwrap();
-    std::fs::write(
-        fixture.0.join("dictionary/core-pilot-79/core.sqlite3"),
-        b"broken",
+    fixture.install_custom();
+    let bytes = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../tools/mdict-probe/tests/fixtures/v2-utf8-none.mdx"),
     )
     .unwrap();
-    let bundled = fixture
-        .0
-        .join("dictionary/freedict-fra-eng-mdx/freedict-fra-eng-0.4.1.mdx");
-    std::fs::remove_file(&bundled).unwrap();
-    std::fs::write(&bundled, b"broken mdx").unwrap();
+    crate::dictionaries::import(&fixture.database(), "second.mdx", &bytes).unwrap();
+    std::fs::remove_file(fixture.0.join("dictionary/core-pilot-79/core.sqlite3")).unwrap();
+    std::fs::write(fixture.0.join("dictionaries/mdx-1.mdx"), b"broken mdx").unwrap();
+    std::fs::remove_file(fixture.0.join("dictionaries/mdx-2.mdx")).unwrap();
     let preview = fixture.preview(&connection, "inconnu-187", "resource-errors");
     let enrichment = preview.groups[0].enrichment.as_ref().unwrap();
     assert_eq!(enrichment.status, "error");
@@ -289,18 +273,14 @@ fn missing_corrupt_and_read_failures_require_consent_and_preserve_actual_file_co
 fn unreadable_resource_is_a_read_error_and_not_an_absent_headword() {
     let fixture = Fixture::new();
     let mut connection = fixture.open();
-    let builtin = fixture.0.join("dictionary/dictionary.sqlite3");
+    let builtin = fixture.0.join("dictionary/core-pilot-79/core.sqlite3");
     std::fs::remove_file(&builtin).unwrap();
     std::fs::create_dir(&builtin).unwrap();
     let preview = fixture.preview(&connection, "inconnu-187", "read-error");
     let enrichment = preview.groups[0].enrichment.as_ref().unwrap();
     assert_eq!(enrichment.status, "error");
     assert_eq!(enrichment.warnings[0].code, "query_failed");
-    assert!(
-        enrichment.warnings[0]
-            .message
-            .contains("dictionary.sqlite3")
-    );
+    assert!(enrichment.warnings[0].message.contains("core.sqlite3"));
     assert!(save_one_with_consent(&mut connection, &preview, false).is_err());
     assert!(find(&fixture.open(), "inconnu-187").unwrap().is_none());
     assert!(
@@ -377,7 +357,11 @@ fn updates_retain_rich_and_empty_snapshots_when_resources_are_missing_or_corrupt
     assert!(saved[0].digest[0].core.is_some());
     assert!(saved[1].reference.is_none());
     std::fs::remove_file(fixture.0.join("dictionary/core-pilot-79/core.sqlite3")).unwrap();
-    std::fs::write(fixture.0.join("dictionary/dictionary.sqlite3"), b"corrupt").unwrap();
+    std::fs::write(
+        fixture.0.join("dictionary/core-pilot-79/core.sqlite3"),
+        b"corrupt",
+    )
+    .unwrap();
     for (index, old) in saved.iter().enumerate() {
         let path = fixture.csv(&old.headword);
         let mut writer = csv::Writer::from_path(&path).unwrap();
@@ -398,7 +382,7 @@ fn updates_retain_rich_and_empty_snapshots_when_resources_are_missing_or_corrupt
             &path,
             &format!("update-snapshot-{index}"),
             &fixture.database(),
-            &fixture.0.join("dictionary/dictionary.sqlite3"),
+            &fixture.0.join("dictionary/core-pilot-79/core.sqlite3"),
             &crate::dictionaries::Registry::default(),
         )
         .unwrap();
@@ -422,16 +406,8 @@ fn batch_resource_consent_gates_all_writes_and_replays_verified_snapshots_withou
     let fixture = Fixture::new();
     let mut connection = fixture.open();
     fixture.install_custom();
-    std::fs::remove_file(fixture.0.join("dictionary/dictionary.sqlite3")).unwrap();
     std::fs::write(
         fixture.0.join("dictionary/core-pilot-79/core.sqlite3"),
-        b"broken",
-    )
-    .unwrap();
-    std::fs::write(
-        fixture
-            .0
-            .join("dictionary/freedict-fra-eng-mdx/freedict-fra-eng-0.4.1.mdx"),
         b"broken",
     )
     .unwrap();
@@ -446,7 +422,7 @@ fn batch_resource_consent_gates_all_writes_and_replays_verified_snapshots_withou
         &path,
         "consent-batch",
         &fixture.database(),
-        &fixture.0.join("dictionary/dictionary.sqlite3"),
+        &fixture.0.join("dictionary/core-pilot-79/core.sqlite3"),
         &crate::dictionaries::Registry::default(),
     )
     .unwrap();
@@ -491,7 +467,7 @@ fn batch_resource_consent_gates_all_writes_and_replays_verified_snapshots_withou
         &path,
         "skip-batch",
         &fixture.database(),
-        &fixture.0.join("dictionary/dictionary.sqlite3"),
+        &fixture.0.join("dictionary/core-pilot-79/core.sqlite3"),
         &crate::dictionaries::Registry::default(),
     )
     .unwrap();

@@ -208,24 +208,18 @@ class ConjugationCliTests(unittest.TestCase):
         ordinary = self.read("query", "je lave")["tables"]
         self.assertEqual([t["lemma"] for t in ordinary], ["laver"])
 
-    def test_english_meanings_preserve_source_senses_and_missing_tables(self):
-        aimer = self.read("table", "aimer")["tables"][0]
-        self.assertEqual(aimer["meanings"]["status"], "available")
-        self.assertEqual([s["glosses"] for s in aimer["meanings"]["senses"]], [["love"], ["appreciate", "like"]])
+    def test_conjugation_tables_remain_available_without_english_meanings(self):
+        for lemma in ("aimer", "abéliser", "abstenir", "retenir"):
+            with self.subTest(lemma=lemma):
+                table = self.read("table", lemma)["tables"][0]
+                self.assertEqual(table["meanings"], {"status": "unavailable", "senses": []})
+                self.assertEqual(len(table["verb"]["blocks"]), 23)
+                self.assertGreater(len(table["cells"]), 0)
+        self.assertEqual(self.read("table", "avenir")["tables"][0]["meanings"],
+                         {"status": "unavailable", "senses": []})
         candidates = self.read("query", "sommes")["tables"]
         self.assertEqual([t["lemma"] for t in candidates], ["sommer", "être"])
-        self.assertEqual(candidates[1]["meanings"]["senses"][0]["glosses"], ["be"])
-        missing = self.read("table", "abéliser")["tables"][0]
-        self.assertEqual(missing["meanings"], {"status": "unavailable", "senses": []})
-        self.assertEqual(len(missing["verb"]["blocks"]), 23)
-        abstain = self.read("table", "abstenir")["tables"][0]["meanings"]["senses"]
-        self.assertEqual(abstain[0]["headword"], "s'abstenir")
-        self.assertTrue(all(s["use"] == "pronominal" for s in abstain))
-        self.assertEqual(abstain[0]["glosses"], ["abstain"])
-        self.assertEqual(self.read("table", "avenir")["tables"][0]["meanings"]["status"], "unavailable")
-        retain = self.read("table", "retenir")["tables"][0]["meanings"]["senses"]
-        self.assertTrue(any("keep" in s["glosses"] for s in retain))
-        self.assertFalse(any("thunder" in s["glosses"] for s in retain))
+        self.assertTrue(all(t["meanings"] == {"status": "unavailable", "senses": []} for t in candidates))
 
     def test_pronominal_compounds_label_agreement_and_preserve_whole_expressions(self):
         for query, lemma in (("elles se sont abstenues", "s’abstenir"), ("elles se sont lavées", "se laver"),
@@ -276,23 +270,12 @@ class ConjugationCliTests(unittest.TestCase):
         for query in ("se vouloir", "se découdre"):
             self.assertEqual([t["lemma"] for t in self.read("query", query)["tables"]], [query])
         departure = self.read("table", "s’en aller")["tables"][0]
-        self.assertTrue(any("go away" in s["glosses"] for s in departure["meanings"]["senses"]))
-        self.assertTrue(all(s["headword"] == "s'en aller" for s in departure["meanings"]["senses"]))
+        self.assertEqual(departure["meanings"], {"status": "unavailable", "senses": []})
         self.assertEqual(self.read("query", "s’en découdre")["tables"], [])
 
-    def test_english_meaning_inputs_and_tampered_payloads_fail_visibly(self):
-        source = Path(self.temporary.name) / "english-source"
-        shutil.copytree(self.output / "freedict-fra-eng-0.4.1", source)
-        for name in ("freedict-fra-eng-0.4.1.src.tar.xz", "COPYING", "provenance.json"):
-            path = source / name
-            original = path.read_bytes()
-            path.write_bytes(b"corrupt")
-            output = Path(self.temporary.name) / "bad-english"
-            result = run_cli("build", output, "--meanings-source", source)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Conjugation resource error:", result.stderr)
-            self.assertFalse(output.exists())
-            path.write_bytes(original)
+    def test_removed_english_source_and_tampered_payloads_fail_visibly(self):
+        self.assertFalse((self.output / "freedict-fra-eng-0.4.1").exists())
+        self.assertFalse((self.output / "conjugation_meanings.py").exists())
         altered = Path(self.temporary.name) / "altered-english"
         shutil.copytree(self.output, altered)
         with sqlite3.connect(altered / "conjugation.sqlite3") as connection:
@@ -301,7 +284,7 @@ class ConjugationCliTests(unittest.TestCase):
         connection.close()
         result = run_cli("table", altered / "conjugation.sqlite3", "aimer")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("English meanings differ", result.stderr)
+        self.assertIn("English meanings must be unavailable", result.stderr)
         self.assertEqual(self.read("table", "falloir")["tables"][0]["meanings"]["status"], "unavailable")
         coverage = json.loads((self.output / "report.json").read_text(encoding="utf-8"))["english_coverage"]
         self.assertEqual(coverage["available"] + len(coverage["unavailable"]), coverage["verbs"])
@@ -436,7 +419,7 @@ class ConjugationCliTests(unittest.TestCase):
         result = run_cli("prepare", prepared)
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("conjugation_sample.py", "conjugation_metadata.py", "conjugation_generation.py",
-                     "conjugation_syntax.py", "conjugation_meanings.py", "conjugation_pronominal.py",
+                     "conjugation_syntax.py", "conjugation_pronominal.py",
                      "conjugation_runtime.py"):
             self.assertEqual((prepared / name).read_bytes(), CLI.with_name(name).read_bytes())
         before = {p.relative_to(self.output): p.read_bytes() for p in self.output.rglob("*") if p.is_file()}
@@ -530,7 +513,6 @@ class ConjugationCliTests(unittest.TestCase):
             path = directory / "resource.sqlite3"
             shutil.copytree(self.output / "grammalecte-2.3.0", directory / "grammalecte-2.3.0")
             shutil.copytree(self.output / "lefff-syntax", directory / "lefff-syntax")
-            shutil.copytree(self.output / "freedict-fra-eng-0.4.1", directory / "freedict-fra-eng-0.4.1")
             malformed = self.read("table", "aimer")["tables"][0]["verb"]
             malformed["auxiliaries"] = [{"lemma": "être"}]
             for statement, parameters in [
@@ -671,9 +653,8 @@ class ConjugationCliTests(unittest.TestCase):
                                  (VERB_RESOURCE / name).read_bytes())
             for path in (CLI.parent.parent / "resources/lefff-syntax").iterdir():
                 self.assertEqual((output / "lefff-syntax" / path.name).read_bytes(), path.read_bytes())
-            for path in (CLI.parent.parent / "resources/freedict-fra-eng-0.4.1").iterdir():
-                self.assertEqual((output / "freedict-fra-eng-0.4.1" / path.name).read_bytes(), path.read_bytes())
-            self.assertEqual((output / "conjugation_meanings.py").read_bytes(), CLI.with_name("conjugation_meanings.py").read_bytes())
+            self.assertFalse((output / "freedict-fra-eng-0.4.1").exists())
+            self.assertFalse((output / "conjugation_meanings.py").exists())
             self.assertEqual((output / "conjugation_pronominal.py").read_bytes(), CLI.with_name("conjugation_pronominal.py").read_bytes())
 
 

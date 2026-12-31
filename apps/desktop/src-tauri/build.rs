@@ -29,17 +29,18 @@ fn main() {
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     for source in [
-        "scripts/dictionary_sample.py",
-        "resources/freedict-fra-zho-2025.11.23",
         "scripts/core_pilot.py",
+        "scripts/core_source.py",
+        "scripts/core_batches.py",
+        "resources/cefr-alignment.json",
         "resources/core-pilot-79",
+        "resources/core-source-304",
         "scripts/frequency_sample.py",
         "resources/lexique-3.83",
         "scripts/conjugation_sample.py",
         "scripts/conjugation_metadata.py",
         "scripts/conjugation_generation.py",
         "scripts/conjugation_syntax.py",
-        "scripts/conjugation_meanings.py",
         "scripts/conjugation_pronominal.py",
         "scripts/conjugation_runtime.py",
         "scripts/conjugation_coloring.py",
@@ -47,11 +48,7 @@ fn main() {
         "resources/lefff-3.4",
         "resources/grammalecte-2.3.0",
         "resources/lefff-syntax",
-        "resources/freedict-fra-eng-0.4.1",
-        "resources/freedict-fra-eng-mdx-0.4.1",
         "resources/backup-dependencies",
-        "scripts/freedict_mdx.py",
-        "target/desktop-dictionary-sample/report.json",
         "target/desktop-core-pilot/report.json",
         "target/desktop-conjugation-v6-stats/report.json",
         "target/desktop-frequency-v1/report.json",
@@ -61,24 +58,14 @@ fn main() {
     }
     let status = std::process::Command::new("python")
         .args([
-            "-X",
-            "utf8",
-            "scripts/dictionary_sample.py",
-            "prepare",
-            "target/desktop-dictionary-sample",
-        ])
-        .current_dir(&root)
-        .status()
-        .expect("Python 3.12+ is required to prepare the bundled dictionary");
-    assert!(status.success(), "Bundled dictionary preparation failed");
-    let status = std::process::Command::new("python")
-        .args([
             "-B",
             "-X",
             "utf8",
             "scripts/core_pilot.py",
             "prepare",
             "target/desktop-core-pilot",
+            "--authority",
+            "resources/core-source-304/source.json",
         ])
         .current_dir(&root)
         .status()
@@ -86,27 +73,6 @@ fn main() {
     assert!(
         status.success(),
         "Bundled core preparation or admission self-check failed"
-    );
-    let verified = std::process::Command::new("python")
-        .args(["-B", "-X", "utf8", "scripts/freedict_mdx.py"])
-        .current_dir(&root)
-        .output()
-        .expect("Python 3.12+ is required to verify the bundled MDX");
-    assert!(
-        verified.status.success(),
-        "Bundled MDX verification failed: {}",
-        String::from_utf8_lossy(&verified.stderr)
-    );
-    let report: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(root.join("target/desktop-dictionary-sample/report.json"))
-            .expect("Missing dictionary report"),
-    )
-    .expect("Invalid dictionary report");
-    println!(
-        "cargo:rustc-env=LEXIQUE_DICTIONARY_SHA256={}",
-        report["sqlite_sha256"]
-            .as_str()
-            .expect("Missing dictionary hash")
     );
     let core_report: serde_json::Value = serde_json::from_slice(
         &std::fs::read(root.join("target/desktop-core-pilot/report.json"))
@@ -118,6 +84,11 @@ fn main() {
         core_report["sqlite_sha256"]
             .as_str()
             .expect("Missing core hash")
+    );
+    println!(
+        "cargo:rustc-env=LEXIQUE_BUILTIN_CEFR={}",
+        root.join("target/desktop-core-pilot/builtin-cefr.json")
+            .display()
     );
     let prepared = std::process::Command::new("python")
         .args([

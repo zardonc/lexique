@@ -102,7 +102,7 @@ admitted content fields.
 
 | Primary source | Exact evidence | Finding |
 | --- | --- | --- |
-| [Frozen first-release manifest](../../../resources/core-pilot-79/scope-manifest.csv) | Manifest position 87, `word=quoi`, `lexique_cgram=ADJ` | The requested group is an adjective; changing the spelling or grammatical subclass changes membership. |
+| [Frozen first-release manifest](../../../resources/core-pilot-79/source-evidence.zip) | Manifest position 87, `word=quoi`, `lexique_cgram=ADJ` | The requested group is an adjective; changing the spelling or grammatical subclass changes membership. |
 | [French Wiktionary, revision 39880332](https://fr.wiktionary.org/w/index.php?title=quoi&oldid=39880332) | Wikitext headings at lines 6, 91, 99 and 160; definitions at 9, 94, 102/106 and 163 | Interrogative pronoun, noun, relative pronoun and interjection; no adjective section. The pronunciation at line 8 belongs to the interrogative pronoun. |
 | [Académie, quoi I](https://www.dictionnaire-academie.fr/article/A9Q0310), [quoi II](https://www.dictionnaire-academie.fr/article/A9Q0311), [quoi III](https://www.dictionnaire-academie.fr/article/A9Q0312), ninth edition (2024) | Entry category labels | Modern relative and interrogative pronouns, with a separate adverbial exclamation. Being a complement of an adjective does not make `quoi` an adjective. |
 | [Larousse, quoi](https://www.larousse.fr/dictionnaires/francais/quoi/65796) | Entry category labels and linked homophone `coi` | Relative and interrogative/exclamative pronouns. The adjective search result is the distinct linked word `coi`; it does not evidence `quoi / ADJ`. |

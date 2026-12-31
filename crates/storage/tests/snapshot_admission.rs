@@ -1708,7 +1708,23 @@ fn portable_preferences_and_ordered_catalog_exclude_private_device_metadata() {
             "grammar_sort":"updated-desc","undo_blocked":false,
         })
     );
-    assert_eq!(snapshot["dictionary_catalog"], catalog);
+    let mut active_catalog = catalog.clone();
+    active_catalog["entries"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|entry| entry["id"] != "builtin" && entry["id"] != "builtin-fra-eng");
+    assert_eq!(snapshot["dictionary_catalog"], active_catalog);
+    let retained_catalog: String = connection
+        .query_row(
+            "SELECT value FROM app_metadata WHERE key='dictionary-settings'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&retained_catalog).unwrap(),
+        catalog
+    );
     assert!(
         !serde_json::to_string(&snapshot)
             .unwrap()

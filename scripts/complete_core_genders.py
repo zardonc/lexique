@@ -13,7 +13,7 @@ from cefr_gender_pilot import (
     triage_core_noun_genders,
 )
 
-from core_pilot import apply_human_review
+from core_pilot import apply_human_review, read_json
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -121,7 +121,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     resource = ROOT / "resources/core-pilot-79"
-    curated = json.loads((resource / "curated-inputs.json").read_text(encoding="utf-8"))
+    curated = read_json(resource / "curated-inputs.json")
     sources = {source["id"]: source for source in curated["sources"]}
     triage = triage_core_noun_genders(curated, load_lexique_noun_genders(ROOT / "resources/lexique-3.83/Lexique383.tsv.gz"))
     args.output.mkdir(parents=True, exist_ok=True)
@@ -166,7 +166,7 @@ def main():
                            " Candidate follows the fixed header within this usage; independent review is pending.")),
         })
     evidence_path = resource / "noun-genders.json"
-    review = json.loads(evidence_path.read_text(encoding="utf-8")).get("human_review") if evidence_path.is_file() else None
+    review = read_json(evidence_path).get("human_review")
     apply_human_review(rows, review)
     payload = {"schema": "lexique-core-noun-genders-1", "content_license": "CC-BY-SA-4.0", "rows": rows}
     if review:

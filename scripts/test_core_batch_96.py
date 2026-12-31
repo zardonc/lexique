@@ -1,8 +1,10 @@
 """Exact issue #96 resource-handoff membership; independent admission is separate."""
 
+
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = (
@@ -28,7 +30,7 @@ EXPECTED = (
 
 class Batch96Tests(unittest.TestCase):
     def test_exact_frozen_groups_have_sourced_four_field_selected_uses(self):
-        resource = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        resource = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         path = ROOT / "docs/evidence/issue-96/groups.json"
         drafts = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
         if path.exists():

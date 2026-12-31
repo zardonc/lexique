@@ -8,7 +8,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lexique_dictionary::{DictionaryError, Lookup, LookupMode, LookupWarning, Source, mdx};
+use lexique_dictionary::{DictionaryError, Lookup, LookupMode, LookupWarning, mdx};
 use lexique_storage::{DictionaryCatalog, DictionaryCatalogEntry, custom_dictionary_number};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -19,13 +19,6 @@ use crate::vocabulary::{DatabasePath, open};
 const KEY: &str = lexique_storage::DICTIONARY_CATALOG_KEY;
 const FILES_KEY: &str = "dictionary-files";
 const MAX_DICTIONARIES: usize = lexique_storage::MAX_DICTIONARIES;
-const BUNDLED_MDX_ID: &str = "builtin-fra-eng";
-
-#[derive(Deserialize)]
-struct BundledSource {
-    source: Source,
-    sha256: String,
-}
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -72,10 +65,7 @@ fn failure(code: &'static str, message: impl std::fmt::Display) -> DictionaryErr
 }
 
 fn valid_id(id: &str) -> bool {
-    matches!(
-        id,
-        "builtin" | BUNDLED_MDX_ID | lexique_dictionary::CORE_DICTIONARY_ID
-    ) || custom_dictionary_number(id).is_some()
+    id == lexique_dictionary::CORE_DICTIONARY_ID || custom_dictionary_number(id).is_some()
 }
 
 fn read(connection: &Connection) -> Result<DictionaryCatalog, DictionaryError> {
@@ -665,27 +655,13 @@ impl Registry {
     ) -> Result<Lookup, DictionaryError> {
         if config.id == lexique_dictionary::CORE_DICTIONARY_ID {
             return lexique_dictionary::core::lookup_with_options(
-                &builtin.with_file_name("core-pilot-79").join("core.sqlite3"),
+                builtin,
                 key,
                 env!("LEXIQUE_CORE_SHA256"),
                 mode,
             );
         }
-        if config.id == "builtin" {
-            let mut result = lexique_dictionary::lookup_with_options(
-                builtin,
-                key,
-                env!("LEXIQUE_DICTIONARY_SHA256"),
-                mode,
-            )?;
-            result.dictionary_id = Some("builtin".into());
-            return Ok(result);
-        }
-        let file_path = if config.id == BUNDLED_MDX_ID {
-            builtin
-                .with_file_name("freedict-fra-eng-mdx")
-                .join("freedict-fra-eng-0.4.1.mdx")
-        } else {
+        let file_path = {
             let connection = open(path).map_err(|error| failure("query_failed", error))?;
             let files = read_files(&connection)?;
             let file = bound_file(&files, config).ok_or_else(|| {
@@ -736,7 +712,7 @@ impl Registry {
         };
         let result = cached.dictionary.lookup_with_options(key, mode);
         cache.push(cached);
-        let mut result = result?;
+        let result = result?;
         if config
             .content_hash
             .as_ref()
@@ -746,19 +722,6 @@ impl Registry {
                 "corrupt",
                 "Dictionary file has changed; select and confirm its MDX file in settings",
             ));
-        }
-        if config.id == BUNDLED_MDX_ID {
-            let provenance: BundledSource = serde_json::from_str(include_str!(
-                "../../../../resources/freedict-fra-eng-mdx-0.4.1/manifest.json"
-            ))
-            .map_err(|error| failure("corrupt", error))?;
-            if result.sha256 != provenance.sha256 {
-                return Err(failure(
-                    "corrupt",
-                    "Bundled FreeDict MDX differs from its admitted source",
-                ));
-            }
-            result.source = provenance.source;
         }
         Ok(result)
     }
@@ -838,7 +801,7 @@ fn lookup_from_app_with_options(
         .path()
         .resource_dir()
         .map_err(|error| failure("query_failed", error))?
-        .join("dictionary/dictionary.sqlite3");
+        .join("dictionary/core-pilot-79/core.sqlite3");
     app.state::<Registry>().lookup_with_options(
         &app.state::<DatabasePath>(),
         &builtin,
@@ -1049,12 +1012,12 @@ mod tests {
     fn noninteractive_source_lookup_does_not_enrich_an_unaccented_headword() {
         let path = database();
         let builtin = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../target/desktop-dictionary-sample/dictionary.sqlite3");
+            .join("../../../target/desktop-core-pilot/core.sqlite3");
         let config = portable_catalog(&path)
             .unwrap()
             .entries
             .into_iter()
-            .find(|config| config.id == "builtin")
+            .find(|config| config.id == lexique_dictionary::CORE_DICTIONARY_ID)
             .unwrap();
         let registry = Registry::default();
         let result = registry
@@ -1063,7 +1026,12 @@ mod tests {
         assert!(result.entries.is_empty());
         for _ in 0..2 {
             let interactive = registry
-                .lookup_interactive(&path, &builtin, "ecole", Some("builtin"))
+                .lookup_interactive(
+                    &path,
+                    &builtin,
+                    "ecole",
+                    Some(lexique_dictionary::CORE_DICTIONARY_ID),
+                )
                 .unwrap();
             assert_eq!(
                 interactive.match_kind,
@@ -1073,7 +1041,12 @@ mod tests {
             assert_eq!(interactive.entries[0].key, "école");
         }
         let exact = registry
-            .lookup_interactive(&path, &builtin, "école", Some("builtin"))
+            .lookup_interactive(
+                &path,
+                &builtin,
+                "école",
+                Some(lexique_dictionary::CORE_DICTIONARY_ID),
+            )
             .unwrap();
         assert_eq!(exact.match_kind, lexique_dictionary::MatchKind::Exact);
     }
@@ -1082,7 +1055,7 @@ mod tests {
     fn mdx_cached_source_keeps_strict_reads_separate_from_interactive_fallback() {
         let path = database();
         let builtin = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../target/desktop-dictionary-sample/dictionary.sqlite3");
+            .join("../../../target/desktop-core-pilot/core.sqlite3");
         import(&path, "accented.mdx", &fixture("v2-utf8-none.mdx")).unwrap();
         let config = portable_catalog(&path)
             .unwrap()
@@ -1132,8 +1105,6 @@ mod tests {
         let order = vec![
             "mdx-1".into(),
             "mdx-2".into(),
-            "builtin".into(),
-            BUNDLED_MDX_ID.into(),
             lexique_dictionary::CORE_DICTIONARY_ID.into(),
         ];
         let catalog = settings(&path, Some(order.clone())).unwrap();
@@ -1247,22 +1218,29 @@ mod tests {
             .unwrap();
         let upgraded = settings(&path, None).unwrap();
         assert_eq!(
-            upgraded[..16]
+            upgraded[..15]
                 .iter()
                 .map(|entry| (&entry.id, &entry.title))
                 .collect::<Vec<_>>(),
             original
                 .iter()
+                .filter(|entry| entry.id.starts_with("mdx-"))
                 .map(|entry| (&entry.id, &entry.title))
                 .collect::<Vec<_>>()
         );
-        assert_eq!(upgraded[16].id, BUNDLED_MDX_ID);
-        assert_eq!(upgraded[17].id, lexique_dictionary::CORE_DICTIONARY_ID);
+        assert_eq!(upgraded[15].id, lexique_dictionary::CORE_DICTIONARY_ID);
+        assert_eq!(import(&path, "sixteen.mdx", &bytes).unwrap().len(), 17);
+        assert_eq!(import(&path, "seventeen.mdx", &bytes).unwrap().len(), 18);
         assert_eq!(
             import(&path, "over-limit.mdx", &bytes).unwrap_err().code,
             "limit"
         );
-        let order = upgraded.iter().map(|item| item.id.clone()).rev().collect();
+        let order = settings(&path, None)
+            .unwrap()
+            .iter()
+            .map(|item| item.id.clone())
+            .rev()
+            .collect();
         let reordered = settings(&path, Some(order)).unwrap();
         assert_eq!(settings(&path, None).unwrap(), reordered);
         for item in original.iter().filter(|item| item.id.starts_with("mdx-")) {
@@ -1278,102 +1256,10 @@ mod tests {
     }
 
     #[test]
-    fn bundled_lookup_checks_bytes_before_assigning_freedict_provenance() {
-        let path = database();
-        let builtin = path
-            .0
-            .parent()
-            .unwrap()
-            .join("dictionary/dictionary.sqlite3");
-        let mdx_path = builtin
-            .with_file_name("freedict-fra-eng-mdx")
-            .join("freedict-fra-eng-0.4.1.mdx");
-        fs::create_dir_all(mdx_path.parent().unwrap()).unwrap();
-        let original = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../resources/freedict-fra-eng-mdx-0.4.1/freedict-fra-eng-0.4.1.mdx"),
-        )
-        .unwrap();
-        fs::write(&mdx_path, &original).unwrap();
-        let registry = Registry::default();
-        let lookup = registry
-            .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
-            .unwrap();
-        assert_eq!(lookup.dictionary_id.as_deref(), Some(BUNDLED_MDX_ID));
-        assert_eq!(lookup.source.version, "0.4.1");
-        assert_eq!(lookup.source.license.as_deref(), Some("GPL-2.0-or-later"));
-        assert!(lookup.entries.iter().any(|entry| {
-            entry
-                .html
-                .as_deref()
-                .is_some_and(|html| html.contains("school"))
-        }));
-        let config = portable_catalog(&path)
-            .unwrap()
-            .entries
-            .into_iter()
-            .find(|config| config.id == BUNDLED_MDX_ID)
-            .unwrap();
-        for key in ["ecole", "ÊTRE"] {
-            let approximate = registry
-                .lookup_interactive(&path, &builtin, key, Some(BUNDLED_MDX_ID))
-                .unwrap();
-            assert_eq!(
-                approximate.match_kind,
-                lexique_dictionary::MatchKind::Approximate
-            );
-            assert_eq!(approximate.source.version, "0.4.1");
-            assert_eq!(
-                approximate.source.license.as_deref(),
-                Some("GPL-2.0-or-later")
-            );
-            assert!(!approximate.entries.is_empty());
-            let strict = registry
-                .lookup_source_exact(&path, &builtin, &config, key)
-                .unwrap();
-            assert!(strict.entries.is_empty());
-        }
-        fs::write(&mdx_path, b"damaged MDX").unwrap();
-        assert_eq!(
-            registry
-                .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
-                .unwrap_err()
-                .code,
-            "corrupt"
-        );
-        fs::remove_file(&mdx_path).unwrap();
-        assert_eq!(
-            registry
-                .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
-                .unwrap_err()
-                .code,
-            "missing"
-        );
-        fs::write(&mdx_path, fixture("v2-utf8-none.mdx")).unwrap();
-        let replaced = registry
-            .lookup_interactive(&path, &builtin, "double", Some(BUNDLED_MDX_ID))
-            .unwrap_err();
-        assert_eq!(replaced.code, "corrupt");
-        assert!(replaced.message.contains("admitted source"));
-        fs::write(&mdx_path, &original).unwrap();
-        let restored = Registry::default()
-            .lookup_interactive(&path, &builtin, "école", Some(BUNDLED_MDX_ID))
-            .unwrap();
-        assert_eq!(
-            serde_json::to_value(restored.source).unwrap(),
-            serde_json::to_value(lookup.source).unwrap()
-        );
-    }
-
-    #[test]
     fn bundled_dictionaries_cannot_be_removed() {
         let path = database();
         let before = settings(&path, None).unwrap();
-        for id in [
-            "builtin",
-            BUNDLED_MDX_ID,
-            lexique_dictionary::CORE_DICTIONARY_ID,
-        ] {
+        for id in [lexique_dictionary::CORE_DICTIONARY_ID] {
             assert_eq!(remove(&path, id).unwrap_err().code, "invalid_query");
         }
         assert_eq!(settings(&path, None).unwrap(), before);
@@ -1460,8 +1346,6 @@ mod tests {
         import(&path, "original.mdx", &bytes).unwrap();
         let order = vec![
             "mdx-1".into(),
-            "builtin".into(),
-            BUNDLED_MDX_ID.into(),
             lexique_dictionary::CORE_DICTIONARY_ID.into(),
         ];
         settings(&path, Some(order.clone())).unwrap();
@@ -1610,8 +1494,7 @@ mod tests {
                     &path,
                     Some(vec![
                         "mdx-1".into(),
-                        "builtin".into(),
-                        BUNDLED_MDX_ID.into(),
+                        lexique_dictionary::CORE_DICTIONARY_ID.into(),
                     ]),
                 )
             };
@@ -1721,8 +1604,13 @@ mod tests {
             "invalid_query"
         );
         assert_eq!(import(&path, "empty.mdx", &[]).unwrap_err().code, "limit");
-        assert_eq!(remove(&path, "builtin").unwrap_err().code, "invalid_query");
-        for index in 0..15 {
+        assert_eq!(
+            remove(&path, lexique_dictionary::CORE_DICTIONARY_ID)
+                .unwrap_err()
+                .code,
+            "invalid_query"
+        );
+        for index in 0..17 {
             import(&path, &format!("{index}.mdx"), &bytes).unwrap();
         }
         let before = settings(&path, None).unwrap();

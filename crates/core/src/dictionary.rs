@@ -128,21 +128,28 @@ impl CoreSense {
         .into_iter()
         .chain(self.field_sources.gender.iter())
         {
-            for value in [
-                &source.title,
-                &source.version,
-                &source.attribution,
-                &source.source_url,
-                &source.license,
-                &source.license_url,
-                &source.span,
-                &source.modification,
-            ] {
-                text("field provenance", value, 20_000)?;
-            }
-            if !web_url(&source.source_url) || !web_url(&source.license_url) {
-                return Err("Core provenance links must be HTTP or HTTPS URLs".into());
-            }
+            source.validate()?;
+        }
+        Ok(())
+    }
+}
+
+impl FieldSource {
+    pub fn validate(&self) -> Result<(), String> {
+        for value in [
+            &self.title,
+            &self.version,
+            &self.attribution,
+            &self.source_url,
+            &self.license,
+            &self.license_url,
+            &self.span,
+            &self.modification,
+        ] {
+            text("field provenance", value, 20_000)?;
+        }
+        if !web_url(&self.source_url) || !web_url(&self.license_url) {
+            return Err("Core provenance links must be HTTP or HTTPS URLs".into());
         }
         Ok(())
     }

@@ -5,7 +5,7 @@ const source = { format: 'zip', filename: 'notes.zip' };
 const group = { content: { headword: record.headword, notes: '更新\n`````', examples: null }, rows: [1], files: ['nested/école.md'], existing: record, status: 'different', error: null };
 const invalid = { ...group, content: { headword: 'conflict', notes: null, examples: null }, existing: null, status: 'invalid', rows: [2, 3], files: ['one.md', 'two.md'], error: 'Same headword has conflicting provided fields or content' };
 const unlinked = { ...group, content: { headword: 'new-note', notes: '', examples: [] }, existing: null, status: 'create', rows: [4], files: ['new.md'],
-  enrichment: { status: 'error', snapshot: null, warnings: [{ dictionary_id: 'builtin', code: 'missing', message: 'Dictionary file missing' }] } };
+  enrichment: { status: 'error', snapshot: null, warnings: [{ dictionary_id: 'builtin-core', code: 'missing', message: 'Core dictionary file missing' }] } };
 const preview = { operation: 'zip-preview', source, columns: [], mapping: { headword: null, notes: null, example_fr: null, example_zh: null }, groups: [group, invalid, unlinked], error: null };
 
 test('ZIP file groups require exclusion and explicit consent again after a stale preview', async ({ page }) => {

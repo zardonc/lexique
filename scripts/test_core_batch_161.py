@@ -1,10 +1,13 @@
 """Check #161 independently reviewed content at the resource-artifact boundary."""
+
 import csv
+import io
 import json
 from pathlib import Path
 import subprocess
 import unittest
 
+import core_pilot
 from core_batch_test_helpers import (
     assert_french_pos_frame,
     verify_archived_contributor_captures,
@@ -28,8 +31,7 @@ class Batch161Tests(unittest.TestCase):
 
     def test_exact_frozen_membership_has_four_scoped_candidate_fields(self):
         groups = read("groups.json")
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-                encoding="utf-8", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))[4000:4050]
         self.assertEqual([g["frozen_row"] for g in groups], list(range(4001, 4051)))
         for group, row in zip(groups, frozen, strict=True):

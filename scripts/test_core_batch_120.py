@@ -1,8 +1,12 @@
 """Check #120 at the approved resource/admission boundary."""
+
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-120"
@@ -63,8 +67,7 @@ class Batch120Tests(unittest.TestCase):
         groups = read("groups.json")
         self.assertEqual([(g["headword"], g["lexique_cgram"]) for g in groups], MEMBERSHIP)
         self.assertEqual([g["frozen_row"] for g in groups], list(range(1951, 2001)))
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-                encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             frozen = list(csv.DictReader(handle))
         for group in groups:
             with self.subTest(row=group["frozen_row"]):
@@ -83,7 +86,7 @@ class Batch120Tests(unittest.TestCase):
                     self.assertTrue(field["text"].strip())
                     self.assertTrue(field["modification"].strip())
         reuse = read("reuse.json")
-        prior = json.loads((ROOT / "resources/core-pilot-79/curated-inputs.json").read_text(encoding="utf-8"))
+        prior = json.loads(core_pilot.read_material(ROOT / "resources/core-pilot-79/curated-inputs.json").decode("utf-8"))
         canonical = {g["frozen_row"]: g for g in prior["groups"]}
         # Parent assembly may subsequently include these exact reviewed records.
         for group in groups:

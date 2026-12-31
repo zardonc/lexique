@@ -31,7 +31,7 @@ the corresponding modification notice.
 
 The proposed container route is CC BY-SA 4.0, with the existing
 [legal text](../../../resources/core-pilot-79/COPYING) and
-[core rights authorities](../../../resources/core-pilot-79/curated-inputs.json).
+[core rights authorities](../../../resources/core-pilot-79/source-evidence.zip).
 Wiktionnaire history credit and Lexique selection/adaptation/translation credit
 remain separate. Eight contributor API responses completed both query series,
 covering all 43 articles and 3,229 names summed across their article registries.

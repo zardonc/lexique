@@ -1,8 +1,10 @@
 """Resource-boundary checks of #111 independently accepted content."""
 
+
 from contextlib import contextmanager
 import copy
 import csv
+import io
 import json
 from pathlib import Path
 import re
@@ -10,8 +12,8 @@ import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
-
 import core_pilot
+
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-111"
@@ -28,7 +30,7 @@ def isolated_inputs():
     with tempfile.TemporaryDirectory() as temporary:
         destination = Path(temporary)
         for name in (*core_pilot.MATERIALS, "input-checksums.json"):
-            shutil.copyfile(core_pilot.RESOURCE / name, destination / name)
+            (destination / name).write_bytes(core_pilot.read_material(core_pilot.RESOURCE / name))
         curated = core_pilot.read_json(destination / "curated-inputs.json")
         canonical_relations = copy.deepcopy(curated["spelling_relations"])
         curated["groups"] = read("groups.json")
@@ -79,9 +81,7 @@ class Batch111Tests(unittest.TestCase):
                 self.assertTrue(field["independence"])
 
     def test_exact_frozen_groups_have_four_bound_accepted_fields_and_original_proposals(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("groups.json")
         self.assertEqual([group["frozen_row"] for group in groups], list(range(1501, 1551)))

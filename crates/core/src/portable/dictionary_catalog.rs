@@ -23,23 +23,11 @@ impl Default for DictionaryCatalog {
     fn default() -> Self {
         Self {
             next_id: 1,
-            entries: vec![
-                DictionaryCatalogEntry {
-                    id: CORE_DICTIONARY_ID.into(),
-                    title: "Lexique FR–EN–ZH".into(),
-                    content_hash: None,
-                },
-                DictionaryCatalogEntry {
-                    id: "builtin".into(),
-                    title: "FreeDict fra-zho".into(),
-                    content_hash: None,
-                },
-                DictionaryCatalogEntry {
-                    id: "builtin-fra-eng".into(),
-                    title: "FreeDict fra-eng 0.4.1".into(),
-                    content_hash: None,
-                },
-            ],
+            entries: vec![DictionaryCatalogEntry {
+                id: CORE_DICTIONARY_ID.into(),
+                title: "Lexique FR–EN–ZH".into(),
+                content_hash: None,
+            }],
         }
     }
 }
@@ -54,9 +42,11 @@ pub fn validate_dictionary_catalog(catalog: &DictionaryCatalog) -> Result<(), St
     let entries = &catalog.entries;
     if entries.len() > MAX_DICTIONARIES
         || catalog.next_id == 0
-        || [CORE_DICTIONARY_ID, "builtin", "builtin-fra-eng"]
+        || entries
             .iter()
-            .any(|id| entries.iter().filter(|entry| entry.id == *id).count() != 1)
+            .filter(|entry| entry.id == CORE_DICTIONARY_ID)
+            .count()
+            != 1
         || entries.iter().enumerate().any(|(index, entry)| {
             let custom = custom_dictionary_number(&entry.id);
             let builtin = matches!(
@@ -84,16 +74,14 @@ pub fn validate_dictionary_catalog(catalog: &DictionaryCatalog) -> Result<(), St
 }
 
 pub fn upgrade_dictionary_catalog(catalog: &mut DictionaryCatalog) {
-    let defaults = DictionaryCatalog::default().entries;
-    for id in ["builtin-fra-eng", CORE_DICTIONARY_ID] {
-        if !catalog.entries.iter().any(|entry| entry.id == id) {
-            catalog.entries.push(
-                defaults
-                    .iter()
-                    .find(|entry| entry.id == id)
-                    .unwrap()
-                    .clone(),
-            );
-        }
+    catalog
+        .entries
+        .retain(|entry| !matches!(entry.id.as_str(), "builtin" | "builtin-fra-eng"));
+    if !catalog
+        .entries
+        .iter()
+        .any(|entry| entry.id == CORE_DICTIONARY_ID)
+    {
+        catalog.entries.extend(DictionaryCatalog::default().entries);
     }
 }

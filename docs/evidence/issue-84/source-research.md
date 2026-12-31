@@ -19,13 +19,13 @@ French text is a new clean adaptation of the selected French definition.
 English and Chinese are new explanatory translations of that same selected use,
 with explicit grammatical restrictions. They are not claimed as upstream
 English/Chinese translation terms. IPA selects a recorded variant. The complete
-proposed text and exact field bindings live in [curation](../../../resources/core-pilot-79/curated-inputs.json),
-[field-review candidates](../../../resources/core-pilot-79/field-review.json) and
-[selected excerpts](../../../resources/core-pilot-79/selected-source-excerpts.json).
+proposed text and exact field bindings live in [curation](../../../resources/core-pilot-79/source-evidence.zip),
+[field-review candidates](../../../resources/core-pilot-79/source-evidence.zip) and
+[selected excerpts](../../../resources/core-pilot-79/source-evidence.zip).
 
 The table's definition line also supplies the English and Chinese meaning
 source. Context lines for forms and constructions are separately retained in
-[selected source context](../../../resources/core-pilot-79/selected-source-context.json).
+[selected source context](../../../resources/core-pilot-79/source-evidence.zip).
 
 | Row | Frozen group | Selected use | Fixed source | Definition / IPA line |
 | ---: | --- | --- | --- | --- |

@@ -8,7 +8,7 @@ pending for the parent.
 
 Scope: [#118](https://github.com/zardonc/lexique/issues/118),
 [parent #78](https://github.com/zardonc/lexique/issues/78), and the unchanged
-[frozen manifest](../../../resources/core-pilot-79/scope-manifest.csv).
+[frozen manifest](../../../resources/core-pilot-79/source-evidence.zip).
 
 ## Review records
 

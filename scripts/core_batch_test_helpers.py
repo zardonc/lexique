@@ -4,7 +4,10 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import zipfile
 from urllib.parse import parse_qs, urlparse
+
+from core_pilot import read_material
 
 
 def assert_french_pos_frame(test_case, lines, line_1_based, lexique_cgram=None):
@@ -67,7 +70,16 @@ def assert_core_load_inputs_rejected(test_case, resource_dir, materials, load_in
     with tempfile.TemporaryDirectory(prefix=prefix) as temporary:
         stage = Path(temporary)
         for name in (*materials, "input-checksums.json"):
-            shutil.copyfile(resource_dir / name, stage / name)
+            (stage / name).write_bytes(read_material(resource_dir / name))
         mutate(stage)
         with test_case.assertRaisesRegex(ValueError, pattern):
             load_inputs(stage)
+
+
+def copy_core_inputs(resource, destination):
+    """Copy canonical inputs to an editable fixture and expand its archive there."""
+    shutil.copytree(resource, destination)
+    archive_path = Path(destination) / "source-evidence.zip"
+    if archive_path.is_file():
+        with zipfile.ZipFile(archive_path) as archive:
+            archive.extractall(destination)

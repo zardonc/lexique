@@ -1,10 +1,14 @@
 """Check #124 at the parent-approved resource/admission boundary."""
+
+
 import csv
+import io
 import json
 from pathlib import Path
 import re
 import unittest
 from urllib.parse import parse_qs, urlparse
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/evidence/issue-124"
@@ -95,14 +99,12 @@ class Batch124Tests(unittest.TestCase):
             self.assertEqual(admission['resource_admission'], 'pending_parent_canonical_assembly_and_output_validation')
         # Identical canonical records may overlap after parent assembly.
         canonical = {g['frozen_row']: g for g in json.loads(
-            (ROOT / 'resources/core-pilot-79/curated-inputs.json').read_text(encoding='utf-8'))['groups']}
+            core_pilot.read_material(ROOT / 'resources/core-pilot-79/curated-inputs.json').decode('utf-8'))['groups']}
         for row in accepted.keys() & canonical.keys():
             self.assertEqual(accepted[row], canonical[row])
 
     def test_original_proposals_preserve_exact_frozen_groups_and_authored_counts(self):
-        with (ROOT / "resources/core-pilot-79/scope-manifest.csv").open(
-            encoding="utf-8-sig", newline=""
-        ) as handle:
+        with io.StringIO(core_pilot.read_material(ROOT / "resources/core-pilot-79/scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         groups = read("review-candidates.json")
         self.assertEqual([group["frozen_row"] for group in groups], list(range(2151, 2201)))

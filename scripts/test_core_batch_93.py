@@ -1,9 +1,12 @@
 """Resource-boundary membership check for issue #93's pending content slice."""
 
+
 import csv
+import io
 import json
 from pathlib import Path
 import unittest
+import core_pilot
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCE = ROOT / "resources/core-pilot-79"
@@ -27,7 +30,7 @@ EXPECTED = (
 
 class Batch93Tests(unittest.TestCase):
     def test_frozen_groups_have_complete_source_bound_selected_fields(self):
-        with (RESOURCE / "scope-manifest.csv").open(encoding="utf-8-sig", newline="") as handle:
+        with io.StringIO(core_pilot.read_material(RESOURCE / "scope-manifest.csv").decode("utf-8-sig"), newline="") as handle:
             scope = list(csv.DictReader(handle))
         records = json.loads((SLICE / "groups.json").read_text(encoding="utf-8"))
         groups = {g["frozen_row"]: g for g in records}

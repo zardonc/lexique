@@ -434,6 +434,26 @@ Google 向固定 `translate.googleapis.com/translate_a/single` POST 表单，拒
 
 ## 自选 CEFR 叠层与名词性别
 
+核心字段及首批内置等级、例句统一由 `resources/core-source-304/source.json` 维护。
+`scripts/core_source.py` 校验精确 NFC 身份、冻结词性行位、来源及完整输入决定；
+`scripts/core_batches.py` 从其中固定的词头范围生成内容与三轮审核清单。
+正常桌面构建使用 `core_pilot.py --authority`，只编译已完成的准入义项；
+历史 `core-pilot-79` 输入保留为不可编辑的来源与审核证据。
+全量内容完成门阻塞全部 R1，随后以全局完成门依次启动 R2 和 R3，见[范围清单](core-scope-304.md)。
+`core_pilot.py --content` 把补充内容写入格式 2 资源中的独立 `core_content` 表，
+元数据标记 `core_content_format=1`；原 `senses` 载荷、`builtin-core` 身份、固定行号和
+义项 ID 保持。构建要求完整来源、许可与 `checked` 审核状态，绑定已准入义项，
+每义项至多三条例句；查询仍受既有 4 MiB 总响应上限约束。
+
+查询的可选 `core_content` 只读字段供展示与摘录，等级不进入持久学习记录。
+例句须显式摘录、加入草稿并保存，沿用现有例句来源及义项选择字段。
+资源更新不回写旧摘要、独立笔记或评分进度；旧应用忽略新增表并继续读取原义项。
+
+内置 `builtin-cefr.json` 从同一补充内容与已准入的词头、词性、来源拼写及义项 ID 生成。
+已安装 FLELex 是整次查询的优先来源，其未命中项保持未知；移除后恢复内置小批次。
+导入配置保留。补充数据、说明及许可通知随资源和便携包交付，各字段仍显示具体来源。
+详见[首批核心内容](core-content-303.md)。
+
 `CoreSense` 和字段来源新增可选 `gender`，仅允许 `NOM` 的 `m`／`f`／`mf`，值与来源成对。
 资源格式 2 的 `core-162-v1+gender-2` 保留 4,062 个义项与 25 个注记；2,133 个名词带性别。
 LMY 已复核 194 行：Lexique 非空时优先，否则采用 Candidate，两列均空时省略；仅 `gens` 省略。
@@ -566,13 +586,13 @@ M1 请求由 Rust 严格反序列化，前端请求 / 响应由 Zod 校验。标
 
 ### 多词典与动词原形（issue #9 D1／D3）
 
-`dictionary_settings`、`dictionary_import`、`dictionary_relink`、`dictionary_remove` 与扩展的 `dictionary_lookup` 继续只授予本地 main 窗口。查询接受既有有界词形及可选的稳定词典 ID，不接受路径；导入／补齐接受非空且至多 128 MiB 的原始字节和 `x-lexique-dictionary-name` 中的 base64 UTF-8 文件名。补齐另外接受原逻辑 ID，以及需要确认时的已验证内容身份。最多 18 个词典，内置核心 `builtin-core`、法中小样 `builtin` 与法英补充 MDX `builtin-fra-eng` 保持注册，15 份自定义 MDX 的容量不变。平台将用户 MDX 复制到学习库旁的 `dictionaries/mdx-N.mdx`，先持久预留物理编号，以 `create_new` 保留已有文件；移出列表只取消自定义词典的注册。
+`dictionary_settings`、`dictionary_import`、`dictionary_relink`、`dictionary_remove` 与扩展的 `dictionary_lookup` 继续只授予本地 main 窗口。查询接受既有有界词形及可选的稳定词典 ID，不接受路径；导入／补齐接受非空且至多 128 MiB 的原始字节和 `x-lexique-dictionary-name` 中的 base64 UTF-8 文件名。补齐另外接受原逻辑 ID，以及需要确认时的已验证内容身份。最多 18 个词典，仅内置核心 `builtin-core`，可附 17 份自定义 MDX。平台将用户 MDX 复制到学习库旁的 `dictionaries/mdx-N.mdx`，先持久预留物理编号，以 `create_new` 保留已有文件；移出列表只取消自定义词典的注册。
 
 逻辑身份、标题、顺序、已核实或未知的内容身份及下一编号保存于 `app_metadata['dictionary-settings']`；本机物理文件、保留编号与关联单独保存于 `dictionary-files`，不新增 schema 迁移。旧清单读取时保留顺序并核实已关联文件的内容。文件缺失保留原清单并显示补齐入口，同内容直接接回，不同／未知内容需明确确认；关联更新使用新托管副本，旧文件与学习记录保留。恢复清单只按已核实内容匹配保留文件，普通新增避开已注册、冻结收藏／例句出处、历史操作及本机保留的身份／文件编号。
 
 初次按用户顺序选中首个读取成功的词典，空结果仍保持该词典；失败来源独立显示，其他正文点击标签后才读取。原生最多保留两个 `mdictlib 0.2.8 + lzo` 解析器，以物理路径、文件长度／修改时间变化使缓存失效，打开时核对内容身份；文件、块、单条、记录数及解析器内存沿用 #3 上限。单响应最多 200 条／4 MiB 正文，超限明确失败。前端只保留当前查询的已访问正文，换查询或离开页面释放；请求身份阻止迟到结果覆盖当前查询。
 
-新目录依次注册 `builtin-core`、`builtin` 和 `builtin-fra-eng`；旧目录读取时保留全部既有项的顺序和用户文件，在末尾按 `builtin-fra-eng`、`builtin-core` 的顺序补入缺少项，15 份自定义 MDX 的满额目录可升级为 18 项。法英补充 MDX 来自固定 `dictionary/freedict-fra-eng-mdx/freedict-fra-eng-0.4.1.mdx`，复用同一 MDX 解析器；只在已有文件摘要与编译时 manifest 一致时赋予已核实的 FreeDict／GPL 来源信息，否则返回损坏错误。核心通过独立的 `dictionary/core-pilot-79/core.sqlite3` 提供，使用固定校验和只读快照；用户库、原法中小样及变位来源保持独立。
+新目录仅注册 `builtin-core`。旧目录读取时移除 `builtin` 与 `builtin-fra-eng`，保留自定义 MDX 的相对顺序、身份与用户文件，缺少核心项时补入。历史备份可继续携带旧来源身份；学习摘要、笔记、评分及已保存出处保持原样。核心从 `dictionary/core-pilot-79/core.sqlite3` 读取，使用固定校验和与只读快照；用户库和变位资源保持独立。变位资源不再派生或携带 FreeDict 英语释义，相关字段明确返回不可用。
 
 `dictionary_resource_open` 只授予本地 main，接受至多 64 字节且存在于内置链接目录的资源 ID；前端不传 URL 或路径。原生与界面使用同一 JSON 目录，Windows 通过已安装的 Windows API 调用 Shell，macOS 使用参数数组调用 `open`；浏览器预览直接打开同一来源链接。打开错误可见，不自动下载或导入。Windows Shell 的 COM 初始化和返回值按[官方说明](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutew)处理；实际检查范围见[证据](evidence/d2-mdx/README.md)。
 
