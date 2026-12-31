@@ -1,10 +1,29 @@
 import { openSettings } from './interface-controls';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { nativeFixture } from './native-fixture';
 
 const imagePath = new URL('./fixtures/ocr-french.png', import.meta.url);
 const image = { width: 948, height: 159, data_url: `data:image/png;base64,${readFileSync(imagePath).toString('base64')}` };
+
+for (const variant of ['-lstm', '-simd-lstm', '-relaxedsimd-lstm']) {
+  test(`local ${variant} engine recognizes French without external requests`, async ({ page }) => {
+    await nativeFixture(page);
+    await page.context().route('**/*', (route) => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+    let loaded = false;
+    await page.route('**/ocr/tesseract-core*.wasm.js', async (route) => {
+      expect(new URL(route.request().url()).pathname).toMatch(/-lstm\.wasm\.js$/);
+      await route.fulfill({ path: fileURLToPath(new URL(`../public/ocr/tesseract-core${variant}.wasm.js`, import.meta.url)), contentType: 'text/javascript' });
+      loaded = true;
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: '翻译', exact: true }).click();
+    await page.evaluate((image) => window.testNative.emit('selection-input', { kind: 'image', request: 1, image, recognize: true }), image);
+    await expect(page.getByLabel('原文', { exact: true })).toHaveValue(/Où est le café \?/);
+    expect(loaded).toBe(true);
+  });
+}
 
 test('screen selection is previewed and locally recognized before explicit dictionary lookup', async ({ page }) => {
   await nativeFixture(page);

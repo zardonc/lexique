@@ -1,5 +1,37 @@
 # 骨架验证记录
 
+## OCR 资源与桌面 Release 体积优化（PR #308，2026-12-30）
+
+桌面固定使用 `OEM.LSTM_ONLY`，准备脚本仅复制普通、SIMD 和 Relaxed SIMD
+三份 LSTM 引擎，并清除输出目录中的三份旧非 LSTM 引擎。
+两份语言模型、worker 和全部适用许可继续保留，资源说明见
+[OCR 资源](../resources/tesseract-fra/README.md)。
+Release 使用 `opt-level = "s"`、Thin LTO 和单个 codegen unit，保留 panic 展开。
+WASM 继续采用已有独立 profile。
+
+Windows x64 首次优化构建成功，程序为 33,184,256 字节；旧 `50d9aa6f` 验证包
+程序为 50,631,168 字节，减少 17,446,912 字节（34.46%）。
+原生 WebView2 运行该优化程序，验证唯一内置词典、`aller` 的 A1、学习保存、
+正常退出重启后的记录保持及禁用外部请求后的内嵌 OCR worker 法语识别。
+二十次交替查词与 OCR 用时保存在烟测结果中，不作为系统性能基准。
+
+本机证据位于 `target/issue-308-executable-optimization/`；原生运行目录为
+`target/issue-59/executable-optimization/`。
+
+| 验证 | 结果与证据 |
+| --- | --- |
+| OCR 准备 | 4 项通过，覆盖材料复制、旧引擎清除、重复准备及非法版本／模型；`ocr-prepare-tests.log` |
+| OCR 集成 | 52 项通过，三种 LSTM 引擎分别识别真实法语图像，并覆盖缺失模型重试、取消、空白识别和设置；`ocr-focused.log` |
+| 前端与格式 | lint、typecheck 和 workspace rustfmt 通过；`lint.log`、`typecheck.log`、`rust-fmt.log` |
+| Release 构建 | `pnpm desktop:build --no-bundle` 通过；包含生产前端构建和原生 Release 编译；`build-s.log` |
+| 共享后端 | `pnpm rust:test:build` 独立预编译后，`pnpm test:rust` 490 项及四个包 doctest 通过，保留执行硬限 60 秒；workspace check 通过；`rust-test-build.log`、`test-rust.log`、`rust-check.log` |
+| 便携打包 | 30 项通过；`portable-tests.log` |
+| Release 备份 | `cargo test --locked -p lexique-desktop --release --lib --no-run` 独立预编译后，`node scripts/test-rust.mjs --desktop-lib backup_operations::tests` 10 项通过，含 panic、取消及恢复失败后的状态释放，保留执行硬限 60 秒；`native-backup-precompile.log`、`native-backup.log` |
+| 原生烟测 | 优化程序查词、学习、重启和本地 OCR 通过；`native-optimized-s.log` 与原生运行目录中的 `results.json` |
+
+本轮验证 Windows x64 开发环境与已有 WebView2；干净机器、其他硬件、macOS
+实机及最终测试包的人工验收仍需分别进行。
+
 ## 来源与审核证据仓库归档（PR #308，2026-12-30）
 
 完整来源快照、审核记录及冻结清单保存于
