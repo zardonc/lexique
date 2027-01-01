@@ -88,6 +88,8 @@ impl CoreSense {
                     | "ADV"
                     | "ADJ"
                     | "ONO"
+                    | "INT"
+                    | "PRO"
                     | "PRO:per"
                     | "PRE"
                     | "ART:def"

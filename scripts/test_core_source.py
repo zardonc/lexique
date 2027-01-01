@@ -31,6 +31,24 @@ def inputs():
 
 
 class CoreSourceTests(unittest.TestCase):
+    def test_frozen_int_and_pro_bindings_are_accepted_and_unknown_pos_is_rejected(self):
+        from core_source import validate_core
+
+        source = json.loads(SOURCE.read_text(encoding="utf-8"))
+        for headword, pos, row in (("bonsoir", "INT", 4590), ("certain", "PRO", 4790)):
+            with self.subTest(headword=headword, pos=pos):
+                entry = next(entry for entry in source["entries"] if entry["headword"] == headword)
+                binding = next(item for item in entry["planned_bindings"] if item["pos"] == pos)
+                self.assertEqual((binding["pos"], binding["frozen_row"]), (pos, row))
+                core = copy.deepcopy(source["entries"][0]["senses"][0]["core"])
+                core.pop("gender", None)
+                core["field_sources"].pop("gender", None)
+                core.update(sense_id=f"core-304-{row}-sense-1", frozen_row=row,
+                            headword=headword, source_headword=headword, pos=pos)
+                validate_core(core)
+                with self.assertRaises(ValueError):
+                    validate_core({**core, "pos": "UNKNOWN"})
+
     def test_authority_build_requires_valid_archived_evidence_and_preserves_output_on_failure(self):
         from core_pilot import RESOURCE, prepare
         for change in ("corrupt_archive", "changed_notice"):

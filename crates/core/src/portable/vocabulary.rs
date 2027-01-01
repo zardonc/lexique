@@ -62,6 +62,83 @@ pub fn validate_core_digest(
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{DigestEntry, Reference, validate_core_digest};
+    use crate::dictionary::{CORE_DICTIONARY_ID, CoreSense, FieldSource, FieldSources};
+
+    fn provenance() -> FieldSource {
+        FieldSource {
+            title: "Wiktionnaire".into(),
+            version: "fixed".into(),
+            attribution: "Lexique contributors".into(),
+            source_url: "https://fr.wiktionary.org/wiki/bonsoir".into(),
+            license: "CC BY-SA 4.0".into(),
+            license_url: "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en".into(),
+            span: "bonsoir".into(),
+            modification: "Selected and translated".into(),
+        }
+    }
+
+    fn core(frozen_row: u32, pos: &str) -> CoreSense {
+        let source = provenance();
+        CoreSense {
+            sense_id: format!("core-304-{frozen_row}-sense-1"),
+            frozen_row,
+            headword: "bonsoir".into(),
+            source_headword: "bonsoir".into(),
+            pos: pos.into(),
+            usage: "Interjection de salutation.".into(),
+            definition_fr: "Formule de salutation.".into(),
+            ipa: "/bɔ̃.swaʁ/".into(),
+            meaning_en: "Good evening.".into(),
+            meaning_zh: "晚上好。".into(),
+            field_sources: FieldSources {
+                definition_fr: source.clone(),
+                ipa: source.clone(),
+                meaning_en: source.clone(),
+                meaning_zh: source,
+                gender: None,
+            },
+            gender: None,
+        }
+    }
+
+    fn validate(row: u32, pos: &str) -> Result<(), super::StorageError> {
+        let sense = core(row, pos);
+        let reference = Reference {
+            dictionary_id: Some(CORE_DICTIONARY_ID.into()),
+            dictionary: "Core dictionary".into(),
+            lookup_key: sense.headword.clone(),
+            version: "fixed".into(),
+            attribution: Some("Lexique contributors".into()),
+            license: Some("CC BY-SA 4.0".into()),
+            source_url: Some("https://fr.wiktionary.org/wiki/bonsoir".into()),
+            license_url: Some("https://creativecommons.org/licenses/by-sa/4.0/legalcode.en".into()),
+            sha256: "a".repeat(64),
+        };
+        validate_core_digest(
+            "bonsoir",
+            &reference,
+            &[DigestEntry {
+                pronunciations: vec![sense.ipa.clone()],
+                grammar: vec![sense.pos.clone()],
+                translation: None,
+                core: Some(sense),
+            }],
+        )
+    }
+
+    #[test]
+    fn core_digest_accepts_int_pro_and_runtime_row_limit_only() {
+        assert!(validate(4_590, "INT").is_ok());
+        assert!(validate(4_790, "PRO").is_ok());
+        assert!(validate(8_604, "INT").is_ok());
+        assert!(validate(8_605, "INT").is_err());
+        assert!(validate(4_590, "UNKNOWN").is_err());
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Snapshot {

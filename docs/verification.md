@@ -124,6 +124,37 @@ SQLite 为 25,710,592 字节，低于临时 128 MiB 上限；体积优化后续�
 全量完成门、聚合门、入口门及根 #304 保持开启。CI 由用户手动重跑，macOS 实机、
 原生 UI 和发行制包仍按各自门槛验收。
 
+## 第十三至十五批核心内容（#337–#339，2026-12-31）
+
+Windows x64；分支 `feat/304-content-0013-0015`，输入基线
+`3c00045f216af01423ada3238749a7b724721110`。三批共 149 个词头、190 个真实义项、
+191 条三语例句，新增 91 个义项，保留 99 个原义项及
+1 条原例句、原来源、等级和全部冻结绑定。批次外 6,932 个词头保持。
+权威源为 4,584 已准入义项、3,990 待建设词性组。
+
+`border/NOM` 为确证来源误标；[排除记录](evidence/core-304-pos-exclusions.md)
+保留具体原词形、固定版正文证据和冻结行位。真实 `bonne/ADV` 仅按固定短语元素
+准入，`boucher/ADJ` 保留关系形容词义，`bonsoir/INT` 保留真实冻结绑定。
+
+| 检查 | 结果与本机证据 |
+| --- | --- |
+| 逐义项覆盖与保存 | 190 义项、191 条三语例句通过；原字段和批次外条目保持；`batches-0013-0015-validation.json` |
+| 独立内容复核 | 三批最终报告均 PASS；报告文件由整合记录 `content_review_reports` 指定 |
+| INT、PRO 和冻结行读取 | 独立代码复核 PASS；真实 INT/4590、PRO/4790 与 4088、8604 接受，8605 和未知 POS 拒绝；`int-pro-frozen-row-code-review.md` |
+| 测试自动化 | 无本机任务证据目录的 Python/Node 回归通过；`test:core:schema` 接入源检查和 CI；`int-frozen-row-clean-green.json` |
+| 源与清单 | `pnpm test:core:scope` 的 17 项源测试、13 项批次测试和 1 项 Node schema 测试，以及 `pnpm core:scope:validate` 通过 |
+| 资源与后端 | `pnpm rust:test:build`、`pnpm test:rust` 的 493 项测试及四包 doctest 通过；后端硬 60 秒执行限制保持 |
+| 前端与格式 | INT、PRO 修改的 lint、typecheck、build、rustfmt 通过，记录在 `pro-reader-checks.json` 和 `pro-reader-rustfmt.log` |
+
+核心 SQLite 为 26,681,344 字节，低于临时 128 MiB 上限。完整日志保存在
+`target/issue-304-execution/`；文档、本地链接和 diff 检查在交付记录中单列。
+
+旧前端会因一个 INT、PRO 或超 4087 行位拒绝整份查询／词汇响应；旧快照读取器会因包含
+新值的学习 digest 拒绝整份快照，相关同步 checkpoint 导入也会拒绝。应用回退须使用
+匹配的旧资源及旧读取器可读的升级前备份；保留当前学习数据和新版备份，不执行实际迁移或恢复。
+原生 UI、实际快照恢复、macOS 实机和发行制包仍待各自验收。正式 R1/R2/R3、
+全局完成门、聚合门、入口门及根 #304 保持 OPEN；CI 重跑由用户手动处理。
+
 ## 核心资源临时容量扩充（#304，2026-12-31）
 
 内容扩充期间，构建质量契约、生成报告与 Rust 核心读取器统一采用 128 MiB
