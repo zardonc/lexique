@@ -497,7 +497,91 @@
       "保留来源与 CoreSense 绑定",
       "提交后可构建全量核心"
     ],
-    "depends_on": []
+    "depends_on": [],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0027-part-0001.json",
+        "entry_ids": [
+          "comparer",
+          "compartiment",
+          "compassion",
+          "compatibilité",
+          "compatible",
+          "compensation",
+          "compenser",
+          "complet",
+          "complexe",
+          "complexité",
+          "complication",
+          "complice",
+          "complicité",
+          "compliment",
+          "compliquer",
+          "compliqué",
+          "complot",
+          "complètement",
+          "complément",
+          "complémentaire",
+          "compléter",
+          "comportement"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 461325,
+        "actual_utf8_bytes": 317890
+      },
+      {
+        "input": "inputs/content-304-0027-part-0002.json",
+        "entry_ids": [
+          "comporter",
+          "composer",
+          "compositeur",
+          "composition",
+          "comprendre",
+          "comprimé",
+          "compris",
+          "compromettre",
+          "compromis",
+          "compréhensible",
+          "compréhension",
+          "comptabilité",
+          "comptable"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 446657,
+        "actual_utf8_bytes": 281803
+      },
+      {
+        "input": "inputs/content-304-0027-part-0003.json",
+        "entry_ids": [
+          "comptant",
+          "compte",
+          "compter",
+          "compteur",
+          "comptoir",
+          "compétence",
+          "compétent",
+          "compétitif",
+          "compétition",
+          "comte"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423580,
+        "actual_utf8_bytes": 269633
+      },
+      {
+        "input": "inputs/content-304-0027-part-0004.json",
+        "entry_ids": [
+          "comté",
+          "comédie",
+          "comédien",
+          "con",
+          "concentration"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 189624,
+        "actual_utf8_bytes": 128259
+      }
+    ]
   },
   {
     "task_key": "content:content-304-0028",
@@ -2904,6 +2988,90 @@
     ],
     "depends_on": [
       "content-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0027-part-0001.json",
+        "entry_ids": [
+          "comparer",
+          "compartiment",
+          "compassion",
+          "compatibilité",
+          "compatible",
+          "compensation",
+          "compenser",
+          "complet",
+          "complexe",
+          "complexité",
+          "complication",
+          "complice",
+          "complicité",
+          "compliment",
+          "compliquer",
+          "compliqué",
+          "complot",
+          "complètement",
+          "complément",
+          "complémentaire",
+          "compléter",
+          "comportement"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 461325,
+        "actual_utf8_bytes": 317890
+      },
+      {
+        "input": "inputs/content-304-0027-part-0002.json",
+        "entry_ids": [
+          "comporter",
+          "composer",
+          "compositeur",
+          "composition",
+          "comprendre",
+          "comprimé",
+          "compris",
+          "compromettre",
+          "compromis",
+          "compréhensible",
+          "compréhension",
+          "comptabilité",
+          "comptable"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 446657,
+        "actual_utf8_bytes": 281803
+      },
+      {
+        "input": "inputs/content-304-0027-part-0003.json",
+        "entry_ids": [
+          "comptant",
+          "compte",
+          "compter",
+          "compteur",
+          "comptoir",
+          "compétence",
+          "compétent",
+          "compétitif",
+          "compétition",
+          "comte"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423580,
+        "actual_utf8_bytes": 269633
+      },
+      {
+        "input": "inputs/content-304-0027-part-0004.json",
+        "entry_ids": [
+          "comté",
+          "comédie",
+          "comédien",
+          "con",
+          "concentration"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 189624,
+        "actual_utf8_bytes": 128259
+      }
     ]
   },
   {
@@ -5444,6 +5612,90 @@
     ],
     "depends_on": [
       "round-1-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0027-part-0001.json",
+        "entry_ids": [
+          "comparer",
+          "compartiment",
+          "compassion",
+          "compatibilité",
+          "compatible",
+          "compensation",
+          "compenser",
+          "complet",
+          "complexe",
+          "complexité",
+          "complication",
+          "complice",
+          "complicité",
+          "compliment",
+          "compliquer",
+          "compliqué",
+          "complot",
+          "complètement",
+          "complément",
+          "complémentaire",
+          "compléter",
+          "comportement"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 461325,
+        "actual_utf8_bytes": 317890
+      },
+      {
+        "input": "inputs/content-304-0027-part-0002.json",
+        "entry_ids": [
+          "comporter",
+          "composer",
+          "compositeur",
+          "composition",
+          "comprendre",
+          "comprimé",
+          "compris",
+          "compromettre",
+          "compromis",
+          "compréhensible",
+          "compréhension",
+          "comptabilité",
+          "comptable"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 446657,
+        "actual_utf8_bytes": 281803
+      },
+      {
+        "input": "inputs/content-304-0027-part-0003.json",
+        "entry_ids": [
+          "comptant",
+          "compte",
+          "compter",
+          "compteur",
+          "comptoir",
+          "compétence",
+          "compétent",
+          "compétitif",
+          "compétition",
+          "comte"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423580,
+        "actual_utf8_bytes": 269633
+      },
+      {
+        "input": "inputs/content-304-0027-part-0004.json",
+        "entry_ids": [
+          "comté",
+          "comédie",
+          "comédien",
+          "con",
+          "concentration"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 189624,
+        "actual_utf8_bytes": 128259
+      }
     ]
   },
   {
@@ -8092,6 +8344,90 @@
     ],
     "depends_on": [
       "round-2-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0027-part-0001.json",
+        "entry_ids": [
+          "comparer",
+          "compartiment",
+          "compassion",
+          "compatibilité",
+          "compatible",
+          "compensation",
+          "compenser",
+          "complet",
+          "complexe",
+          "complexité",
+          "complication",
+          "complice",
+          "complicité",
+          "compliment",
+          "compliquer",
+          "compliqué",
+          "complot",
+          "complètement",
+          "complément",
+          "complémentaire",
+          "compléter",
+          "comportement"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 461325,
+        "actual_utf8_bytes": 317890
+      },
+      {
+        "input": "inputs/content-304-0027-part-0002.json",
+        "entry_ids": [
+          "comporter",
+          "composer",
+          "compositeur",
+          "composition",
+          "comprendre",
+          "comprimé",
+          "compris",
+          "compromettre",
+          "compromis",
+          "compréhensible",
+          "compréhension",
+          "comptabilité",
+          "comptable"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 446657,
+        "actual_utf8_bytes": 281803
+      },
+      {
+        "input": "inputs/content-304-0027-part-0003.json",
+        "entry_ids": [
+          "comptant",
+          "compte",
+          "compter",
+          "compteur",
+          "comptoir",
+          "compétence",
+          "compétent",
+          "compétitif",
+          "compétition",
+          "comte"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423580,
+        "actual_utf8_bytes": 269633
+      },
+      {
+        "input": "inputs/content-304-0027-part-0004.json",
+        "entry_ids": [
+          "comté",
+          "comédie",
+          "comédien",
+          "con",
+          "concentration"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 189624,
+        "actual_utf8_bytes": 128259
+      }
     ]
   },
   {
