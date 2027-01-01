@@ -134,7 +134,8 @@ mod tests {
         assert!(validate(4_590, "INT").is_ok());
         assert!(validate(4_790, "PRO").is_ok());
         assert!(validate(8_604, "INT").is_ok());
-        assert!(validate(8_605, "INT").is_err());
+        assert!(validate(8_605, "ADJ").is_ok());
+        assert!(validate(8_606, "ADJ").is_err());
         assert!(validate(4_590, "UNKNOWN").is_err());
     }
 }
