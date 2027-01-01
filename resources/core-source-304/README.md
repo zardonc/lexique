@@ -34,10 +34,10 @@ and independent review; they are explicitly outside the approved batch scope.
 
 3,116 headwords have an unchanged official level matching the verified
 candidate value; 3,965 remain unknown. These are construction inputs, not
-newly published sense-level grades. The first twenty-eight content batches add 1,189
-senses and complete all 2,036 senses across 1,475 headwords with 2,045 trilingual
-examples. Every sense has at least one example. The current source has 5,251
-admitted senses and 3,575 pending POS groups. 8 confirmed source POS errors
+newly published sense-level grades. The first twenty-nine content batches add 1,388
+senses and complete all 2,257 senses across 1,532 headwords with 2,267 trilingual
+examples. Every sense has at least one example. The current source has 5,450
+admitted senses and 3,533 pending POS groups. 8 confirmed source POS errors
 have explicit exclusion decisions; their frozen rows, bindings and original
 lexical sources remain preserved, and they are not counted as senses. The 303
 supplement and its 25 grades are preserved.
