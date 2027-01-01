@@ -802,7 +802,97 @@
       "保留来源与 CoreSense 绑定",
       "提交后可构建全量核心"
     ],
-    "depends_on": []
+    "depends_on": [],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0030-part-0001.json",
+        "entry_ids": [
+          "content",
+          "contenter",
+          "contenu",
+          "contestable",
+          "contestation",
+          "contester",
+          "contexte",
+          "continent",
+          "continental",
+          "continu",
+          "continue",
+          "continuel",
+          "continuellement",
+          "continuer",
+          "continuité",
+          "contourner",
+          "contracter",
+          "contradiction"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 455913,
+        "actual_utf8_bytes": 277033
+      },
+      {
+        "input": "inputs/content-304-0030-part-0002.json",
+        "entry_ids": [
+          "contradictoire",
+          "contraindre",
+          "contrainte",
+          "contraire",
+          "contrairement",
+          "contrarier",
+          "contraste",
+          "contrat",
+          "contravention",
+          "contre",
+          "contre-attaquer",
+          "contrebande",
+          "contredire",
+          "contrer",
+          "contribuable",
+          "contribuer"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 443951,
+        "actual_utf8_bytes": 306043
+      },
+      {
+        "input": "inputs/content-304-0030-part-0003.json",
+        "entry_ids": [
+          "contribution",
+          "controverse",
+          "controversé",
+          "contrôle",
+          "contrôler",
+          "contrôleur",
+          "contusion",
+          "convaincant",
+          "convaincre",
+          "convenable",
+          "convenir",
+          "convention",
+          "conversation",
+          "convertir",
+          "conviction",
+          "convive",
+          "convivialité"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 449390,
+        "actual_utf8_bytes": 323077
+      },
+      {
+        "input": "inputs/content-304-0030-part-0004.json",
+        "entry_ids": [
+          "convoquer",
+          "cool",
+          "coopération",
+          "coopérer",
+          "copain"
+        ],
+        "work_units": 17,
+        "estimated_utf8_bytes": 120704,
+        "actual_utf8_bytes": 73774
+      }
+    ]
   },
   {
     "task_key": "content:content-304-0031",
@@ -3469,6 +3559,96 @@
     ],
     "depends_on": [
       "content-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0030-part-0001.json",
+        "entry_ids": [
+          "content",
+          "contenter",
+          "contenu",
+          "contestable",
+          "contestation",
+          "contester",
+          "contexte",
+          "continent",
+          "continental",
+          "continu",
+          "continue",
+          "continuel",
+          "continuellement",
+          "continuer",
+          "continuité",
+          "contourner",
+          "contracter",
+          "contradiction"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 455913,
+        "actual_utf8_bytes": 277033
+      },
+      {
+        "input": "inputs/content-304-0030-part-0002.json",
+        "entry_ids": [
+          "contradictoire",
+          "contraindre",
+          "contrainte",
+          "contraire",
+          "contrairement",
+          "contrarier",
+          "contraste",
+          "contrat",
+          "contravention",
+          "contre",
+          "contre-attaquer",
+          "contrebande",
+          "contredire",
+          "contrer",
+          "contribuable",
+          "contribuer"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 443951,
+        "actual_utf8_bytes": 306043
+      },
+      {
+        "input": "inputs/content-304-0030-part-0003.json",
+        "entry_ids": [
+          "contribution",
+          "controverse",
+          "controversé",
+          "contrôle",
+          "contrôler",
+          "contrôleur",
+          "contusion",
+          "convaincant",
+          "convaincre",
+          "convenable",
+          "convenir",
+          "convention",
+          "conversation",
+          "convertir",
+          "conviction",
+          "convive",
+          "convivialité"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 449390,
+        "actual_utf8_bytes": 323077
+      },
+      {
+        "input": "inputs/content-304-0030-part-0004.json",
+        "entry_ids": [
+          "convoquer",
+          "cool",
+          "coopération",
+          "coopérer",
+          "copain"
+        ],
+        "work_units": 17,
+        "estimated_utf8_bytes": 120704,
+        "actual_utf8_bytes": 73774
+      }
     ]
   },
   {
@@ -6269,6 +6449,96 @@
     ],
     "depends_on": [
       "round-1-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0030-part-0001.json",
+        "entry_ids": [
+          "content",
+          "contenter",
+          "contenu",
+          "contestable",
+          "contestation",
+          "contester",
+          "contexte",
+          "continent",
+          "continental",
+          "continu",
+          "continue",
+          "continuel",
+          "continuellement",
+          "continuer",
+          "continuité",
+          "contourner",
+          "contracter",
+          "contradiction"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 455913,
+        "actual_utf8_bytes": 277033
+      },
+      {
+        "input": "inputs/content-304-0030-part-0002.json",
+        "entry_ids": [
+          "contradictoire",
+          "contraindre",
+          "contrainte",
+          "contraire",
+          "contrairement",
+          "contrarier",
+          "contraste",
+          "contrat",
+          "contravention",
+          "contre",
+          "contre-attaquer",
+          "contrebande",
+          "contredire",
+          "contrer",
+          "contribuable",
+          "contribuer"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 443951,
+        "actual_utf8_bytes": 306043
+      },
+      {
+        "input": "inputs/content-304-0030-part-0003.json",
+        "entry_ids": [
+          "contribution",
+          "controverse",
+          "controversé",
+          "contrôle",
+          "contrôler",
+          "contrôleur",
+          "contusion",
+          "convaincant",
+          "convaincre",
+          "convenable",
+          "convenir",
+          "convention",
+          "conversation",
+          "convertir",
+          "conviction",
+          "convive",
+          "convivialité"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 449390,
+        "actual_utf8_bytes": 323077
+      },
+      {
+        "input": "inputs/content-304-0030-part-0004.json",
+        "entry_ids": [
+          "convoquer",
+          "cool",
+          "coopération",
+          "coopérer",
+          "copain"
+        ],
+        "work_units": 17,
+        "estimated_utf8_bytes": 120704,
+        "actual_utf8_bytes": 73774
+      }
     ]
   },
   {
@@ -9174,6 +9444,96 @@
     ],
     "depends_on": [
       "round-2-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0030-part-0001.json",
+        "entry_ids": [
+          "content",
+          "contenter",
+          "contenu",
+          "contestable",
+          "contestation",
+          "contester",
+          "contexte",
+          "continent",
+          "continental",
+          "continu",
+          "continue",
+          "continuel",
+          "continuellement",
+          "continuer",
+          "continuité",
+          "contourner",
+          "contracter",
+          "contradiction"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 455913,
+        "actual_utf8_bytes": 277033
+      },
+      {
+        "input": "inputs/content-304-0030-part-0002.json",
+        "entry_ids": [
+          "contradictoire",
+          "contraindre",
+          "contrainte",
+          "contraire",
+          "contrairement",
+          "contrarier",
+          "contraste",
+          "contrat",
+          "contravention",
+          "contre",
+          "contre-attaquer",
+          "contrebande",
+          "contredire",
+          "contrer",
+          "contribuable",
+          "contribuer"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 443951,
+        "actual_utf8_bytes": 306043
+      },
+      {
+        "input": "inputs/content-304-0030-part-0003.json",
+        "entry_ids": [
+          "contribution",
+          "controverse",
+          "controversé",
+          "contrôle",
+          "contrôler",
+          "contrôleur",
+          "contusion",
+          "convaincant",
+          "convaincre",
+          "convenable",
+          "convenir",
+          "convention",
+          "conversation",
+          "convertir",
+          "conviction",
+          "convive",
+          "convivialité"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 449390,
+        "actual_utf8_bytes": 323077
+      },
+      {
+        "input": "inputs/content-304-0030-part-0004.json",
+        "entry_ids": [
+          "convoquer",
+          "cool",
+          "coopération",
+          "coopérer",
+          "copain"
+        ],
+        "work_units": 17,
+        "estimated_utf8_bytes": 120704,
+        "actual_utf8_bytes": 73774
+      }
     ]
   },
   {

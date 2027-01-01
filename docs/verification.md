@@ -4332,3 +4332,53 @@ arm64 runner，复用已有包，并在完整矩阵通过后向同一 Release �
 本版 [pre-release](https://github.com/zardonc/lexique/releases/tag/v0.1.0-beta.4) 的
 Windows 原生翻译和实网证据归属于 [#259 功能源码](evidence/issue-259/edge-2026-12-13.md)。
 macOS 实机、干净机器、签名、公证及正式发行门槛仍待验收。
+
+## continue/NOM 8606 读取边界补充（2027-01-01，整合第 0030 批前）
+
+在 `feat/304-content-0030` 将 `continue / NOM` 追加为冻结行位 8,606，
+`pending_pos` 保留 `NOM`，权威源仍为 5,450 个已准入义项；第 0030 批 56 个词头和
+全部 135 批词头范围不变。新 POS 仍待内容编写与审核。旧 `continue / ADJ` 的
+`b119-1908-continue-adj-selected`、行位 1,908、字段、来源、等级和绑定保持。
+
+源校验、manifest/tasks 一致性、18 项核心源测试、19 项批次测试和 3 项前端 schema
+测试通过。Rust `CoreSense` / portable snapshot 路径接受 8,606 的 NOM 并拒绝 8,607；
+前端 schema、pnpm lint、typecheck、build 和 rustfmt 检查通过。完整日志及结构保持比较
+位于 `target/issue-304-execution/continue-nom8606-boundary-implementation/`。
+
+生成 manifest 保留第 0030 批词头集合，新增 POS 后为 65 个工作单元，按原 64 单元上限
+拆成 63 和 2 单元分部。未编写新增义项内容，未构建新版 SQLite 核心资源，未运行完整
+backend 预编译／测试或 CI；学习数据库未改动。
+
+## batch 0030 supplemental POS boundary (2027-01-01)
+
+The approved source now appends `contre / ADV` at row 8,607,
+`contradictoire / NOM` at 8,608, and `cool / NOM` at 8,609. The existing
+`concernant / ADJ` 8,605 and `continue / NOM` 8,606 bindings remain. The source
+contains 5,638 admitted senses and 3,488 pending POS groups. Batch 0030 now
+contains 207 senses and 229 examples, including one `contre / ADV` sense, three
+`contradictoire / NOM` senses and one `cool / NOM` sense. The `contradictoire`
+gender remains unresolved and omitted; headword grades remain `contre` A2,
+`contradictoire` B2 and `cool` unknown (`null`). Existing source identities,
+fields, sources and bindings are retained.
+
+Rust, portable snapshot, source builder, frontend schema, and integration
+boundary are updated through row 8,609 with 8,610 as the rejection boundary.
+Post-integration source and schema checks passed. A reader capped at 8,606
+rejects responses containing rows 8,607–8,609; restoring the old application also
+requires restoring its matching core resource. This update changes no learning
+database and requires no SQLite capacity change.
+
+The generated manifest retains all 135 batch headword memberships and 544
+tasks. Across the first 30 batches, 1,588 headwords have 2,464 senses and 2,496
+examples, with 1,576 newly added senses. The content integration receipt records
+19 preserved senses and 188 new senses. The approved source and reader boundary
+are at row 8,609; an 8,606 reader rejects rows 8,607–8,609, so rollback requires
+restoring its matching core resource with the older application. Learning
+databases and SQLite capacity limits are unchanged. The regenerated SQLite
+resource is 35,639,296 bytes. Source and manifest checks, frontend lint,
+typecheck and build, Rust formatting, separate backend precompilation and
+full tests, and documentation checks passed on Windows x64. Backend test
+execution completed in 52.81 seconds with the hard 60-second limit retained.
+Complete commands and results are retained in
+`target/issue-304-execution/batch-0030-final-delivery-checks.json`.
+CI remains pending manual verification.

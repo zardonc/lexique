@@ -16,7 +16,7 @@ LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
 CORE_POS = {"AUX", "NOM", "VER", "ADV", "ADJ", "ONO", "INT", "PRO", "PRO:per", "PRE", "ART:def", "CON",
             "ADJ:num", "ADJ:pos", "ADJ:int", "ART:ind", "PRO:ind", "PRO:int", "PRO:rel",
             "PRO:dem", "PRO:pos", "ADJ:ind", "ADJ:dem"}
-RUNTIME_GROUP_MAX = 8605
+RUNTIME_GROUP_MAX = 8609
 QUALITY = {"query_utf8_bytes": 512, "field_unicode_scalars": 20000,
            "example_fr_unicode_scalars": 200, "example_translation_unicode_scalars": 1000,
            "examples_per_sense": 3, "runtime_resource_bytes": 128 * 1024 * 1024,
