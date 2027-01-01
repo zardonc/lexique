@@ -115,6 +115,18 @@ They add 134 CoreSense records and 165 original examples, preserving
 New fields and examples are original Lexique contributor work under CC BY-SA 4.0,
 with source-branch and INPUT BASE records.
 
+Content batch `content-304-0029` contains 221
+senses and 222 French usage examples with English and Chinese translations.
+They add 199 CoreSense records and 222 examples, preserving
+22 prior sense payloads, 0 prior examples, grades and provenance.
+New fields are authored by Lexique contributors or adapt cited Wiktionnaire senses.
+Their records retain contributor attribution or fixed source revisions and CC BY-SA 4.0,
+with concise French wording and original English and Chinese translations.
+Of the 222 usage examples, 220 are original Lexique contributor sentences.
+The constamment example adapts revision 39872545, line 47; the constater example
+adapts revision 39773581, line 37 (Dumas, Les deux Diane, chapter XXII). Their
+records preserve source attribution, modification notices and original translations.
+
 ## Lexique membership
 
 Lexique 3.83 by Boris New and Christophe Pallier supplies exact `lemme` and

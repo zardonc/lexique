@@ -695,7 +695,98 @@
       "保留来源与 CoreSense 绑定",
       "提交后可构建全量核心"
     ],
-    "depends_on": []
+    "depends_on": [],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0029-part-0001.json",
+        "entry_ids": [
+          "connaître",
+          "connecter",
+          "connerie",
+          "connexion",
+          "connu",
+          "conquérir",
+          "conquête",
+          "consacrer",
+          "conscience",
+          "consciencieux",
+          "conscient",
+          "conseil",
+          "conseiller",
+          "consentement",
+          "consentir"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 421715,
+        "actual_utf8_bytes": 309800
+      },
+      {
+        "input": "inputs/content-304-0029-part-0002.json",
+        "entry_ids": [
+          "conservateur",
+          "conservation",
+          "conservatoire",
+          "conserve",
+          "conserver",
+          "considérable",
+          "considération",
+          "considérer",
+          "consigne",
+          "consister",
+          "consolation",
+          "console",
+          "consoler",
+          "consommateur",
+          "consommation"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 440212,
+        "actual_utf8_bytes": 333945
+      },
+      {
+        "input": "inputs/content-304-0029-part-0003.json",
+        "entry_ids": [
+          "consommer",
+          "conspiration",
+          "constamment",
+          "constance",
+          "constant",
+          "constater",
+          "consternation",
+          "consterné",
+          "constituer",
+          "constitution",
+          "construction",
+          "construire",
+          "consultant",
+          "consultation",
+          "consulter",
+          "conséquence"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 432910,
+        "actual_utf8_bytes": 314758
+      },
+      {
+        "input": "inputs/content-304-0029-part-0004.json",
+        "entry_ids": [
+          "conséquent",
+          "contact",
+          "contacter",
+          "contagieux",
+          "contamination",
+          "contaminer",
+          "conte",
+          "contempler",
+          "contemporain",
+          "conteneur",
+          "contenir"
+        ],
+        "work_units": 38,
+        "estimated_utf8_bytes": 271623,
+        "actual_utf8_bytes": 192157
+      }
+    ]
   },
   {
     "task_key": "content:content-304-0030",
@@ -3270,6 +3361,97 @@
     ],
     "depends_on": [
       "content-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0029-part-0001.json",
+        "entry_ids": [
+          "connaître",
+          "connecter",
+          "connerie",
+          "connexion",
+          "connu",
+          "conquérir",
+          "conquête",
+          "consacrer",
+          "conscience",
+          "consciencieux",
+          "conscient",
+          "conseil",
+          "conseiller",
+          "consentement",
+          "consentir"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 421715,
+        "actual_utf8_bytes": 309800
+      },
+      {
+        "input": "inputs/content-304-0029-part-0002.json",
+        "entry_ids": [
+          "conservateur",
+          "conservation",
+          "conservatoire",
+          "conserve",
+          "conserver",
+          "considérable",
+          "considération",
+          "considérer",
+          "consigne",
+          "consister",
+          "consolation",
+          "console",
+          "consoler",
+          "consommateur",
+          "consommation"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 440212,
+        "actual_utf8_bytes": 333945
+      },
+      {
+        "input": "inputs/content-304-0029-part-0003.json",
+        "entry_ids": [
+          "consommer",
+          "conspiration",
+          "constamment",
+          "constance",
+          "constant",
+          "constater",
+          "consternation",
+          "consterné",
+          "constituer",
+          "constitution",
+          "construction",
+          "construire",
+          "consultant",
+          "consultation",
+          "consulter",
+          "conséquence"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 432910,
+        "actual_utf8_bytes": 314758
+      },
+      {
+        "input": "inputs/content-304-0029-part-0004.json",
+        "entry_ids": [
+          "conséquent",
+          "contact",
+          "contacter",
+          "contagieux",
+          "contamination",
+          "contaminer",
+          "conte",
+          "contempler",
+          "contemporain",
+          "conteneur",
+          "contenir"
+        ],
+        "work_units": 38,
+        "estimated_utf8_bytes": 271623,
+        "actual_utf8_bytes": 192157
+      }
     ]
   },
   {
@@ -5978,6 +6160,97 @@
     ],
     "depends_on": [
       "round-1-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0029-part-0001.json",
+        "entry_ids": [
+          "connaître",
+          "connecter",
+          "connerie",
+          "connexion",
+          "connu",
+          "conquérir",
+          "conquête",
+          "consacrer",
+          "conscience",
+          "consciencieux",
+          "conscient",
+          "conseil",
+          "conseiller",
+          "consentement",
+          "consentir"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 421715,
+        "actual_utf8_bytes": 309800
+      },
+      {
+        "input": "inputs/content-304-0029-part-0002.json",
+        "entry_ids": [
+          "conservateur",
+          "conservation",
+          "conservatoire",
+          "conserve",
+          "conserver",
+          "considérable",
+          "considération",
+          "considérer",
+          "consigne",
+          "consister",
+          "consolation",
+          "console",
+          "consoler",
+          "consommateur",
+          "consommation"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 440212,
+        "actual_utf8_bytes": 333945
+      },
+      {
+        "input": "inputs/content-304-0029-part-0003.json",
+        "entry_ids": [
+          "consommer",
+          "conspiration",
+          "constamment",
+          "constance",
+          "constant",
+          "constater",
+          "consternation",
+          "consterné",
+          "constituer",
+          "constitution",
+          "construction",
+          "construire",
+          "consultant",
+          "consultation",
+          "consulter",
+          "conséquence"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 432910,
+        "actual_utf8_bytes": 314758
+      },
+      {
+        "input": "inputs/content-304-0029-part-0004.json",
+        "entry_ids": [
+          "conséquent",
+          "contact",
+          "contacter",
+          "contagieux",
+          "contamination",
+          "contaminer",
+          "conte",
+          "contempler",
+          "contemporain",
+          "conteneur",
+          "contenir"
+        ],
+        "work_units": 38,
+        "estimated_utf8_bytes": 271623,
+        "actual_utf8_bytes": 192157
+      }
     ]
   },
   {
@@ -8792,6 +9065,97 @@
     ],
     "depends_on": [
       "round-2-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0029-part-0001.json",
+        "entry_ids": [
+          "connaître",
+          "connecter",
+          "connerie",
+          "connexion",
+          "connu",
+          "conquérir",
+          "conquête",
+          "consacrer",
+          "conscience",
+          "consciencieux",
+          "conscient",
+          "conseil",
+          "conseiller",
+          "consentement",
+          "consentir"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 421715,
+        "actual_utf8_bytes": 309800
+      },
+      {
+        "input": "inputs/content-304-0029-part-0002.json",
+        "entry_ids": [
+          "conservateur",
+          "conservation",
+          "conservatoire",
+          "conserve",
+          "conserver",
+          "considérable",
+          "considération",
+          "considérer",
+          "consigne",
+          "consister",
+          "consolation",
+          "console",
+          "consoler",
+          "consommateur",
+          "consommation"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 440212,
+        "actual_utf8_bytes": 333945
+      },
+      {
+        "input": "inputs/content-304-0029-part-0003.json",
+        "entry_ids": [
+          "consommer",
+          "conspiration",
+          "constamment",
+          "constance",
+          "constant",
+          "constater",
+          "consternation",
+          "consterné",
+          "constituer",
+          "constitution",
+          "construction",
+          "construire",
+          "consultant",
+          "consultation",
+          "consulter",
+          "conséquence"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 432910,
+        "actual_utf8_bytes": 314758
+      },
+      {
+        "input": "inputs/content-304-0029-part-0004.json",
+        "entry_ids": [
+          "conséquent",
+          "contact",
+          "contacter",
+          "contagieux",
+          "contamination",
+          "contaminer",
+          "conte",
+          "contempler",
+          "contemporain",
+          "conteneur",
+          "contenir"
+        ],
+        "work_units": 38,
+        "estimated_utf8_bytes": 271623,
+        "actual_utf8_bytes": 192157
+      }
     ]
   },
   {
