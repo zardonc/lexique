@@ -21,6 +21,8 @@
 
 | content-304-0015 | border / NOM | 4593 | Lexique 3.83 物理行 16006，包含表头 | 原词形 `bordes` 为阴性复数名词 `borde`，被误还原为 `border`。[border 固定版本](https://fr.wiktionary.org/w/index.php?title=border&oldid=39724879)、[borde 固定版本](https://fr.wiktionary.org/w/index.php?title=borde&oldid=39724877)及 [TLFi](https://www.cnrtl.fr/definition/borde)支持来源误标决定；`border collie` 为不同多词词条。保留原词元来源和冻结绑定，不将其改成其他词头。 |
 
+| content-304-0020 | cela / NOM | 4776 | Lexique 3.83 物理行 22176；同形 PRO:dem 为 22177，包含表头 | [Littré](https://www.littre.org/definition/cela) 的历史类别 `nom général de chose` 指示事物，不能据此建立现代独立词汇名词；[Académie 第九版](https://www.dictionnaire-academie.fr/article/A9C1236)明确为指示代词，已有冻结 PRO 义项 286。[TLFi 名词检索](https://www.cnrtl.fr/definition/cela/nom)不支持另立此名词义。排除历史类别映射至现代 NOM 的来源误标；保留原词元来源、冻结行位与 NOM 绑定。 |
+
 原始 [Lexique 3.83](https://www.lexique.org/databases/Lexique383/Lexique383.tsv) 的许可、
 版本和物理行号继续保存在权威源的 `lexical_sources`，不改写原始数据。
 历史 `auparavant / PRE`、`avenir / VER` 及 `aussi / CON`、`avenue / ADJ` 有独立正文
