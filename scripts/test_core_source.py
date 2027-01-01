@@ -31,6 +31,58 @@ def inputs():
 
 
 class CoreSourceTests(unittest.TestCase):
+    def test_continue_nom_scope_appends_row_8606_and_preserves_admitted_adjective(self):
+        source = json.loads(SOURCE.read_text(encoding="utf-8"))
+        entry = next(entry for entry in source["entries"] if entry["headword"] == "continue")
+        adjective = next(record for record in entry["senses"] if record["core"]["pos"] == "ADJ")
+        self.assertEqual((adjective["frozen_row"], adjective["core"]["sense_id"]),
+                         (1908, "b119-1908-continue-adj-selected"))
+        self.assertEqual(entry["planned_bindings"][-1], {"pos": "NOM", "frozen_row": 8606})
+        self.assertNotIn("NOM", entry["pending_pos"])
+        nouns = [record for record in entry["senses"] if record["core"]["pos"] == "NOM"]
+        self.assertEqual([record["core"]["sense_id"] for record in nouns],
+                         ["core-304-8606-sense-1", "core-304-8606-sense-2"])
+        for record in nouns:
+            self.assertEqual((record["frozen_row"], record["core"]["frozen_row"]), (8606, 8606))
+            self.assertTrue(record["content"]["examples"])
+        self.assertEqual(entry["level"], None)
+        self.assertEqual(source["summary"]["planned_groups"], 4522)
+
+    def test_batch0030_scope_additions_append_only_and_preserve_prior_bindings(self):
+        source = json.loads(SOURCE.read_text(encoding="utf-8"))
+        expected = (("contre", "ADV", 8607, [{"pos": "NOM", "frozen_row": 5098}], "A2",
+                     [("b88-contre-pre-selected", 378, "PRE")], 1),
+                    ("contradictoire", "NOM", 8608, [{"pos": "ADJ", "frozen_row": 5091}], "B2", [], 3),
+                    ("cool", "NOM", 8609, [], None, [("b106-1285-cool-adj-selected", 1285, "ADJ")], 1))
+        for headword, pos, row, previous, level, preserved, added_count in expected:
+            with self.subTest(headword=headword):
+                entry = next(item for item in source["entries"] if item["headword"] == headword)
+                self.assertEqual(entry["planned_bindings"][:-1], previous)
+                self.assertEqual(entry["planned_bindings"][-1], {"pos": pos, "frozen_row": row})
+                self.assertNotIn(pos, entry["pending_pos"])
+                self.assertEqual(entry["level"]["value"] if entry["level"] else None, level)
+                for sense_id, original_row, original_pos in preserved:
+                    record = next(item for item in entry["senses"] if item["core"]["sense_id"] == sense_id)
+                    self.assertEqual((record["frozen_row"], record["core"]["frozen_row"], record["core"]["pos"]),
+                                     (original_row, original_row, original_pos))
+                added = [record for record in entry["senses"] if record["frozen_row"] == row]
+                self.assertEqual([record["core"]["sense_id"] for record in added],
+                                 [f"core-304-{row}-sense-{index}" for index in range(1, added_count + 1)])
+                for record in added:
+                    self.assertEqual((record["core"]["pos"], record["core"]["frozen_row"]), (pos, row))
+                    self.assertTrue(record["content"]["examples"])
+        continue_entry = next(item for item in source["entries"] if item["headword"] == "continue")
+        continue_sense = next(item for item in continue_entry["senses"]
+                              if item["core"]["sense_id"] == "b119-1908-continue-adj-selected")
+        self.assertEqual((continue_sense["frozen_row"], continue_sense["core"]["pos"]), (1908, "ADJ"))
+        self.assertEqual(continue_entry["planned_bindings"][-1], {"pos": "NOM", "frozen_row": 8606})
+        additions = source["decisions"]["scope_additions"][-3:]
+        self.assertEqual([(item["entry_id"], item["pos"], item["frozen_row"], item["approved_on"])
+                          for item in additions],
+                         [("contre", "ADV", 8607, "2027-01-01"),
+                          ("contradictoire", "NOM", 8608, "2027-01-01"),
+                          ("cool", "NOM", 8609, "2027-01-01")])
+
     def test_frozen_int_and_pro_bindings_are_accepted_and_unknown_pos_is_rejected(self):
         from core_source import validate_core
 
@@ -212,7 +264,7 @@ class CoreSourceTests(unittest.TestCase):
             with closing(sqlite3.connect(output / "core.sqlite3")) as database:
                 self.assertEqual(list(database.execute("SELECT frozen_row,sense_index,headword,payload FROM senses ORDER BY frozen_row,sense_index")),
                                  [(row, index, word, compact(core)) for row, index, word, core in runtime[2]])
-                self.assertEqual(dict(database.execute("SELECT key,value FROM metadata"))["scope_denominator_groups"], "8605")
+                self.assertEqual(dict(database.execute("SELECT key,value FROM metadata"))["scope_denominator_groups"], "8609")
             self.assertEqual(sum(item["level"] is not None for item in json.loads((output / "builtin-cefr.json").read_text(encoding="utf-8"))["entries"]), 25)
 
     def test_invalid_authority_preserves_existing_runtime_resource(self):

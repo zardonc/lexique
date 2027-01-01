@@ -127,6 +127,26 @@ The constamment example adapts revision 39872545, line 47; the constater example
 adapts revision 39773581, line 37 (Dumas, Les deux Diane, chapter XXII). Their
 records preserve source attribution, modification notices and original translations.
 
+## Approved continue/NOM scope addition
+
+The 2027-01-01 scope decision reserves `continue / NOM` at frozen row 8,606.
+The two planned senses are supported by Wiktionnaire revision 40069011, lines 9–10,
+and the Académie française 9th edition entry for *continu*, which records the
+phonetics noun *une continue*. The Wiktionnaire text is CC BY-SA 4.0. The Académie
+record is independent lexical-category evidence. Batch 0030 admits both planned
+noun senses with sourced CoreSense text and examples. The headword grade remains
+unknown (`null`).
+The existing adjective at row 1,908 keeps its original fields and provenance.
+
+The 2027-01-01 approved additions reserve `contre / ADV` at row 8,607,
+`contradictoire / NOM` at row 8,608, and `cool / NOM` at row 8,609 from fixed
+Wiktionnaire revisions 39770876 (lines 185–187), 40069857 (lines 59, 64 and 68),
+and 40007841 (line 72). Batch 0030 admits 207 senses and 229 French examples
+with English and Chinese translations, including one `contre / ADV` sense,
+three `contradictoire / NOM` senses and one `cool / NOM` sense. Their preserved
+headword grades are A2, B2 and unknown (`null`), respectively. The noun gender
+for `contradictoire` remains unresolved and omitted.
+
 ## Lexique membership
 
 Lexique 3.83 by Boris New and Christophe Pallier supplies exact `lemme` and

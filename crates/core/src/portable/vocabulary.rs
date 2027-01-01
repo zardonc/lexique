@@ -135,8 +135,51 @@ mod tests {
         assert!(validate(4_790, "PRO").is_ok());
         assert!(validate(8_604, "INT").is_ok());
         assert!(validate(8_605, "ADJ").is_ok());
-        assert!(validate(8_606, "ADJ").is_err());
+        assert!(validate(8_606, "NOM").is_ok());
+        assert!(validate(8_607, "ADV").is_ok());
+        assert!(validate(8_608, "NOM").is_ok());
+        assert!(validate(8_609, "NOM").is_ok());
+        assert!(validate(8_610, "NOM").is_err());
         assert!(validate(4_590, "UNKNOWN").is_err());
+    }
+
+    #[test]
+    fn maximum_approved_row_round_trips_through_snapshot_validation() {
+        let sense = core(8_609, "NOM");
+        let snapshot = super::Snapshot {
+            reference: Reference {
+                dictionary_id: Some(CORE_DICTIONARY_ID.into()),
+                dictionary: "Core dictionary".into(),
+                lookup_key: sense.headword.clone(),
+                version: "fixed".into(),
+                attribution: Some("Lexique contributors".into()),
+                license: Some("CC BY-SA 4.0".into()),
+                source_url: Some("https://fr.wiktionary.org/wiki/bonsoir".into()),
+                license_url: Some(
+                    "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en".into(),
+                ),
+                sha256: "a".repeat(64),
+            },
+            digest: vec![DigestEntry {
+                pronunciations: vec![sense.ipa.clone()],
+                grammar: vec![sense.pos.clone()],
+                translation: None,
+                core: Some(sense),
+            }],
+        };
+        let restored: super::Snapshot =
+            serde_json::from_slice(&serde_json::to_vec(&snapshot).expect("snapshot serializes"))
+                .expect("snapshot restores");
+        assert!(
+            validate_core_digest(
+                &restored.reference.lookup_key,
+                &restored.reference,
+                &restored.digest,
+            )
+            .is_ok()
+        );
+        let overflow = core(8_610, "NOM");
+        assert!(overflow.validate().is_err());
     }
 }
 

@@ -29,11 +29,11 @@ fn first_content_batch_reads_planned_rows_with_examples_for_every_sense() {
             .any(|entry| !entry.core_senses.is_empty())
     );
     for sense in result.entries.iter().flat_map(|entry| &entry.core_senses) {
-        assert!((4_088..=8_605).contains(&sense.frozen_row));
+        assert!((4_088..=8_609).contains(&sense.frozen_row));
         let mut boundary = sense.clone();
-        boundary.frozen_row = 8_605;
+        boundary.frozen_row = 8_609;
         assert!(boundary.validate().is_ok());
-        for row in [0, 8_606] {
+        for row in [0, 8_610] {
             boundary.frozen_row = row;
             assert!(boundary.validate().is_err());
         }

@@ -20,6 +20,20 @@ in their original batch. The approved `concernant / ADJ` addition appends row 8,
 bringing the planned POS groups to 4,518 while preserving every existing row and binding.
 Its two adjective senses use the fixed Wiktionnaire revision 39773380, lines 8 and 12;
 line 39 is a participle form of `concerner`, not an additional verb sense.
+The approved `continue / NOM` addition appends row 8,606 and one planned POS group
+without changing the original adjective at row 1,908. Its planned senses are supported
+by Wiktionnaire revision 40069011, lines 9–10, and the independent Académie française
+9th edition phonetics entry. Both noun senses are admitted from batch 0030 content;
+the headword grade remains unknown (`null`).
+The 2027-01-01 approval also reserves `contre / ADV` at row 8,607,
+`contradictoire / NOM` at row 8,608, and `cool / NOM` at row 8,609. Their
+fixed Wiktionnaire sources are revisions 39770876 (lines 185–187), 40069857
+(lines 59, 64 and 68), and 40007841 (line 72), respectively. Batch 0030 now
+admits 207 senses and 229 trilingual examples, including one `contre / ADV`
+sense, three `contradictoire / NOM` senses and one `cool / NOM` sense. Their
+preserved headword grades are A2, B2 and unknown (`null`), respectively. The
+`contradictoire` noun gender remains unresolved and omitted.
+All prior rows, identities, fields, source records, grades and bindings remain.
 Existing sense IDs are retained; new senses use
 `core-304-{frozen_row}-sense-{sense_index}` at their planned row. Only the
 eleven recorded spelling aliases are applied; case and accents remain part
@@ -34,10 +48,11 @@ and independent review; they are explicitly outside the approved batch scope.
 
 3,116 headwords have an unchanged official level matching the verified
 candidate value; 3,965 remain unknown. These are construction inputs, not
-newly published sense-level grades. The first twenty-nine content batches add 1,388
-senses and complete all 2,257 senses across 1,532 headwords with 2,267 trilingual
-examples. Every sense has at least one example. The current source has 5,450
-admitted senses and 3,533 pending POS groups. 8 confirmed source POS errors
+newly published sense-level grades. The first thirty content batches add 1,576
+senses and complete all 2,464 senses across 1,588 headwords with 2,496 trilingual
+examples. Every sense has at least one example. The current source has 5,638
+admitted senses and 3,488 pending POS groups across 4,522 planned POS groups and
+8,609 frozen rows. Eight confirmed source POS errors
 have explicit exclusion decisions; their frozen rows, bindings and original
 lexical sources remain preserved, and they are not counted as senses. The 303
 supplement and its 25 grades are preserved.

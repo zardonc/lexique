@@ -20,7 +20,8 @@ test('core sense schema accepts the frozen INT, PRO and maximum row, rejects ove
   assert.equal(coreSenseSchema.safeParse(actualFrozenSense).success, true);
   assert.equal(coreSenseSchema.safeParse({ ...actualFrozenSense, frozen_row: 4_088 }).success, true);
   assert.equal(coreSenseSchema.safeParse({ ...actualFrozenSense, frozen_row: 8_604 }).success, true);
-  assert.equal(coreSenseSchema.safeParse({ ...actualFrozenSense, frozen_row: 8_606 }).success, false);
+  assert.equal(coreSenseSchema.safeParse({ ...actualFrozenSense, frozen_row: 8_609 }).success, true);
+  assert.equal(coreSenseSchema.safeParse({ ...actualFrozenSense, frozen_row: 8_610 }).success, false);
   assert.equal(coreSenseSchema.safeParse({ ...actualFrozenSense, pos: 'UNKNOWN' }).success, false);
   const certain = source.entries.find((entry) => entry.headword === 'certain');
   const pronoun = certain.planned_bindings.find((item) => item.pos === 'PRO');
@@ -44,5 +45,35 @@ test('core sense schema accepts the approved concernant adjective binding and re
     pos: adjective.pos,
   };
   assert.equal(coreSenseSchema.safeParse(sense).success, true);
-  assert.equal(coreSenseSchema.safeParse({ ...sense, frozen_row: 8_606 }).success, false);
+  assert.equal(coreSenseSchema.safeParse({ ...sense, frozen_row: 8_609 }).success, true);
+  assert.equal(coreSenseSchema.safeParse({ ...sense, frozen_row: 8_610 }).success, false);
+});
+
+test('core sense schema accepts continue NOM at row 8606 and rejects row 8610', () => {
+  const entry = source.entries.find((item) => item.headword === 'continue');
+  const noun = entry.planned_bindings.find((item) => item.pos === 'NOM');
+  assert.deepEqual(noun, { pos: 'NOM', frozen_row: 8_606 });
+  assert.equal(entry.pending_pos.includes('NOM'), false);
+  const sense = entry.senses.find((item) => item.core.sense_id === 'core-304-8606-sense-1').core;
+  assert.equal(coreSenseSchema.safeParse(sense).success, true);
+  assert.equal(coreSenseSchema.safeParse({ ...sense, frozen_row: 8_610 }).success, false);
+});
+
+test('core sense schema accepts all three approved batch 0030 bindings through row 8609', () => {
+  for (const [headword, pos, row] of [
+    ['contre', 'ADV', 8_607], ['contradictoire', 'NOM', 8_608], ['cool', 'NOM', 8_609],
+  ]) {
+    const entry = source.entries.find((item) => item.headword === headword);
+    const binding = entry.planned_bindings.at(-1);
+    assert.deepEqual(binding, { pos, frozen_row: row });
+    assert.equal(entry.pending_pos.includes(pos), false);
+    const senses = entry.senses.filter((item) => item.frozen_row === row);
+    assert.ok(senses.length > 0);
+    for (const sense of senses) {
+      assert.equal(sense.core.pos, pos);
+      assert.equal(coreSenseSchema.safeParse(sense.core).success, true);
+    }
+  }
+  const overflow = { ...actualFrozenSense, frozen_row: 8_610 };
+  assert.equal(coreSenseSchema.safeParse(overflow).success, false);
 });
