@@ -212,7 +212,7 @@ class CoreSourceTests(unittest.TestCase):
             with closing(sqlite3.connect(output / "core.sqlite3")) as database:
                 self.assertEqual(list(database.execute("SELECT frozen_row,sense_index,headword,payload FROM senses ORDER BY frozen_row,sense_index")),
                                  [(row, index, word, compact(core)) for row, index, word, core in runtime[2]])
-                self.assertEqual(dict(database.execute("SELECT key,value FROM metadata"))["scope_denominator_groups"], "8604")
+                self.assertEqual(dict(database.execute("SELECT key,value FROM metadata"))["scope_denominator_groups"], "8605")
             self.assertEqual(sum(item["level"] is not None for item in json.loads((output / "builtin-cefr.json").read_text(encoding="utf-8"))["entries"]), 25)
 
     def test_invalid_authority_preserves_existing_runtime_resource(self):

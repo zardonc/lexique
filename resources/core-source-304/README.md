@@ -16,7 +16,11 @@ versioned repository records.
 
 The approved construction scope contains 7,081 exact NFC headwords, with an
 initial baseline of 4,062 admitted senses and 4,517 planned POS groups. All senses of a headword remain
-in one batch. Existing sense IDs are retained; new senses use
+in their original batch. The approved `concernant / ADJ` addition appends row 8,605,
+bringing the planned POS groups to 4,518 while preserving every existing row and binding.
+Its two adjective senses use the fixed Wiktionnaire revision 39773380, lines 8 and 12;
+line 39 is a participle form of `concerner`, not an additional verb sense.
+Existing sense IDs are retained; new senses use
 `core-304-{frozen_row}-sense-{sense_index}` at their planned row. Only the
 eleven recorded spelling aliases are applied; case and accents remain part
 of identity. Approximate search keys do not determine membership.
@@ -30,10 +34,10 @@ and independent review; they are explicitly outside the approved batch scope.
 
 3,116 headwords have an unchanged official level matching the verified
 candidate value; 3,965 remain unknown. These are construction inputs, not
-newly published sense-level grades. The first twenty-seven content batches add 1,055
-senses and complete all 1,871 senses across 1,419 headwords with 1,880 trilingual
-examples. Every sense has at least one example. The current source has 5,117
-admitted senses and 3,608 pending POS groups. 8 confirmed source POS errors
+newly published sense-level grades. The first twenty-eight content batches add 1,189
+senses and complete all 2,036 senses across 1,475 headwords with 2,045 trilingual
+examples. Every sense has at least one example. The current source has 5,251
+admitted senses and 3,575 pending POS groups. 8 confirmed source POS errors
 have explicit exclusion decisions; their frozen rows, bindings and original
 lexical sources remain preserved, and they are not counted as senses. The 303
 supplement and its 25 grades are preserved.

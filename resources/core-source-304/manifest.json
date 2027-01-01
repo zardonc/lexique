@@ -2500,11 +2500,11 @@
       "first_entry_id": "concentrer",
       "last_entry_id": "connard",
       "entry_count": 56,
-      "known_sense_count": 31,
-      "pending_pos_count": 33,
-      "work_units": 64,
-      "estimated_utf8_bytes": 500488,
-      "actual_utf8_bytes": 208403,
+      "known_sense_count": 165,
+      "pending_pos_count": 0,
+      "work_units": 165,
+      "estimated_utf8_bytes": 1182524,
+      "actual_utf8_bytes": 794586,
       "state": "content_pending",
       "required_fields": [
         "entry_id",
@@ -2522,7 +2522,89 @@
         "sense.core",
         "sense.content"
       ],
-      "input_schema": "source_version plus this batch's complete entries; CoreSense and content shape preserved"
+      "input_schema": "source_version plus this batch's complete entries; CoreSense and content shape preserved",
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0028-part-0001.json",
+          "entry_ids": [
+            "concentrer",
+            "concentré",
+            "concept",
+            "conception",
+            "concernant",
+            "concerner",
+            "concert",
+            "concession",
+            "concevoir",
+            "concierge",
+            "conclure",
+            "conclusion",
+            "concombre",
+            "concours",
+            "concret",
+            "concubinage",
+            "concurrence",
+            "concurrencer"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 434275,
+          "actual_utf8_bytes": 287880
+        },
+        {
+          "input": "inputs/content-304-0028-part-0002.json",
+          "entry_ids": [
+            "concurrent",
+            "condamnation",
+            "condamner",
+            "condamné",
+            "condition",
+            "condoléance",
+            "conducteur",
+            "conduire",
+            "conduite",
+            "confesser",
+            "confession",
+            "confiance",
+            "confidence",
+            "confidentialité",
+            "confidentiel",
+            "confier",
+            "confirmation"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 431411,
+          "actual_utf8_bytes": 290178
+        },
+        {
+          "input": "inputs/content-304-0028-part-0003.json",
+          "entry_ids": [
+            "confirmer",
+            "confiture",
+            "conflit",
+            "confondre",
+            "conforme",
+            "confort",
+            "confortable",
+            "confrontation",
+            "confronter",
+            "confrère",
+            "confus",
+            "confusion",
+            "conférence",
+            "conférer",
+            "congrès",
+            "congé",
+            "congélateur",
+            "conjoint",
+            "conjoncture",
+            "connaissance",
+            "connard"
+          ],
+          "work_units": 43,
+          "estimated_utf8_bytes": 316940,
+          "actual_utf8_bytes": 216630
+        }
+      ]
     },
     {
       "batch_id": "content-304-0029",
@@ -12154,7 +12236,89 @@
         "保留来源与 CoreSense 绑定",
         "提交后可构建全量核心"
       ],
-      "depends_on": []
+      "depends_on": [],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0028-part-0001.json",
+          "entry_ids": [
+            "concentrer",
+            "concentré",
+            "concept",
+            "conception",
+            "concernant",
+            "concerner",
+            "concert",
+            "concession",
+            "concevoir",
+            "concierge",
+            "conclure",
+            "conclusion",
+            "concombre",
+            "concours",
+            "concret",
+            "concubinage",
+            "concurrence",
+            "concurrencer"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 434275,
+          "actual_utf8_bytes": 287880
+        },
+        {
+          "input": "inputs/content-304-0028-part-0002.json",
+          "entry_ids": [
+            "concurrent",
+            "condamnation",
+            "condamner",
+            "condamné",
+            "condition",
+            "condoléance",
+            "conducteur",
+            "conduire",
+            "conduite",
+            "confesser",
+            "confession",
+            "confiance",
+            "confidence",
+            "confidentialité",
+            "confidentiel",
+            "confier",
+            "confirmation"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 431411,
+          "actual_utf8_bytes": 290178
+        },
+        {
+          "input": "inputs/content-304-0028-part-0003.json",
+          "entry_ids": [
+            "confirmer",
+            "confiture",
+            "conflit",
+            "confondre",
+            "conforme",
+            "confort",
+            "confortable",
+            "confrontation",
+            "confronter",
+            "confrère",
+            "confus",
+            "confusion",
+            "conférence",
+            "conférer",
+            "congrès",
+            "congé",
+            "congélateur",
+            "conjoint",
+            "conjoncture",
+            "connaissance",
+            "connard"
+          ],
+          "work_units": 43,
+          "estimated_utf8_bytes": 316940,
+          "actual_utf8_bytes": 216630
+        }
+      ]
     },
     {
       "task_key": "content:content-304-0029",
@@ -14646,6 +14810,88 @@
       ],
       "depends_on": [
         "content-complete"
+      ],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0028-part-0001.json",
+          "entry_ids": [
+            "concentrer",
+            "concentré",
+            "concept",
+            "conception",
+            "concernant",
+            "concerner",
+            "concert",
+            "concession",
+            "concevoir",
+            "concierge",
+            "conclure",
+            "conclusion",
+            "concombre",
+            "concours",
+            "concret",
+            "concubinage",
+            "concurrence",
+            "concurrencer"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 434275,
+          "actual_utf8_bytes": 287880
+        },
+        {
+          "input": "inputs/content-304-0028-part-0002.json",
+          "entry_ids": [
+            "concurrent",
+            "condamnation",
+            "condamner",
+            "condamné",
+            "condition",
+            "condoléance",
+            "conducteur",
+            "conduire",
+            "conduite",
+            "confesser",
+            "confession",
+            "confiance",
+            "confidence",
+            "confidentialité",
+            "confidentiel",
+            "confier",
+            "confirmation"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 431411,
+          "actual_utf8_bytes": 290178
+        },
+        {
+          "input": "inputs/content-304-0028-part-0003.json",
+          "entry_ids": [
+            "confirmer",
+            "confiture",
+            "conflit",
+            "confondre",
+            "conforme",
+            "confort",
+            "confortable",
+            "confrontation",
+            "confronter",
+            "confrère",
+            "confus",
+            "confusion",
+            "conférence",
+            "conférer",
+            "congrès",
+            "congé",
+            "congélateur",
+            "conjoint",
+            "conjoncture",
+            "connaissance",
+            "connard"
+          ],
+          "work_units": 43,
+          "estimated_utf8_bytes": 316940,
+          "actual_utf8_bytes": 216630
+        }
       ]
     },
     {
@@ -17271,6 +17517,88 @@
       ],
       "depends_on": [
         "round-1-complete"
+      ],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0028-part-0001.json",
+          "entry_ids": [
+            "concentrer",
+            "concentré",
+            "concept",
+            "conception",
+            "concernant",
+            "concerner",
+            "concert",
+            "concession",
+            "concevoir",
+            "concierge",
+            "conclure",
+            "conclusion",
+            "concombre",
+            "concours",
+            "concret",
+            "concubinage",
+            "concurrence",
+            "concurrencer"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 434275,
+          "actual_utf8_bytes": 287880
+        },
+        {
+          "input": "inputs/content-304-0028-part-0002.json",
+          "entry_ids": [
+            "concurrent",
+            "condamnation",
+            "condamner",
+            "condamné",
+            "condition",
+            "condoléance",
+            "conducteur",
+            "conduire",
+            "conduite",
+            "confesser",
+            "confession",
+            "confiance",
+            "confidence",
+            "confidentialité",
+            "confidentiel",
+            "confier",
+            "confirmation"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 431411,
+          "actual_utf8_bytes": 290178
+        },
+        {
+          "input": "inputs/content-304-0028-part-0003.json",
+          "entry_ids": [
+            "confirmer",
+            "confiture",
+            "conflit",
+            "confondre",
+            "conforme",
+            "confort",
+            "confortable",
+            "confrontation",
+            "confronter",
+            "confrère",
+            "confus",
+            "confusion",
+            "conférence",
+            "conférer",
+            "congrès",
+            "congé",
+            "congélateur",
+            "conjoint",
+            "conjoncture",
+            "connaissance",
+            "connard"
+          ],
+          "work_units": 43,
+          "estimated_utf8_bytes": 316940,
+          "actual_utf8_bytes": 216630
+        }
       ]
     },
     {
@@ -20003,6 +20331,88 @@
       ],
       "depends_on": [
         "round-2-complete"
+      ],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0028-part-0001.json",
+          "entry_ids": [
+            "concentrer",
+            "concentré",
+            "concept",
+            "conception",
+            "concernant",
+            "concerner",
+            "concert",
+            "concession",
+            "concevoir",
+            "concierge",
+            "conclure",
+            "conclusion",
+            "concombre",
+            "concours",
+            "concret",
+            "concubinage",
+            "concurrence",
+            "concurrencer"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 434275,
+          "actual_utf8_bytes": 287880
+        },
+        {
+          "input": "inputs/content-304-0028-part-0002.json",
+          "entry_ids": [
+            "concurrent",
+            "condamnation",
+            "condamner",
+            "condamné",
+            "condition",
+            "condoléance",
+            "conducteur",
+            "conduire",
+            "conduite",
+            "confesser",
+            "confession",
+            "confiance",
+            "confidence",
+            "confidentialité",
+            "confidentiel",
+            "confier",
+            "confirmation"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 431411,
+          "actual_utf8_bytes": 290178
+        },
+        {
+          "input": "inputs/content-304-0028-part-0003.json",
+          "entry_ids": [
+            "confirmer",
+            "confiture",
+            "conflit",
+            "confondre",
+            "conforme",
+            "confort",
+            "confortable",
+            "confrontation",
+            "confronter",
+            "confrère",
+            "confus",
+            "confusion",
+            "conférence",
+            "conférer",
+            "congrès",
+            "congé",
+            "congélateur",
+            "conjoint",
+            "conjoncture",
+            "connaissance",
+            "connard"
+          ],
+          "work_units": 43,
+          "estimated_utf8_bytes": 316940,
+          "actual_utf8_bytes": 216630
+        }
       ]
     },
     {
