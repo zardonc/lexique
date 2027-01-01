@@ -39,6 +39,60 @@ def source(entries, version="v1"):
 
 
 class CoreBatchManifestTests(unittest.TestCase):
+    def test_expanded_frozen_scope_keeps_tasks_and_bounds_execution_parts(self):
+        entries = [entry(f"word-{index:03}", index + 1) for index in range(64)]
+        value = source(entries)
+        value["batch_plan"] = [{"batch_id": "content-304-0001", "entry_ids": [item["entry_id"] for item in entries]}]
+        original = build_manifest(value)
+        extra = sense("sense-extra", 1)
+        extra["sense_index"] = 2
+        entries[0]["senses"].append(extra)
+        before = json.dumps(value)
+        expanded = build_manifest(value)
+        batch = expanded["batches"][0]
+        self.assertEqual(batch["entry_ids"], original["batches"][0]["entry_ids"])
+        self.assertEqual(batch["known_sense_count"], 65)
+        self.assertEqual(batch["work_units"], 65)
+        self.assertEqual([identity for part in batch["execution_parts"] for identity in part["entry_ids"]], batch["entry_ids"])
+        self.assertTrue(all(part["work_units"] <= 64 and part["estimated_utf8_bytes"] <= 512 * 1024 for part in batch["execution_parts"]))
+        self.assertEqual([(task["task_key"], task["depends_on"]) for task in expanded["tasks"]], [(task["task_key"], task["depends_on"]) for task in original["tasks"]])
+        for task in expanded["tasks"]:
+            if task["batch_id"] == batch["batch_id"]:
+                self.assertEqual(task["execution_parts"], batch["execution_parts"])
+        self.assertEqual(json.dumps(value), before)
+
+    def test_expanded_frozen_export_preserves_complete_senses_in_bounded_parts(self):
+        entries = [entry(f"word-{index:03}", index + 1) for index in range(64)]
+        extra = sense("sense-extra", 1)
+        extra["sense_index"] = 2
+        entries[0]["senses"].append(extra)
+        value = source(entries)
+        value["batch_plan"] = [{"batch_id": "content-304-0001", "entry_ids": [item["entry_id"] for item in entries]}]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest = export_batches(value, root)
+            found = []
+            for part in manifest["batches"][0]["execution_parts"]:
+                raw = (root / part["input"]).read_bytes()
+                self.assertLessEqual(len(raw), 512 * 1024)
+                payload = json.loads(raw)
+                self.assertEqual([item["entry_id"] for item in payload["entries"]], part["entry_ids"])
+                self.assertLessEqual(sum(len(item["senses"]) for item in payload["entries"]), 64)
+                found.extend(record["core"]["sense_id"] for item in payload["entries"] for record in item["senses"])
+            expected = [record["core"]["sense_id"] for item in entries for record in item["senses"]]
+            self.assertEqual(found, expected)
+            self.assertEqual(len(found), len(set(found)))
+            full = json.loads((root / 'inputs/content-304-0001.json').read_bytes())
+            self.assertEqual(full['entries'], entries)
+
+    def test_expanded_frozen_scope_keeps_the_byte_budget(self):
+        item = entry("word")
+        item["origins"] = ["x" * (512 * 1024)]
+        value = source([item])
+        value["batch_plan"] = [{"batch_id": "content-304-0001", "entry_ids": ["word"]}]
+        with self.assertRaisesRegex(ValueError, "context budget"):
+            build_manifest(value)
+
     def test_content_completion_requires_an_example_for_every_sense(self):
         item = entry("abeille")
         second = sense("abeille-second", 1)
@@ -69,6 +123,60 @@ class CoreBatchManifestTests(unittest.TestCase):
         item["pending_pos"] = ["VER"]
         with self.assertRaisesRegex(ValueError, "pending"):
             core_batches.validate_content_batch(source([item]), "content-304-0001")
+
+    def test_content_completion_preserves_a_fully_excluded_headword(self):
+        item = entry("chaque", 4805)
+        item["senses"] = []
+        item["planned_bindings"] = [{"pos": "PRO", "frozen_row": 4805}]
+        item["lexical_sources"] = [{"pos": "PRO"}]
+        decision = {
+            "entry_id": "chaque", "pos": "PRO", "frozen_row": 4805,
+            "decision": "approved_source_error_exclusion",
+            "reason": "The frozen PRO annotation only supports a determiner use.",
+            "evidence_urls": ["https://fr.wiktionary.org/w/index.php?title=chaque&oldid=39977977"],
+        }
+        value = source([item])
+        value["decisions"] = {"pos_exclusions": [decision]}
+        before = json.dumps(value, ensure_ascii=False)
+        result = core_batches.validate_content_batch(value, "content-304-0001")
+        self.assertEqual((result["entries"], result["senses"], result["examples"]), (1, 0, 0))
+        self.assertEqual(build_manifest(value)["batches"][0]["entry_ids"], ["chaque"])
+        self.assertEqual(json.dumps(value, ensure_ascii=False), before)
+
+        for decision_patch in ({"decision": "pending"}, {"pos": "NOM"},
+                               {"frozen_row": 4806}, {"entry_id": "chacun"}):
+            with self.subTest(decision_patch=decision_patch):
+                value["decisions"]["pos_exclusions"] = [{**decision, **decision_patch}]
+                with self.assertRaises(ValueError):
+                    core_batches.validate_content_batch(value, "content-304-0001")
+        value["decisions"]["pos_exclusions"] = [decision]
+        item["pending_pos"] = ["PRO"]
+        with self.assertRaisesRegex(ValueError, "pending"):
+            core_batches.validate_content_batch(value, "content-304-0001")
+
+    def test_content_completion_rejects_unresolved_empty_headwords(self):
+        item = entry("chaque", 4805)
+        item["senses"] = []
+        item["planned_bindings"] = [{"pos": "PRO", "frozen_row": 4805}]
+        item["lexical_sources"] = [{"pos": "PRO"}]
+        decision = {
+            "entry_id": "chaque", "pos": "PRO", "frozen_row": 4805,
+            "decision": "approved_source_error_exclusion",
+            "reason": "The frozen PRO annotation only supports a determiner use.",
+            "evidence_urls": ["https://fr.wiktionary.org/w/index.php?title=chaque&oldid=39977977"],
+        }
+        value = source([item])
+        value["decisions"] = {"pos_exclusions": []}
+        with self.assertRaisesRegex(ValueError, "chaque.*unresolved"):
+            core_batches.validate_content_batch(value, "content-304-0001")
+        value["decisions"]["pos_exclusions"] = [decision]
+        item["planned_bindings"].append({"pos": "NOM", "frozen_row": 4806})
+        with self.assertRaisesRegex(ValueError, "chaque.*unresolved"):
+            core_batches.validate_content_batch(value, "content-304-0001")
+        item["planned_bindings"] = []
+        value["decisions"]["pos_exclusions"] = []
+        with self.assertRaisesRegex(ValueError, "chaque.*unresolved"):
+            core_batches.validate_content_batch(value, "content-304-0001")
 
     def test_nfc_equivalent_duplicate_is_rejected(self):
         composed = "côte"

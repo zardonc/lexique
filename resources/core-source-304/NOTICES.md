@@ -80,6 +80,13 @@ They add 83 CoreSense records and 190 original examples, preserving
 New fields and examples are original Lexique contributor work under CC BY-SA 4.0,
 with source-branch and INPUT BASE records.
 
+Content batches `content-304-0022`, `content-304-0023` and `content-304-0025` contain 191
+senses and 191 French usage examples with English and Chinese translations.
+They add 86 CoreSense records and 191 original examples, preserving
+105 prior sense payloads, 0 prior examples, grades and provenance.
+New fields and examples are original Lexique contributor work under CC BY-SA 4.0,
+with source-branch and INPUT BASE records.
+
 ## Lexique membership
 
 Lexique 3.83 by Boris New and Christophe Pallier supplies exact `lemme` and

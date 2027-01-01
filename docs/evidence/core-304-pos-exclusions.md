@@ -23,6 +23,8 @@
 
 | content-304-0020 | cela / NOM | 4776 | Lexique 3.83 物理行 22176；同形 PRO:dem 为 22177，包含表头 | [Littré](https://www.littre.org/definition/cela) 的历史类别 `nom général de chose` 指示事物，不能据此建立现代独立词汇名词；[Académie 第九版](https://www.dictionnaire-academie.fr/article/A9C1236)明确为指示代词，已有冻结 PRO 义项 286。[TLFi 名词检索](https://www.cnrtl.fr/definition/cela/nom)不支持另立此名词义。排除历史类别映射至现代 NOM 的来源误标；保留原词元来源、冻结行位与 NOM 绑定。 |
 
+| content-304-0022 | chaque / PRO | 4805 | FLELex TT-Beacco 物理行 2218；Lexique 3.83 物理行 23018，包含表头 | [Wiktionnaire 固定版本](https://fr.wiktionary.org/w/index.php?title=chaque&oldid=39977977)与 [TLFi](https://www.cnrtl.fr/definition/chaque)支持名词前的限定词用法，未确立独立代词义。排除通用 PRO 来源映射；词头、全部词元来源、等级、冻结行位及 PRO 绑定保持。该词头没有其他真实义项，保留在范围和批次清单中，不创建代词例句。 |
+
 原始 [Lexique 3.83](https://www.lexique.org/databases/Lexique383/Lexique383.tsv) 的许可、
 版本和物理行号继续保存在权威源的 `lexical_sources`，不改写原始数据。
 历史 `auparavant / PRE`、`avenir / VER` 及 `aussi / CON`、`avenue / ADJ` 有独立正文

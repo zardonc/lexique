@@ -146,9 +146,38 @@ def build_manifest(source):
                 raise ValueError("Frozen batch contains an unknown entry")
             pending.extend(by_identity[identity] for identity in batch["entry_ids"])
             units, estimated, _ = _batch_sizes(version, pending)
-            if units > MAX_WORK_UNITS or estimated > MAX_INPUT_BYTES:
+            if estimated > MAX_INPUT_BYTES:
                 raise ValueError("Frozen batch exceeds its context budget; keep its scope and divide its work")
+            parts = []
+            if units > MAX_WORK_UNITS:
+                selected = []
+                for item in pending:
+                    proposed = selected + [item]
+                    part_units, _, _ = _batch_sizes(version, proposed)
+                    if part_units > MAX_WORK_UNITS:
+                        if not selected:
+                            raise ValueError("A frozen headword exceeds the work budget")
+                        parts.append(selected)
+                        selected = [item]
+                        if _batch_sizes(version, selected)[0] > MAX_WORK_UNITS:
+                            raise ValueError("A frozen headword exceeds the work budget")
+                    else:
+                        selected = proposed
+                if selected:
+                    parts.append(selected)
             finish_batch()
+            if parts:
+                execution_parts = []
+                for index, selected in enumerate(parts, 1):
+                    part_units, part_estimated, part_actual = _batch_sizes(version, selected)
+                    execution_parts.append({
+                        "input": f"inputs/{batch['batch_id']}-part-{index:04}.json",
+                        "entry_ids": [item["entry_id"] for item in selected],
+                        "work_units": part_units,
+                        "estimated_utf8_bytes": part_estimated,
+                        "actual_utf8_bytes": part_actual,
+                    })
+                batches[-1]["execution_parts"] = execution_parts
         if covered != [item["entry_id"] for item in entries]:
             raise ValueError("Frozen batches must cover the ordered scope exactly once")
     else:
@@ -175,6 +204,8 @@ def build_manifest(source):
                            f"inputs/{batch['batch_id']}.json", version, "pending",
                            ["完成该批全部已知义项及待建设词性", EXAMPLE_ACCEPTANCE,
                             "保留来源与 CoreSense 绑定", "提交后可构建全量核心"]))
+        if "execution_parts" in batch:
+            tasks[-1]["execution_parts"] = batch["execution_parts"]
     tasks.append(_task("content-complete", "全量内容完成门", "all", "manifest.json", version, "blocked",
                        ["所有内容批次完成", EXAMPLE_ACCEPTANCE, "通过结构和来源校验", "全量核心构建成功"], content_keys))
 
@@ -192,6 +223,8 @@ def build_manifest(source):
             tasks.append(_task(key, f"{title}：{batch['batch_id']}", batch["batch_id"],
                                f"inputs/{batch['batch_id']}.json", version, "blocked",
                                [*criteria, EXAMPLE_ACCEPTANCE], [predecessor]))
+            if "execution_parts" in batch:
+                tasks[-1]["execution_parts"] = batch["execution_parts"]
         gate = f"round-{number}-complete"
         tasks.append(_task(gate, f"第 {number} 轮复核完成门", "all", "manifest.json", version, "blocked",
                            [f"所有 R{number} 批次完成", EXAMPLE_ACCEPTANCE], keys))
@@ -208,8 +241,16 @@ def validate_content_batch(source, batch_id):
     sense_count = example_count = 0
     for entry_id in batch["entry_ids"]:
         item = entries[entry_id]
-        if item["pending_pos"] or item["status"] != "admitted" or not item["senses"]:
+        if item["pending_pos"] or item["status"] != "admitted":
             raise ValueError(f"{entry_id}: pending content or POS groups")
+        if not item["senses"]:
+            from core_source import validate_pos_exclusions
+            exclusions = validate_pos_exclusions(source)
+            bindings = item.get("planned_bindings", [])
+            if not bindings or any(
+                    exclusions.get(binding["frozen_row"], {}).get("entry_id") != entry_id
+                    for binding in bindings):
+                raise ValueError(f"{entry_id}: unresolved empty headword")
         for record in item["senses"]:
             identity = record["core"]["sense_id"]
             content = record.get("content")
@@ -241,6 +282,13 @@ def export_batches(source, destination):
             raise ValueError(f"Actual input for {batch['batch_id']} exceeds batch budget")
         (root / "inputs").mkdir(exist_ok=True)
         (root / "inputs" / f"{batch['batch_id']}.json").write_bytes(raw)
+        for part in batch.get("execution_parts", []):
+            payload = {"source_version": manifest["source_version"],
+                       "entries": [batch_entries[entry_id] for entry_id in part["entry_ids"]]}
+            part_raw = _compact_bytes(payload)
+            if len(part_raw) > MAX_INPUT_BYTES or part["work_units"] > MAX_WORK_UNITS:
+                raise ValueError(f"Execution input for {batch['batch_id']} exceeds budget")
+            (root / part["input"]).write_bytes(part_raw)
     (root / "tasks.json").write_text(json.dumps(manifest["tasks"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
