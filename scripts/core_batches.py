@@ -146,21 +146,20 @@ def build_manifest(source):
                 raise ValueError("Frozen batch contains an unknown entry")
             pending.extend(by_identity[identity] for identity in batch["entry_ids"])
             units, estimated, _ = _batch_sizes(version, pending)
-            if estimated > MAX_INPUT_BYTES:
-                raise ValueError("Frozen batch exceeds its context budget; keep its scope and divide its work")
             parts = []
-            if units > MAX_WORK_UNITS:
+            if units > MAX_WORK_UNITS or estimated > MAX_INPUT_BYTES:
                 selected = []
                 for item in pending:
+                    item_units, item_estimated, _ = _batch_sizes(version, [item])
+                    if item_units > MAX_WORK_UNITS:
+                        raise ValueError("A frozen headword exceeds the work budget")
+                    if item_estimated > MAX_INPUT_BYTES:
+                        raise ValueError("A frozen headword exceeds its context budget")
                     proposed = selected + [item]
-                    part_units, _, _ = _batch_sizes(version, proposed)
-                    if part_units > MAX_WORK_UNITS:
-                        if not selected:
-                            raise ValueError("A frozen headword exceeds the work budget")
+                    part_units, part_estimated, _ = _batch_sizes(version, proposed)
+                    if part_units > MAX_WORK_UNITS or part_estimated > MAX_INPUT_BYTES:
                         parts.append(selected)
                         selected = [item]
-                        if _batch_sizes(version, selected)[0] > MAX_WORK_UNITS:
-                            raise ValueError("A frozen headword exceeds the work budget")
                     else:
                         selected = proposed
                 if selected:
@@ -278,7 +277,7 @@ def export_batches(source, destination):
         payload = {"source_version": manifest["source_version"],
                    "entries": [batch_entries[entry_id] for entry_id in batch["entry_ids"]]}
         raw = _compact_bytes(payload)
-        if len(raw) > MAX_INPUT_BYTES:
+        if len(raw) > MAX_INPUT_BYTES and not batch.get("execution_parts"):
             raise ValueError(f"Actual input for {batch['batch_id']} exceeds batch budget")
         (root / "inputs").mkdir(exist_ok=True)
         (root / "inputs" / f"{batch['batch_id']}.json").write_bytes(raw)

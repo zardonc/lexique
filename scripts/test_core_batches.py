@@ -85,6 +85,36 @@ class CoreBatchManifestTests(unittest.TestCase):
             full = json.loads((root / 'inputs/content-304-0001.json').read_bytes())
             self.assertEqual(full['entries'], entries)
 
+    def test_expanded_frozen_bytes_export_in_bounded_parts(self):
+        entries = [entry(f"word-{index:03}", index + 1) for index in range(20)]
+        value = source(entries)
+        value["batch_plan"] = [{"batch_id": "content-304-0001", "entry_ids": [item["entry_id"] for item in entries]}]
+        original = build_manifest(value)
+        for item in entries:
+            item["origins"] = ["x" * 30000]
+        before = json.dumps(value)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            expanded = export_batches(value, root)
+            batch = expanded["batches"][0]
+            self.assertEqual(batch["entry_ids"], original["batches"][0]["entry_ids"])
+            self.assertLessEqual(batch["work_units"], 64)
+            self.assertGreater(batch["actual_utf8_bytes"], 512 * 1024)
+            found = []
+            for part in batch["execution_parts"]:
+                raw = (root / part["input"]).read_bytes()
+                self.assertLessEqual(len(raw), 512 * 1024)
+                self.assertLessEqual(part["estimated_utf8_bytes"], 512 * 1024)
+                self.assertLessEqual(part["work_units"], 64)
+                payload = json.loads(raw)
+                self.assertEqual([item["entry_id"] for item in payload["entries"]], part["entry_ids"])
+                found.extend(payload["entries"])
+            self.assertEqual(found, entries)
+            self.assertEqual(json.loads((root / "inputs/content-304-0001.json").read_bytes())["entries"], entries)
+            self.assertEqual([(task["task_key"], task["depends_on"]) for task in expanded["tasks"]],
+                             [(task["task_key"], task["depends_on"]) for task in original["tasks"]])
+        self.assertEqual(json.dumps(value), before)
+
     def test_expanded_frozen_scope_keeps_the_byte_budget(self):
         item = entry("word")
         item["origins"] = ["x" * (512 * 1024)]
