@@ -471,7 +471,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
         ("croire", vec![130], "croire"),
         ("aimer", vec![131], "aimer"),
         ("falloir", vec![132], "falloir"),
-        ("comment", vec![133, 134, 135], "comment"),
+        ("comment", vec![133, 134, 135, 4939], "comment"),
         ("très", vec![136], "très"),
         ("ou", vec![137], "ou"),
         ("passer", vec![138], "passer"),
