@@ -48,13 +48,15 @@ and independent review; they are explicitly outside the approved batch scope.
 
 3,116 headwords have an unchanged official level matching the verified
 candidate value; 3,965 remain unknown. These are construction inputs, not
-newly published sense-level grades. The first thirty content batches and batch
-0032 add 2,017 senses and complete 2,943 admitted senses across 1,642 headwords
-with 2,996 trilingual examples. Each admitted sense in these batches has at
+newly published sense-level grades. The first thirty-two content batches
+add 2,509 senses and complete 3,464 admitted senses across 1,696 headwords
+with 3,517 trilingual examples. Each admitted sense in these batches has at
 least one example. Batch 0032 contributes 479 senses and 500 examples across
-54 headwords, retaining all 38 original CoreSense records. Batch 0031 and
-unapproved additional POS candidates remain pending. The current source has
-6,079 admitted senses and 3,462 pending POS groups across 4,522 planned POS
+54 headwords, retaining all 38 original CoreSense records. Batch 0031 contributes
+521 senses and 521 examples across 54 headwords, retaining 29 original CoreSense
+records with the approved English clarification of the correspondence sense.
+Unapproved additional POS candidates remain pending. The current source has
+6,571 admitted senses and 3,427 pending POS groups across 4,522 planned POS
 groups and 8,609 frozen rows. Nine confirmed source POS errors
 have explicit exclusion decisions; their frozen rows, bindings and original
 lexical sources remain preserved, and they are not counted as senses. The 303

@@ -74,7 +74,7 @@ fn interactive_core_lookup_restores_the_standard_headword() {
         result.match_kind,
         lexique_dictionary::MatchKind::Approximate
     );
-    for query in ["etre", "OK", "cote"] {
+    for query in ["etre", "OK"] {
         let result = core::lookup(&path, query, &expected).unwrap();
         assert_eq!(
             result.match_kind,
@@ -90,7 +90,7 @@ fn interactive_core_lookup_restores_the_standard_headword() {
             "{query}"
         );
     }
-    for query in ["aujourd’hui", "œil", "cœur"] {
+    for query in ["aujourd’hui", "œil", "cœur", "cote"] {
         let result =
             core::lookup_with_options(&path, query, &expected, LookupMode::ExactOnly).unwrap();
         assert_eq!(result.match_kind, lexique_dictionary::MatchKind::Exact);
@@ -494,6 +494,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
         ("fort", vec![422, 423, 424], "fort"),
         ("coeur", vec![483], "coeur"),
         ("côte", vec![1911], "côte"),
+        ("cote", vec![5144], "cote"),
         ("cœur", vec![483], "coeur"),
         ("œil", vec![328], "oeil"),
         ("OK", vec![356, 357], "ok"),
@@ -528,7 +529,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
             }
         }
     }
-    for query in ["cote", "côtés", "coeurs", "aujourdhui", "l", "d"] {
+    for query in ["côtés", "coeurs", "aujourdhui", "l", "d"] {
         assert!(
             core::lookup_with_options(&path, query, &expected, LookupMode::ExactOnly)
                 .unwrap()
