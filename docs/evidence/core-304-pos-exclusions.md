@@ -35,6 +35,12 @@
 [Wiktionnaire 固定版本](https://fr.wiktionary.org/w/index.php?title=entre_autres&oldid=39383941)
 及 TLFi 均支持该短语，单独的 `autres` 不是副词。使用说明明确短语构式与恒复数形式。
 
+第三十二批的来源误标决定：
+
+| 批次 | 词头／词性 | 冻结行位 | 原始源 | 正文核验与决定 |
+| --- | --- | ---: | --- | --- |
+| content-304-0032 | court-circuit / VER | 5161 | 冻结 VER 词性绑定 | [Wiktionnaire 修订 39535646](https://fr.wiktionary.org/w/index.php?title=court-circuit&oldid=39535646)仅有名词义；[Académie A9C4660](https://www.dictionnaire-academie.fr/article/A9C4660)标记阳性名词，[A9C4661](https://www.dictionnaire-academie.fr/article/A9C4661)将动词归于不同词头 `court-circuiter`。排除本词头的 VER 来源误标，保留冻结绑定、行位、原词元来源与名词义。 |
+
 完整构建期独立核验报告保存在本机 `target/issue-304-execution/batches-0010-0011-admission.md`
 和同名 JSON。正式 R1/R2/R3、全量完成门及发行验收仍按 [#304](https://github.com/zardonc/lexique/issues/304)
 的依赖关系执行。第十一批另有定点核验报告 `batch-0011-pos-admission.md` 及同名 JSON，

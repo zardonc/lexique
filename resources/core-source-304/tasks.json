@@ -924,7 +924,135 @@
       "保留来源与 CoreSense 绑定",
       "提交后可构建全量核心"
     ],
-    "depends_on": []
+    "depends_on": [],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0032-part-0001.json",
+        "entry_ids": [
+          "cour",
+          "courage",
+          "courageux",
+          "courant",
+          "courbe",
+          "courber",
+          "coureur"
+        ],
+        "work_units": 56,
+        "estimated_utf8_bytes": 387726,
+        "actual_utf8_bytes": 329405
+      },
+      {
+        "input": "inputs/content-304-0032-part-0002.json",
+        "entry_ids": [
+          "courir",
+          "couronne",
+          "courriel",
+          "courrier"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423170,
+        "actual_utf8_bytes": 297442
+      },
+      {
+        "input": "inputs/content-304-0032-part-0003.json",
+        "entry_ids": [
+          "cours",
+          "course",
+          "court",
+          "court-circuit",
+          "cousin"
+        ],
+        "work_units": 58,
+        "estimated_utf8_bytes": 399208,
+        "actual_utf8_bytes": 314768
+      },
+      {
+        "input": "inputs/content-304-0032-part-0004.json",
+        "entry_ids": [
+          "coussin",
+          "couteau",
+          "coutume",
+          "couture",
+          "couvent",
+          "couver",
+          "couvercle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 304336,
+        "actual_utf8_bytes": 264516
+      },
+      {
+        "input": "inputs/content-304-0032-part-0005.json",
+        "entry_ids": [
+          "couvert",
+          "couverture"
+        ],
+        "work_units": 45,
+        "estimated_utf8_bytes": 306929,
+        "actual_utf8_bytes": 266834
+      },
+      {
+        "input": "inputs/content-304-0032-part-0006.json",
+        "entry_ids": [
+          "couvrir",
+          "covoiturage",
+          "coéquipier",
+          "coïncidence",
+          "coût",
+          "coûter",
+          "coûteux",
+          "crabe",
+          "cracher",
+          "craindre",
+          "crainte",
+          "cran"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 432890,
+        "actual_utf8_bytes": 309913
+      },
+      {
+        "input": "inputs/content-304-0032-part-0007.json",
+        "entry_ids": [
+          "crapaud",
+          "craquer",
+          "cravate",
+          "crayon"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423262,
+        "actual_utf8_bytes": 300004
+      },
+      {
+        "input": "inputs/content-304-0032-part-0008.json",
+        "entry_ids": [
+          "creuser",
+          "creux",
+          "crever",
+          "cri",
+          "crier",
+          "crime",
+          "criminalité",
+          "criminel"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 429224,
+        "actual_utf8_bytes": 276403
+      },
+      {
+        "input": "inputs/content-304-0032-part-0009.json",
+        "entry_ids": [
+          "crise",
+          "crispant",
+          "cristal",
+          "critiquable",
+          "critique"
+        ],
+        "work_units": 28,
+        "estimated_utf8_bytes": 194947,
+        "actual_utf8_bytes": 132943
+      }
+    ]
   },
   {
     "task_key": "content:content-304-0033",
@@ -3683,6 +3811,134 @@
     ],
     "depends_on": [
       "content-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0032-part-0001.json",
+        "entry_ids": [
+          "cour",
+          "courage",
+          "courageux",
+          "courant",
+          "courbe",
+          "courber",
+          "coureur"
+        ],
+        "work_units": 56,
+        "estimated_utf8_bytes": 387726,
+        "actual_utf8_bytes": 329405
+      },
+      {
+        "input": "inputs/content-304-0032-part-0002.json",
+        "entry_ids": [
+          "courir",
+          "couronne",
+          "courriel",
+          "courrier"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423170,
+        "actual_utf8_bytes": 297442
+      },
+      {
+        "input": "inputs/content-304-0032-part-0003.json",
+        "entry_ids": [
+          "cours",
+          "course",
+          "court",
+          "court-circuit",
+          "cousin"
+        ],
+        "work_units": 58,
+        "estimated_utf8_bytes": 399208,
+        "actual_utf8_bytes": 314768
+      },
+      {
+        "input": "inputs/content-304-0032-part-0004.json",
+        "entry_ids": [
+          "coussin",
+          "couteau",
+          "coutume",
+          "couture",
+          "couvent",
+          "couver",
+          "couvercle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 304336,
+        "actual_utf8_bytes": 264516
+      },
+      {
+        "input": "inputs/content-304-0032-part-0005.json",
+        "entry_ids": [
+          "couvert",
+          "couverture"
+        ],
+        "work_units": 45,
+        "estimated_utf8_bytes": 306929,
+        "actual_utf8_bytes": 266834
+      },
+      {
+        "input": "inputs/content-304-0032-part-0006.json",
+        "entry_ids": [
+          "couvrir",
+          "covoiturage",
+          "coéquipier",
+          "coïncidence",
+          "coût",
+          "coûter",
+          "coûteux",
+          "crabe",
+          "cracher",
+          "craindre",
+          "crainte",
+          "cran"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 432890,
+        "actual_utf8_bytes": 309913
+      },
+      {
+        "input": "inputs/content-304-0032-part-0007.json",
+        "entry_ids": [
+          "crapaud",
+          "craquer",
+          "cravate",
+          "crayon"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423262,
+        "actual_utf8_bytes": 300004
+      },
+      {
+        "input": "inputs/content-304-0032-part-0008.json",
+        "entry_ids": [
+          "creuser",
+          "creux",
+          "crever",
+          "cri",
+          "crier",
+          "crime",
+          "criminalité",
+          "criminel"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 429224,
+        "actual_utf8_bytes": 276403
+      },
+      {
+        "input": "inputs/content-304-0032-part-0009.json",
+        "entry_ids": [
+          "crise",
+          "crispant",
+          "cristal",
+          "critiquable",
+          "critique"
+        ],
+        "work_units": 28,
+        "estimated_utf8_bytes": 194947,
+        "actual_utf8_bytes": 132943
+      }
     ]
   },
   {
@@ -6575,6 +6831,134 @@
     ],
     "depends_on": [
       "round-1-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0032-part-0001.json",
+        "entry_ids": [
+          "cour",
+          "courage",
+          "courageux",
+          "courant",
+          "courbe",
+          "courber",
+          "coureur"
+        ],
+        "work_units": 56,
+        "estimated_utf8_bytes": 387726,
+        "actual_utf8_bytes": 329405
+      },
+      {
+        "input": "inputs/content-304-0032-part-0002.json",
+        "entry_ids": [
+          "courir",
+          "couronne",
+          "courriel",
+          "courrier"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423170,
+        "actual_utf8_bytes": 297442
+      },
+      {
+        "input": "inputs/content-304-0032-part-0003.json",
+        "entry_ids": [
+          "cours",
+          "course",
+          "court",
+          "court-circuit",
+          "cousin"
+        ],
+        "work_units": 58,
+        "estimated_utf8_bytes": 399208,
+        "actual_utf8_bytes": 314768
+      },
+      {
+        "input": "inputs/content-304-0032-part-0004.json",
+        "entry_ids": [
+          "coussin",
+          "couteau",
+          "coutume",
+          "couture",
+          "couvent",
+          "couver",
+          "couvercle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 304336,
+        "actual_utf8_bytes": 264516
+      },
+      {
+        "input": "inputs/content-304-0032-part-0005.json",
+        "entry_ids": [
+          "couvert",
+          "couverture"
+        ],
+        "work_units": 45,
+        "estimated_utf8_bytes": 306929,
+        "actual_utf8_bytes": 266834
+      },
+      {
+        "input": "inputs/content-304-0032-part-0006.json",
+        "entry_ids": [
+          "couvrir",
+          "covoiturage",
+          "coéquipier",
+          "coïncidence",
+          "coût",
+          "coûter",
+          "coûteux",
+          "crabe",
+          "cracher",
+          "craindre",
+          "crainte",
+          "cran"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 432890,
+        "actual_utf8_bytes": 309913
+      },
+      {
+        "input": "inputs/content-304-0032-part-0007.json",
+        "entry_ids": [
+          "crapaud",
+          "craquer",
+          "cravate",
+          "crayon"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423262,
+        "actual_utf8_bytes": 300004
+      },
+      {
+        "input": "inputs/content-304-0032-part-0008.json",
+        "entry_ids": [
+          "creuser",
+          "creux",
+          "crever",
+          "cri",
+          "crier",
+          "crime",
+          "criminalité",
+          "criminel"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 429224,
+        "actual_utf8_bytes": 276403
+      },
+      {
+        "input": "inputs/content-304-0032-part-0009.json",
+        "entry_ids": [
+          "crise",
+          "crispant",
+          "cristal",
+          "critiquable",
+          "critique"
+        ],
+        "work_units": 28,
+        "estimated_utf8_bytes": 194947,
+        "actual_utf8_bytes": 132943
+      }
     ]
   },
   {
@@ -9570,6 +9954,134 @@
     ],
     "depends_on": [
       "round-2-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0032-part-0001.json",
+        "entry_ids": [
+          "cour",
+          "courage",
+          "courageux",
+          "courant",
+          "courbe",
+          "courber",
+          "coureur"
+        ],
+        "work_units": 56,
+        "estimated_utf8_bytes": 387726,
+        "actual_utf8_bytes": 329405
+      },
+      {
+        "input": "inputs/content-304-0032-part-0002.json",
+        "entry_ids": [
+          "courir",
+          "couronne",
+          "courriel",
+          "courrier"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423170,
+        "actual_utf8_bytes": 297442
+      },
+      {
+        "input": "inputs/content-304-0032-part-0003.json",
+        "entry_ids": [
+          "cours",
+          "course",
+          "court",
+          "court-circuit",
+          "cousin"
+        ],
+        "work_units": 58,
+        "estimated_utf8_bytes": 399208,
+        "actual_utf8_bytes": 314768
+      },
+      {
+        "input": "inputs/content-304-0032-part-0004.json",
+        "entry_ids": [
+          "coussin",
+          "couteau",
+          "coutume",
+          "couture",
+          "couvent",
+          "couver",
+          "couvercle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 304336,
+        "actual_utf8_bytes": 264516
+      },
+      {
+        "input": "inputs/content-304-0032-part-0005.json",
+        "entry_ids": [
+          "couvert",
+          "couverture"
+        ],
+        "work_units": 45,
+        "estimated_utf8_bytes": 306929,
+        "actual_utf8_bytes": 266834
+      },
+      {
+        "input": "inputs/content-304-0032-part-0006.json",
+        "entry_ids": [
+          "couvrir",
+          "covoiturage",
+          "coéquipier",
+          "coïncidence",
+          "coût",
+          "coûter",
+          "coûteux",
+          "crabe",
+          "cracher",
+          "craindre",
+          "crainte",
+          "cran"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 432890,
+        "actual_utf8_bytes": 309913
+      },
+      {
+        "input": "inputs/content-304-0032-part-0007.json",
+        "entry_ids": [
+          "crapaud",
+          "craquer",
+          "cravate",
+          "crayon"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 423262,
+        "actual_utf8_bytes": 300004
+      },
+      {
+        "input": "inputs/content-304-0032-part-0008.json",
+        "entry_ids": [
+          "creuser",
+          "creux",
+          "crever",
+          "cri",
+          "crier",
+          "crime",
+          "criminalité",
+          "criminel"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 429224,
+        "actual_utf8_bytes": 276403
+      },
+      {
+        "input": "inputs/content-304-0032-part-0009.json",
+        "entry_ids": [
+          "crise",
+          "crispant",
+          "cristal",
+          "critiquable",
+          "critique"
+        ],
+        "work_units": 28,
+        "estimated_utf8_bytes": 194947,
+        "actual_utf8_bytes": 132943
+      }
     ]
   },
   {
