@@ -247,7 +247,16 @@ class CoreSourceTests(unittest.TestCase):
         baseline = load_inputs(RESOURCE)
         runtime, content = runtime_inputs(source)
         by_identity = {(row, index): (row, index, word, core) for row, index, word, core in runtime[2]}
-        self.assertEqual([by_identity[(row, index)] for row, index, _, _ in baseline[2]], baseline[2])
+        expected_originals = copy.deepcopy(baseline[2])
+        correspondence = next(core for _, _, _, core in expected_originals
+                              if core["sense_id"] == "b130-2470-correspondre-ver-selected")
+        self.assertEqual(correspondence["meaning_en"],
+                         "Correspond with someone, communicate by exchanging messages; correspondre avec quelqu’un.")
+        # Batch 0031 approved this English clarification; all other original fields stay frozen.
+        correspondence["meaning_en"] = "To correspond with someone by exchanging messages."
+        for row, index, word, core in expected_originals:
+            with self.subTest(row=row, sense_index=index, sense_id=core["sense_id"]):
+                self.assertEqual(by_identity[(row, index)], (row, index, word, core))
         self.assertEqual(runtime[3], baseline[3])
         self.assertEqual(len(runtime[2]), source["summary"]["admitted_senses"])
         self.assertEqual(len(content["senses"]), sum(record["content"] is not None

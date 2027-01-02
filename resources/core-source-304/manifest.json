@@ -3026,11 +3026,11 @@
       "first_entry_id": "copie",
       "last_entry_id": "coupé",
       "entry_count": 54,
-      "known_sense_count": 29,
-      "pending_pos_count": 35,
-      "work_units": 64,
-      "estimated_utf8_bytes": 490075,
-      "actual_utf8_bytes": 189109,
+      "known_sense_count": 521,
+      "pending_pos_count": 0,
+      "work_units": 521,
+      "estimated_utf8_bytes": 4447501,
+      "actual_utf8_bytes": 4307346,
       "state": "content_pending",
       "required_fields": [
         "entry_id",
@@ -3048,7 +3048,143 @@
         "sense.core",
         "sense.content"
       ],
-      "input_schema": "source_version plus this batch's complete entries; CoreSense and content shape preserved"
+      "input_schema": "source_version plus this batch's complete entries; CoreSense and content shape preserved",
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0031-part-0001.json",
+          "entry_ids": [
+            "copie",
+            "copier",
+            "copieux",
+            "coq",
+            "coque",
+            "coquet",
+            "coquillage"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 374798,
+          "actual_utf8_bytes": 374621
+        },
+        {
+          "input": "inputs/content-304-0031-part-0002.json",
+          "entry_ids": [
+            "coquille",
+            "coquin",
+            "corail",
+            "corbeille"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 335357,
+          "actual_utf8_bytes": 328555
+        },
+        {
+          "input": "inputs/content-304-0031-part-0003.json",
+          "entry_ids": [
+            "corde",
+            "cordial",
+            "cordialement",
+            "cordialité",
+            "corne"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 473882,
+          "actual_utf8_bytes": 473882
+        },
+        {
+          "input": "inputs/content-304-0031-part-0004.json",
+          "entry_ids": [
+            "corporation",
+            "corps",
+            "correct",
+            "correctement",
+            "correction",
+            "correspondance",
+            "correspondant"
+          ],
+          "work_units": 64,
+          "estimated_utf8_bytes": 442947,
+          "actual_utf8_bytes": 387836
+        },
+        {
+          "input": "inputs/content-304-0031-part-0005.json",
+          "entry_ids": [
+            "correspondre",
+            "corriger",
+            "corrompu",
+            "corruption",
+            "cortège",
+            "corvée",
+            "cosmique",
+            "costaud",
+            "costume",
+            "cote",
+            "coton"
+          ],
+          "work_units": 62,
+          "estimated_utf8_bytes": 494790,
+          "actual_utf8_bytes": 416725
+        },
+        {
+          "input": "inputs/content-304-0031-part-0006.json",
+          "entry_ids": [
+            "coté",
+            "cou",
+            "couchage",
+            "couche",
+            "coucher",
+            "couché"
+          ],
+          "work_units": 52,
+          "estimated_utf8_bytes": 523774,
+          "actual_utf8_bytes": 523774
+        },
+        {
+          "input": "inputs/content-304-0031-part-0007.json",
+          "entry_ids": [
+            "coucou",
+            "coude",
+            "coudre",
+            "couille",
+            "couler"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 509208,
+          "actual_utf8_bytes": 509208
+        },
+        {
+          "input": "inputs/content-304-0031-part-0008.json",
+          "entry_ids": [
+            "couleur",
+            "couloir",
+            "coup",
+            "coupable"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 516190,
+          "actual_utf8_bytes": 516190
+        },
+        {
+          "input": "inputs/content-304-0031-part-0009.json",
+          "entry_ids": [
+            "coupe",
+            "couper"
+          ],
+          "work_units": 51,
+          "estimated_utf8_bytes": 459080,
+          "actual_utf8_bytes": 459080
+        },
+        {
+          "input": "inputs/content-304-0031-part-0010.json",
+          "entry_ids": [
+            "couple",
+            "coupure",
+            "coupé"
+          ],
+          "work_units": 33,
+          "estimated_utf8_bytes": 317934,
+          "actual_utf8_bytes": 317934
+        }
+      ]
     },
     {
       "batch_id": "content-304-0032",
@@ -12856,7 +12992,143 @@
         "保留来源与 CoreSense 绑定",
         "提交后可构建全量核心"
       ],
-      "depends_on": []
+      "depends_on": [],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0031-part-0001.json",
+          "entry_ids": [
+            "copie",
+            "copier",
+            "copieux",
+            "coq",
+            "coque",
+            "coquet",
+            "coquillage"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 374798,
+          "actual_utf8_bytes": 374621
+        },
+        {
+          "input": "inputs/content-304-0031-part-0002.json",
+          "entry_ids": [
+            "coquille",
+            "coquin",
+            "corail",
+            "corbeille"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 335357,
+          "actual_utf8_bytes": 328555
+        },
+        {
+          "input": "inputs/content-304-0031-part-0003.json",
+          "entry_ids": [
+            "corde",
+            "cordial",
+            "cordialement",
+            "cordialité",
+            "corne"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 473882,
+          "actual_utf8_bytes": 473882
+        },
+        {
+          "input": "inputs/content-304-0031-part-0004.json",
+          "entry_ids": [
+            "corporation",
+            "corps",
+            "correct",
+            "correctement",
+            "correction",
+            "correspondance",
+            "correspondant"
+          ],
+          "work_units": 64,
+          "estimated_utf8_bytes": 442947,
+          "actual_utf8_bytes": 387836
+        },
+        {
+          "input": "inputs/content-304-0031-part-0005.json",
+          "entry_ids": [
+            "correspondre",
+            "corriger",
+            "corrompu",
+            "corruption",
+            "cortège",
+            "corvée",
+            "cosmique",
+            "costaud",
+            "costume",
+            "cote",
+            "coton"
+          ],
+          "work_units": 62,
+          "estimated_utf8_bytes": 494790,
+          "actual_utf8_bytes": 416725
+        },
+        {
+          "input": "inputs/content-304-0031-part-0006.json",
+          "entry_ids": [
+            "coté",
+            "cou",
+            "couchage",
+            "couche",
+            "coucher",
+            "couché"
+          ],
+          "work_units": 52,
+          "estimated_utf8_bytes": 523774,
+          "actual_utf8_bytes": 523774
+        },
+        {
+          "input": "inputs/content-304-0031-part-0007.json",
+          "entry_ids": [
+            "coucou",
+            "coude",
+            "coudre",
+            "couille",
+            "couler"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 509208,
+          "actual_utf8_bytes": 509208
+        },
+        {
+          "input": "inputs/content-304-0031-part-0008.json",
+          "entry_ids": [
+            "couleur",
+            "couloir",
+            "coup",
+            "coupable"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 516190,
+          "actual_utf8_bytes": 516190
+        },
+        {
+          "input": "inputs/content-304-0031-part-0009.json",
+          "entry_ids": [
+            "coupe",
+            "couper"
+          ],
+          "work_units": 51,
+          "estimated_utf8_bytes": 459080,
+          "actual_utf8_bytes": 459080
+        },
+        {
+          "input": "inputs/content-304-0031-part-0010.json",
+          "entry_ids": [
+            "couple",
+            "coupure",
+            "coupé"
+          ],
+          "work_units": 33,
+          "estimated_utf8_bytes": 317934,
+          "actual_utf8_bytes": 317934
+        }
+      ]
     },
     {
       "task_key": "content:content-304-0032",
@@ -15742,6 +16014,142 @@
       ],
       "depends_on": [
         "content-complete"
+      ],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0031-part-0001.json",
+          "entry_ids": [
+            "copie",
+            "copier",
+            "copieux",
+            "coq",
+            "coque",
+            "coquet",
+            "coquillage"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 374798,
+          "actual_utf8_bytes": 374621
+        },
+        {
+          "input": "inputs/content-304-0031-part-0002.json",
+          "entry_ids": [
+            "coquille",
+            "coquin",
+            "corail",
+            "corbeille"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 335357,
+          "actual_utf8_bytes": 328555
+        },
+        {
+          "input": "inputs/content-304-0031-part-0003.json",
+          "entry_ids": [
+            "corde",
+            "cordial",
+            "cordialement",
+            "cordialité",
+            "corne"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 473882,
+          "actual_utf8_bytes": 473882
+        },
+        {
+          "input": "inputs/content-304-0031-part-0004.json",
+          "entry_ids": [
+            "corporation",
+            "corps",
+            "correct",
+            "correctement",
+            "correction",
+            "correspondance",
+            "correspondant"
+          ],
+          "work_units": 64,
+          "estimated_utf8_bytes": 442947,
+          "actual_utf8_bytes": 387836
+        },
+        {
+          "input": "inputs/content-304-0031-part-0005.json",
+          "entry_ids": [
+            "correspondre",
+            "corriger",
+            "corrompu",
+            "corruption",
+            "cortège",
+            "corvée",
+            "cosmique",
+            "costaud",
+            "costume",
+            "cote",
+            "coton"
+          ],
+          "work_units": 62,
+          "estimated_utf8_bytes": 494790,
+          "actual_utf8_bytes": 416725
+        },
+        {
+          "input": "inputs/content-304-0031-part-0006.json",
+          "entry_ids": [
+            "coté",
+            "cou",
+            "couchage",
+            "couche",
+            "coucher",
+            "couché"
+          ],
+          "work_units": 52,
+          "estimated_utf8_bytes": 523774,
+          "actual_utf8_bytes": 523774
+        },
+        {
+          "input": "inputs/content-304-0031-part-0007.json",
+          "entry_ids": [
+            "coucou",
+            "coude",
+            "coudre",
+            "couille",
+            "couler"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 509208,
+          "actual_utf8_bytes": 509208
+        },
+        {
+          "input": "inputs/content-304-0031-part-0008.json",
+          "entry_ids": [
+            "couleur",
+            "couloir",
+            "coup",
+            "coupable"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 516190,
+          "actual_utf8_bytes": 516190
+        },
+        {
+          "input": "inputs/content-304-0031-part-0009.json",
+          "entry_ids": [
+            "coupe",
+            "couper"
+          ],
+          "work_units": 51,
+          "estimated_utf8_bytes": 459080,
+          "actual_utf8_bytes": 459080
+        },
+        {
+          "input": "inputs/content-304-0031-part-0010.json",
+          "entry_ids": [
+            "couple",
+            "coupure",
+            "coupé"
+          ],
+          "work_units": 33,
+          "estimated_utf8_bytes": 317934,
+          "actual_utf8_bytes": 317934
+        }
       ]
     },
     {
@@ -18761,6 +19169,142 @@
       ],
       "depends_on": [
         "round-1-complete"
+      ],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0031-part-0001.json",
+          "entry_ids": [
+            "copie",
+            "copier",
+            "copieux",
+            "coq",
+            "coque",
+            "coquet",
+            "coquillage"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 374798,
+          "actual_utf8_bytes": 374621
+        },
+        {
+          "input": "inputs/content-304-0031-part-0002.json",
+          "entry_ids": [
+            "coquille",
+            "coquin",
+            "corail",
+            "corbeille"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 335357,
+          "actual_utf8_bytes": 328555
+        },
+        {
+          "input": "inputs/content-304-0031-part-0003.json",
+          "entry_ids": [
+            "corde",
+            "cordial",
+            "cordialement",
+            "cordialité",
+            "corne"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 473882,
+          "actual_utf8_bytes": 473882
+        },
+        {
+          "input": "inputs/content-304-0031-part-0004.json",
+          "entry_ids": [
+            "corporation",
+            "corps",
+            "correct",
+            "correctement",
+            "correction",
+            "correspondance",
+            "correspondant"
+          ],
+          "work_units": 64,
+          "estimated_utf8_bytes": 442947,
+          "actual_utf8_bytes": 387836
+        },
+        {
+          "input": "inputs/content-304-0031-part-0005.json",
+          "entry_ids": [
+            "correspondre",
+            "corriger",
+            "corrompu",
+            "corruption",
+            "cortège",
+            "corvée",
+            "cosmique",
+            "costaud",
+            "costume",
+            "cote",
+            "coton"
+          ],
+          "work_units": 62,
+          "estimated_utf8_bytes": 494790,
+          "actual_utf8_bytes": 416725
+        },
+        {
+          "input": "inputs/content-304-0031-part-0006.json",
+          "entry_ids": [
+            "coté",
+            "cou",
+            "couchage",
+            "couche",
+            "coucher",
+            "couché"
+          ],
+          "work_units": 52,
+          "estimated_utf8_bytes": 523774,
+          "actual_utf8_bytes": 523774
+        },
+        {
+          "input": "inputs/content-304-0031-part-0007.json",
+          "entry_ids": [
+            "coucou",
+            "coude",
+            "coudre",
+            "couille",
+            "couler"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 509208,
+          "actual_utf8_bytes": 509208
+        },
+        {
+          "input": "inputs/content-304-0031-part-0008.json",
+          "entry_ids": [
+            "couleur",
+            "couloir",
+            "coup",
+            "coupable"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 516190,
+          "actual_utf8_bytes": 516190
+        },
+        {
+          "input": "inputs/content-304-0031-part-0009.json",
+          "entry_ids": [
+            "coupe",
+            "couper"
+          ],
+          "work_units": 51,
+          "estimated_utf8_bytes": 459080,
+          "actual_utf8_bytes": 459080
+        },
+        {
+          "input": "inputs/content-304-0031-part-0010.json",
+          "entry_ids": [
+            "couple",
+            "coupure",
+            "coupé"
+          ],
+          "work_units": 33,
+          "estimated_utf8_bytes": 317934,
+          "actual_utf8_bytes": 317934
+        }
       ]
     },
     {
@@ -21884,6 +22428,142 @@
       ],
       "depends_on": [
         "round-2-complete"
+      ],
+      "execution_parts": [
+        {
+          "input": "inputs/content-304-0031-part-0001.json",
+          "entry_ids": [
+            "copie",
+            "copier",
+            "copieux",
+            "coq",
+            "coque",
+            "coquet",
+            "coquillage"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 374798,
+          "actual_utf8_bytes": 374621
+        },
+        {
+          "input": "inputs/content-304-0031-part-0002.json",
+          "entry_ids": [
+            "coquille",
+            "coquin",
+            "corail",
+            "corbeille"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 335357,
+          "actual_utf8_bytes": 328555
+        },
+        {
+          "input": "inputs/content-304-0031-part-0003.json",
+          "entry_ids": [
+            "corde",
+            "cordial",
+            "cordialement",
+            "cordialité",
+            "corne"
+          ],
+          "work_units": 61,
+          "estimated_utf8_bytes": 473882,
+          "actual_utf8_bytes": 473882
+        },
+        {
+          "input": "inputs/content-304-0031-part-0004.json",
+          "entry_ids": [
+            "corporation",
+            "corps",
+            "correct",
+            "correctement",
+            "correction",
+            "correspondance",
+            "correspondant"
+          ],
+          "work_units": 64,
+          "estimated_utf8_bytes": 442947,
+          "actual_utf8_bytes": 387836
+        },
+        {
+          "input": "inputs/content-304-0031-part-0005.json",
+          "entry_ids": [
+            "correspondre",
+            "corriger",
+            "corrompu",
+            "corruption",
+            "cortège",
+            "corvée",
+            "cosmique",
+            "costaud",
+            "costume",
+            "cote",
+            "coton"
+          ],
+          "work_units": 62,
+          "estimated_utf8_bytes": 494790,
+          "actual_utf8_bytes": 416725
+        },
+        {
+          "input": "inputs/content-304-0031-part-0006.json",
+          "entry_ids": [
+            "coté",
+            "cou",
+            "couchage",
+            "couche",
+            "coucher",
+            "couché"
+          ],
+          "work_units": 52,
+          "estimated_utf8_bytes": 523774,
+          "actual_utf8_bytes": 523774
+        },
+        {
+          "input": "inputs/content-304-0031-part-0007.json",
+          "entry_ids": [
+            "coucou",
+            "coude",
+            "coudre",
+            "couille",
+            "couler"
+          ],
+          "work_units": 49,
+          "estimated_utf8_bytes": 509208,
+          "actual_utf8_bytes": 509208
+        },
+        {
+          "input": "inputs/content-304-0031-part-0008.json",
+          "entry_ids": [
+            "couleur",
+            "couloir",
+            "coup",
+            "coupable"
+          ],
+          "work_units": 50,
+          "estimated_utf8_bytes": 516190,
+          "actual_utf8_bytes": 516190
+        },
+        {
+          "input": "inputs/content-304-0031-part-0009.json",
+          "entry_ids": [
+            "coupe",
+            "couper"
+          ],
+          "work_units": 51,
+          "estimated_utf8_bytes": 459080,
+          "actual_utf8_bytes": 459080
+        },
+        {
+          "input": "inputs/content-304-0031-part-0010.json",
+          "entry_ids": [
+            "couple",
+            "coupure",
+            "coupé"
+          ],
+          "work_units": 33,
+          "estimated_utf8_bytes": 317934,
+          "actual_utf8_bytes": 317934
+        }
       ]
     },
     {
