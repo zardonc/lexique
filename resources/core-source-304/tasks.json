@@ -1332,7 +1332,116 @@
       "保留来源与 CoreSense 绑定",
       "提交后可构建全量核心"
     ],
-    "depends_on": []
+    "depends_on": [],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0034-part-0001.json",
+        "entry_ids": [
+          "culpabilité",
+          "culte",
+          "cultiver",
+          "cultivé",
+          "culture",
+          "culturel",
+          "cure",
+          "curieusement",
+          "curieux",
+          "curiosité",
+          "curé",
+          "cycle",
+          "cyclisme"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 426334,
+        "actual_utf8_bytes": 288482
+      },
+      {
+        "input": "inputs/content-304-0034-part-0002.json",
+        "entry_ids": [
+          "cycliste",
+          "cyclone",
+          "cylindrique",
+          "cynique",
+          "câble",
+          "céder",
+          "célibataire",
+          "célèbre",
+          "célébration",
+          "célébrer",
+          "célébrité",
+          "céréale",
+          "cérébral",
+          "cérémonie",
+          "côte"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 436783,
+        "actual_utf8_bytes": 312460
+      },
+      {
+        "input": "inputs/content-304-0034-part-0003.json",
+        "entry_ids": [
+          "côté",
+          "d'",
+          "d'abord",
+          "d'ailleurs",
+          "d'autres",
+          "dalle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 302773,
+        "actual_utf8_bytes": 214924
+      },
+      {
+        "input": "inputs/content-304-0034-part-0004.json",
+        "entry_ids": [
+          "dame",
+          "damer",
+          "danger",
+          "dangereux",
+          "dans",
+          "danse",
+          "danser",
+          "danseur",
+          "date"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416498,
+        "actual_utf8_bytes": 344277
+      },
+      {
+        "input": "inputs/content-304-0034-part-0005.json",
+        "entry_ids": [
+          "dater",
+          "dauphin",
+          "davantage"
+        ],
+        "work_units": 22,
+        "estimated_utf8_bytes": 151804,
+        "actual_utf8_bytes": 112596
+      },
+      {
+        "input": "inputs/content-304-0034-part-0006.json",
+        "entry_ids": [
+          "de",
+          "dealer"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 401430,
+        "actual_utf8_bytes": 299124
+      },
+      {
+        "input": "inputs/content-304-0034-part-0007.json",
+        "entry_ids": [
+          "debout",
+          "dedans",
+          "degré"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 186151,
+        "actual_utf8_bytes": 137429
+      }
+    ]
   },
   {
     "task_key": "content:content-304-0035",
@@ -4469,6 +4578,115 @@
     ],
     "depends_on": [
       "content-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0034-part-0001.json",
+        "entry_ids": [
+          "culpabilité",
+          "culte",
+          "cultiver",
+          "cultivé",
+          "culture",
+          "culturel",
+          "cure",
+          "curieusement",
+          "curieux",
+          "curiosité",
+          "curé",
+          "cycle",
+          "cyclisme"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 426334,
+        "actual_utf8_bytes": 288482
+      },
+      {
+        "input": "inputs/content-304-0034-part-0002.json",
+        "entry_ids": [
+          "cycliste",
+          "cyclone",
+          "cylindrique",
+          "cynique",
+          "câble",
+          "céder",
+          "célibataire",
+          "célèbre",
+          "célébration",
+          "célébrer",
+          "célébrité",
+          "céréale",
+          "cérébral",
+          "cérémonie",
+          "côte"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 436783,
+        "actual_utf8_bytes": 312460
+      },
+      {
+        "input": "inputs/content-304-0034-part-0003.json",
+        "entry_ids": [
+          "côté",
+          "d'",
+          "d'abord",
+          "d'ailleurs",
+          "d'autres",
+          "dalle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 302773,
+        "actual_utf8_bytes": 214924
+      },
+      {
+        "input": "inputs/content-304-0034-part-0004.json",
+        "entry_ids": [
+          "dame",
+          "damer",
+          "danger",
+          "dangereux",
+          "dans",
+          "danse",
+          "danser",
+          "danseur",
+          "date"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416498,
+        "actual_utf8_bytes": 344277
+      },
+      {
+        "input": "inputs/content-304-0034-part-0005.json",
+        "entry_ids": [
+          "dater",
+          "dauphin",
+          "davantage"
+        ],
+        "work_units": 22,
+        "estimated_utf8_bytes": 151804,
+        "actual_utf8_bytes": 112596
+      },
+      {
+        "input": "inputs/content-304-0034-part-0006.json",
+        "entry_ids": [
+          "de",
+          "dealer"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 401430,
+        "actual_utf8_bytes": 299124
+      },
+      {
+        "input": "inputs/content-304-0034-part-0007.json",
+        "entry_ids": [
+          "debout",
+          "dedans",
+          "degré"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 186151,
+        "actual_utf8_bytes": 137429
+      }
     ]
   },
   {
@@ -7739,6 +7957,115 @@
     ],
     "depends_on": [
       "round-1-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0034-part-0001.json",
+        "entry_ids": [
+          "culpabilité",
+          "culte",
+          "cultiver",
+          "cultivé",
+          "culture",
+          "culturel",
+          "cure",
+          "curieusement",
+          "curieux",
+          "curiosité",
+          "curé",
+          "cycle",
+          "cyclisme"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 426334,
+        "actual_utf8_bytes": 288482
+      },
+      {
+        "input": "inputs/content-304-0034-part-0002.json",
+        "entry_ids": [
+          "cycliste",
+          "cyclone",
+          "cylindrique",
+          "cynique",
+          "câble",
+          "céder",
+          "célibataire",
+          "célèbre",
+          "célébration",
+          "célébrer",
+          "célébrité",
+          "céréale",
+          "cérébral",
+          "cérémonie",
+          "côte"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 436783,
+        "actual_utf8_bytes": 312460
+      },
+      {
+        "input": "inputs/content-304-0034-part-0003.json",
+        "entry_ids": [
+          "côté",
+          "d'",
+          "d'abord",
+          "d'ailleurs",
+          "d'autres",
+          "dalle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 302773,
+        "actual_utf8_bytes": 214924
+      },
+      {
+        "input": "inputs/content-304-0034-part-0004.json",
+        "entry_ids": [
+          "dame",
+          "damer",
+          "danger",
+          "dangereux",
+          "dans",
+          "danse",
+          "danser",
+          "danseur",
+          "date"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416498,
+        "actual_utf8_bytes": 344277
+      },
+      {
+        "input": "inputs/content-304-0034-part-0005.json",
+        "entry_ids": [
+          "dater",
+          "dauphin",
+          "davantage"
+        ],
+        "work_units": 22,
+        "estimated_utf8_bytes": 151804,
+        "actual_utf8_bytes": 112596
+      },
+      {
+        "input": "inputs/content-304-0034-part-0006.json",
+        "entry_ids": [
+          "de",
+          "dealer"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 401430,
+        "actual_utf8_bytes": 299124
+      },
+      {
+        "input": "inputs/content-304-0034-part-0007.json",
+        "entry_ids": [
+          "debout",
+          "dedans",
+          "degré"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 186151,
+        "actual_utf8_bytes": 137429
+      }
     ]
   },
   {
@@ -11110,6 +11437,115 @@
     ],
     "depends_on": [
       "round-2-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0034-part-0001.json",
+        "entry_ids": [
+          "culpabilité",
+          "culte",
+          "cultiver",
+          "cultivé",
+          "culture",
+          "culturel",
+          "cure",
+          "curieusement",
+          "curieux",
+          "curiosité",
+          "curé",
+          "cycle",
+          "cyclisme"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 426334,
+        "actual_utf8_bytes": 288482
+      },
+      {
+        "input": "inputs/content-304-0034-part-0002.json",
+        "entry_ids": [
+          "cycliste",
+          "cyclone",
+          "cylindrique",
+          "cynique",
+          "câble",
+          "céder",
+          "célibataire",
+          "célèbre",
+          "célébration",
+          "célébrer",
+          "célébrité",
+          "céréale",
+          "cérébral",
+          "cérémonie",
+          "côte"
+        ],
+        "work_units": 62,
+        "estimated_utf8_bytes": 436783,
+        "actual_utf8_bytes": 312460
+      },
+      {
+        "input": "inputs/content-304-0034-part-0003.json",
+        "entry_ids": [
+          "côté",
+          "d'",
+          "d'abord",
+          "d'ailleurs",
+          "d'autres",
+          "dalle"
+        ],
+        "work_units": 44,
+        "estimated_utf8_bytes": 302773,
+        "actual_utf8_bytes": 214924
+      },
+      {
+        "input": "inputs/content-304-0034-part-0004.json",
+        "entry_ids": [
+          "dame",
+          "damer",
+          "danger",
+          "dangereux",
+          "dans",
+          "danse",
+          "danser",
+          "danseur",
+          "date"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416498,
+        "actual_utf8_bytes": 344277
+      },
+      {
+        "input": "inputs/content-304-0034-part-0005.json",
+        "entry_ids": [
+          "dater",
+          "dauphin",
+          "davantage"
+        ],
+        "work_units": 22,
+        "estimated_utf8_bytes": 151804,
+        "actual_utf8_bytes": 112596
+      },
+      {
+        "input": "inputs/content-304-0034-part-0006.json",
+        "entry_ids": [
+          "de",
+          "dealer"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 401430,
+        "actual_utf8_bytes": 299124
+      },
+      {
+        "input": "inputs/content-304-0034-part-0007.json",
+        "entry_ids": [
+          "debout",
+          "dedans",
+          "degré"
+        ],
+        "work_units": 27,
+        "estimated_utf8_bytes": 186151,
+        "actual_utf8_bytes": 137429
+      }
     ]
   },
   {

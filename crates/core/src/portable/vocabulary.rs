@@ -144,40 +144,44 @@ mod tests {
     }
 
     #[test]
-    fn maximum_approved_row_round_trips_through_snapshot_validation() {
-        let sense = core(8_609, "NOM");
-        let snapshot = super::Snapshot {
-            reference: Reference {
-                dictionary_id: Some(CORE_DICTIONARY_ID.into()),
-                dictionary: "Core dictionary".into(),
-                lookup_key: sense.headword.clone(),
-                version: "fixed".into(),
-                attribution: Some("Lexique contributors".into()),
-                license: Some("CC BY-SA 4.0".into()),
-                source_url: Some("https://fr.wiktionary.org/wiki/bonsoir".into()),
-                license_url: Some(
-                    "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en".into(),
-                ),
-                sha256: "a".repeat(64),
-            },
-            digest: vec![DigestEntry {
-                pronunciations: vec![sense.ipa.clone()],
-                grammar: vec![sense.pos.clone()],
-                translation: None,
-                core: Some(sense),
-            }],
-        };
-        let restored: super::Snapshot =
-            serde_json::from_slice(&serde_json::to_vec(&snapshot).expect("snapshot serializes"))
-                .expect("snapshot restores");
-        assert!(
-            validate_core_digest(
-                &restored.reference.lookup_key,
-                &restored.reference,
-                &restored.digest,
+    fn approved_bindings_round_trip_through_snapshot_validation() {
+        for (row, pos) in [(8_609, "NOM"), (5_243, "DET:ART")] {
+            let sense = core(row, pos);
+            let snapshot = super::Snapshot {
+                reference: Reference {
+                    dictionary_id: Some(CORE_DICTIONARY_ID.into()),
+                    dictionary: "Core dictionary".into(),
+                    lookup_key: sense.headword.clone(),
+                    version: "fixed".into(),
+                    attribution: Some("Lexique contributors".into()),
+                    license: Some("CC BY-SA 4.0".into()),
+                    source_url: Some("https://fr.wiktionary.org/wiki/bonsoir".into()),
+                    license_url: Some(
+                        "https://creativecommons.org/licenses/by-sa/4.0/legalcode.en".into(),
+                    ),
+                    sha256: "a".repeat(64),
+                },
+                digest: vec![DigestEntry {
+                    pronunciations: vec![sense.ipa.clone()],
+                    grammar: vec![sense.pos.clone()],
+                    translation: None,
+                    core: Some(sense),
+                }],
+            };
+            let restored: super::Snapshot = serde_json::from_slice(
+                &serde_json::to_vec(&snapshot).expect("snapshot serializes"),
             )
-            .is_ok()
-        );
+            .expect("snapshot restores");
+            assert!(
+                validate_core_digest(
+                    &restored.reference.lookup_key,
+                    &restored.reference,
+                    &restored.digest,
+                )
+                .is_ok()
+            );
+            assert_eq!(snapshot, restored);
+        }
         let overflow = core(8_610, "NOM");
         assert!(overflow.validate().is_err());
     }
