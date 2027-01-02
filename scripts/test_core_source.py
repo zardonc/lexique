@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from core_source import SOURCE, compose_source, validate_source, runtime_inputs, source_counts, load_source
+from core_source import SOURCE, compose_source, validate_core, validate_source, runtime_inputs, source_counts, load_source
 
 
 def inputs():
@@ -31,6 +31,16 @@ def inputs():
 
 
 class CoreSourceTests(unittest.TestCase):
+    def test_generic_article_core_preserves_the_existing_shape(self):
+        entry = next(entry for entry in inputs()["entries"] if entry["senses"])
+        core = copy.deepcopy(entry["senses"][0]["core"])
+        core.update(sense_id="core-304-5243-sense-1", frozen_row=5243,
+                    headword="de", source_headword="de", pos="DET:ART")
+        validate_core(core)
+        core["pos"] = "UNKNOWN"
+        with self.assertRaisesRegex(ValueError, "Invalid core POS"):
+            validate_core(core)
+
     def test_continue_nom_scope_appends_row_8606_and_preserves_admitted_adjective(self):
         source = json.loads(SOURCE.read_text(encoding="utf-8"))
         entry = next(entry for entry in source["entries"] if entry["headword"] == "continue")

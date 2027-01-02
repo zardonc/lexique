@@ -391,7 +391,7 @@ fn reviewed_groups_keep_all_four_fields_frozen_pos_order_and_only_evidenced_quer
         ("être", vec![1, 2, 3], "être"),
         ("avoir", vec![4, 5, 4494], "avoir"),
         ("je", vec![6], "je"),
-        ("de", vec![7], "de"),
+        ("de", vec![7, 5243], "de"),
         ("ne", vec![8], "ne"),
         ("pas", vec![9, 10], "pas"),
         ("le", vec![11, 12], "le"),

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "resources/core-source-304/source.json"
 LEVELS = {"A1", "A2", "B1", "B2", "C1", "C2"}
 CORE_POS = {"AUX", "NOM", "VER", "ADV", "ADJ", "ONO", "INT", "PRO", "PRO:per", "PRE", "ART:def", "CON",
-            "ADJ:num", "ADJ:pos", "ADJ:int", "ART:ind", "PRO:ind", "PRO:int", "PRO:rel",
+            "ADJ:num", "ADJ:pos", "ADJ:int", "ART:ind", "DET:ART", "PRO:ind", "PRO:int", "PRO:rel",
             "PRO:dem", "PRO:pos", "ADJ:ind", "ADJ:dem"}
 RUNTIME_GROUP_MAX = 8609
 QUALITY = {"query_utf8_bytes": 512, "field_unicode_scalars": 20000,

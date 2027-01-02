@@ -98,6 +98,7 @@ impl CoreSense {
                     | "ADJ:pos"
                     | "ADJ:int"
                     | "ART:ind"
+                    | "DET:ART"
                     | "PRO:ind"
                     | "PRO:int"
                     | "PRO:rel"

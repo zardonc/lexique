@@ -32,6 +32,16 @@ test('core sense schema accepts the frozen INT, PRO and maximum row, rejects ove
   }).success, true);
 });
 
+test('core sense schema accepts the frozen generic article binding', () => {
+  const de = source.entries.find((entry) => entry.headword === 'de');
+  const article = de.planned_bindings.find((item) => item.pos === 'DET:ART');
+  assert.deepEqual(article, { pos: 'DET:ART', frozen_row: 5_243 });
+  assert.equal(coreSenseSchema.safeParse({
+    ...actualFrozenSense, sense_id: 'core-304-5243-sense-1', frozen_row: article.frozen_row,
+    headword: de.headword, source_headword: de.headword, pos: article.pos,
+  }).success, true);
+});
+
 test('core sense schema accepts the approved concernant adjective binding and rejects the next row', () => {
   const concernant = source.entries.find((entry) => entry.headword === 'concernant');
   const adjective = concernant.planned_bindings.find((item) => item.pos === 'ADJ');
