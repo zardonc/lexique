@@ -1204,7 +1204,119 @@
       "保留来源与 CoreSense 绑定",
       "提交后可构建全量核心"
     ],
-    "depends_on": []
+    "depends_on": [],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0033-part-0001.json",
+        "entry_ids": [
+          "critiquer",
+          "critère",
+          "crochet",
+          "crocodile",
+          "croire",
+          "croisement",
+          "croiser"
+        ],
+        "work_units": 63,
+        "estimated_utf8_bytes": 433024,
+        "actual_utf8_bytes": 280658
+      },
+      {
+        "input": "inputs/content-304-0033-part-0002.json",
+        "entry_ids": [
+          "croisière",
+          "croissance",
+          "croissant",
+          "croisé",
+          "croix",
+          "croquer",
+          "croquis",
+          "croyant"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 443337,
+        "actual_utf8_bytes": 317863
+      },
+      {
+        "input": "inputs/content-304-0033-part-0003.json",
+        "entry_ids": [
+          "croître",
+          "croûte",
+          "cru",
+          "cruauté",
+          "crucial",
+          "crue",
+          "cruel",
+          "crâne",
+          "crèche"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416657,
+        "actual_utf8_bytes": 305386
+      },
+      {
+        "input": "inputs/content-304-0033-part-0004.json",
+        "entry_ids": [
+          "crème",
+          "créateur",
+          "créatif",
+          "création",
+          "créativité",
+          "créature",
+          "crédibilité",
+          "crédible",
+          "crédit"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 410501,
+        "actual_utf8_bytes": 300654
+      },
+      {
+        "input": "inputs/content-304-0033-part-0005.json",
+        "entry_ids": [
+          "créer",
+          "crémaillère",
+          "créneau",
+          "créole",
+          "crétin",
+          "crêpe",
+          "cube",
+          "cueillir",
+          "cuillère"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 414699,
+        "actual_utf8_bytes": 266600
+      },
+      {
+        "input": "inputs/content-304-0033-part-0006.json",
+        "entry_ids": [
+          "cuir",
+          "cuire",
+          "cuisine",
+          "cuisiner",
+          "cuisinier",
+          "cuisse",
+          "cuisson",
+          "cuit",
+          "cuivre",
+          "cul",
+          "culinaire"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423148,
+        "actual_utf8_bytes": 288662
+      },
+      {
+        "input": "inputs/content-304-0033-part-0007.json",
+        "entry_ids": [
+          "culotte"
+        ],
+        "work_units": 6,
+        "estimated_utf8_bytes": 41425,
+        "actual_utf8_bytes": 30384
+      }
+    ]
   },
   {
     "task_key": "content:content-304-0034",
@@ -4228,6 +4340,118 @@
     ],
     "depends_on": [
       "content-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0033-part-0001.json",
+        "entry_ids": [
+          "critiquer",
+          "critère",
+          "crochet",
+          "crocodile",
+          "croire",
+          "croisement",
+          "croiser"
+        ],
+        "work_units": 63,
+        "estimated_utf8_bytes": 433024,
+        "actual_utf8_bytes": 280658
+      },
+      {
+        "input": "inputs/content-304-0033-part-0002.json",
+        "entry_ids": [
+          "croisière",
+          "croissance",
+          "croissant",
+          "croisé",
+          "croix",
+          "croquer",
+          "croquis",
+          "croyant"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 443337,
+        "actual_utf8_bytes": 317863
+      },
+      {
+        "input": "inputs/content-304-0033-part-0003.json",
+        "entry_ids": [
+          "croître",
+          "croûte",
+          "cru",
+          "cruauté",
+          "crucial",
+          "crue",
+          "cruel",
+          "crâne",
+          "crèche"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416657,
+        "actual_utf8_bytes": 305386
+      },
+      {
+        "input": "inputs/content-304-0033-part-0004.json",
+        "entry_ids": [
+          "crème",
+          "créateur",
+          "créatif",
+          "création",
+          "créativité",
+          "créature",
+          "crédibilité",
+          "crédible",
+          "crédit"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 410501,
+        "actual_utf8_bytes": 300654
+      },
+      {
+        "input": "inputs/content-304-0033-part-0005.json",
+        "entry_ids": [
+          "créer",
+          "crémaillère",
+          "créneau",
+          "créole",
+          "crétin",
+          "crêpe",
+          "cube",
+          "cueillir",
+          "cuillère"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 414699,
+        "actual_utf8_bytes": 266600
+      },
+      {
+        "input": "inputs/content-304-0033-part-0006.json",
+        "entry_ids": [
+          "cuir",
+          "cuire",
+          "cuisine",
+          "cuisiner",
+          "cuisinier",
+          "cuisse",
+          "cuisson",
+          "cuit",
+          "cuivre",
+          "cul",
+          "culinaire"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423148,
+        "actual_utf8_bytes": 288662
+      },
+      {
+        "input": "inputs/content-304-0033-part-0007.json",
+        "entry_ids": [
+          "culotte"
+        ],
+        "work_units": 6,
+        "estimated_utf8_bytes": 41425,
+        "actual_utf8_bytes": 30384
+      }
     ]
   },
   {
@@ -7385,6 +7609,118 @@
     ],
     "depends_on": [
       "round-1-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0033-part-0001.json",
+        "entry_ids": [
+          "critiquer",
+          "critère",
+          "crochet",
+          "crocodile",
+          "croire",
+          "croisement",
+          "croiser"
+        ],
+        "work_units": 63,
+        "estimated_utf8_bytes": 433024,
+        "actual_utf8_bytes": 280658
+      },
+      {
+        "input": "inputs/content-304-0033-part-0002.json",
+        "entry_ids": [
+          "croisière",
+          "croissance",
+          "croissant",
+          "croisé",
+          "croix",
+          "croquer",
+          "croquis",
+          "croyant"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 443337,
+        "actual_utf8_bytes": 317863
+      },
+      {
+        "input": "inputs/content-304-0033-part-0003.json",
+        "entry_ids": [
+          "croître",
+          "croûte",
+          "cru",
+          "cruauté",
+          "crucial",
+          "crue",
+          "cruel",
+          "crâne",
+          "crèche"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416657,
+        "actual_utf8_bytes": 305386
+      },
+      {
+        "input": "inputs/content-304-0033-part-0004.json",
+        "entry_ids": [
+          "crème",
+          "créateur",
+          "créatif",
+          "création",
+          "créativité",
+          "créature",
+          "crédibilité",
+          "crédible",
+          "crédit"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 410501,
+        "actual_utf8_bytes": 300654
+      },
+      {
+        "input": "inputs/content-304-0033-part-0005.json",
+        "entry_ids": [
+          "créer",
+          "crémaillère",
+          "créneau",
+          "créole",
+          "crétin",
+          "crêpe",
+          "cube",
+          "cueillir",
+          "cuillère"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 414699,
+        "actual_utf8_bytes": 266600
+      },
+      {
+        "input": "inputs/content-304-0033-part-0006.json",
+        "entry_ids": [
+          "cuir",
+          "cuire",
+          "cuisine",
+          "cuisiner",
+          "cuisinier",
+          "cuisse",
+          "cuisson",
+          "cuit",
+          "cuivre",
+          "cul",
+          "culinaire"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423148,
+        "actual_utf8_bytes": 288662
+      },
+      {
+        "input": "inputs/content-304-0033-part-0007.json",
+        "entry_ids": [
+          "culotte"
+        ],
+        "work_units": 6,
+        "estimated_utf8_bytes": 41425,
+        "actual_utf8_bytes": 30384
+      }
     ]
   },
   {
@@ -10644,6 +10980,118 @@
     ],
     "depends_on": [
       "round-2-complete"
+    ],
+    "execution_parts": [
+      {
+        "input": "inputs/content-304-0033-part-0001.json",
+        "entry_ids": [
+          "critiquer",
+          "critère",
+          "crochet",
+          "crocodile",
+          "croire",
+          "croisement",
+          "croiser"
+        ],
+        "work_units": 63,
+        "estimated_utf8_bytes": 433024,
+        "actual_utf8_bytes": 280658
+      },
+      {
+        "input": "inputs/content-304-0033-part-0002.json",
+        "entry_ids": [
+          "croisière",
+          "croissance",
+          "croissant",
+          "croisé",
+          "croix",
+          "croquer",
+          "croquis",
+          "croyant"
+        ],
+        "work_units": 64,
+        "estimated_utf8_bytes": 443337,
+        "actual_utf8_bytes": 317863
+      },
+      {
+        "input": "inputs/content-304-0033-part-0003.json",
+        "entry_ids": [
+          "croître",
+          "croûte",
+          "cru",
+          "cruauté",
+          "crucial",
+          "crue",
+          "cruel",
+          "crâne",
+          "crèche"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 416657,
+        "actual_utf8_bytes": 305386
+      },
+      {
+        "input": "inputs/content-304-0033-part-0004.json",
+        "entry_ids": [
+          "crème",
+          "créateur",
+          "créatif",
+          "création",
+          "créativité",
+          "créature",
+          "crédibilité",
+          "crédible",
+          "crédit"
+        ],
+        "work_units": 59,
+        "estimated_utf8_bytes": 410501,
+        "actual_utf8_bytes": 300654
+      },
+      {
+        "input": "inputs/content-304-0033-part-0005.json",
+        "entry_ids": [
+          "créer",
+          "crémaillère",
+          "créneau",
+          "créole",
+          "crétin",
+          "crêpe",
+          "cube",
+          "cueillir",
+          "cuillère"
+        ],
+        "work_units": 60,
+        "estimated_utf8_bytes": 414699,
+        "actual_utf8_bytes": 266600
+      },
+      {
+        "input": "inputs/content-304-0033-part-0006.json",
+        "entry_ids": [
+          "cuir",
+          "cuire",
+          "cuisine",
+          "cuisiner",
+          "cuisinier",
+          "cuisse",
+          "cuisson",
+          "cuit",
+          "cuivre",
+          "cul",
+          "culinaire"
+        ],
+        "work_units": 61,
+        "estimated_utf8_bytes": 423148,
+        "actual_utf8_bytes": 288662
+      },
+      {
+        "input": "inputs/content-304-0033-part-0007.json",
+        "entry_ids": [
+          "culotte"
+        ],
+        "work_units": 6,
+        "estimated_utf8_bytes": 41425,
+        "actual_utf8_bytes": 30384
+      }
     ]
   },
   {
